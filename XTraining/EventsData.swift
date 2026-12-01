@@ -636,10 +636,28 @@ let eventsJSON = #"""
   "divs": "古典健体、男子健体",
   "desc": "IFBB Pro League 自然职业赛（Southern Natural Showdown Pro），在美国劳伦斯维尔举办，设古典健体、男子健体组。自然职业赛，选手要通过药检。",
   "dy": "Southern Natural Showdown Pro 健美",
-  "url": "https://www.ifbbpro.com/schedule/",
+  "url": "https://www.ifbbpro.com/competition/2026-southern-natural-pro/",
   "region": "world",
   "tz": -5,
-  "lt": "10:00"
+  "lt": "10:00",
+  "res": [
+   {
+    "d": "古典健体",
+    "t": [
+     "Yongseung Lee",
+     "Farid Muhammad-Aceto",
+     "Andrew Olugbile"
+    ]
+   },
+   {
+    "d": "男子健体",
+    "t": [
+     "Marc Florens Louis",
+     "Deonte Jackson",
+     "Terrell Robertson"
+    ]
+   }
+  ]
  },
  {
   "id": "thailand",
@@ -797,10 +815,28 @@ let eventsJSON = #"""
   "divs": "男子健美、比基尼",
   "desc": "IFBB Pro League 职业赛（Spain Pro (Emilio Martinez)），在西班牙举办，设男子健美、比基尼组。各组冠军通常能拿到奥赛资格。",
   "dy": "Spain Pro 健美",
-  "url": "https://www.ifbbpro.com/schedule/",
+  "url": "https://www.ifbbpro.com/competition/2026-bigman-weekend-championships-pro-show/",
   "region": "world",
   "tz": 1,
-  "lt": "10:00"
+  "lt": "10:00",
+  "res": [
+   {
+    "d": "男子健美",
+    "t": [
+     "Blessing Awodibu",
+     "Iain Valliere",
+     "Pablo Llopis Munoz"
+    ]
+   },
+   {
+    "d": "比基尼",
+    "t": [
+     "Ivanna Escandar",
+     "Amelie Fronzaroli",
+     "Chantal Hill"
+    ]
+   }
+  ]
  },
  {
   "id": "taiwan",
