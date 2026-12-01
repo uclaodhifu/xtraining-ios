@@ -145,18 +145,21 @@ struct Exercise: Codable, Identifiable, Hashable {
     var name: String
     var sets: [SetRow]
     var inkName: String? = nil   // 全部手写模式：动作名的笔迹
-    enum CodingKeys: String, CodingKey { case name, sets, inkName }
+    var setup: String? = nil     // 动作备注：器械设置（座椅高度等），不影响是不是同一个动作
+    enum CodingKeys: String, CodingKey { case name, sets, inkName, setup }
     init(name: String, sets: [SetRow] = [SetRow()]) { self.name = name; self.sets = sets }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         name = (try? c.decode(String.self, forKey: .name)) ?? ""
         sets = (try? c.decode([SetRow].self, forKey: .sets)) ?? []
         inkName = try? c.decode(String.self, forKey: .inkName)
+        setup = try? c.decode(String.self, forKey: .setup)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(name, forKey: .name); try c.encode(sets, forKey: .sets)
         if let inkName { try c.encode(inkName, forKey: .inkName) }
+        if let setup, !setup.isEmpty { try c.encode(setup, forKey: .setup) }
     }
     var isCardio: Bool { Parts.of(name) == "有氧" }
     var isRP: Bool { sets.contains(where: \.isRP) }   // 有一组用了 10+5，名字后面标（组内暂停）

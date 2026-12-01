@@ -26,6 +26,7 @@ struct EntryView: View {
     @State private var land = false            // 横屏记录
     @State private var prevLock: UIInterfaceOrientationMask = .portrait
     @State private var askName = false         // 横屏里加动作：弹个输入框
+    @FocusState private var setupFocus: UUID?  // 正在写哪个动作的器械设置
 
     init(workout: Workout) {
         _workout = State(initialValue: workout)
@@ -342,6 +343,7 @@ struct EntryView: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .animation(.spring, value: t == .up)
+            setupRow(x, prev?.setup)
             if !x.wrappedValue.isCardio, let pw = mine.last {
                 // 本子的表头：组 | 上次几号 | 今天
                 HStack(spacing: 0) {
@@ -457,13 +459,13 @@ struct EntryView: View {
         return a > b ? .up : a < b ? .down : .same
     }
 
-    private func cellField(_ hint: String, _ text: Binding<String>, _ cell: WriteCell, ink: String?) -> some View {
+    private func cellField(_ hint: String, _ text: Binding<String>, _ cell: WriteCell, ink: String?, tint: Color? = nil) -> some View {
         let unit = hint == WU.s || hint == "次"
         let on = writing == cell
         return Group {
             if inputMode == 2 {
                 // 用系统数字键盘
-                NumField(value: text, decimal: cell.weight, label: cellTitle(cell), allowPlus: !cell.weight)
+                NumField(value: text, decimal: cell.weight, label: cellTitle(cell), color: tint.map { UIColor($0) }, allowPlus: !cell.weight)
                     .overlay {
                         if text.wrappedValue.isEmpty {
                             Text(hint).font(unit ? .system(size: 13, weight: .medium) : Paper.hand(22))
@@ -494,7 +496,7 @@ struct EntryView: View {
                                 .font(unit ? .system(size: 13, weight: .medium) : Paper.hand(22))
                                 .foregroundStyle(Paper.pencil.opacity(unit ? 0.6 : 0.55))
                         } else {
-                            Text(text.wrappedValue).font(Paper.hand(24)).monospacedDigit().foregroundStyle(Paper.ink)
+                            Text(text.wrappedValue).font(Paper.hand(24)).monospacedDigit().foregroundStyle(tint ?? Paper.ink)
                                 .lineLimit(1).minimumScaleFactor(0.6)
                         }
                     }
@@ -546,6 +548,61 @@ struct EntryView: View {
             if v.isEmpty && !PadFix.editing { if c.weight { workout.exercises[i].sets[k].inkW = nil } else { workout.exercises[i].sets[k].inkR = nil } }
         })
     }
+    // 这个动作上次写的器械设置
+    private func lastSetup(_ name: String) -> String? {
+        for w in store.sorted where w.id != workout.id {
+            if let su = w.exercises.first(where: { $0.name == name })?.setup, !su.isEmpty { return su }
+        }
+        return nil
+    }
+
+    // 动作备注：器械设置（座椅高度、挂点、握法…），改了还是同一个动作
+    private func setupRow(_ x: Binding<Exercise>, _ prev: String?) -> some View {
+        let id = x.wrappedValue.id
+        let text = Binding(get: { x.wrappedValue.setup ?? "" }, set: { x.wrappedValue.setup = $0.isEmpty ? nil : $0 })
+        let on = setupFocus == id
+        let has = !text.wrappedValue.isEmpty
+        let yellow = Color(hex: 0xe8a300)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "note.text").font(.caption).foregroundStyle(has ? yellow : Color.secondary)
+                TextField("加器械设置（座椅、挂点、握法…）", text: text)
+                    .font(.footnote.weight(has ? .semibold : .regular))
+                    .foregroundStyle(yellow)
+                    .focused($setupFocus, equals: id)
+                    .submitLabel(.done)
+                if has, let prev, prev == text.wrappedValue, !on {
+                    Text("上次一样").font(.caption2).foregroundStyle(.secondary)
+                } else if has, prev != nil, prev != text.wrappedValue, !on {
+                    Text("改过").font(.caption2.bold()).foregroundStyle(yellow)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(has ? yellow.opacity(0.10) : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(has ? yellow.opacity(0.4) : Color.primary.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            if on {
+                // 常用词，点一下接在后面
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(["座椅", "靠背", "挂点", "握距", "宽握", "窄握", "脚位", "角度"], id: \.self) { w in
+                            Button {
+                                let t = text.wrappedValue
+                                text.wrappedValue = t.isEmpty ? w + " " : (t.hasSuffix(" ") ? t : t + " · ") + w + " "
+                                Haptic.tap()
+                            } label: {
+                                Text(w).font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5)
+                                    .background(Capsule().fill(Color(.tertiarySystemFill)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.leading, 40).padding(.trailing, 10).padding(.bottom, 8)
+    }
+
     // 加一组：照着上一组抄一行，输入直接跳到新这组的重量（挂片的动作跳到次数）
     private func addSet(_ x: Binding<Exercise>) {
         let new = x.wrappedValue.sets.last.map { SetRow(w: $0.w, r: $0.r, p: $0.p) } ?? SetRow()
@@ -582,6 +639,10 @@ struct EntryView: View {
     private func setLine(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ ps: SetRow?, _ prev: Exercise?, _ t: Trend, _ name: String) -> some View {
         let d = setDelta(s, ps)
         let isPR = (Double(s.w) ?? 0) > 0 && allBest(name).map { (Double(s.w) ?? 0) > $0 } == true
+        // 涨跌色条：绿=比上次多，灰=持平，红=少了，蓝=首次；今天的数字跟着变色
+        let first = d?.0 == "首次"
+        let bar: Color? = d.map { first ? Tone.first : ($0.1 == .up ? Tone.up : $0.1 == .down ? Tone.down : Color(.systemGray)) }
+        let tint: Color? = (d == nil || first || d?.1 == .same) ? nil : Tone.num(d!.1)
         return HStack(spacing: 0) {
                     Text("\(si + 1)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Paper.pencil).frame(width: labelW)
                     // 上次：铅笔灰
@@ -591,6 +652,7 @@ struct EntryView: View {
                     }
                         .monospacedDigit()
                         .foregroundStyle(Paper.pencil)
+                        .opacity(bar == nil ? 1 : 0.7)   // 有对比时上次的淡一点，今天的更显眼
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .frame(width: histW + 10)
                     // 今天：钢笔蓝手写
@@ -598,10 +660,10 @@ struct EntryView: View {
                         if let cfg = store.plateCfg[name] {
                             plateSteppers(x, s, cfg, t)
                         } else {
-                            cellField(prevHint(prev, si, \.w, WU.s), setBinding(x, s.id, \.w), WriteCell(ex: x.wrappedValue.id, set: s.id, weight: true), ink: InkStore.has(s.inkW))
+                            cellField(prevHint(prev, si, \.w, WU.s), setBinding(x, s.id, \.w), WriteCell(ex: x.wrappedValue.id, set: s.id, weight: true), ink: InkStore.has(s.inkW), tint: tint)
                         }
                         Text("×").font(Paper.hand(18)).foregroundStyle(Paper.ink.opacity(0.6))
-                        cellField(prevHint(prev, si, \.r, "次"), setBinding(x, s.id, \.r), WriteCell(ex: x.wrappedValue.id, set: s.id, weight: false), ink: InkStore.has(s.inkR))
+                        cellField(prevHint(prev, si, \.r, "次"), setBinding(x, s.id, \.r), WriteCell(ex: x.wrappedValue.id, set: s.id, weight: false), ink: InkStore.has(s.inkR), tint: tint)
                             .frame(maxWidth: store.plateCfg[name] != nil ? 50 : .infinity)
                     }
                     .frame(maxWidth: .infinity)
@@ -614,6 +676,15 @@ struct EntryView: View {
                 }
                 .padding(.leading, 6).padding(.trailing, 8)
                 .frame(minHeight: 48)
+                .background {
+                    if let bar, first || d?.1 != .same {
+                        LinearGradient(colors: [bar.opacity(first ? 0.10 : 0.14), bar.opacity(0)], startPoint: .leading, endPoint: UnitPoint(x: 0.6, y: 0.5))
+                    }
+                }
+                .overlay(alignment: .leading) {
+                    if let bar { Capsule().fill(bar).frame(width: 4).padding(.vertical, 7) }
+                }
+                .animation(.snappy, value: d?.0)
                 .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
                 .overlay(alignment: .leading) { Rectangle().fill(Paper.margin).frame(width: 1.5).padding(.leading, labelW + 6) }
     }
@@ -756,8 +827,10 @@ struct EntryView: View {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
         let cardio = Parts.of(n) == "有氧"
+        var x = Exercise(name: n, sets: (0..<(cardio ? 1 : max(1, sets))).map { _ in SetRow() })
+        x.setup = lastSetup(n)   // 器械设置照上次的带过来
         withAnimation {
-            workout.exercises.append(Exercise(name: n, sets: (0..<(cardio ? 1 : max(1, sets))).map { _ in SetRow() }))
+            workout.exercises.append(x)
         }
         Haptic.tap()
     }
