@@ -219,10 +219,10 @@ enum Reminders {
     }
 }
 
-// MARK: 赛事页：国内 / 全球职业赛 / 我追的，左右滑动切换
+// MARK: 赛事页：国内 / 全球职业赛 / 我追的 / 已结束 / 热门视频，左右滑动切换
 struct RacesView: View {
     @State private var tab = 0
-    private let tabs = ["国内", "全球", "我追的", "已结束"]
+    private let tabs = ["国内", "全球", "我追的", "已结束", "热门视频"]
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -237,6 +237,7 @@ struct RacesView: View {
                     RaceList(region: "world").tag(1)
                     RaceList(onlyFollowed: true).tag(2)
                     RaceList(past: true).tag(3)
+                    DouyinRankView().tag(4)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
             }
