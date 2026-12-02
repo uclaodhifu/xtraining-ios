@@ -40,6 +40,7 @@ struct DouyinVideo: Codable, Identifiable, Hashable {
     var url: String?
     var videoId: String?    // 抖音视频数字 ID（可直达抖音 App 视频播放页）
     var cover: String?      // 可选封面图 URL（没填时自动显示分类渐变封面卡）
+    var creatorAvatar: String? // 可选博主头像 URL（缓存到 events.linshan.cloud/avatars/）
     var creatorLink: String?
     var likes: Int
     var collects: Int
@@ -503,8 +504,23 @@ struct DouyinRankView: View {
     private func follow(_ v: DouyinVideo) {
         guard !cs.list.contains(where: { $0.name == v.creator }) else { return }
         Haptic.success()
+        let newCreator = Creator(name: v.creator, note: v.creatorTag ?? v.category, link: v.creatorLink ?? v.creator)
         withAnimation(.snappy) {
-            cs.list.append(Creator(name: v.creator, note: v.creatorTag ?? v.category, link: v.creatorLink ?? v.creator))
+            cs.list.append(newCreator)
+        }
+        if let url = EventsCDN.rewriteCoverURL(v.creatorAvatar) {
+            let cid = newCreator.id
+            Task {
+                if let (data, resp) = try? await URLSession.shared.data(from: url),
+                   (resp as? HTTPURLResponse)?.statusCode == 200,
+                   UIImage(data: data) != nil {
+                    await MainActor.run {
+                        if let i = cs.list.firstIndex(where: { $0.id == cid }), cs.list[i].avatar == nil {
+                            cs.list[i].avatar = data
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -622,8 +638,8 @@ private struct DouyinRankRow: View {
     private var creatorRow: some View {
         HStack(spacing: 5) {
             Button(action: onOpenCreator) {
-                HStack(spacing: 4) {
-                    CreatorAvatar(c: Creator(name: video.creator, link: video.creatorLink ?? video.creator, avatar: creatorAvatar), size: 18)
+                HStack(spacing: 5) {
+                    DouyinCreatorAvatar(name: video.creator, localData: creatorAvatar, remoteURL: video.creatorAvatar, size: 20)
                     Text(video.creator)
                         .font(.caption.bold())
                         .foregroundStyle(.primary)
@@ -674,6 +690,46 @@ private struct DouyinRankRow: View {
                 .monospacedDigit()
         }
         .foregroundStyle(active ? Brand.pink : .secondary)
+    }
+}
+
+// MARK: 博主头像（优先本地头像 → 云端缓存头像 → 首字母渐变圆）
+
+private struct DouyinCreatorAvatar: View {
+    let name: String
+    let localData: Data?
+    let remoteURL: String?
+    var size: CGFloat = 20
+
+    var body: some View {
+        if let d = localData, let ui = UIImage(data: d) {
+            Image(uiImage: ui)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+        } else if let url = EventsCDN.rewriteCoverURL(remoteURL) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let img):
+                    img.resizable().scaledToFill()
+                default:
+                    fallback
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(Circle())
+        } else {
+            fallback
+        }
+    }
+
+    private var fallback: some View {
+        Text(String(name.prefix(1)))
+            .font(.system(size: size * 0.52, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Brand.gradient, in: Circle())
     }
 }
 
