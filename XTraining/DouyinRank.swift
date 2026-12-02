@@ -38,6 +38,7 @@ struct DouyinVideo: Codable, Identifiable, Hashable {
     var boards: [String]?   // 归属哪些自定义榜单 id；未填时按 weekly 兼容
     var weekly: Bool?
     var url: String?
+    var videoId: String?    // 抖音视频数字 ID（可直达抖音 App 视频播放页）
     var cover: String?      // 可选封面图 URL（没填时自动显示分类渐变封面卡）
     var creatorLink: String?
     var likes: Int
@@ -176,9 +177,74 @@ final class DouyinRankFeed: ObservableObject {
     }
 }
 
-// 打开抖音视频：有直链直接打开（装了抖音会跳 App），否则在抖音搜「博主 + 标题关键词」
-private func openDouyinVideo(_ v: DouyinVideo, _ openURL: OpenURLAction) {
-    if let raw = v.url?.trimmingCharacters(in: .whitespacesAndNewlines), raw.hasPrefix("http"), let u = URL(string: raw) {
+// MARK: 抖音视频直达解析（优先用 snssdk1128://aweme/detail/<id> 直接进视频播放页）
+
+enum DouyinLinkResolver {
+    static func extractVideoID(from urlString: String) -> String? {
+        let patterns = [
+            #"/(?:video|note|share/video)/(\d{15,22})"#,
+            #"[?&](?:modal_id|item_ids|aweme_id)=(\d{15,22})"#
+        ]
+        for p in patterns {
+            if let r = try? NSRegularExpression(pattern: p),
+               let m = r.firstMatch(in: urlString, range: NSRange(urlString.startIndex..., in: urlString)),
+               let g = Range(m.range(at: 1), in: urlString) {
+                return String(urlString[g])
+            }
+        }
+        return nil
+    }
+
+    // 跟随 v.douyin.com 短链重定向拿到真实 URL 里的视频 ID（只读 Location，不下载网页）
+    static func resolveVideoID(from rawURL: String) async -> String? {
+        if let id = extractVideoID(from: rawURL) { return id }
+        guard let url = URL(string: rawURL), rawURL.contains("douyin.com") else { return nil }
+        final class RedirectCatcher: NSObject, URLSessionTaskDelegate {
+            var foundID: String?
+            func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+                if let next = request.url?.absoluteString, let id = DouyinLinkResolver.extractVideoID(from: next) {
+                    foundID = id
+                    completionHandler(nil)
+                    return
+                }
+                completionHandler(request)
+            }
+        }
+        let catcher = RedirectCatcher()
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 2.5
+        config.timeoutIntervalForResource = 2.5
+        let session = URLSession(configuration: config, delegate: catcher, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        var req = URLRequest(url: url)
+        req.httpMethod = "HEAD"
+        if let (_, resp) = try? await session.data(for: req),
+           let finalStr = resp.url?.absoluteString,
+           let id = extractVideoID(from: finalStr) {
+            return id
+        }
+        return catcher.foundID
+    }
+}
+
+@MainActor
+private func openDouyinVideo(_ v: DouyinVideo, _ openURL: OpenURLAction) async {
+    let rawURL = v.url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    var vid = v.videoId?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if (vid == nil || vid!.isEmpty), rawURL.hasPrefix("http") {
+        vid = await DouyinLinkResolver.resolveVideoID(from: rawURL)
+    }
+    if let vid, !vid.isEmpty {
+        if let app = URL(string: "snssdk1128://aweme/detail/\(vid)"), UIApplication.shared.canOpenURL(app) {
+            openURL(app)
+            return
+        }
+        if let web = URL(string: "https://www.douyin.com/video/\(vid)") {
+            openURL(web)
+            return
+        }
+    }
+    if rawURL.hasPrefix("http"), let u = URL(string: rawURL) {
         openURL(u)
         return
     }
@@ -235,7 +301,7 @@ struct DouyinRankView: View {
                                 creatorAvatar: cs.list.first { $0.name == video.creator }?.avatar,
                                 onPlay: {
                                     Haptic.tap()
-                                    openDouyinVideo(video, openURL)
+                                    Task { await openDouyinVideo(video, openURL) }
                                 },
                                 onOpenCreator: {
                                     Haptic.tap()

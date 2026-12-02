@@ -43,4 +43,20 @@ final class DouyinRankTests: XCTestCase {
         XCTAssertEqual(DouyinRankLogic.formatCount(128_400), "12.8万")
         XCTAssertEqual(DouyinRankLogic.formatCount(100_000_000), "1亿")
     }
+
+    func testExtractVideoID() {
+        XCTAssertEqual(
+            DouyinLinkResolver.extractVideoID(from: "https://www.douyin.com/video/7412345678901234567"),
+            "7412345678901234567"
+        )
+        XCTAssertEqual(
+            DouyinLinkResolver.extractVideoID(from: "https://www.iesdouyin.com/share/video/7412345678901234567/?region=CN"),
+            "7412345678901234567"
+        )
+        XCTAssertEqual(
+            DouyinLinkResolver.extractVideoID(from: "https://www.douyin.com/user/MS4w?modal_id=7412345678901234567"),
+            "7412345678901234567"
+        )
+        XCTAssertNil(DouyinLinkResolver.extractVideoID(from: "https://v.douyin.com/abcDEF/"))
+    }
 }
