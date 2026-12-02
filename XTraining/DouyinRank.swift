@@ -257,6 +257,21 @@ private func openDouyinVideo(_ v: DouyinVideo, _ openURL: OpenURLAction) async {
     }
 }
 
+// MARK: 底部独立「热门」页面
+
+struct DouyinRankPage: View {
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                CreatorStrip()
+                DouyinRankView()
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("热门视频")
+        }
+    }
+}
+
 // MARK: 榜单主视图
 
 struct DouyinRankView: View {
