@@ -136,11 +136,47 @@ enum DouyinRankLogic {
     }
 }
 
-// MARK: 联网拉取与本地缓存（数据源：xtraining-events / Vercel）
+// MARK: 多线路国内直连（优先国内可用 CDN 镜像，自动记住最快线路并同步用于封面图）
+
+enum EventsCDN {
+    static let bases: [String] = [
+        "https://fastly.jsdelivr.net/gh/uclaodhifu/xtraining-events@main/public",
+        "https://testingcf.jsdelivr.net/gh/uclaodhifu/xtraining-events@main/public",
+        "https://cdn.jsdelivr.net/gh/uclaodhifu/xtraining-events@main/public",
+        "https://events.linshan.cloud",
+        "https://xtraining-events.vercel.app",
+    ]
+    static var activeBase: String = bases[0]
+
+    static func fetch(_ path: String) async -> Data? {
+        let p = path.hasPrefix("/") ? path : "/\(path)"
+        let ordered = [activeBase] + bases.filter { $0 != activeBase }
+        for base in ordered {
+            guard let u = URL(string: base + p) else { continue }
+            var req = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            if let (data, resp) = try? await URLSession.shared.data(for: req),
+               (resp as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty {
+                activeBase = base
+                return data
+            }
+        }
+        return nil
+    }
+
+    static func rewriteCoverURL(_ raw: String?) -> URL? {
+        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), s.hasPrefix("http") else { return nil }
+        if let r = s.range(of: "https://xtraining-events.vercel.app") {
+            return URL(string: activeBase + s[r.upperBound...])
+        }
+        return URL(string: s)
+    }
+}
+
+// MARK: 联网拉取与本地缓存（数据源：xtraining-events）
 
 final class DouyinRankFeed: ObservableObject {
     static let shared = DouyinRankFeed()
-    static let url = URL(string: "https://xtraining-events.vercel.app/douyin-rank.json")!
     private static let cacheKey = "xt.douyinRankCache"
 
     @Published private(set) var boards: [DouyinBoardConfig] = DouyinBoardConfig.defaults()
@@ -165,10 +201,7 @@ final class DouyinRankFeed: ObservableObject {
     }
 
     func refresh() async {
-        var req = URLRequest(url: Self.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
+        guard let data = await EventsCDN.fetch("/douyin-rank.json"),
               let p = try? JSONDecoder().decode(DouyinRankPayload.self, from: data), !p.items.isEmpty else { return }
         UserDefaults.standard.set(data, forKey: Self.cacheKey)
         await MainActor.run {
@@ -670,8 +703,7 @@ private struct DouyinCoverView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         ZStack {
-            if let raw = video.cover?.trimmingCharacters(in: .whitespacesAndNewlines),
-               raw.hasPrefix("http"), let url = URL(string: raw) {
+            if let url = EventsCDN.rewriteCoverURL(video.cover) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let img):
