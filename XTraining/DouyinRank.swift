@@ -140,10 +140,10 @@ enum DouyinRankLogic {
 
 enum EventsCDN {
     static let bases: [String] = [
+        "https://events.linshan.cloud",
         "https://fastly.jsdelivr.net/gh/uclaodhifu/xtraining-events@main/public",
         "https://testingcf.jsdelivr.net/gh/uclaodhifu/xtraining-events@main/public",
         "https://cdn.jsdelivr.net/gh/uclaodhifu/xtraining-events@main/public",
-        "https://events.linshan.cloud",
         "https://xtraining-events.vercel.app",
     ]
     static var activeBase: String = bases[0]
@@ -166,8 +166,10 @@ enum EventsCDN {
 
     static func rewriteCoverURL(_ raw: String?) -> URL? {
         guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), s.hasPrefix("http") else { return nil }
-        if let r = s.range(of: "https://xtraining-events.vercel.app") {
-            return URL(string: activeBase + s[r.upperBound...])
+        for prefix in ["https://xtraining-events.vercel.app", "https://events.linshan.cloud"] {
+            if let r = s.range(of: prefix) {
+                return URL(string: activeBase + s[r.upperBound...])
+            }
         }
         return URL(string: s)
     }
