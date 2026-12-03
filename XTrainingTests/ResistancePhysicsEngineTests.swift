@@ -432,7 +432,8 @@ final class ResistancePhysicsEngineTests: XCTestCase {
         XCTAssertEqual(r.endIsManual, true)
         XCTAssertEqual(r.endTime ?? -1, targetTime, accuracy: 1e-6)
         XCTAssertEqual(r.endAngleDeg ?? 0, -45, accuracy: 3)
-        XCTAssertEqual(r.rotationDeg ?? 0, 45, accuracy: 3)
+        // 自由重量起点 theta0 取前 3 帧中位数（-85.5°），到第 10 帧 -45° 转过约 40.5°
+        XCTAssertEqual(r.rotationDeg ?? 0, 40.5, accuracy: 2)
     }
 
     func testLegacyResultJSONWithoutEndFieldsStillDecodes() throws {
