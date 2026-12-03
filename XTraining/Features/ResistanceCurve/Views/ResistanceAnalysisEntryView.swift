@@ -214,7 +214,7 @@ struct ResistanceCurveFlow: View {
 
     private var title: String {
         switch model.step {
-        case .entry: return "阻力曲线"
+        case .entry: return "深究自身阻力曲线"
         case .anchors: return "在第一帧上标点"
         case .analyzing: return "正在分析"
         case .result: return "分析结果"
@@ -249,9 +249,13 @@ struct ResistanceAnalysisEntryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("全部在手机上算，视频不上传").font(.subheadline).foregroundStyle(.secondary)
+                Text("录一段你在这台机器上的动作，看看你和它合不合适")
+                    .font(.subheadline).foregroundStyle(.secondary)
                 videoSection
-                if model.videoURL == nil { LevelIndicator(level: level) }
+                if model.videoURL == nil {
+                    whatItTellsCard
+                    LevelIndicator(level: level)
+                }
                 Text("这是什么器械？").font(.headline).padding(.top, 4)
                 ForEach(EquipmentModality.allCases) { m in modeRow(m) }
                 recognizeRow
@@ -269,6 +273,11 @@ struct ResistanceAnalysisEntryView: View {
                 .disabled(!model.canContinue)
                 Text("第一帧 = 动作开始。手机放稳，从侧面拍，录完整的 2~3 次。")
                     .font(.caption).foregroundStyle(.tertiary)
+                Text("全部在手机上算，视频不上传")
+                    .font(.caption).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 2)
             }
             .padding(16)
         }
@@ -331,6 +340,36 @@ struct ResistanceAnalysisEntryView: View {
                 }
             }
         }
+    }
+
+    private var whatItTellsCard: some View {
+        let items = [
+            "这台机器哪里最重，和你哪里最有力对不对得上",
+            "你的动作幅度有没有用满",
+            "座椅、站位怎么调更合适"
+        ]
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("会告诉你")
+                .font(.footnote.bold())
+                .foregroundStyle(.secondary)
+            ForEach(Array(items.enumerated()), id: \.offset) { idx, text in
+                HStack(alignment: .top, spacing: 8) {
+                    Text("\(idx + 1)")
+                        .font(.caption2.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Color(hex: 0x2f9e44)))
+                    Text(text)
+                        .font(.footnote)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
     }
 
     private func icon(_ m: EquipmentModality) -> String {

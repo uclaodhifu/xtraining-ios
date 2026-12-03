@@ -486,7 +486,7 @@ private struct CurveCard: View {
             HStack {
                 Text("阻力曲线").font(.title3.bold()); Spacer()
                 Button { record = true } label: {
-                    Label("录动作测", systemImage: "video.fill").font(.caption.bold())
+                    Label("深究阻力曲线", systemImage: "video.fill").font(.caption.bold())
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(Color(hex: 0xe8590c).opacity(0.14), in: Capsule()).foregroundStyle(Color(hex: 0xe8590c))
                 }
@@ -529,7 +529,7 @@ private struct CurveCard: View {
                         }
                     }
                 }
-                Text(uniq.isEmpty ? "按动作类型估算 · 点右上角录一段动作，算出真实曲线" : "录过的动作按你录的曲线算，其他按动作类型估算").font(.caption2).foregroundStyle(.tertiary)
+                Text(uniq.isEmpty ? "按动作类型估算 · 点右上角录一段动作，看你和机器合不合适" : "录过的动作按你录的曲线算，其他按动作类型估算").font(.caption2).foregroundStyle(.tertiary)
             }
         }
         .card()
