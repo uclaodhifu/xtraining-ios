@@ -311,15 +311,17 @@ enum LinkageDetector {
         }
 
         var clusters: [Cluster] = []
-        let mergeDist = max(12.0, shortSide * 0.22)
+        let mergeDist = max(12.0, shortSide * 0.18)
 
         for (fi, bodies) in frameBodies.enumerated() {
             let totalMov = max(1, (totalMovingPerFrame != nil && fi < totalMovingPerFrame!.count)
                                ? totalMovingPerFrame![fi]
                                : bodies.reduce(0) { $0 + $1.inlierIndices.count })
+            var usedClusters = Set<Int>()
             for b in bodies {
                 let ratio = min(1.0, Double(b.inlierIndices.count) / Double(totalMov))
-                if let matchIdx = clusters.indices.min(by: {
+                let available = clusters.indices.filter { !usedClusters.contains($0) }
+                if let matchIdx = available.min(by: {
                     hypot(Double(clusters[$0].centroids.last!.x - b.centroid.x),
                           Double(clusters[$0].centroids.last!.y - b.centroid.y)) <
                     hypot(Double(clusters[$1].centroids.last!.x - b.centroid.x),
@@ -329,8 +331,11 @@ enum LinkageDetector {
                     clusters[matchIdx].centers.append(b.center)
                     clusters[matchIdx].centroids.append(b.centroid)
                     clusters[matchIdx].inlierRatios.append(ratio)
+                    usedClusters.insert(matchIdx)
                 } else {
+                    let newIdx = clusters.count
                     clusters.append(Cluster(centers: [b.center], centroids: [b.centroid], inlierRatios: [ratio]))
+                    usedClusters.insert(newIdx)
                 }
             }
         }
