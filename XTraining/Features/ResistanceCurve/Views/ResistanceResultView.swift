@@ -20,6 +20,7 @@ struct ResistanceResultView: View {
                                 .padding(12).background(card)
                         }
                     } else {
+                        fitSection(r)
                         conclusion(r)
                         if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
                             ResistanceOverlayView(result: r, image: img,
@@ -90,6 +91,38 @@ struct ResistanceResultView: View {
             }
         }
         .padding(16).background(card)
+    }
+
+    // MARK: 合不合适
+
+    @ViewBuilder
+    private func fitSection(_ r: ResistanceAnalysisResult) -> some View {
+        if let fit = ResistanceFitEvaluator.evaluate(r, muscleTitle: model.effectiveMuscle?.title) {
+            ResistanceFitCard(fit: fit, machineName: model.name)
+        } else if r.lengthenedMatch == nil {
+            Button {
+                model.step = .entry
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "figure.strengthtraining.traditional")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(resistanceAccent)
+                    Text("选一下主要练哪块肌肉，才能判断你和这台机器合不合适")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.bold())
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(card)
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     // MARK: 结论
@@ -386,5 +419,129 @@ struct ResistanceCurveChart: View {
                 .frame(width: 18, height: 4)
             Text(text).font(.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// 结果页顶部「你和这台机器合不合适」卡：分数圆环 + 结论 + 三条理由 + 怎么调
+struct ResistanceFitCard: View {
+    let fit: ResistanceFit
+    var machineName: String = ""
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var ringProgress: Double = 0
+
+    private var levelColor: Color {
+        switch fit.level {
+        case .good: return Color(hex: 0x2f9e44)
+        case .ok: return Color(hex: 0xf59f00)
+        case .poor: return colorScheme == .dark ? Color(hex: 0xff6b6b) : Color(hex: 0xe03131)
+        }
+    }
+
+    private var tipTextColor: Color {
+        switch fit.level {
+        case .good: return Color(hex: 0x2f9e44)
+        case .ok: return colorScheme == .dark ? Color(hex: 0xf59f00) : Color(hex: 0xa34700)
+        case .poor: return colorScheme == .dark ? Color(hex: 0xff6b6b) : Color(hex: 0xe03131)
+        }
+    }
+
+    private func markColor(_ mark: ResistanceFit.Mark) -> Color {
+        switch mark {
+        case .pass: return Color(hex: 0x2f9e44)
+        case .warn: return Color(hex: 0xf59f00)
+        case .fail: return colorScheme == .dark ? Color(hex: 0xff6b6b) : Color(hex: 0xe03131)
+        }
+    }
+
+    private func markSymbol(_ mark: ResistanceFit.Mark) -> String {
+        switch mark {
+        case .pass: return "checkmark"
+        case .warn: return "exclamationmark"
+        case .fail: return "xmark"
+        }
+    }
+
+    private var machineTitle: String {
+        let trimmed = machineName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "这台机器" : "这台\(trimmed)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .stroke(Color(.tertiarySystemFill), lineWidth: 9)
+                    Circle()
+                        .trim(from: 0, to: ringProgress)
+                        .stroke(levelColor, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(fit.score)")
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                }
+                .frame(width: 84, height: 84)
+                .onAppear {
+                    ringProgress = 0
+                    withAnimation(.easeOut(duration: 0.6)) {
+                        ringProgress = Double(fit.score) / 100
+                    }
+                }
+                .onChange(of: fit.score) { _, newValue in
+                    withAnimation(.easeOut(duration: 0.6)) {
+                        ringProgress = Double(newValue) / 100
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("你和\(machineTitle)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(fit.headline)
+                        .font(.system(size: 24, weight: .heavy))
+                        .foregroundStyle(levelColor)
+                    Text(fit.subline)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(fit.reasons.enumerated()), id: \.offset) { _, reason in
+                    HStack(alignment: .top, spacing: 10) {
+                        ZStack {
+                            Circle()
+                                .fill(markColor(reason.mark))
+                            Image(systemName: markSymbol(reason.mark))
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(width: 24, height: 24)
+
+                        (Text(reason.title).bold() + Text("：") + Text(reason.detail))
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            (Text("怎么调：").bold() + Text(fit.tip))
+                .font(.footnote)
+                .foregroundStyle(tipTextColor)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(levelColor.opacity(0.14))
+                )
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
     }
 }
