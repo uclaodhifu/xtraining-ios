@@ -15,6 +15,11 @@ struct GymRef: Codable, Hashable {
     var lon: Double
 }
 
+// 今天的训练（打卡地球上点小人看）
+struct TodayEx: Codable, Hashable { var n: String; var plan: Int; var done: Int; var top: String? = nil }
+struct TodayItem: Codable, Hashable { var gym: String; var level: Int; var t: Double; var ex: [TodayEx] }
+struct TodayResp: Codable { var ok: Bool; var item: TodayItem? }
+
 struct GymPerson: Codable, Hashable {
     var uid: String
     var nick: String
@@ -108,6 +113,20 @@ enum GymAPI {
     static func avatar(uid: String, jpg: Data) async -> Bool {
         await call(req("avatar?uid=\(uid)", method: "POST", body: jpg, type: "image/jpeg", timeout: 40)) != nil
     }
+    // 「看 TA 今天练什么」：上传自己今天的训练（按公开档位），读别人的
+    static func shareToday(uid: String, gym: String, level: Int, ex: [TodayEx]) async -> Bool {
+        let arr: [[String: Any]] = ex.map { x in
+            var d: [String: Any] = ["n": x.n, "plan": x.plan, "done": x.done]
+            if let t = x.top { d["top"] = t }
+            return d
+        }
+        return await call(req("today", method: "POST", json: ["uid": uid, "gym": gym, "level": level, "ex": arr])) != nil
+    }
+    static func today(uid: String) async -> TodayItem?? {
+        guard let d = await send(req("today?uid=\(uid)", timeout: 12)),
+              let r = try? JSONDecoder().decode(TodayResp.self, from: d), r.ok else { return nil }
+        return .some(r.item)
+    }
     static func photo(gym: String, uid: String, jpg: Data) async -> Bool {
         await call(req("photo?gym=\(gym)&uid=\(uid)", method: "POST", body: jpg, type: "image/jpeg", timeout: 40)) != nil
     }
@@ -133,7 +152,12 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     // 公开到打卡地球（第一次打卡时问，默认打开）
     var isPublic: Bool {
         get { ud.object(forKey: "xt.gymPublic") as? Bool ?? true }
-        set { ud.set(newValue, forKey: "xt.gymPublic"); objectWillChange.send() }
+        set { ud.set(newValue, forKey: "xt.gymPublic"); objectWillChange.send(); reshareToday() }
+    }
+    // 训练公开档位：1 只公开部位 2 公开动作 3 公开动作和重量（不公开 = isPublic 关掉）
+    var shareLevel: Int {
+        get { ud.object(forKey: "xt.shareLevel") as? Int ?? 1 }
+        set { ud.set(newValue, forKey: "xt.shareLevel"); objectWillChange.send(); reshareToday() }
     }
     var lastGym: GymRef? {
         get { ud.data(forKey: "xt.lastGym").flatMap { try? JSONDecoder().decode(GymRef.self, from: $0) } }
@@ -241,6 +265,41 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         Task { await flush() }
     }
 
+    // 保存训练时：把今天的动作按公开档位传上去（体重从不上传）；隔天的不传
+    func shareToday(_ w: Workout) {
+        guard w.date == Day.today, w.gym != nil else { return }
+        if let d = try? JSONEncoder().encode(w) { ud.set(d, forKey: "xt.todayWorkout") }
+        reshareToday()
+    }
+    // 改了公开设置：马上按新档位重传（档位降低时服务器会删掉多余的内容）
+    func reshareToday() {
+        guard let d = ud.data(forKey: "xt.todayWorkout"), let w = try? JSONDecoder().decode(Workout.self, from: d),
+              w.date == Day.today, let g = w.gym else { return }
+        let level = isPublic ? shareLevel : 1
+        let ex = Self.todayEx(w, level: level), uid = uid
+        Task {
+            // 新建的健身房要等打卡流程拿到 id；拿不到也照样传（gym 为空不影响看）
+            let gid = g.id.isEmpty ? (lastGym?.name == g.name ? lastGym?.id ?? "" : "") : g.id
+            _ = await GymAPI.shareToday(uid: uid, gym: gid, level: level, ex: ex)
+        }
+    }
+    static func todayEx(_ w: Workout, level: Int) -> [TodayEx] {
+        guard level >= 2 else { return [] }
+        return w.exercises.filter { !$0.name.isEmpty }.prefix(30).map { x in
+            let done = x.sets.filter { !$0.r.isEmpty || (x.isCardio && !$0.min.isEmpty) }
+            var top: String? = nil
+            if level >= 3 && !done.isEmpty {
+                if x.isCardio {
+                    let m = done.reduce(0) { $0 + (Double($1.min) ?? 0) }
+                    if m > 0 { top = "\(Int(m)) 分钟" }
+                } else if let b = done.max(by: { $0.weight < $1.weight }) {
+                    top = b.weight > 0 ? "\(b.w)kg × \(b.r)" : "\(b.r) 次"
+                }
+            }
+            return TodayEx(n: x.name, plan: x.isCardio ? 1 : max(x.sets.count, done.count), done: x.isCardio ? (done.isEmpty ? 0 : 1) : done.count, top: top)
+        }
+    }
+
     private var flushing = false
     func flush() async {
         guard !flushing else { return }
@@ -257,6 +316,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
             sent.insert(item["key"] ?? "")
         }
         if !queue.isEmpty { return }
+        reshareToday()   // 新建的健身房拿到 id 了，今天的训练也带上
         // 打完卡刷新一下地球
         if let (w, d) = await GymAPI.world() { world = w; ud.set(d, forKey: "xt.gymWorld") }
     }

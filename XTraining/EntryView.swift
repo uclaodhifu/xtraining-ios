@@ -820,6 +820,7 @@ struct EntryView: View {
         // 选了健身房：打卡到地球（公开才传，只传当天的）
         if let g = workout.gym {
             GymStore.shared.checkin(workoutID: workout.id, gym: g, parts: workout.parts, date: workout.date)
+            GymStore.shared.shareToday(workout)
         }
     }
 
