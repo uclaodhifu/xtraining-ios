@@ -2,9 +2,10 @@ import SwiftUI
 import CoreGraphics
 
 /// 「AI 连杆识别」结果确认页：
-/// 1) 顶部开始帧 / 拉到底帧左右对比（固定转轴 + 挂片移动 + 杆转动线）
-/// 2) 大号开始帧（可双指放大，半透明分色涂色 + 编号黑底彩字标签 + 圆点可拖动修正）
-/// 3) 杆列表（色块 + 名称 + 把握%）+ 判断结论 + 「我来改」/「对，开始分析」
+/// 1) 顶部提示条（录屏 / 手晃提示）与识别失败兜底卡片
+/// 2) 开始帧 / 拉到底帧左右对比（同一份结果：开始/结束各自画在该帧真实位置）
+/// 3) 大号开始帧（可双指放大 + 「看一下 AI 怎么找的」位移箭头开关 + 半透明涂色 + 拖动圆点修正）
+/// 4) 杆列表（色块 + 名称 + 把握%）+ 判断结论 + 「我来改」/「对，开始分析」
 struct AILinkageResultView: View {
     @ObservedObject var model: ResistanceFlowModel
 
@@ -13,7 +14,9 @@ struct AILinkageResultView: View {
     @State private var handleJoint: CGPoint?
     @State private var plateJoint: CGPoint?
     @State private var plateCenter: CGPoint?
+    @State private var plateEnd: CGPoint?
 
+    @State private var showFlowArrows = false
     @State private var zoomScale: CGFloat = 1.0
     @State private var lastZoomScale: CGFloat = 1.0
     @State private var draggingHandle: DragHandle?
@@ -31,44 +34,53 @@ struct AILinkageResultView: View {
         ScrollView {
             if let res = model.aiResult {
                 VStack(alignment: .leading, spacing: 14) {
-                    // 1. 开始 vs 拉到底左右对比
-                    if let sImg = res.startImage ?? model.firstFrame {
-                        comparisonCard(res, startImg: sImg, endImg: res.endImage ?? sImg)
+                    // 0. 录屏 / 手晃等友好提示
+                    if !res.warningMessages.isEmpty {
+                        warningCard(res.warningMessages)
                     }
 
-                    // 2. 大号开始帧（可双指放大 + 拖动圆点修正）
-                    if let sImg = res.startImage ?? model.firstFrame {
-                        annotatedStartCard(res, image: sImg)
-                    }
-
-                    // 3. 找到 N 根会动的杆 + 列表 + 判断
-                    summaryCard(res)
-
-                    // 4. 底部操作按钮
-                    HStack(spacing: 10) {
-                        Button {
-                            model.editAILinkageManually(updatedResult(from: res))
-                        } label: {
-                            Text("我来改")
-                                .font(.subheadline.bold())
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 48)
-                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)))
-                                .foregroundStyle(.primary)
+                    if res.links.isEmpty || res.kind == .unrecognized {
+                        unrecognizedCard(res)
+                    } else {
+                        // 1. 开始 vs 拉到底左右对比（与下面大图同一份结果）
+                        if let sImg = res.startImage ?? model.firstFrame {
+                            comparisonCard(res, startImg: sImg, endImg: res.endImage ?? sImg)
                         }
-                        .buttonStyle(.plain)
 
-                        Button {
-                            model.acceptAILinkage(updatedResult(from: res))
-                        } label: {
-                            Text("对，开始分析")
-                                .font(.subheadline.bold())
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 48)
-                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(resistanceAccent))
-                                .foregroundStyle(.white)
+                        // 2. 大号开始帧（可双指放大 + 位移箭头开关 + 拖动圆点修正）
+                        if let sImg = res.startImage ?? model.firstFrame {
+                            annotatedStartCard(res, image: sImg)
                         }
-                        .buttonStyle(.plain)
+
+                        // 3. 找到 N 根会动的杆 + 列表 + 判断
+                        summaryCard(res)
+
+                        // 4. 底部操作按钮
+                        HStack(spacing: 10) {
+                            Button {
+                                model.editAILinkageManually(updatedResult(from: res))
+                            } label: {
+                                Text("我来改")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 48)
+                                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)))
+                                    .foregroundStyle(.primary)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                model.acceptAILinkage(updatedResult(from: res))
+                            } label: {
+                                Text("对，开始分析")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 48)
+                                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(resistanceAccent))
+                                    .foregroundStyle(.white)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
                 .padding(16)
@@ -82,29 +94,120 @@ struct AILinkageResultView: View {
                 handleJoint = res.handleJointVision
                 plateJoint = res.plateJointVision
                 plateCenter = res.plateCenterVision
+                plateEnd = res.plateEndVision
             }
         }
     }
 
-    // MARK: 1. 开始 vs 拉到底对比卡
+    // MARK: 0. 提示卡片 & 未识别兜底
+
+    private func warningCard(_ messages: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(messages, id: \.self) { msg in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(resistanceAccent)
+                        .padding(.top, 2)
+                    Text(msg)
+                        .font(.footnote)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(resistanceAccent.opacity(0.12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(resistanceAccent.opacity(0.35), lineWidth: 1)
+                )
+        )
+    }
+
+    private func unrecognizedCard(_ res: AILinkageResult) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let sImg = res.startImage ?? model.firstFrame {
+                Image(decorative: sImg, scale: 1)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .frame(maxHeight: 220)
+                    .background(Color(hex: 0x1d2025))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles.slash")
+                    .foregroundStyle(resistanceAccent)
+                Text("没认出来")
+                    .font(.headline)
+            }
+
+            Text(res.unrecognizedMessage ?? LinkageDetector.defaultUnrecognizedMessage)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 10) {
+                Button {
+                    model.back()
+                } label: {
+                    Text("重选视频")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)))
+                        .foregroundStyle(.primary)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    model.editAILinkageManually(updatedResult(from: res))
+                } label: {
+                    Text("我去点一下挂片")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(resistanceAccent))
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+    }
+
+    // MARK: 1. 开始 vs 拉到底对比卡（同一份结果：开始/结束按真实位置画）
 
     private func comparisonCard(_ res: AILinkageResult, startImg: CGImage, endImg: CGImage) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let primaryLink = res.links.first(where: { $0.role == .plateArm }) ?? res.links.first
+        let activePivot = platePivot ?? handlePivot ?? primaryLink?.pivotVision
+        let startEndPt = plateCenter ?? primaryLink?.startLineEndVision
+        let endEndPt = plateEnd ?? primaryLink?.endLineEndVision
+
+        return VStack(alignment: .leading, spacing: 8) {
             Text("开始 vs 拉到底对比")
                 .font(.headline)
             HStack(spacing: 8) {
                 compareFrame(
                     title: "开始（手在前，挂片在下）",
                     image: startImg,
-                    pivot: platePivot ?? handlePivot,
-                    plate: plateCenter,
+                    pivot: activePivot,
+                    plate: startEndPt,
+                    hasPlate: plateCenter != nil,
                     isEnd: false
                 )
                 compareFrame(
                     title: "拉到底（手在后，挂片升高）",
                     image: endImg,
-                    pivot: platePivot ?? handlePivot,
-                    plate: plateCenter.map { CGPoint(x: min(0.95, $0.x + 0.04), y: min(0.95, $0.y + 0.12)) },
+                    pivot: activePivot,
+                    plate: endEndPt,
+                    hasPlate: plateEnd != nil,
                     isEnd: true
                 )
             }
@@ -113,7 +216,7 @@ struct AILinkageResultView: View {
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
     }
 
-    private func compareFrame(title: String, image: CGImage, pivot: CGPoint?, plate: CGPoint?, isEnd: Bool) -> some View {
+    private func compareFrame(title: String, image: CGImage, pivot: CGPoint?, plate: CGPoint?, hasPlate: Bool, isEnd: Bool) -> some View {
         let conv = VideoCoordinateConverter(uprightSize: CGSize(width: image.width, height: image.height))
         return VStack(alignment: .leading, spacing: 5) {
             Text(title)
@@ -144,7 +247,7 @@ struct AILinkageResultView: View {
                         pillTag("位置不变 → 是转轴", handleBlue)
                             .position(x: min(max(52, pV.x), size.width - 52), y: max(12, pV.y - 18))
                     }
-                    if let pl = plate {
+                    if hasPlate, let pl = plate {
                         let wV = conv.visionToView(pl, viewSize: size)
                         Circle().stroke(resistanceAccent, lineWidth: 2.5)
                             .frame(width: 24, height: 24).position(wV)
@@ -162,7 +265,7 @@ struct AILinkageResultView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: 2. 大号开始帧（半透明涂色 + 标注 + 可双指放大 + 拖动圆点）
+    // MARK: 2. 大号开始帧（半透明涂色 + 位移箭头开关 + 标注 + 可双指放大 + 拖动圆点）
 
     private func annotatedStartCard(_ res: AILinkageResult, image: CGImage) -> some View {
         let conv = VideoCoordinateConverter(uprightSize: CGSize(width: image.width, height: image.height))
@@ -178,9 +281,19 @@ struct AILinkageResultView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            Text("颜色一样的部分是一起动的同一根杆")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+
+            HStack {
+                Text("颜色一样的部分是一起动的同一根杆")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Toggle("看一下 AI 怎么找的", isOn: $showFlowArrows)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                Text("看一下 AI 怎么找的")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             GeometryReader { geo in
                 let size = geo.size
@@ -191,14 +304,42 @@ struct AILinkageResultView: View {
                         .frame(width: size.width, height: size.height)
                     Color.black.opacity(0.28)
 
-                    // 半透明涂色点云（每根杆一种颜色）
+                    // 半透明涂色点云（同一份 res.links，彻底对齐）
                     ForEach(res.links) { link in
                         let col = roleColor(link.role)
                         ForEach(Array(link.samplePointsVision.enumerated()), id: \.offset) { _, pt in
                             Circle()
                                 .fill(col.opacity(0.32))
-                                .frame(width: 14, height: 14)
+                                .frame(width: 12, height: 12)
                                 .position(conv.visionToView(pt, viewSize: size))
+                        }
+                    }
+
+                    // 「看一下 AI 怎么找的」：叠加开始→结束同色小箭头
+                    if showFlowArrows {
+                        ForEach(res.links) { link in
+                            let col = roleColor(link.role)
+                            Path { path in
+                                for fv in link.flowVectorsVision {
+                                    let p0 = conv.visionToView(fv.start, viewSize: size)
+                                    let p1 = conv.visionToView(fv.end, viewSize: size)
+                                    let dx = p1.x - p0.x, dy = p1.y - p0.y
+                                    let len = hypot(dx, dy)
+                                    guard len > 3 else { continue }
+                                    path.move(to: p0)
+                                    path.addLine(to: p1)
+                                    // 箭头两翼
+                                    let ux = dx / len, uy = dy / len
+                                    let head: CGFloat = min(7, len * 0.35)
+                                    let left = CGPoint(x: p1.x - head * (ux * 0.8 + uy * 0.5),
+                                                       y: p1.y - head * (uy * 0.8 - ux * 0.5))
+                                    let right = CGPoint(x: p1.x - head * (ux * 0.8 - uy * 0.5),
+                                                        y: p1.y - head * (uy * 0.8 + ux * 0.5))
+                                    path.move(to: p1); path.addLine(to: left)
+                                    path.move(to: p1); path.addLine(to: right)
+                                }
+                            }
+                            .stroke(col, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
                         }
                     }
 
@@ -281,7 +422,14 @@ struct AILinkageResultView: View {
                             case .platePivot: platePivot = vp
                             case .handleJoint: handleJoint = vp
                             case .plateJoint: plateJoint = vp
-                            case .plateCenter: plateCenter = vp
+                            case .plateCenter:
+                                plateCenter = vp
+                                // 同步更新对比图里挂片在结束帧的位置
+                                if let pl = res.links.first(where: { $0.role == .plateArm }) ?? res.links.first {
+                                    let pv = platePivot ?? pl.pivotVision
+                                    let rot = LinkageDetector.rotatePoint(vp, around: pv, by: pl.thetaRad)
+                                    plateEnd = CGPoint(x: min(0.98, max(0.02, rot.x)), y: min(0.98, max(0.02, rot.y)))
+                                }
                             }
                         }
                         .onEnded { _ in draggingHandle = nil }
@@ -339,6 +487,8 @@ struct AILinkageResultView: View {
             return "判断：四连杆（把握偏低），用挂片升多少 ÷ 手走多远算。点圆点可以拖动修正。"
         case .complex:
             return "判断：复杂连杆（六连杆等），用挂片升多少 ÷ 手走多远算。"
+        case .unrecognized:
+            return res.unrecognizedMessage ?? LinkageDetector.defaultUnrecognizedMessage
         }
     }
 
@@ -404,6 +554,7 @@ struct AILinkageResultView: View {
         copy.handleJointVision = handleJoint
         copy.plateJointVision = plateJoint
         copy.plateCenterVision = plateCenter
+        copy.plateEndVision = plateEnd
         return copy
     }
 }
