@@ -11,9 +11,17 @@ struct ResistanceResultView: View {
             if let r = model.result {
                 VStack(alignment: .leading, spacing: 12) {
                     conclusion(r)
+                    if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
+                        ResistanceOverlayView(result: r, image: img,
+                                              converter: VideoCoordinateConverter(uprightSize: CGSize(width: img.width, height: img.height),
+                                                                                  gravityRoll: model.gravityRoll))
+                            .padding(12).background(card)
+                    }
+                    if !(r.explanation ?? []).isEmpty { ResistanceWhyCard(result: r) }
                     ResistanceCurveChart(result: r, muscleTitle: model.effectiveMuscle?.title)
                         .padding(14).background(card)
                     advice(r)
+                    ResistanceOtherTypesCard()
                     saveSection
                 }
                 .padding(16)

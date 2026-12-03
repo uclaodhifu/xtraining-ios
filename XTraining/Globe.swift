@@ -467,6 +467,7 @@ struct GlobeScreen: View {
     @State private var open: GymInfo? = nil
     @State private var fly: Fly? = nil
     @State private var focus: (name: String, lon: Double, lat: Double)? = nil
+    @State private var person: PersonPick? = nil      // 点了某个小人：看 TA 今天练什么
     @State private var stack: [GymInfo]? = nil        // 放到最大还叠在一起的（同一个位置），列出来选
     @State private var size = CGSize(width: 390, height: 700)
 
@@ -484,7 +485,7 @@ struct GlobeScreen: View {
         let e = p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2
         return (f.from.0 + (f.to.0 - f.from.0) * e, f.from.1 + (f.to.1 - f.from.1) * e, exp(log(f.from.2) + (log(f.to.2) - log(f.from.2)) * e))
     }
-    private func spinning(_ now: Date) -> Bool { now.timeIntervalSince(lastTouch) > 4 && selected == nil && !Motion.calm && zoom < 1.5 && fly == nil }
+    private func spinning(_ now: Date) -> Bool { now.timeIntervalSince(lastTouch) > 4 && selected == nil && person == nil && !Motion.calm && zoom < 1.5 && fly == nil }
     private func projection(_ now: Date) -> GlobeProj {
         let v = cam(at: now)
         let spin = spinning(now) ? now.timeIntervalSince(max(spinBase, lastTouch.addingTimeInterval(4))) * 2.5 : 0
@@ -561,7 +562,10 @@ struct GlobeScreen: View {
             )
             .safeAreaInset(edge: .top) { header }
             .overlay(alignment: .bottom) {
-                if let list = stack { stackCard(list).padding(.horizontal, 14).padding(.bottom, 20).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                if let pk = person {
+                    TodayCard(pick: pk, me: gs.uid, onClose: { withAnimation(.snappy) { person = nil } }, onGym: { open = pk.gym; person = nil })
+                        .padding(.horizontal, 14).padding(.bottom, 20).transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let list = stack { stackCard(list).padding(.horizontal, 14).padding(.bottom, 20).transition(.move(edge: .bottom).combined(with: .opacity)) }
                 else if let g = selected { card(g).padding(.horizontal, 14).padding(.bottom, 20).transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
             .overlay(alignment: .bottomLeading) {
@@ -570,7 +574,7 @@ struct GlobeScreen: View {
                         Label("回到中国", systemImage: "arrow.counterclockwise").font(.footnote.bold()).foregroundStyle(.white)
                             .padding(.horizontal, 14).padding(.vertical, 9).background(.ultraThinMaterial, in: Capsule())
                     }
-                    .padding(.leading, 18).padding(.bottom, selected != nil || stack != nil ? 110 : 24)
+                    .padding(.leading, 18).padding(.bottom, person != nil ? 330 : selected != nil || stack != nil ? 110 : 24)
                     .transition(.opacity)
                 }
             }
@@ -639,11 +643,11 @@ struct GlobeScreen: View {
         }
         if let b = best {
             Haptic.tap()
-            withAnimation(.snappy) { selected = nil; stack = nil }
+            withAnimation(.snappy) { selected = nil; stack = nil; person = nil }
             focus = (b.name, b.lon, b.lat)
             flyTo(lon: b.lon, lat: b.lat, zoom: max(zoom * 1.5, 110))
         } else {
-            withAnimation(.snappy) { selected = nil; stack = nil }
+            withAnimation(.snappy) { selected = nil; stack = nil; person = nil }
         }
     }
 
@@ -655,11 +659,11 @@ struct GlobeScreen: View {
         for a in c.gyms { for b in c.gyms { spread = max(spread, hypot((a.lon - b.lon) * m, a.lat - b.lat)) } }
         let need = spread > 0 ? 150 / (spread * .pi / 180) / baseR : .infinity
         if need > Self.maxZoom * 0.98 && zoom > Self.maxZoom * 0.5 || spread < 0.0005 {
-            withAnimation(.snappy) { selected = nil; stack = c.gyms.sorted { $0.count(range) > $1.count(range) } }
+            withAnimation(.snappy) { selected = nil; person = nil; stack = c.gyms.sorted { $0.count(range) > $1.count(range) } }
             if spread < 0.0005 && zoom < 60 { flyTo(lon: c.lon, lat: c.lat, zoom: max(zoom * 1.5, 110)) }
             return
         }
-        withAnimation(.snappy) { selected = nil; stack = nil }
+        withAnimation(.snappy) { selected = nil; stack = nil; person = nil }
         let cities = Set(c.gyms.map { GlobeCities.short($0) }).filter { !$0.isEmpty }
         if cities.count == 1, let name = cities.first { focus = (name, c.lon, c.lat) }
         flyTo(lon: c.lon, lat: c.lat, zoom: max(zoom * 1.8, min(need, Self.maxZoom)))
@@ -707,6 +711,8 @@ struct GlobeScreen: View {
                 HStack(spacing: -8) {
                     ForEach(Array(people.enumerated()), id: \.offset) { i, p in
                         Lifter(kind: .of(p.parts.first ?? g.top.first), char: p.uid == gs.uid ? .mine : .from(p.a), t: t + Double(i) * 0.7, size: 34, photo: av.face(p, me: gs.uid))
+                            .contentShape(Rectangle())
+                            .onTapGesture { Haptic.tap(); lastTouch = Date(); withAnimation(.snappy) { stack = nil; selected = nil; person = PersonPick(person: p, gym: g) } }
                     }
                     if people.isEmpty { Lifter(kind: .of(g.top.first), char: .boy, t: t, size: 34) }
                 }
@@ -721,7 +727,7 @@ struct GlobeScreen: View {
             }
         }
         .foregroundStyle(.white)
-        .onTapGesture { Haptic.tap(); lastTouch = Date(); withAnimation(.snappy) { stack = nil; selected = g } }
+        .onTapGesture { Haptic.tap(); lastTouch = Date(); withAnimation(.snappy) { stack = nil; person = nil; selected = g } }
     }
 
     // 泡泡：圈里是这一片练过人最多那家的照片，角上写几家，头顶站最近打卡的 3 个小人
@@ -873,10 +879,14 @@ struct MeLifterRow: View {
             }
         }
         MeDivider()
-        Toggle(isOn: Binding(get: { gs.isPublic }, set: { gs.isPublic = $0 })) {
-            Label("公开到打卡地球", systemImage: "globe.asia.australia.fill")
+        MeNav {
+            TrainingShareView()
+        } label: {
+            HStack {
+                Label("训练公开设置", systemImage: "globe.asia.australia.fill")
+                Spacer()
+                Text(gs.isPublic ? ["", "只公开部位", "公开动作", "公开动作和重量"][min(3, max(1, gs.shareLevel))] : "不公开").foregroundStyle(.secondary)
+            }
         }
-        .tint(.green)
-        .meRow()
     }
 }

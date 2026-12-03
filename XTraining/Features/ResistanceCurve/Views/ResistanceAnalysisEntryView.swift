@@ -122,6 +122,7 @@ final class ResistanceFlowModel: ObservableObject {
             setup.weightJoint = .wrist
         default: break
         }
+        let jointName: String? = modality == .freeWeight ? exercise.pivotJoint.title : modality == .cablePulley ? cableJoint.title : nil
         let muscle = effectiveMuscle
         let loads = self.loads
         let modality = self.modality
@@ -134,7 +135,9 @@ final class ResistanceFlowModel: ObservableObject {
                 let out = try await VideoAnchorTracker.track(url: url, setup: setup) { p in
                     Task { @MainActor in self.progress = p }
                 }
-                var r = try ResistancePhysicsEngine.analyze(out.physicsInput(weightLoads: loads, muscle: muscle))
+                var input = out.physicsInput(weightLoads: loads, muscle: muscle)
+                input.jointName = jointName
+                var r = try ResistancePhysicsEngine.analyze(input)
                 r.matchedMachineId = machineId
                 if modality == .freeWeight, name.isEmpty { name = exercise.title }
                 result = r
