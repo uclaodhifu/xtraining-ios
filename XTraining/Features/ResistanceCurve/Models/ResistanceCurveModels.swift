@@ -193,6 +193,14 @@ struct ResistanceAnalysisResult: Codable, Identifiable, Hashable {
     var explanation: [String]? = nil
     var pivotPoint: PlanePoint? = nil       // 引擎坐标
     var pulleyPoint: PlanePoint? = nil      // 引擎坐标
+
+    // 开始 / 结束阻力与角度（新字段默认 nil，保持旧数据可解码）
+    var startResistancePct: Double? = nil   // 归一化后，最大 = 100
+    var endResistancePct: Double? = nil     // 归一化后，最大 = 100
+    var startAngleDeg: Double? = nil
+    var endAngleDeg: Double? = nil
+    var rotationDeg: Double? = nil          // 转了多少度
+    var trackingQualityNote: String? = nil  // 看不清时的提示
 }
 
 /// 可编码的平面点（引擎坐标，y 朝上）
@@ -284,21 +292,30 @@ struct PhysicsInput {
     var modality: EquipmentModality
     var frames: [TrackedFrame]
     var pivot: CGPoint?             // 挂片杠杆：支点（固定）
+    var initialWeights: [CGPoint]   // 挂片杠杆：第一帧用户点的挂片位置（引擎坐标），直接作为开始灰线
     var weightLoads: [Double]       // 每个挂片挂的重量（kg），空 = 都一样重
     var pulley: CGPoint?            // 绳索：滑轮（固定）
     var muscleProfile: MuscleProfileKind?
     var trackingStability: Double?
+    var wristFallbackRatio: Double? // 挂片追丢时用手腕补的帧占比
+    var validFrameRatio: Double?    // 挂片或手腕至少追到一个的帧占比
     var jointName: String?          // 解释里用：绕哪个关节转（肩、肘…）
 
-    init(modality: EquipmentModality, frames: [TrackedFrame], pivot: CGPoint? = nil, weightLoads: [Double] = [],
-         pulley: CGPoint? = nil, muscleProfile: MuscleProfileKind? = nil, trackingStability: Double? = nil) {
+    init(modality: EquipmentModality, frames: [TrackedFrame], pivot: CGPoint? = nil,
+         initialWeights: [CGPoint] = [], weightLoads: [Double] = [],
+         pulley: CGPoint? = nil, muscleProfile: MuscleProfileKind? = nil,
+         trackingStability: Double? = nil, wristFallbackRatio: Double? = nil,
+         validFrameRatio: Double? = nil) {
         self.modality = modality
         self.frames = frames
         self.pivot = pivot
+        self.initialWeights = initialWeights
         self.weightLoads = weightLoads
         self.pulley = pulley
         self.muscleProfile = muscleProfile
         self.trackingStability = trackingStability
+        self.wristFallbackRatio = wristFallbackRatio
+        self.validFrameRatio = validFrameRatio
     }
 }
 

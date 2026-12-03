@@ -39,7 +39,7 @@ struct ResistanceOverlayView: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Picker("位置", selection: $index) {
-                ForEach(keys.indices, id: \.self) { i in Text(keys[i].label).tag(i) }
+                ForEach(keys.indices, id: \.self) { i in Text(displayLabel(keys[i].label)).tag(i) }
             }
             .pickerStyle(.segmented)
 
@@ -52,6 +52,14 @@ struct ResistanceOverlayView: View {
             .font(.caption2)
         }
         .animation(.easeInOut(duration: 0.25), value: index)
+    }
+
+    private func displayLabel(_ raw: String) -> String {
+        switch raw {
+        case "起点": return "开始"
+        case "终点": return "结束"
+        default: return raw
+        }
     }
 
     private var overlayHeight: CGFloat {
@@ -103,18 +111,22 @@ struct ResistanceOverlayView: View {
         let ghost = start?.weights.map { v($0, size) } ?? []
         let far = ws.max { abs($0.x - p.x) < abs($1.x - p.x) } ?? p
         let armY = max(16, p.y - 26)
+        let phaseLabel = displayLabel(k.label)
         return ZStack(alignment: .topLeading) {
-            // 起点的杠杆（淡）
+            // 开始的杠杆（淡色虚影）
             ForEach(ghost.indices, id: \.self) { i in
-                line(p, ghost[i]).stroke(.white.opacity(0.28), style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                Circle().stroke(.white.opacity(0.5), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                line(p, ghost[i]).stroke(.white.opacity(0.32), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                Circle().stroke(.white.opacity(0.55), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
                     .frame(width: 30, height: 30).position(ghost[i])
             }
-            // 动作轨迹：起点挂片 → 当前挂片的圆弧
+            if let g = ghost.first {
+                label("开始", .white.opacity(0.85)).position(x: g.x, y: min(size.height - 14, g.y + 24))
+            }
+            // 动作轨迹：开始挂片 → 当前挂片的圆弧
             if let g = ghost.first, let w = ws.first { arc(center: p, from: g, to: w).stroke(pathColor, style: StrokeStyle(lineWidth: 2.5, dash: [6, 5])) }
-            // 当前杠杆
+            // 当前杠杆（实线）
             ForEach(ws.indices, id: \.self) { i in
-                line(p, ws[i]).stroke(Color(white: 0.85), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                line(p, ws[i]).stroke(Color(white: 0.88), style: StrokeStyle(lineWidth: 9, lineCap: .round))
             }
             ForEach(ws.indices, id: \.self) { i in
                 arrow(from: CGPoint(x: ws[i].x, y: ws[i].y + 14), length: 46).stroke(gravityColor, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
@@ -123,11 +135,14 @@ struct ResistanceOverlayView: View {
             line(CGPoint(x: p.x, y: armY), CGPoint(x: far.x, y: armY)).stroke(armColor, lineWidth: 4)
             line(CGPoint(x: far.x, y: armY), far).stroke(armColor, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
             line(CGPoint(x: p.x, y: armY - 8), CGPoint(x: p.x, y: min(size.height - 4, p.y + 120))).stroke(armColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            label("\(k.label)力臂 \(Int(k.armPercent.rounded()))%", armColor).position(x: (p.x + far.x) / 2, y: max(10, armY - 13))
+            label("\(phaseLabel)力臂 \(Int(k.armPercent.rounded()))%", armColor).position(x: (p.x + far.x) / 2, y: max(10, armY - 13))
             if let a = k.angleDeg { label(angleText(a), .white).position(x: p.x + (far.x >= p.x ? 34 : -34), y: p.y + 22) }
             dot(p, pivotColor, 10)
             label("转轴", .white).position(x: p.x + (far.x >= p.x ? -26 : 26), y: p.y)
             ForEach(ws.indices, id: \.self) { i in dot(ws[i], resistanceAccent, 9) }
+            if let w = ws.first {
+                label(phaseLabel, resistanceAccent).position(x: w.x, y: max(14, w.y - 22))
+            }
         }
     }
 

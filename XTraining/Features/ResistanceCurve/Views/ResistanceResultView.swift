@@ -10,19 +10,29 @@ struct ResistanceResultView: View {
         ScrollView {
             if let r = model.result {
                 VStack(alignment: .leading, spacing: 12) {
-                    conclusion(r)
-                    if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
-                        ResistanceOverlayView(result: r, image: img,
-                                              converter: VideoCoordinateConverter(uprightSize: CGSize(width: img.width, height: img.height),
-                                                                                  gravityRoll: model.gravityRoll))
-                            .padding(12).background(card)
+                    if let note = r.trackingQualityNote {
+                        unreadableCard(r, note: note)
+                        if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
+                            ResistanceOverlayView(result: r, image: img,
+                                                  converter: VideoCoordinateConverter(uprightSize: CGSize(width: img.width, height: img.height),
+                                                                                      gravityRoll: model.gravityRoll))
+                                .padding(12).background(card)
+                        }
+                    } else {
+                        conclusion(r)
+                        if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
+                            ResistanceOverlayView(result: r, image: img,
+                                                  converter: VideoCoordinateConverter(uprightSize: CGSize(width: img.width, height: img.height),
+                                                                                      gravityRoll: model.gravityRoll))
+                                .padding(12).background(card)
+                        }
+                        if !(r.explanation ?? []).isEmpty { ResistanceWhyCard(result: r) }
+                        ResistanceCurveChart(result: r, muscleTitle: model.effectiveMuscle?.title)
+                            .padding(14).background(card)
+                        advice(r)
+                        ResistanceOtherTypesCard()
+                        saveSection
                     }
-                    if !(r.explanation ?? []).isEmpty { ResistanceWhyCard(result: r) }
-                    ResistanceCurveChart(result: r, muscleTitle: model.effectiveMuscle?.title)
-                        .padding(14).background(card)
-                    advice(r)
-                    ResistanceOtherTypesCard()
-                    saveSection
                 }
                 .padding(16)
             }
@@ -34,32 +44,148 @@ struct ResistanceResultView: View {
         RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground))
     }
 
-    // MARK: 结论
+    // MARK: 看不清保护屏
 
-    private func conclusion(_ r: ResistanceAnalysisResult) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func unreadableCard(_ r: ResistanceAnalysisResult, note: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text(r.curvePattern.title).font(.system(size: 26, weight: .heavy))
-                Text(badge(r.curvePattern)).font(.caption.weight(.heavy)).foregroundStyle(resistanceAccent)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(resistanceAccent.opacity(0.12)))
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.orange)
+                Text("这次没看清动作")
+                    .font(.system(size: 23, weight: .heavy))
             }
-            Text(r.curvePattern.shortText).font(.subheadline).foregroundStyle(.secondary)
             HStack(spacing: 8) {
-                stat("最吃力的位置", "\(r.peakRomPercent)%")
-                stat("最轻比最重轻", "\(Int(r.dropoffPercent.rounded()))%")
-                if let n = r.reps { stat("做了", "\(n) 次") }
-                else { stat("方式", r.modality.title) }
+                stat("开始角度", angleShort(r.startAngleDeg, modality: r.modality))
+                stat("结束角度", angleShort(r.endAngleDeg, modality: r.modality))
+                if let rot = r.rotationDeg {
+                    stat("只看到转了", "\(Int(rot.rounded()))°")
+                }
+            }
+            warning(note)
+            HStack(spacing: 10) {
+                if !r.modality.requiredAnchors.isEmpty {
+                    Button {
+                        model.step = .anchors
+                    } label: {
+                        Text("重新点挂片")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity).frame(height: 46)
+                            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(resistanceAccent))
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    model.step = .entry
+                } label: {
+                    Text("重新录")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color(.tertiarySystemFill)))
+                        .foregroundStyle(.primary)
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(16).background(card)
     }
 
+    // MARK: 结论
+
+    private func conclusion(_ r: ResistanceAnalysisResult) -> some View {
+        let startPct = r.startResistancePct ?? r.points.first?.resistancePct ?? 0
+        let endPct = r.endResistancePct ?? r.points.last?.resistancePct ?? 0
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(r.curvePattern.title).font(.system(size: 26, weight: .heavy))
+                Text(badge(r.curvePattern)).font(.caption.weight(.heavy)).foregroundStyle(resistanceAccent)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(resistanceAccent.opacity(0.14)))
+            }
+            Text(deltaSubtitle(start: startPct, end: endPct, fallback: r.curvePattern.shortText))
+                .font(.subheadline).foregroundStyle(.secondary)
+
+            // 第一排：开始阻力 → 结束阻力
+            HStack(spacing: 8) {
+                endpointTile(title: "开始阻力", value: "\(Int(startPct.rounded()))%",
+                             sub: angleCaption(r.startAngleDeg, modality: r.modality), accent: false)
+                Image(systemName: "arrow.right")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.secondary)
+                endpointTile(title: "结束阻力", value: "\(Int(endPct.rounded()))%",
+                             sub: angleCaption(r.endAngleDeg, modality: r.modality), accent: true)
+            }
+
+            // 第二排：转了多少 / 做了 / 最吃力
+            HStack(spacing: 8) {
+                if let rot = r.rotationDeg {
+                    stat("转了多少", "\(Int(rot.rounded()))°")
+                } else {
+                    stat("方式", r.modality.title)
+                }
+                if let n = r.reps {
+                    stat("做了", "\(n) 次")
+                } else {
+                    stat("最重到最轻", "-\(Int(r.dropoffPercent.rounded()))%")
+                }
+                stat("最吃力", peakLabel(r.peakRomPercent))
+            }
+        }
+        .padding(16).background(card)
+    }
+
+    private func deltaSubtitle(start: Double, end: Double, fallback: String) -> String {
+        let s = Int(start.rounded()), e = Int(end.rounded())
+        let diff = e - s
+        if abs(diff) <= 3 { return "开始和结束差不多重" }
+        return diff > 0 ? "结束时比开始重了 \(diff)%" : "结束时比开始轻了 \(-diff)%"
+    }
+
+    private func endpointTile(title: String, value: String, sub: String, accent: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 28, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(accent ? resistanceAccent : .primary)
+            if !sub.isEmpty {
+                Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)))
+    }
+
+    private func angleCaption(_ deg: Double?, modality: EquipmentModality) -> String {
+        guard let d = deg else { return modality == .selectorizedCam ? "型号典型值" : "" }
+        if modality == .cablePulley { return "绳臂夹角 \(Int(d.rounded()))°" }
+        let v = Int(abs(d).rounded())
+        let prefix = modality == .plateLoadedLever ? "杠杆" : "手臂"
+        if v <= 3 { return "\(prefix)水平" }
+        return d < 0 ? "往下斜 \(v)°" : "往上斜 \(v)°"
+    }
+
+    private func angleShort(_ deg: Double?, modality: EquipmentModality) -> String {
+        guard let d = deg else { return "—" }
+        if modality == .cablePulley { return "\(Int(d.rounded()))°" }
+        let v = Int(abs(d).rounded())
+        if v <= 3 { return "水平" }
+        return d < 0 ? "下 \(v)°" : "上 \(v)°"
+    }
+
+    private func peakLabel(_ rom: Int) -> String {
+        if rom <= 30 { return "开始" }
+        if rom >= 70 { return "结束" }
+        return "中段"
+    }
+
     private func badge(_ p: CurvePattern) -> String {
         switch p {
-        case .descending: return "拉长位最吃力"
-        case .ascending: return "缩短位最吃力"
-        case .bellShaped: return "中段最吃力"
+        case .descending: return "开始最重"
+        case .ascending: return "结束最重"
+        case .bellShaped: return "中段最重"
         case .flat: return "全程均匀"
         case .complex: return "有起伏"
         }
@@ -68,7 +194,7 @@ struct ResistanceResultView: View {
     private func stat(_ k: String, _ v: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(k).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            Text(v).font(.system(size: 19, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(v).font(.system(size: 19, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -107,9 +233,9 @@ struct ResistanceResultView: View {
     }
 
     private func warning(_ s: String) -> some View {
-        Text(s).font(.footnote).foregroundStyle(Color(hex: 0x946c00))
+        Text(s).font(.footnote).foregroundStyle(.orange)
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: 0xfff3bf)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.14)))
     }
 
     // MARK: 保存

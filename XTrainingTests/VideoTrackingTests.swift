@@ -94,6 +94,46 @@ final class VideoTrackingTests: XCTestCase {
         XCTAssertEqual(none, .unavailable)
     }
 
+    func testLeverAngleFuserProjectsAndFallsBackToWrist() {
+        let pivot = CGPoint(x: 0.4, y: 0.5)
+        let r = 0.3
+        let initPlateAngle = 0.0
+        let initWristAngle = -20.0 * .pi / 180
+
+        // 1) 挂片在允许误差内（半径偏 10%）→ 投影回半径 R 的圆上
+        let slightlyOff = CGPoint(x: pivot.x + CGFloat(r * 1.1 * cos(10 * .pi / 180)),
+                                  y: pivot.y + CGFloat(r * 1.1 * sin(10 * .pi / 180)))
+        let ok = LeverAngleFuser.fuse(plate: slightlyOff, wrist: nil, pivot: pivot, radius: r,
+                                      initialPlateAngle: initPlateAngle, initialWristAngle: initWristAngle, previousAngle: 0)
+        XCTAssertEqual(ok.source, .plate)
+        XCTAssertEqual(hypot(Double(ok.point!.x - pivot.x), Double(ok.point!.y - pivot.y)), r, accuracy: 1e-6)
+
+        // 2) 挂片离圆太远（> 0.25R）→ 判定追丢，用手腕转角（+40°）补
+        let farOut = CGPoint(x: pivot.x + CGFloat(r * 1.4), y: pivot.y)
+        let wrist40 = CGPoint(x: pivot.x + CGFloat(0.2 * cos(20 * .pi / 180)),
+                              y: pivot.y + CGFloat(0.2 * sin(20 * .pi / 180))) // 从 -20° 转到 +20° = +40°
+        let fallback1 = LeverAngleFuser.fuse(plate: farOut, wrist: wrist40, pivot: pivot, radius: r,
+                                             initialPlateAngle: initPlateAngle, initialWristAngle: initWristAngle,
+                                             previousAngle: ok.angleRad, previousWristAngle: initWristAngle)
+        XCTAssertEqual(fallback1.source, .wrist)
+        XCTAssertEqual((fallback1.angleRad ?? 0) * 180 / .pi, 40, accuracy: 1e-3)
+
+        // 3) 相邻帧角度跳变 > 25° → 判定追丢，用手腕补
+        let jumpedPlate = CGPoint(x: pivot.x + CGFloat(r * cos(80 * .pi / 180)),
+                                  y: pivot.y + CGFloat(r * sin(80 * .pi / 180)))
+        let fallback2 = LeverAngleFuser.fuse(plate: jumpedPlate, wrist: wrist40, pivot: pivot, radius: r,
+                                             initialPlateAngle: initPlateAngle, initialWristAngle: initWristAngle,
+                                             previousAngle: 10 * .pi / 180, previousWristAngle: initWristAngle)
+        XCTAssertEqual(fallback2.source, .wrist)
+
+        // 4) 挂片和手腕都缺失 → .none
+        let lost = LeverAngleFuser.fuse(plate: nil, wrist: nil, pivot: pivot, radius: r,
+                                        initialPlateAngle: initPlateAngle, initialWristAngle: initWristAngle,
+                                        previousAngle: ok.angleRad)
+        XCTAssertEqual(lost.source, .none)
+        XCTAssertNil(lost.point)
+    }
+
     private func makeImage() -> CGImage {
         let ctx = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

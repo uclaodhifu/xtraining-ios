@@ -68,7 +68,7 @@ struct VideoCoordinateConverter: Equatable {
     }
 
     /// 以 Vision 坐标的点为中心、边长 side（相对短边）的正方形追踪框
-    func trackingBox(around p: CGPoint, side: CGFloat = 0.08) -> CGRect {
+    func trackingBox(around p: CGPoint, side: CGFloat = 0.14) -> CGRect {
         let short = max(min(uprightSize.width, uprightSize.height), 1)
         let w = side * short / max(uprightSize.width, 1), h = side * short / max(uprightSize.height, 1)
         let x = min(max(p.x - w / 2, 0), 1 - w), y = min(max(p.y - h / 2, 0), 1 - h)
@@ -121,14 +121,21 @@ struct TrackingSetup {
 struct TrackingOutput {
     var frames: [TrackedFrame]
     var pivot: CGPoint?             // 引擎坐标
+    var initialWeights: [CGPoint] = [] // 引擎坐标：第一帧点击的挂片位置
     var pulley: CGPoint?            // 引擎坐标
-    var stability: Double           // 0...1，看得清的帧占比
+    var stability: Double           // 0...1，直接追到挂片（或姿态）的帧占比
+    var wristFallbackRatio: Double = 0 // 0...1，挂片追丢后用手腕补的帧占比
+    var validFrameRatio: Double = 1 // 0...1，挂片或手腕至少追到一个的帧占比
     var converter: VideoCoordinateConverter
     var duration: Double
 
     func physicsInput(weightLoads: [Double] = [], muscle: MuscleProfileKind?) -> PhysicsInput {
-        PhysicsInput(modality: modalityHint, frames: frames, pivot: pivot, weightLoads: weightLoads,
-                     pulley: pulley, muscleProfile: muscle, trackingStability: stability)
+        PhysicsInput(modality: modalityHint, frames: frames, pivot: pivot,
+                     initialWeights: initialWeights, weightLoads: weightLoads,
+                     pulley: pulley, muscleProfile: muscle,
+                     trackingStability: stability,
+                     wristFallbackRatio: wristFallbackRatio,
+                     validFrameRatio: validFrameRatio)
     }
 
     var modalityHint: EquipmentModality = .plateLoadedLever
@@ -145,6 +152,141 @@ enum VideoTrackingError: Error, LocalizedError {
         case .cannotRead: return "视频读不出来，换一段试试"
         case .tooShort: return "视频太短，至少录完整的一次动作"
         }
+    }
+}
+
+// MARK: - 挂片刚体圆投影 + 手腕补角度（纯函数，便于单元测试）
+
+enum LeverAngleFuser {
+    enum Source: Equatable {
+        case plate
+        case wrist
+        case none
+    }
+
+    struct Result: Equatable {
+        var point: CGPoint?
+        var angleRad: Double?
+        var wristAngleRad: Double?
+        var source: Source
+    }
+
+    static func angle(from pivot: CGPoint, to point: CGPoint) -> Double {
+        atan2(Double(point.y - pivot.y), Double(point.x - pivot.x))
+    }
+
+    /// 把角差折回 (-π, π]
+    static func shortestDelta(from a: Double, to b: Double) -> Double {
+        var d = (b - a).truncatingRemainder(dividingBy: 2 * .pi)
+        if d > .pi { d -= 2 * .pi }
+        if d <= -.pi { d += 2 * .pi }
+        return d
+    }
+
+    /// 跨 ±180° 连续展开角度
+    static func unwrap(_ raw: Double, near reference: Double) -> Double {
+        reference + shortestDelta(from: reference, to: raw)
+    }
+
+    static func pointOnCircle(pivot: CGPoint, radius: Double, angleRad: Double) -> CGPoint {
+        CGPoint(x: pivot.x + CGFloat(radius * cos(angleRad)),
+                y: pivot.y + CGFloat(radius * sin(angleRad)))
+    }
+
+    /// 单帧融合：
+    /// 1) 若挂片离圆心距离偏差 ≤ 25% R 且相邻帧角度跳变 ≤ 25°，把挂片投影回半径 R 的圆上；
+    /// 2) 否则视为追丢，若拿到手腕位置，用手腕绕转轴转过的角度补：θ挂片(t) = θ挂片(0) + (θ手腕(t) − θ手腕(0))；
+    /// 3) 两者都没有返回 .none。
+    static func fuse(
+        plate: CGPoint?,
+        wrist: CGPoint?,
+        pivot: CGPoint,
+        radius: Double,
+        initialPlateAngle: Double,
+        initialWristAngle: Double? = nil,
+        previousAngle: Double? = nil,
+        previousWristAngle: Double? = nil,
+        maxRadialErrorRatio: Double = 0.25,
+        maxJumpDeg: Double = 25
+    ) -> Result {
+        guard radius > 1e-6 else { return Result(point: nil, angleRad: nil, wristAngleRad: previousWristAngle, source: .none) }
+
+        var unwrappedWrist: Double? = nil
+        if let w = wrist, hypot(Double(w.x - pivot.x), Double(w.y - pivot.y)) > 1e-6 {
+            let rawW = angle(from: pivot, to: w)
+            if let prevW = previousWristAngle {
+                unwrappedWrist = unwrap(rawW, near: prevW)
+            } else if let w0 = initialWristAngle {
+                unwrappedWrist = unwrap(rawW, near: w0)
+            } else {
+                unwrappedWrist = rawW
+            }
+        }
+
+        if let p = plate {
+            let d = hypot(Double(p.x - pivot.x), Double(p.y - pivot.y))
+            let radialOK = abs(d - radius) <= maxRadialErrorRatio * radius
+            if radialOK && d > 1e-6 {
+                let rawA = angle(from: pivot, to: p)
+                let ref = previousAngle ?? initialPlateAngle
+                let delta = shortestDelta(from: ref, to: rawA)
+                let jumpOK = previousAngle == nil || abs(delta) * 180 / .pi <= maxJumpDeg
+                if jumpOK {
+                    let unwrappedA = ref + delta
+                    let proj = pointOnCircle(pivot: pivot, radius: radius, angleRad: unwrappedA)
+                    return Result(point: proj, angleRad: unwrappedA, wristAngleRad: unwrappedWrist ?? previousWristAngle, source: .plate)
+                }
+            }
+        }
+
+        if let uw = unwrappedWrist, let w0 = initialWristAngle {
+            let estA = initialPlateAngle + (uw - w0)
+            let estPt = pointOnCircle(pivot: pivot, radius: radius, angleRad: estA)
+            return Result(point: estPt, angleRad: estA, wristAngleRad: uw, source: .wrist)
+        }
+
+        return Result(point: nil, angleRad: nil, wristAngleRad: unwrappedWrist ?? previousWristAngle, source: .none)
+    }
+
+    /// 整段序列融合（引擎端和单元测试复用）
+    static func fuseSeries(
+        plates: [CGPoint?],
+        wrists: [CGPoint?],
+        pivot: CGPoint,
+        initialPlate: CGPoint
+    ) -> [Result] {
+        let radius = hypot(Double(initialPlate.x - pivot.x), Double(initialPlate.y - pivot.y))
+        guard radius > 1e-6 else { return plates.map { _ in Result(point: nil, angleRad: nil, wristAngleRad: nil, source: .none) } }
+        let theta0 = angle(from: pivot, to: initialPlate)
+
+        var w0: Double? = nil
+        var prevW: Double? = nil
+        var prevA: Double? = nil
+        var out: [Result] = []
+        out.reserveCapacity(plates.count)
+
+        for i in plates.indices {
+            let w = i < wrists.count ? wrists[i] : nil
+            if w0 == nil, let w, hypot(Double(w.x - pivot.x), Double(w.y - pivot.y)) > 1e-6 {
+                let a = angle(from: pivot, to: w)
+                w0 = a
+                prevW = a
+            }
+            let r = fuse(
+                plate: plates[i],
+                wrist: w,
+                pivot: pivot,
+                radius: radius,
+                initialPlateAngle: theta0,
+                initialWristAngle: w0,
+                previousAngle: prevA,
+                previousWristAngle: prevW
+            )
+            if let a = r.angleRad { prevA = a }
+            if let uw = r.wristAngleRad { prevW = uw }
+            out.append(r)
+        }
+        return out
     }
 }
 
@@ -193,23 +335,48 @@ enum VideoAnchorTracker {
         reader.add(output)
         guard reader.startReading() else { throw VideoTrackingError.cannotRead }
 
-        // 挂片：每个点一个追踪请求，框住点击位置周围 8%
-        let seq = VNSequenceRequestHandler()
-        let trackers: [VNTrackObjectRequest] = setup.modality == .plateLoadedLever ? setup.weights.map { p in
-            let r = VNTrackObjectRequest(detectedObjectObservation: VNDetectedObjectObservation(boundingBox: conv.trackingBox(around: p)))
-            r.trackingLevel = .accurate
-            return r
-        } : []
-        var lastObs: [VNDetectedObjectObservation?] = trackers.map { $0.inputObservation as VNDetectedObjectObservation? }
-        var offsets: [CGVector] = setup.weights.map { p in
-            let b = conv.trackingBox(around: p)
-            return CGVector(dx: p.x - b.midX, dy: p.y - b.midY)   // 靠边时框会被挤进画面，记住点和框中心的偏差
-        }
-        if offsets.count < trackers.count { offsets += Array(repeating: .zero, count: trackers.count - offsets.count) }
+        let isLever = setup.modality == .plateLoadedLever
+        let boxSide: CGFloat = 0.14
 
-        var weights: [[CGPoint?]] = Array(repeating: [], count: trackers.count)
+        func makeTracker(around p: CGPoint) -> (VNTrackObjectRequest, VNDetectedObjectObservation?, CGVector) {
+            let b = conv.trackingBox(around: p, side: boxSide)
+            let obs = VNDetectedObjectObservation(boundingBox: b)
+            let req = VNTrackObjectRequest(detectedObjectObservation: obs)
+            req.trackingLevel = .accurate
+            return (req, obs, CGVector(dx: p.x - b.midX, dy: p.y - b.midY))
+        }
+
+        // 挂片：每个点一个追踪请求，框住点击位置周围 14%
+        let seq = VNSequenceRequestHandler()
+        var trackers: [VNTrackObjectRequest] = []
+        var lastObs: [VNDetectedObjectObservation?] = []
+        var offsets: [CGVector] = []
+        if isLever {
+            for p in setup.weights {
+                let (req, obs, off) = makeTracker(around: p)
+                trackers.append(req); lastObs.append(obs); offsets.append(off)
+            }
+        }
+
+        let pivotEngine = setup.pivot.map(conv.visionToEngine)
+        let initialWeightsEngine = isLever ? setup.weights.map(conv.visionToEngine) : []
+        let radii: [Double] = {
+            guard let p = pivotEngine else { return [] }
+            return initialWeightsEngine.map { hypot(Double($0.x - p.x), Double($0.y - p.y)) }
+        }()
+        let initAngles: [Double] = {
+            guard let p = pivotEngine else { return [] }
+            return initialWeightsEngine.map { LeverAngleFuser.angle(from: p, to: $0) }
+        }()
+
+        var prevAngles: [Double?] = Array(repeating: nil, count: trackers.count)
+        var initialWristAngle: Double? = nil
+        var prevWristAngle: Double? = nil
+
+        var leverWeightsEngine: [[CGPoint?]] = Array(repeating: [], count: trackers.count)
+        var leverWristsEngine: [CGPoint?] = []
         var hands: [CGPoint?] = [], joints: [CGPoint?] = [], times: [Double] = []
-        var seen = 0, valid = 0
+        var seen = 0, directValid = 0, wristFallback = 0, anyValid = 0
         let step = 1 / max(5, min(30, setup.targetFPS))
         var nextTime = 0.0
         var isFirst = true
@@ -221,70 +388,150 @@ enum VideoAnchorTracker {
             nextTime = t + step * 0.98
             times.append(t)
             seen += 1
-            var frameOK = true
 
-            // 挂片
-            for (k, req) in trackers.enumerated() {
-                if isFirst {
-                    weights[k].append(setup.weights[k])
-                    continue
-                }
-                var point: CGPoint?
-                if let obs = lastObs[k] {
-                    req.inputObservation = obs
-                    try? seq.perform([req], on: pixels, orientation: orientation)
-                    if let o = req.results?.first as? VNDetectedObjectObservation {
-                        if o.confidence >= minConfidence {
-                            lastObs[k] = o
-                            point = CGPoint(x: o.boundingBox.midX + offsets[k].dx, y: o.boundingBox.midY + offsets[k].dy)
-                        }
+            if isLever {
+                // 挂片杠杆模式同时跑人体姿态，记录每帧手腕位置用于追丢兜底
+                let pose = VNDetectHumanBodyPoseRequest()
+                try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: orientation, options: [:]).perform([pose])
+                let wristVision = pose.results.flatMap { bestWrist($0) }
+                let wristEngine = wristVision.map(conv.visionToEngine)
+                leverWristsEngine.append(wristEngine)
+
+                if let p = pivotEngine, let w = wristEngine, hypot(Double(w.x - p.x), Double(w.y - p.y)) > 1e-6 {
+                    let rawW = LeverAngleFuser.angle(from: p, to: w)
+                    if initialWristAngle == nil {
+                        initialWristAngle = rawW
+                        prevWristAngle = rawW
+                    } else if let prevW = prevWristAngle {
+                        prevWristAngle = LeverAngleFuser.unwrap(rawW, near: prevW)
                     }
                 }
-                if point == nil { frameOK = false }
-                weights[k].append(point)
-            }
 
-            // 人体关节
-            if setup.needsPose {
+                var frameDirect = true
+                var frameUsedWrist = false
+                var frameHasAny = true
+
+                for k in trackers.indices {
+                    if isFirst {
+                        let w0 = initialWeightsEngine[k]
+                        leverWeightsEngine[k].append(w0)
+                        prevAngles[k] = initAngles[k]
+                        continue
+                    }
+
+                    var rawPlateEngine: CGPoint? = nil
+                    if let obs = lastObs[k] {
+                        trackers[k].inputObservation = obs
+                        try? seq.perform([trackers[k]], on: pixels, orientation: orientation)
+                        if let o = trackers[k].results?.first as? VNDetectedObjectObservation, o.confidence >= minConfidence {
+                            let ptVision = CGPoint(x: o.boundingBox.midX + offsets[k].dx, y: o.boundingBox.midY + offsets[k].dy)
+                            rawPlateEngine = conv.visionToEngine(ptVision)
+                            lastObs[k] = o
+                        }
+                    }
+
+                    if let p = pivotEngine, k < radii.count {
+                        let fused = LeverAngleFuser.fuse(
+                            plate: rawPlateEngine,
+                            wrist: wristEngine,
+                            pivot: p,
+                            radius: radii[k],
+                            initialPlateAngle: initAngles[k],
+                            initialWristAngle: initialWristAngle,
+                            previousAngle: prevAngles[k],
+                            previousWristAngle: prevWristAngle
+                        )
+                        leverWeightsEngine[k].append(fused.point)
+                        if let a = fused.angleRad { prevAngles[k] = a }
+                        switch fused.source {
+                        case .plate:
+                            break
+                        case .wrist:
+                            frameDirect = false
+                            frameUsedWrist = true
+                            // 追丢后用推算位置重新初始化 VNTrackObjectRequest，下一帧重新抓回挂片
+                            if let est = fused.point {
+                                let estVision = conv.engineToVision(est)
+                                if estVision.x >= 0, estVision.x <= 1, estVision.y >= 0, estVision.y <= 1 {
+                                    let (req, obs, off) = makeTracker(around: estVision)
+                                    trackers[k] = req; lastObs[k] = obs; offsets[k] = off
+                                }
+                            }
+                        case .none:
+                            frameDirect = false
+                            frameHasAny = false
+                            lastObs[k] = nil
+                        }
+                    } else {
+                        leverWeightsEngine[k].append(rawPlateEngine)
+                        if rawPlateEngine == nil { frameDirect = false; frameHasAny = false }
+                    }
+                }
+
+                if frameDirect { directValid += 1 }
+                if frameUsedWrist { wristFallback += 1 }
+                if frameHasAny { anyValid += 1 }
+            } else {
+                // 绳索 / 自由重量：人体关节
                 let pose = VNDetectHumanBodyPoseRequest()
                 try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: orientation, options: [:]).perform([pose])
                 let pair = pose.results.flatMap { bestPair($0, pivot: setup.pivotJoint, weight: setup.weightJoint) }
                 joints.append(pair?.pivot)
                 hands.append(pair?.weight)
-                if pair == nil { frameOK = false }
+                if pair != nil { directValid += 1; anyValid += 1 }
             }
 
-            if frameOK { valid += 1 }
             isFirst = false
-            let p = min(1, t / seconds)
-            progress(p)
+            progress(min(1, t / seconds))
         }
         if reader.status == .failed { throw VideoTrackingError.cannotRead }
         guard times.count >= 8 else { throw VideoTrackingError.tooShort }
 
-        // 追丢的帧：前后插值（开头用第一个有效值）
-        let filledWeights = weights.map { fillPoints($0) }
-        let filledHands = setup.needsPose ? fillPoints(hands) : []
-        let filledJoints = setup.needsPose ? fillPoints(joints) : []
-
         var frames: [TrackedFrame] = []
-        for i in times.indices {
-            let ws: [CGPoint?] = filledWeights.map { $0[i].map(conv.visionToEngine) }
-            let h = filledHands.isEmpty ? nil : filledHands[i].map(conv.visionToEngine)
-            let j = filledJoints.isEmpty ? nil : filledJoints[i].map(conv.visionToEngine)
-            frames.append(TrackedFrame(time: times[i], weights: ws, hand: h, joint: j))
+        if isLever {
+            for i in times.indices {
+                let ws: [CGPoint?] = leverWeightsEngine.map { $0[i] }
+                let h = i < leverWristsEngine.count ? leverWristsEngine[i] : nil
+                frames.append(TrackedFrame(time: times[i], weights: ws, hand: h, joint: nil))
+            }
+        } else {
+            let filledHands = fillPoints(hands)
+            let filledJoints = fillPoints(joints)
+            for i in times.indices {
+                let h = filledHands[i].map(conv.visionToEngine)
+                let j = filledJoints[i].map(conv.visionToEngine)
+                frames.append(TrackedFrame(time: times[i], weights: [], hand: h, joint: j))
+            }
         }
         progress(1)
-        var out = TrackingOutput(frames: frames,
-                                 pivot: setup.pivot.map(conv.visionToEngine),
-                                 pulley: setup.pulley.map(conv.visionToEngine),
-                                 stability: seen == 0 ? 0 : Double(valid) / Double(seen),
-                                 converter: conv, duration: seconds)
+        var out = TrackingOutput(
+            frames: frames,
+            pivot: pivotEngine,
+            initialWeights: initialWeightsEngine,
+            pulley: setup.pulley.map(conv.visionToEngine),
+            stability: seen == 0 ? 0 : Double(directValid) / Double(seen),
+            wristFallbackRatio: seen == 0 ? 0 : Double(wristFallback) / Double(seen),
+            validFrameRatio: seen == 0 ? 0 : Double(anyValid) / Double(seen),
+            converter: conv,
+            duration: seconds
+        )
         out.modalityHint = setup.modality
         return out
     }
 
     // MARK: - 姿态
+
+    /// 挂片模式取置信度更高的一侧手腕
+    static func bestWrist(_ observations: [VNHumanBodyPoseObservation]) -> CGPoint? {
+        guard let o = observations.max(by: { bodyArea($0) < bodyArea($1) }) else { return nil }
+        var best: (CGPoint, Float)?
+        for left in [true, false] {
+            guard let w = try? o.recognizedPoint(jointName(.wrist, left: left)),
+                  w.confidence >= minConfidence else { continue }
+            if best == nil || w.confidence > best!.1 { best = (w.location, w.confidence) }
+        }
+        return best?.0
+    }
 
     /// 多个人时取画面里最大的那个；左右两侧取两个关节置信度之和更高的一侧
     static func bestPair(_ observations: [VNHumanBodyPoseObservation], pivot: BodyJoint, weight: BodyJoint) -> (pivot: CGPoint, weight: CGPoint)? {
