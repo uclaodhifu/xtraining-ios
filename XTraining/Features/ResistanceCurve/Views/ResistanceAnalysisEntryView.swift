@@ -8,7 +8,7 @@ let resistanceAccent = Color(hex: 0xe8590c)
 
 @MainActor
 final class ResistanceFlowModel: ObservableObject {
-    enum Step { case entry, anchors, analyzing, result }
+    enum Step { case entry, anchors, aiDetecting, aiResult, analyzing, result }
 
     @Published var step: Step = .entry
     @Published var videoURL: URL?
@@ -47,9 +47,15 @@ final class ResistanceFlowModel: ObservableObject {
     @Published var fourBarPoints: [CGPoint] = []    // Vision 坐标，5 个点
     @Published var scaleReadings: [ScaleReading] = []
 
+    // AI 连杆识别状态
+    @Published var aiResult: AILinkageResult?
+    @Published var aiProgress = 0.0
+    @Published var usedAILinkage = false
+
     let library = MachineProfileLibrary.load()
     let classifier: EquipmentClassifying = EquipmentClassifierService()
     private var task: Task<Void, Never>?
+    private var aiTask: Task<Void, Never>?
 
     static let maxWeights = 3
 
@@ -82,6 +88,7 @@ final class ResistanceFlowModel: ObservableObject {
         gravityRoll = roll
         pivot = nil; weights = []; loads = []; pulley = nil; recognition = nil
         fourBarPoints = []
+        aiResult = nil; usedAILinkage = false
         lastInput = nil; converter = nil; videoDuration = 0
         firstFrame = await VideoAnchorTracker.firstFrame(url: url)
         if firstFrame == nil { error = VideoTrackingError.cannotRead.errorDescription }
@@ -195,6 +202,10 @@ final class ResistanceFlowModel: ObservableObject {
                 }
                 var r = try ResistancePhysicsEngine.analyze(input)
                 r.matchedMachineId = machineId
+                if usedAILinkage {
+                    let base = r.algorithmLabel ?? (modality == .plateLoadedLever ? "按力臂算" : "按挂片升多少 ÷ 手走多远算")
+                    r.algorithmLabel = "\(base) · AI 识别"
+                }
                 if modality == .freeWeight, name.isEmpty { name = exercise.title }
                 converter = conv
                 videoDuration = min(geom?.duration ?? (out.frames.last?.time ?? 0), setup.maxSeconds)
@@ -262,10 +273,88 @@ final class ResistanceFlowModel: ObservableObject {
         step = modality.requiredAnchors.isEmpty ? .entry : .anchors
     }
 
+    func runAILinkageDetection() {
+        guard let url = videoURL else {
+            error = "先录一段或从相册选一段视频"
+            return
+        }
+        error = nil
+        aiProgress = 0
+        aiResult = nil
+        step = .aiDetecting
+        aiTask?.cancel()
+        aiTask = Task {
+            do {
+                let res = try await LinkageDetector.detect(url: url) { p in
+                    Task { @MainActor in self.aiProgress = p }
+                }
+                aiResult = res
+                step = .aiResult
+            } catch is CancellationError {
+                step = .entry
+            } catch {
+                self.error = error.localizedDescription
+                step = .entry
+            }
+        }
+    }
+
+    func cancelAIDetection() {
+        aiTask?.cancel()
+        step = .entry
+    }
+
+    private func prefillAnchors(from res: AILinkageResult) {
+        let platePt = res.plateCenterVision ?? CGPoint(x: 0.65, y: 0.5)
+        switch res.chosenAlgorithm {
+        case .lever:
+            modality = .plateLoadedLever
+            pivot = res.platePivotVision ?? res.handlePivotVision
+            weights = [platePt]
+            if loads.isEmpty { loads = [0] }
+            useFourBar = false
+        case .fourBar:
+            modality = .plateLinkage
+            useFourBar = true
+            let o1 = res.handlePivotVision ?? CGPoint(x: 0.35, y: 0.55)
+            let o2 = res.platePivotVision ?? CGPoint(x: 0.60, y: 0.55)
+            let j1 = res.handleJointVision ?? CGPoint(x: 0.42, y: 0.45)
+            let j2 = res.plateJointVision ?? CGPoint(x: 0.56, y: 0.45)
+            fourBarPoints = [o1, o2, j1, j2, platePt]
+            weights = [platePt]
+            if loads.isEmpty { loads = [0] }
+        case .dyDs:
+            modality = .plateLinkage
+            useFourBar = false
+            weights = [platePt]
+            if loads.isEmpty { loads = [0] }
+        }
+    }
+
+    func editAILinkageManually(_ res: AILinkageResult) {
+        prefillAnchors(from: res)
+        usedAILinkage = false
+        step = .anchors
+    }
+
+    func acceptAILinkage(_ res: AILinkageResult) {
+        prefillAnchors(from: res)
+        usedAILinkage = true
+        if res.plateCenterVision == nil {
+            // 没找到圆形挂片，让用户在标点页点一下挂片
+            weights = []
+            step = .anchors
+        } else {
+            run()
+        }
+    }
+
     func back() {
         switch step {
         case .entry: break
         case .anchors: step = .entry
+        case .aiDetecting: cancelAIDetection()
+        case .aiResult: step = .entry
         case .analyzing: cancelAnalysis()
         case .result: step = modality.requiredAnchors.isEmpty ? .entry : .anchors
         }
@@ -306,6 +395,8 @@ struct ResistanceCurveFlow: View {
                 switch model.step {
                 case .entry: ResistanceAnalysisEntryView(model: model, names: names)
                 case .anchors: AnchorSelectionView(model: model)
+                case .aiDetecting: aiDetecting
+                case .aiResult: AILinkageResultView(model: model)
                 case .analyzing: analyzing
                 case .result: ResistanceResultView(model: model, names: names)
                 }
@@ -329,9 +420,33 @@ struct ResistanceCurveFlow: View {
         switch model.step {
         case .entry: return "深究自身阻力曲线"
         case .anchors: return "在第一帧上标点"
+        case .aiDetecting: return "AI 连杆识别"
+        case .aiResult: return "AI 连杆识别结果"
         case .analyzing: return "正在分析"
         case .result: return "分析结果"
         }
+    }
+
+    private var aiDetecting: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            ProgressView(value: model.aiProgress)
+                .tint(resistanceAccent)
+                .frame(maxWidth: 260)
+            Text("正在看哪些部分在一起动… \(Int(model.aiProgress * 100))%")
+                .font(.headline)
+                .monospacedDigit()
+            Text("自动扣掉背景晃动和人影，找出每根会动的杆和转轴")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+            Button("取消") { model.cancelAIDetection() }
+                .padding(.top, 8)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .background(Color(.systemGroupedBackground))
     }
 
     private var analyzing: some View {
@@ -372,6 +487,20 @@ struct ResistanceAnalysisEntryView: View {
                 }
                 Text("这是什么器械？").font(.headline).padding(.top, 4)
                 ForEach(EquipmentModality.allCases) { m in modeRow(m) }
+                Button {
+                    model.runAILinkageDetection()
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("✦")
+                        Text("不知道是哪种？用 AI 连杆识别")
+                    }
+                    .font(.caption.bold())
+                    .foregroundStyle(model.videoURL == nil ? .secondary : resistanceAccent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.videoURL == nil)
                 recognizeRow
                 options
                 if let e = model.error {

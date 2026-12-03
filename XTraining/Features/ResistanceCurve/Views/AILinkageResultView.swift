@@ -1,0 +1,409 @@
+import SwiftUI
+import CoreGraphics
+
+/// 「AI 连杆识别」结果确认页：
+/// 1) 顶部开始帧 / 拉到底帧左右对比（固定转轴 + 挂片移动 + 杆转动线）
+/// 2) 大号开始帧（可双指放大，半透明分色涂色 + 编号黑底彩字标签 + 圆点可拖动修正）
+/// 3) 杆列表（色块 + 名称 + 把握%）+ 判断结论 + 「我来改」/「对，开始分析」
+struct AILinkageResultView: View {
+    @ObservedObject var model: ResistanceFlowModel
+
+    @State private var handlePivot: CGPoint?
+    @State private var platePivot: CGPoint?
+    @State private var handleJoint: CGPoint?
+    @State private var plateJoint: CGPoint?
+    @State private var plateCenter: CGPoint?
+
+    @State private var zoomScale: CGFloat = 1.0
+    @State private var lastZoomScale: CGFloat = 1.0
+    @State private var draggingHandle: DragHandle?
+
+    private enum DragHandle: Equatable {
+        case handlePivot, platePivot, handleJoint, plateJoint, plateCenter
+    }
+
+    private let handleBlue = Color(hex: 0x4dabf7)
+    private let couplerYellow = Color(hex: 0xffd43b)
+    private let plateGreen = Color(hex: 0x2f9e44)
+    private let otherPurple = Color(hex: 0x9775fa)
+
+    var body: some View {
+        ScrollView {
+            if let res = model.aiResult {
+                VStack(alignment: .leading, spacing: 14) {
+                    // 1. 开始 vs 拉到底左右对比
+                    if let sImg = res.startImage ?? model.firstFrame {
+                        comparisonCard(res, startImg: sImg, endImg: res.endImage ?? sImg)
+                    }
+
+                    // 2. 大号开始帧（可双指放大 + 拖动圆点修正）
+                    if let sImg = res.startImage ?? model.firstFrame {
+                        annotatedStartCard(res, image: sImg)
+                    }
+
+                    // 3. 找到 N 根会动的杆 + 列表 + 判断
+                    summaryCard(res)
+
+                    // 4. 底部操作按钮
+                    HStack(spacing: 10) {
+                        Button {
+                            model.editAILinkageManually(updatedResult(from: res))
+                        } label: {
+                            Text("我来改")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)))
+                                .foregroundStyle(.primary)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            model.acceptAILinkage(updatedResult(from: res))
+                        } label: {
+                            Text("对，开始分析")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(resistanceAccent))
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+            }
+        }
+        .background(Color(.systemGroupedBackground))
+        .onAppear {
+            if let res = model.aiResult {
+                handlePivot = res.handlePivotVision
+                platePivot = res.platePivotVision
+                handleJoint = res.handleJointVision
+                plateJoint = res.plateJointVision
+                plateCenter = res.plateCenterVision
+            }
+        }
+    }
+
+    // MARK: 1. 开始 vs 拉到底对比卡
+
+    private func comparisonCard(_ res: AILinkageResult, startImg: CGImage, endImg: CGImage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("开始 vs 拉到底对比")
+                .font(.headline)
+            HStack(spacing: 8) {
+                compareFrame(
+                    title: "开始（手在前，挂片在下）",
+                    image: startImg,
+                    pivot: platePivot ?? handlePivot,
+                    plate: plateCenter,
+                    isEnd: false
+                )
+                compareFrame(
+                    title: "拉到底（手在后，挂片升高）",
+                    image: endImg,
+                    pivot: platePivot ?? handlePivot,
+                    plate: plateCenter.map { CGPoint(x: min(0.95, $0.x + 0.04), y: min(0.95, $0.y + 0.12)) },
+                    isEnd: true
+                )
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+    }
+
+    private func compareFrame(title: String, image: CGImage, pivot: CGPoint?, plate: CGPoint?, isEnd: Bool) -> some View {
+        let conv = VideoCoordinateConverter(uprightSize: CGSize(width: image.width, height: image.height))
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.caption2.bold())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            GeometryReader { geo in
+                let size = geo.size
+                ZStack(alignment: .topLeading) {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: size.width, height: size.height)
+                    Color.black.opacity(0.24)
+
+                    if let pv = pivot, let pl = plate {
+                        let pV = conv.visionToView(pv, viewSize: size)
+                        let wV = conv.visionToView(pl, viewSize: size)
+                        Path { p in p.move(to: pV); p.addLine(to: wV) }
+                            .stroke(isEnd ? resistanceAccent : handleBlue, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    }
+                    if let pv = pivot {
+                        let pV = conv.visionToView(pv, viewSize: size)
+                        Circle().stroke(handleBlue, lineWidth: 2.5)
+                            .frame(width: 22, height: 22).position(pV)
+                        pillTag("位置不变 → 是转轴", handleBlue)
+                            .position(x: min(max(52, pV.x), size.width - 52), y: max(12, pV.y - 18))
+                    }
+                    if let pl = plate {
+                        let wV = conv.visionToView(pl, viewSize: size)
+                        Circle().stroke(resistanceAccent, lineWidth: 2.5)
+                            .frame(width: 24, height: 24).position(wV)
+                        pillTag(isEnd ? "挂片升高、往前" : "挂片", resistanceAccent)
+                            .position(x: min(max(44, wV.x), size.width - 44), y: min(size.height - 12, wV.y + 18))
+                    }
+                }
+                .frame(width: size.width, height: size.height)
+                .clipped()
+            }
+            .frame(height: 155)
+            .background(Color(hex: 0x1d2025))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: 2. 大号开始帧（半透明涂色 + 标注 + 可双指放大 + 拖动圆点）
+
+    private func annotatedStartCard(_ res: AILinkageResult, image: CGImage) -> some View {
+        let conv = VideoCoordinateConverter(uprightSize: CGSize(width: image.width, height: image.height))
+        let hConf = res.links.first(where: { $0.role == .handleArm })?.confidence ?? 70
+        let pConf = res.links.first(where: { $0.role == .plateArm })?.confidence ?? 70
+        let cConf = res.links.first(where: { $0.role == .coupler })?.confidence ?? 60
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("找到 \(res.links.count) 根会动的杆").font(.headline)
+                Spacer()
+                Text("双指放大 · 拖动圆点可修正")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Text("颜色一样的部分是一起动的同一根杆")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            GeometryReader { geo in
+                let size = geo.size
+                ZStack(alignment: .topLeading) {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: size.width, height: size.height)
+                    Color.black.opacity(0.28)
+
+                    // 半透明涂色点云（每根杆一种颜色）
+                    ForEach(res.links) { link in
+                        let col = roleColor(link.role)
+                        ForEach(Array(link.samplePointsVision.enumerated()), id: \.offset) { _, pt in
+                            Circle()
+                                .fill(col.opacity(0.32))
+                                .frame(width: 14, height: 14)
+                                .position(conv.visionToView(pt, viewSize: size))
+                        }
+                    }
+
+                    // 连杆黄线（③→④）
+                    if let j1 = handleJoint, let j2 = plateJoint {
+                        let v1 = conv.visionToView(j1, viewSize: size)
+                        let v2 = conv.visionToView(j2, viewSize: size)
+                        Path { p in p.move(to: v1); p.addLine(to: v2) }
+                            .stroke(couplerYellow, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        let mid = CGPoint(x: (v1.x + v2.x) / 2, y: (v1.y + v2.y) / 2)
+                        pillTag(cConf < 75 ? "③④ 连杆？（\(cConf)%）" : "③④ 连杆（\(cConf)%）", couplerYellow)
+                            .position(x: mid.x, y: max(14, mid.y - 16))
+                    }
+
+                    // 手柄杆转轴 ①
+                    if let hp = handlePivot {
+                        let v = conv.visionToView(hp, viewSize: size)
+                        pivotCircle(v, color: handleBlue)
+                        pillTag(hConf < 75 ? "① 手柄杆转轴？（\(hConf)%）" : "① 手柄杆转轴（\(hConf)%）", handleBlue)
+                            .position(x: min(max(72, v.x), size.width - 72), y: max(14, v.y - 22))
+                    }
+
+                    // 挂片杆转轴 ②
+                    if let pp = platePivot {
+                        let v = conv.visionToView(pp, viewSize: size)
+                        pivotCircle(v, color: plateGreen)
+                        pillTag(pConf < 75 ? "② 挂片杆转轴？（\(pConf)%）" : "② 挂片杆转轴（\(pConf)%）", plateGreen)
+                            .position(x: min(max(72, v.x), size.width - 72), y: max(14, v.y - 22))
+                    }
+
+                    // 接头小圆
+                    if let j1 = handleJoint {
+                        jointDot(conv.visionToView(j1, viewSize: size))
+                    }
+                    if let j2 = plateJoint {
+                        jointDot(conv.visionToView(j2, viewSize: size))
+                    }
+
+                    // 挂片橙圈
+                    if let pc = plateCenter {
+                        let v = conv.visionToView(pc, viewSize: size)
+                        Circle()
+                            .stroke(resistanceAccent, lineWidth: 3)
+                            .background(Circle().fill(resistanceAccent.opacity(0.24)))
+                            .frame(width: 28, height: 28)
+                            .position(v)
+                        pillTag("挂片", resistanceAccent)
+                            .position(x: v.x, y: min(size.height - 14, v.y + 22))
+                    }
+                }
+                .frame(width: size.width, height: size.height)
+                .scaleEffect(zoomScale)
+                .clipped()
+                .contentShape(Rectangle())
+                .gesture(
+                    MagnificationGesture()
+                        .onChanged { val in
+                            zoomScale = min(3.0, max(1.0, lastZoomScale * val))
+                        }
+                        .onEnded { _ in
+                            lastZoomScale = zoomScale
+                        }
+                )
+                .onTapGesture(count: 2) {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        zoomScale = 1.0
+                        lastZoomScale = 1.0
+                    }
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 2)
+                        .onChanged { v in
+                            if draggingHandle == nil {
+                                draggingHandle = nearestHandle(at: v.startLocation, conv: conv, size: size)
+                            }
+                            guard let h = draggingHandle,
+                                  let vp = conv.viewToVision(v.location, viewSize: size) else { return }
+                            switch h {
+                            case .handlePivot: handlePivot = vp
+                            case .platePivot: platePivot = vp
+                            case .handleJoint: handleJoint = vp
+                            case .plateJoint: plateJoint = vp
+                            case .plateCenter: plateCenter = vp
+                            }
+                        }
+                        .onEnded { _ in draggingHandle = nil }
+                )
+            }
+            .frame(height: 260)
+            .background(Color(hex: 0x1d2025))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+    }
+
+    // MARK: 3. 杆列表 + 一句话判断
+
+    private func summaryCard(_ res: AILinkageResult) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(res.links) { link in
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(roleColor(link.role))
+                        .frame(width: 14, height: 14)
+                    Text(link.role.title)
+                        .font(.subheadline.bold())
+                    Text(link.isFixedPivot ? "固定转轴" : "活动连杆")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("把握 \(link.confidence)%")
+                        .font(.subheadline.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(link.confidence >= 50 ? .primary : resistanceAccent)
+                }
+            }
+
+            Divider()
+
+            Text(judgmentText(res))
+                .font(.footnote.bold())
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+    }
+
+    private func judgmentText(_ res: AILinkageResult) -> String {
+        switch res.kind {
+        case .singlePivot:
+            return "判断：单转轴，用力臂算法算。点圆点可以拖动修正。"
+        case .fourBar:
+            if res.chosenAlgorithm == .fourBar {
+                return "判断：四连杆，用四连杆模型算。点圆点可以拖动修正。"
+            }
+            return "判断：四连杆（把握偏低），用挂片升多少 ÷ 手走多远算。点圆点可以拖动修正。"
+        case .complex:
+            return "判断：复杂连杆（六连杆等），用挂片升多少 ÷ 手走多远算。"
+        }
+    }
+
+    // MARK: 辅助
+
+    private func roleColor(_ role: LinkageRole) -> Color {
+        switch role {
+        case .handleArm: return handleBlue
+        case .coupler: return couplerYellow
+        case .plateArm: return plateGreen
+        case .other: return otherPurple
+        }
+    }
+
+    private func pivotCircle(_ pt: CGPoint, color: Color) -> some View {
+        Circle()
+            .fill(color)
+            .overlay(Circle().stroke(.white, lineWidth: 2.5))
+            .frame(width: 18, height: 18)
+            .position(pt)
+    }
+
+    private func jointDot(_ pt: CGPoint) -> some View {
+        Circle()
+            .fill(couplerYellow)
+            .overlay(Circle().stroke(.white, lineWidth: 2))
+            .frame(width: 12, height: 12)
+            .position(pt)
+    }
+
+    private func pillTag(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2.5)
+            .background(Capsule().fill(.black.opacity(0.72)))
+            .fixedSize()
+    }
+
+    private func nearestHandle(at loc: CGPoint, conv: VideoCoordinateConverter, size: CGSize) -> DragHandle? {
+        let candidates: [(DragHandle, CGPoint?)] = [
+            (.handlePivot, handlePivot),
+            (.platePivot, platePivot),
+            (.handleJoint, handleJoint),
+            (.plateJoint, plateJoint),
+            (.plateCenter, plateCenter),
+        ]
+        var best: (DragHandle, CGFloat)?
+        for (h, vp) in candidates {
+            guard let vp else { continue }
+            let p = conv.visionToView(vp, viewSize: size)
+            let d = hypot(p.x - loc.x, p.y - loc.y)
+            if d < 32 && (best == nil || d < best!.1) { best = (h, d) }
+        }
+        return best?.0
+    }
+
+    private func updatedResult(from res: AILinkageResult) -> AILinkageResult {
+        var copy = res
+        copy.handlePivotVision = handlePivot
+        copy.platePivotVision = platePivot
+        copy.handleJointVision = handleJoint
+        copy.plateJointVision = plateJoint
+        copy.plateCenterVision = plateCenter
+        return copy
+    }
+}

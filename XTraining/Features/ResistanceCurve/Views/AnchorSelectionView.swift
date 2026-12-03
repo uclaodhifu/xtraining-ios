@@ -300,6 +300,31 @@ struct AnchorSelectionView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if model.modality == .plateLoadedLever || model.modality == .plateLinkage {
+                VStack(spacing: 4) {
+                    Button {
+                        model.runAILinkageDetection()
+                    } label: {
+                        Text("✦ AI 连杆识别")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: 0xe8590c), Color(hex: 0xe64980), Color(hex: 0x7950f2)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            )
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    Text("自动从视频里找出转轴、连杆和挂片，约 10 秒")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+            }
             if model.modality == .plateLinkage {
                 Toggle("我能看到连杆（更准）", isOn: $model.useFourBar)
                     .font(.footnote.bold())
