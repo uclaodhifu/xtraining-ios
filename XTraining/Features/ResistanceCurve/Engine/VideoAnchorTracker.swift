@@ -315,6 +315,17 @@ enum VideoAnchorTracker {
         return try? await g.image(at: .zero).image
     }
 
+    /// 取任意时间点摆正后的单帧画面（用来预览或手动调整结束帧）
+    static func frame(url: URL, at seconds: Double, maxSide: CGFloat = 1280) async -> CGImage? {
+        let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        g.appliesPreferredTrackTransform = true
+        g.maximumSize = CGSize(width: maxSide, height: maxSide)
+        g.requestedTimeToleranceBefore = .zero
+        g.requestedTimeToleranceAfter = .zero
+        let t = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+        return try? await g.image(at: t).image
+    }
+
     /// 视频摆正后的尺寸和方向
     static func geometry(url: URL) async throws -> (size: CGSize, orientation: CGImagePropertyOrientation, duration: Double) {
         let asset = AVURLAsset(url: url)

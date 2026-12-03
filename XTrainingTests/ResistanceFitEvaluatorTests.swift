@@ -52,14 +52,26 @@ final class ResistanceFitEvaluatorTests: XCTestCase {
     }
 
     func testOkFit() throws {
-        // 60*0.5 + 60*0.2 + 70*0.3 = 30 + 12 + 21 = 63 → ok
+        // 60*0.5 + 60*0.2 + 70*0.3 = 30 + 12 + 21 = 63 → ok（三项都是 !，共 ≥2 处可调）
         let r1 = makeResult(lengthenedMatch: 60, peakWarning: "顶峰位发虚：顶端阻力较低", endPct: 35, rotationDeg: 30)
         let fit1 = try XCTUnwrap(ResistanceFitEvaluator.evaluate(r1, muscleTitle: "背阔肌 / 中背"))
         XCTAssertEqual(fit1.score, 63)
         XCTAssertEqual(fit1.level, .ok)
         XCTAssertEqual(fit1.headline, "一般合适")
-        XCTAssertEqual(fit1.subline, "能练，但有一处可以调")
+        XCTAssertEqual(fit1.subline, "能练，但有两处可以调")
         XCTAssertEqual(fit1.tip, "在顶端停 1 秒")
+    }
+
+    func testSublineFailPlusWarnAndSingleIssue() throws {
+        // 1 处 ✕（发力 50）+ 1 处 !（顶端发虚）+ 1 处 ✓（幅度 48°）→ ✕+! 共 2 处 → "能练，但有两处可以调"
+        let rTwo = makeResult(lengthenedMatch: 50, peakWarning: "顶峰位发虚：顶端阻力较低", endPct: 35, rotationDeg: 48)
+        let fitTwo = try XCTUnwrap(ResistanceFitEvaluator.evaluate(rTwo, muscleTitle: "背阔肌 / 中背"))
+        XCTAssertEqual(fitTwo.subline, "能练，但有两处可以调")
+
+        // 只有 1 处 !（顶端发虚），其余 ✓ → "能练，但有一处可以调"
+        let rOne = makeResult(lengthenedMatch: 85, peakWarning: "顶峰位发虚：顶端阻力较低", endPct: 35, rotationDeg: 48)
+        let fitOne = try XCTUnwrap(ResistanceFitEvaluator.evaluate(rOne, muscleTitle: "背阔肌 / 中背"))
+        XCTAssertEqual(fitOne.subline, "能练，但有一处可以调")
     }
 
     func testGoodThreshold75Boundary() throws {

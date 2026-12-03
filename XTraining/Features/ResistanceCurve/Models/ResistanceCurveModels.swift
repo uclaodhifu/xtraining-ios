@@ -201,6 +201,9 @@ struct ResistanceAnalysisResult: Codable, Identifiable, Hashable {
     var endAngleDeg: Double? = nil
     var rotationDeg: Double? = nil          // 转了多少度
     var trackingQualityNote: String? = nil  // 看不清时的提示
+    var endTime: Double? = nil              // 自动或手动的结束帧时间（秒）
+    var endIsManual: Bool? = nil            // true = 用户手动改过结束位置
+    var autoPeakTimes: [Double]? = nil      // 自动识别出的每次顶点时间（秒）
 }
 
 /// 可编码的平面点（引擎坐标，y 朝上）
@@ -287,6 +290,17 @@ struct TrackedFrame: Equatable {
     }
 }
 
+/// 用户手动指定的结束位置（引擎坐标；挂片杠杆填点的挂片位置，自由重量 / 绳索 weights 为空）
+struct ManualEnd: Equatable {
+    var time: Double
+    var weights: [CGPoint]
+
+    init(time: Double, weights: [CGPoint] = []) {
+        self.time = time
+        self.weights = weights
+    }
+}
+
 /// 交给物理引擎的一次分析输入
 struct PhysicsInput {
     var modality: EquipmentModality
@@ -300,12 +314,13 @@ struct PhysicsInput {
     var wristFallbackRatio: Double? // 挂片追丢时用手腕补的帧占比
     var validFrameRatio: Double?    // 挂片或手腕至少追到一个的帧占比
     var jointName: String?          // 解释里用：绕哪个关节转（肩、肘…）
+    var manualEnd: ManualEnd? = nil // 手动改过的结束位置
 
     init(modality: EquipmentModality, frames: [TrackedFrame], pivot: CGPoint? = nil,
          initialWeights: [CGPoint] = [], weightLoads: [Double] = [],
          pulley: CGPoint? = nil, muscleProfile: MuscleProfileKind? = nil,
          trackingStability: Double? = nil, wristFallbackRatio: Double? = nil,
-         validFrameRatio: Double? = nil) {
+         validFrameRatio: Double? = nil, manualEnd: ManualEnd? = nil) {
         self.modality = modality
         self.frames = frames
         self.pivot = pivot
@@ -316,6 +331,7 @@ struct PhysicsInput {
         self.trackingStability = trackingStability
         self.wristFallbackRatio = wristFallbackRatio
         self.validFrameRatio = validFrameRatio
+        self.manualEnd = manualEnd
     }
 }
 
