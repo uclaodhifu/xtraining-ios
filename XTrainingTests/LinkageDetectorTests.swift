@@ -71,19 +71,29 @@ final class LinkageDetectorTests: XCTestCase {
         XCTAssertGreaterThan(Double(correct) / 300.0, 0.95)
     }
 
-    // 3. 四连杆：2 根固定转轴 + 1 根连杆（瞬心大幅移动）多帧运动 → 类型 = fourBar，连杆判为非固定，两转轴误差 < 5 像素
+    // 3. 四连杆：2 根固定转轴 + 1 根连杆（瞬心大幅移动，杆本身留在两转轴之间）多帧运动 → 类型 = fourBar，连杆判为非固定，两转轴误差 < 5 像素
     func testFourBarMultiFrameClassification() throws {
         let o1 = CGPoint(x: 100, y: 200)
         let o2 = CGPoint(x: 340, y: 200)
         var seed: UInt64 = 303
+        func rand01() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double((seed >> 33) & 0x7FFFFFFF) / Double(0x7FFFFFFF)
+        }
         var frameBodies: [[RigidMotion]] = []
 
         for f in 0..<8 {
-            // 连杆瞬心在每帧大幅移动（模拟非固定转轴）
-            let couplerIC = CGPoint(x: 220 + CGFloat(f) * 28, y: 360 - CGFloat(f) * 22)
+            // 连杆瞬心在每帧大幅移动（模拟非固定转轴），连杆物理点保持在两转轴中间区域
+            let couplerIC = CGPoint(x: 220 + CGFloat(f) * 28, y: 390 - CGFloat(f) * 22)
             let (p1, v1) = makeRigidBody(count: 100, center: o1, omega: 0.05, radiusRange: 30...80, angleRange: 0.2...0.8, noiseAmp: 0.1, seed: &seed)
             let (p2, v2) = makeRigidBody(count: 100, center: o2, omega: -0.045, radiusRange: 30...80, angleRange: 2.0...2.6, noiseAmp: 0.1, seed: &seed)
-            let (pc, vc) = makeRigidBody(count: 90, center: couplerIC, omega: 0.03, radiusRange: 50...110, angleRange: -2.0...(-1.4), noiseAmp: 0.1, seed: &seed)
+            var pc: [CGPoint] = [], vc: [CGVector] = []
+            for _ in 0..<90 {
+                let p = CGPoint(x: 195 + 50 * rand01(), y: 270 + 40 * rand01())
+                let vx = -0.03 * Double(p.y - couplerIC.y) + (rand01() * 2 - 1) * 0.1
+                let vy = 0.03 * Double(p.x - couplerIC.x) + (rand01() * 2 - 1) * 0.1
+                pc.append(p); vc.append(CGVector(dx: vx, dy: vy))
+            }
             let bodies = LinkageDetector.segmentRigidMotions(points: p1 + p2 + pc, velocities: v1 + v2 + vc, maxBodies: 4, seed: 42 &+ UInt64(f))
             frameBodies.append(bodies)
         }
