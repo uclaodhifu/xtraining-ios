@@ -701,23 +701,27 @@ enum ResistancePhysicsEngine {
         let handGuess = PivotFinder.fitCircle(concHands)
         let kinematics = PivotFinder.classify(plate: plateGuess, hand: handGuess)
 
-        // 2) 能量守恒 dy/ds：21 桶 y(ROM)，中间中心差分，两端用前/后 10%（兜底 15%）ROM 线性回归斜率
+        // 2) 能量守恒 dy/ds：21 桶 y(ROM) 和 s(ROM)，中间中心差分，两端用前/后 10%（兜底 15%）ROM 线性回归斜率
         let yNodes = resample(rom: concROM, values: concY)
-        let ds = max(1e-6, endProgress / Double(nodeCount - 1))
+        let sNodes = resample(rom: concROM, values: concS)
+        let dsFallback = max(1e-6, endProgress / Double(nodeCount - 1))
         var dyDsNodes = Array(repeating: 0.0, count: nodeCount)
 
         for k in 1..<(nodeCount - 1) {
-            dyDsNodes[k] = max(0, (yNodes[k + 1] - yNodes[k - 1]) / (2 * ds))
+            let dsSpan = sNodes[k + 1] - sNodes[k - 1]
+            let denom = dsSpan > 1e-6 ? dsSpan : (2 * dsFallback)
+            dyDsNodes[k] = max(0, (yNodes[k + 1] - yNodes[k - 1]) / denom)
         }
 
-        let startSlope = endpointSlope(rom: concROM, s: concS, y: concY, range: 0...10)
+        // 两端节点（0 和 20）：用前 / 后 15% ROM 内的线性回归求端点斜率
+        dyDsNodes[0] = extrapolateEdgeSlope(nodes: dyDsNodes, indices: [1, 2, 3], targetROM: 0)
             ?? endpointSlope(rom: concROM, s: concS, y: concY, range: 0...15)
-            ?? ((yNodes[1] - yNodes[0]) / ds)
-        let endSlope = endpointSlope(rom: concROM, s: concS, y: concY, range: 90...100)
+            ?? dyDsNodes[1]
+        dyDsNodes[nodeCount - 1] = extrapolateEdgeSlope(nodes: dyDsNodes, indices: [nodeCount - 4, nodeCount - 3, nodeCount - 2], targetROM: 100)
             ?? endpointSlope(rom: concROM, s: concS, y: concY, range: 85...100)
-            ?? ((yNodes[nodeCount - 1] - yNodes[nodeCount - 2]) / ds)
-        dyDsNodes[0] = max(0, startSlope)
-        dyDsNodes[nodeCount - 1] = max(0, endSlope)
+            ?? dyDsNodes[nodeCount - 2]
+        dyDsNodes[0] = max(0, dyDsNodes[0])
+        dyDsNodes[nodeCount - 1] = max(0, dyDsNodes[nodeCount - 1])
 
         // 4 格示意图数据：手路线等分 4 格（5 个点）+ 每格挂片升高
         let linkagePath: [PlanePoint] = [0.0, 25.0, 50.0, 75.0, 100.0].compactMap { target in
@@ -943,6 +947,25 @@ enum ResistancePhysicsEngine {
         }
         guard den > 1e-10 else { return nil }
         return num / den
+    }
+
+    private static func extrapolateEdgeSlope(nodes: [Double], indices: [Int], targetROM: Double) -> Double? {
+        let valid = indices.filter { $0 >= 0 && $0 < nodes.count }
+        guard valid.count >= 2 else { return nil }
+        let n = Double(valid.count)
+        let xs = valid.map { Double($0) * 5.0 }
+        let ys = valid.map { nodes[$0] }
+        let mx = xs.reduce(0, +) / n
+        let my = ys.reduce(0, +) / n
+        var num = 0.0, den = 0.0
+        for i in valid.indices {
+            let dx = xs[i] - mx
+            num += dx * (ys[i] - my)
+            den += dx * dx
+        }
+        guard den > 1e-10 else { return my }
+        let slope = num / den
+        return max(0, my + slope * (targetROM - mx))
     }
 
     /// 从 a 指向 b 的线和水平线的夹角（度，向上为正，-90...90）

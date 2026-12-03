@@ -252,20 +252,21 @@ final class ResistanceLinkageTests: XCTestCase {
         XCTAssertEqual(f, expected, accuracy: expected * 0.02)
     }
 
-    // 13b. 四连杆点成无法闭合的三角形 → 退回并给出提示
+    // 13b. 四连杆点成无法闭合的几何 → 退回并给出提示
     func testFourBarSolverFallsBackWhenUnsolvable() {
-        // 几何上 O1=(0,0), O2=(10,0), L1=0.1, L2=0.1, Lc=0.1（两圆永不相交）
+        // 初始共线：O1=(0,0), A0=(0.3,0), B0=(0.5,0), O2=(0.6,0) → L1=0.3, Lc=0.2, L2=0.1, |O2-O1|=0.6
+        // 一旦手柄杆转离 0°，|A - O2| > Lc + L2 = 0.3，闭合方程无解
         let geom = FourBarGeometry(
             handlePivot: PlanePoint(x: 0, y: 0),
-            platePivot: PlanePoint(x: 10, y: 0),
-            handleJoint: PlanePoint(x: 0.1, y: 0),
-            plateJoint: PlanePoint(x: 10.1, y: 0),
-            plateCenter: PlanePoint(x: 10.1, y: 0.1)
+            platePivot: PlanePoint(x: 0.6, y: 0),
+            handleJoint: PlanePoint(x: 0.3, y: 0),
+            plateJoint: PlanePoint(x: 0.5, y: 0),
+            plateCenter: PlanePoint(x: 0.5, y: 0.1)
         )
         let frames: [TrackedFrame] = (0..<20).map { i in
-            let rad = Double(i) * 2.0 * .pi / 180
-            return TrackedFrame(time: Double(i) / 30, weight: CGPoint(x: 10, y: 0.1),
-                                hand: CGPoint(x: CGFloat(0.2 * cos(rad)), y: CGFloat(0.2 * sin(rad))))
+            let rad = Double(i) * 4.0 * .pi / 180
+            return TrackedFrame(time: Double(i) / 30, weight: CGPoint(x: 0.5, y: 0.1),
+                                hand: CGPoint(x: CGFloat(0.3 * cos(rad)), y: CGFloat(0.3 * sin(rad))))
         }
         let rom = (0..<20).map { Double($0) / 19 * 100 }
         let sol = FourBarSolver.solve(geometry: geom, frames: frames, concentricIndices: Array(0..<20), romPerFrame: rom)
