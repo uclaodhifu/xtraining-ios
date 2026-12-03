@@ -88,8 +88,7 @@ final class Science: ObservableObject {
         else { doc = Doc(updated: "2026-11-27", refs: Overload.refs.map { Ref(year: $0.year, text: $0.text, src: $0.src) }, rules: Rules()) }
     }
     @MainActor func refresh() async {
-        guard let u = URL(string: "https://xtraining-events.vercel.app/science.json"),
-              let (d, _) = try? await URLSession.shared.data(from: u),
+        guard let d = await EventsCDN.fetch("/science.json"),
               let x = try? JSONDecoder().decode(Doc.self, from: d), !x.refs.isEmpty else { return }
         doc = x
         UserDefaults.standard.set(d, forKey: key)

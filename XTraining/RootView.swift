@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 底部四个页面：首页 / 赛事 / 进步 / 我（iOS 26 以上是液态玻璃底栏，往下滑会自动收起）
+// 底部五个页面：首页 / 赛事 / 热门 / 进步 / 我（iOS 26 以上是液态玻璃底栏，往下滑会自动收起）
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var phase
@@ -11,10 +11,12 @@ struct RootView: View {
                 .tabItem { Label("首页", systemImage: "house.fill") }.tag(0)
             RacesView()
                 .tabItem { Label("赛事", systemImage: "trophy.fill") }.tag(1)
+            DouyinRankPage()
+                .tabItem { Label("热门", systemImage: "flame.fill") }.tag(2)
             ProgressPage()
-                .tabItem { Label("进步", systemImage: "chart.line.uptrend.xyaxis") }.tag(2)
+                .tabItem { Label("进步", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
             MeView()
-                .tabItem { Label("我", systemImage: "person.crop.circle") }.tag(3)
+                .tabItem { Label("我", systemImage: "person.crop.circle") }.tag(4)
         }
         .sensoryFeedback(.selection, trigger: tab)
         .onChange(of: tab) { _, t in logTab(t) }
@@ -30,8 +32,8 @@ struct RootView: View {
         }
     }
     private func logTab(_ t: Int) {
-        let names: [String] = ["首页", "赛事", "进步", "我"]
-        BugLog.add("页面 " + names[min(t, 3)])
+        let names: [String] = ["首页", "赛事", "热门", "进步", "我"]
+        BugLog.add("页面 " + names[min(t, names.count - 1)])
     }
     private func logPhase(_ p: ScenePhase) {
         let s: String

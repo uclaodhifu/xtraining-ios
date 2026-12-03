@@ -26,6 +26,7 @@ struct EntryView: View {
     @State private var land = false            // 横屏记录
     @State private var prevLock: UIInterfaceOrientationMask = .portrait
     @State private var askName = false         // 横屏里加动作：弹个输入框
+    @FocusState private var setupFocus: UUID?  // 正在写哪个动作的器械设置
 
     init(workout: Workout) {
         _workout = State(initialValue: workout)
@@ -342,6 +343,7 @@ struct EntryView: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .animation(.spring, value: t == .up)
+            setupRow(x, prev?.setup)
             if !x.wrappedValue.isCardio, let pw = mine.last {
                 // 本子的表头：组 | 上次几号 | 今天
                 HStack(spacing: 0) {
@@ -546,6 +548,61 @@ struct EntryView: View {
             if v.isEmpty && !PadFix.editing { if c.weight { workout.exercises[i].sets[k].inkW = nil } else { workout.exercises[i].sets[k].inkR = nil } }
         })
     }
+    // 这个动作上次写的器械设置
+    private func lastSetup(_ name: String) -> String? {
+        for w in store.sorted where w.id != workout.id {
+            if let su = w.exercises.first(where: { $0.name == name })?.setup, !su.isEmpty { return su }
+        }
+        return nil
+    }
+
+    // 动作备注：器械设置（座椅高度、挂点、握法…），改了还是同一个动作
+    private func setupRow(_ x: Binding<Exercise>, _ prev: String?) -> some View {
+        let id = x.wrappedValue.id
+        let text = Binding(get: { x.wrappedValue.setup ?? "" }, set: { x.wrappedValue.setup = $0.isEmpty ? nil : $0 })
+        let on = setupFocus == id
+        let has = !text.wrappedValue.isEmpty
+        let yellow = Color(hex: 0xe8a300)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "note.text").font(.caption).foregroundStyle(has ? yellow : Color.secondary)
+                TextField("加器械设置（座椅、挂点、握法…）", text: text)
+                    .font(.footnote.weight(has ? .semibold : .regular))
+                    .foregroundStyle(yellow)
+                    .focused($setupFocus, equals: id)
+                    .submitLabel(.done)
+                if has, let prev, prev == text.wrappedValue, !on {
+                    Text("上次一样").font(.caption2).foregroundStyle(.secondary)
+                } else if has, prev != nil, prev != text.wrappedValue, !on {
+                    Text("改过").font(.caption2.bold()).foregroundStyle(yellow)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(has ? yellow.opacity(0.10) : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(has ? yellow.opacity(0.4) : Color.primary.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            if on {
+                // 常用词，点一下接在后面
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(["座椅", "靠背", "挂点", "握距", "宽握", "窄握", "脚位", "角度"], id: \.self) { w in
+                            Button {
+                                let t = text.wrappedValue
+                                text.wrappedValue = t.isEmpty ? w + " " : (t.hasSuffix(" ") ? t : t + " · ") + w + " "
+                                Haptic.tap()
+                            } label: {
+                                Text(w).font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5)
+                                    .background(Capsule().fill(Color(.tertiarySystemFill)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.leading, 40).padding(.trailing, 10).padding(.bottom, 8)
+    }
+
     // 加一组：照着上一组抄一行，输入直接跳到新这组的重量（挂片的动作跳到次数）
     private func addSet(_ x: Binding<Exercise>) {
         let new = x.wrappedValue.sets.last.map { SetRow(w: $0.w, r: $0.r, p: $0.p) } ?? SetRow()
@@ -770,8 +827,10 @@ struct EntryView: View {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
         let cardio = Parts.of(n) == "有氧"
+        var x = Exercise(name: n, sets: (0..<(cardio ? 1 : max(1, sets))).map { _ in SetRow() })
+        x.setup = lastSetup(n)   // 器械设置照上次的带过来
         withAnimation {
-            workout.exercises.append(Exercise(name: n, sets: (0..<(cardio ? 1 : max(1, sets))).map { _ in SetRow() }))
+            workout.exercises.append(x)
         }
         Haptic.tap()
     }

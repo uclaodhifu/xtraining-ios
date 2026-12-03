@@ -157,10 +157,7 @@ final class RaceFeed: ObservableObject {
     // 拉最新清单；追了的比赛改了时间就重新排提醒，取消了的比赛就撤掉提醒
     func refresh(follow: [String]) async {
         await refreshLive()
-        var req = URLRequest(url: Self.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
+        guard let data = await EventsCDN.fetch("/events.json"),
               let f = try? JSONDecoder().decode(Feed.self, from: data), !f.events.isEmpty else { return }
         UserDefaults.standard.set(data, forKey: Self.cacheKey)
         let old = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -219,7 +216,7 @@ enum Reminders {
     }
 }
 
-// MARK: 赛事页：国内 / 全球职业赛 / 我追的，左右滑动切换
+// MARK: 赛事页：国内 / 全球职业赛 / 我追的 / 已结束，左右滑动切换
 struct RacesView: View {
     @State private var tab = 0
     private let tabs = ["国内", "全球", "我追的", "已结束"]

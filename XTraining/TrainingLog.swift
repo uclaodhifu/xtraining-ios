@@ -208,6 +208,11 @@ struct TrainingLogTable: View {
                     Text(setLabel(s)).font(.system(size: 10, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.6)
                 }
+                // 器械设置跟上一次不一样（或第一次写）就显示一行小黄字
+                if let su = x.setup?.trimmingCharacters(in: .whitespaces), !su.isEmpty, su != (last?.setup ?? "").trimmingCharacters(in: .whitespaces) {
+                    Text(su).font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(hex: 0xe8a300))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }
             }
             .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
