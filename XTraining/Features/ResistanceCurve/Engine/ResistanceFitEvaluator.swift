@@ -139,10 +139,13 @@ enum ResistanceFitEvaluator {
 
         let failCount = reasons.filter { $0.mark == .fail }.count
         let warnCount = reasons.filter { $0.mark == .warn }.count
+        let issueCount = failCount + warnCount
         let subline: String
         if failCount >= 2 {
             subline = "两处对不上"
-        } else if failCount > 0 || warnCount > 0 {
+        } else if issueCount >= 2 {
+            subline = "能练，但有两处可以调"
+        } else if issueCount == 1 {
             subline = "能练，但有一处可以调"
         } else {
             subline = "很搭"

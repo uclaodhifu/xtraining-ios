@@ -6,6 +6,7 @@ struct ResistanceResultView: View {
     @ObservedObject var model: ResistanceFlowModel
     var names: [String] = []
     @Environment(\.colorScheme) private var colorScheme
+    @State private var showEndEditor = false
 
     var body: some View {
         ScrollView {
@@ -22,6 +23,22 @@ struct ResistanceResultView: View {
                     } else {
                         fitSection(r)
                         conclusion(r)
+                        if r.modality != .selectorizedCam,
+                           let url = model.videoURL,
+                           let endT = r.endTime,
+                           model.lastInput != nil {
+                            EndFrameConfirmCard(
+                                result: r,
+                                videoURL: url,
+                                endTime: endT,
+                                fallbackImage: model.firstFrame,
+                                converter: model.converter ?? model.firstFrame.map {
+                                    VideoCoordinateConverter(uprightSize: CGSize(width: $0.width, height: $0.height),
+                                                             gravityRoll: model.gravityRoll)
+                                },
+                                onEdit: { showEndEditor = true }
+                            )
+                        }
                         if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
                             ResistanceOverlayView(result: r, image: img,
                                                   converter: VideoCoordinateConverter(uprightSize: CGSize(width: img.width, height: img.height),
@@ -40,6 +57,9 @@ struct ResistanceResultView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
+        .sheet(isPresented: $showEndEditor) {
+            EndFrameEditorView(model: model)
+        }
     }
 
     private var card: some View {
@@ -543,5 +563,204 @@ struct ResistanceFitCard: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(Color(.secondarySystemGroupedBackground))
         )
+    }
+}
+
+/// 结果页「结束位置对吗？」卡：展示自动/手动找到的结束帧 + 开始/结束叠画 + 一键手动改
+struct EndFrameConfirmCard: View {
+    let result: ResistanceAnalysisResult
+    let videoURL: URL
+    let endTime: Double
+    let fallbackImage: CGImage?
+    let converter: VideoCoordinateConverter?
+    let onEdit: () -> Void
+
+    @State private var endImage: CGImage?
+    private let pivotColor = Color(hex: 0x4dabf7)
+
+    private var isManual: Bool { result.endIsManual == true }
+    private var isLever: Bool { result.modality == .plateLoadedLever }
+
+    private var subtitle: String {
+        let part = isLever ? "杠杆" : "手臂"
+        let rot = Int((result.rotationDeg ?? 0).rounded())
+        let anglePhrase: String = {
+            guard let d = result.endAngleDeg else { return "" }
+            if result.modality == .cablePulley {
+                return "绳臂夹角 \(Int(d.rounded()))°"
+            }
+            let v = Int(abs(d).rounded())
+            if v <= 3 { return "\(part)接近水平" }
+            return d < 0 ? "\(part)往下斜 \(v)°" : "\(part)往上斜 \(v)°"
+        }()
+        let lead = isManual ? "你选定的动作最远那一刻" : "这是手机认出的动作最远那一刻"
+        if anglePhrase.isEmpty {
+            return "\(lead)：一共转了 \(rot)°"
+        }
+        return "\(lead)：\(anglePhrase)，一共转了 \(rot)°"
+    }
+
+    var body: some View {
+        let img = endImage ?? fallbackImage
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("结束位置对吗？")
+                    .font(.headline)
+                Spacer()
+                Text(isManual ? "你改过的" : "自动找的")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(isManual ? Color(hex: 0x2f9e44) : resistanceAccent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill((isManual ? Color(hex: 0x2f9e44) : resistanceAccent).opacity(0.14))
+                    )
+            }
+
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            GeometryReader { geo in
+                let size = geo.size
+                ZStack(alignment: .topLeading) {
+                    if let img {
+                        Image(decorative: img, scale: 1)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: size.width, height: size.height)
+                    }
+                    Color.black.opacity(0.24)
+                    if let conv = converter {
+                        overlay(converter: conv, size: size)
+                    }
+                    Text(formatVideoTime(endTime))
+                        .font(.caption2.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(.black.opacity(0.62)))
+                        .padding(8)
+                }
+                .frame(width: size.width, height: size.height)
+                .clipped()
+            }
+            .frame(height: 200)
+            .background(Color(hex: 0x1d2025))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            Button(action: onEdit) {
+                Text("不对，我来改")
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(.tertiarySystemFill))
+                    )
+                    .foregroundStyle(.primary)
+            }
+            .buttonStyle(.plain)
+
+            Text(isLever ? "只要结束点在挂片上、杠杆转到最远，就不用改" : "只要结束点在手上、手臂转到最远，就不用改")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+        .task(id: endTime) {
+            if let loaded = await VideoAnchorTracker.frame(url: videoURL, at: endTime, maxSide: 960) {
+                endImage = loaded
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func overlay(converter conv: VideoCoordinateConverter, size: CGSize) -> some View {
+        let toView: (PlanePoint) -> CGPoint = { pt in
+            conv.visionToView(conv.engineToVision(pt.cgPoint), viewSize: size)
+        }
+        let keys = result.keyFrames ?? []
+        if isLever, let pv = result.pivotPoint, keys.count >= 3 {
+            let pV = toView(pv)
+            let startV = keys[0].weights.first.map(toView)
+            let endV = keys[2].weights.first.map(toView)
+            ZStack(alignment: .topLeading) {
+                if let s = startV {
+                    line(pV, s)
+                        .stroke(.white.opacity(0.45), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [6, 5]))
+                    Circle()
+                        .stroke(.white.opacity(0.65), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                        .frame(width: 22, height: 22)
+                        .position(s)
+                    badge("开始", .white.opacity(0.9))
+                        .position(x: s.x, y: min(size.height - 12, s.y + 18))
+                }
+                if let e = endV {
+                    line(pV, e)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    Circle()
+                        .fill(resistanceAccent)
+                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                        .frame(width: 14, height: 14)
+                        .position(e)
+                    badge("结束", resistanceAccent)
+                        .position(x: e.x, y: max(12, e.y - 18))
+                }
+                Circle()
+                    .fill(pivotColor)
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .frame(width: 12, height: 12)
+                    .position(pV)
+            }
+        } else if keys.count >= 3 {
+            let startJ = keys[0].joint.map(toView)
+            let startH = keys[0].hand.map(toView)
+            let endJ = keys[2].joint.map(toView)
+            let endH = keys[2].hand.map(toView)
+            ZStack(alignment: .topLeading) {
+                if let sj = startJ, let sh = startH {
+                    line(sj, sh)
+                        .stroke(.white.opacity(0.42), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [6, 5]))
+                    badge("开始", .white.opacity(0.85))
+                        .position(x: sh.x, y: min(size.height - 12, sh.y + 16))
+                }
+                if let ej = endJ, let eh = endH {
+                    line(ej, eh)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    Circle()
+                        .fill(pivotColor)
+                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                        .frame(width: 11, height: 11)
+                        .position(ej)
+                    Circle()
+                        .fill(resistanceAccent)
+                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                        .frame(width: 13, height: 13)
+                        .position(eh)
+                    badge("结束", resistanceAccent)
+                        .position(x: eh.x, y: max(12, eh.y - 16))
+                }
+            }
+        }
+    }
+
+    private func line(_ a: CGPoint, _ b: CGPoint) -> Path {
+        Path { p in p.move(to: a); p.addLine(to: b) }
+    }
+
+    private func badge(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(.black.opacity(0.62)))
     }
 }

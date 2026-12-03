@@ -364,4 +364,98 @@ final class ResistancePhysicsEngineTests: XCTestCase {
         XCTAssertEqual(r.curvePattern, .descending)
         XCTAssertNil(r.trackingQualityNote)
     }
+
+    // MARK: - 手动改结束位置
+
+    func testManualEndFixesUnderTrackedLeverPeak() throws {
+        // 1. 杠杆 0°→50° 来回 3 次，但追踪数据在顶点只到 25°；manualEnd 挂片点在 50°
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let radius = 0.30
+        let init0 = CGPoint(x: p.x + CGFloat(radius), y: p.y)
+        let frames = leverFrames(pivot: p, radius: radius, from: 0, to: 25, reps: 3)
+        let input = PhysicsInput(modality: .plateLoadedLever, frames: frames, pivot: p, initialWeights: [init0])
+
+        let rad50 = 50.0 * .pi / 180
+        let manualPt = CGPoint(x: p.x + CGFloat(radius * cos(rad50)), y: p.y + CGFloat(radius * sin(rad50)))
+        let r = try E.reanalyze(input, manualEnd: ManualEnd(time: frames[20].time, weights: [manualPt]))
+        XCTAssertEqual(r.rotationDeg ?? 0, 50, accuracy: 2)
+        XCTAssertEqual(r.endAngleDeg ?? 0, 50, accuracy: 2)
+        XCTAssertEqual(r.endResistancePct ?? 0, 64, accuracy: 4)
+        XCTAssertEqual(r.endIsManual, true)
+        XCTAssertEqual(r.curvePattern, .descending)
+        XCTAssertNil(r.trackingQualityNote)
+    }
+
+    func testManualEndTooSmallStillShowsQualityNote() throws {
+        // 2. manualEnd 给在 10° → trackingQualityNote != nil
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let radius = 0.30
+        let init0 = CGPoint(x: p.x + CGFloat(radius), y: p.y)
+        let frames = leverFrames(pivot: p, radius: radius, from: 0, to: 40, reps: 2)
+        let input = PhysicsInput(modality: .plateLoadedLever, frames: frames, pivot: p, initialWeights: [init0])
+
+        let rad10 = 10.0 * .pi / 180
+        let manualPt = CGPoint(x: p.x + CGFloat(radius * cos(rad10)), y: p.y + CGFloat(radius * sin(rad10)))
+        let r = try E.reanalyze(input, manualEnd: ManualEnd(time: frames[20].time, weights: [manualPt]))
+        XCTAssertNotNil(r.trackingQualityNote)
+        XCTAssertEqual(r.endIsManual, true)
+    }
+
+    func testAutoEndPopulatesEndTimeAndThreeAutoPeakTimes() throws {
+        // 3. 不给 manualEnd 时 endTime 和 autoPeakTimes（3 个，时间对得上顶点 ±1 帧）有值
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let frames = leverFrames(pivot: p, radius: 0.3, from: 0, to: 50, reps: 3)
+        let init0 = CGPoint(x: p.x + 0.3, y: p.y)
+        let r = try E.analyze(PhysicsInput(modality: .plateLoadedLever, frames: frames, pivot: p, initialWeights: [init0]))
+        XCTAssertNotNil(r.endTime)
+        XCTAssertEqual(r.endIsManual, false)
+        let peaks = try XCTUnwrap(r.autoPeakTimes)
+        XCTAssertEqual(peaks.count, 3)
+        let frameStep = frames[1].time - frames[0].time
+        // leverFrames 每 rep 40 帧，顶点在 20, 60, 100
+        let expectedTimes = [frames[20].time, frames[60].time, frames[100].time]
+        for (actual, expected) in zip(peaks, expectedTimes) {
+            XCTAssertEqual(actual, expected, accuracy: frameStep + 1e-6)
+        }
+    }
+
+    func testManualEndFreeWeightUsesTrackedHandAtTime() throws {
+        // 4. 自由重量：manualEnd 只给 time → 用该帧手腕算结束
+        let j = CGPoint(x: 0.5, y: 0.6)
+        let frames = leverFrames(pivot: j, radius: 0.25, from: -90, to: 0, reps: 2).map {
+            TrackedFrame(time: $0.time, hand: $0.weights[0], joint: j)
+        }
+        let input = PhysicsInput(modality: .freeWeight, frames: frames, muscleProfile: .shoulderRaise)
+        // 第 10 帧对应 t = 0.5 → 角度 -45°，转动 45°
+        let targetTime = frames[10].time
+        let r = try E.reanalyze(input, manualEnd: ManualEnd(time: targetTime))
+        XCTAssertEqual(r.endIsManual, true)
+        XCTAssertEqual(r.endTime ?? -1, targetTime, accuracy: 1e-6)
+        XCTAssertEqual(r.endAngleDeg ?? 0, -45, accuracy: 3)
+        XCTAssertEqual(r.rotationDeg ?? 0, 45, accuracy: 3)
+    }
+
+    func testLegacyResultJSONWithoutEndFieldsStillDecodes() throws {
+        // 5. 旧 JSON（没有 endTime / endIsManual / autoPeakTimes）能正常解码
+        let legacyJSON = """
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "modality": "plateLoadedLever",
+          "curvePattern": "descending",
+          "peakRomPercent": 0,
+          "dropoffPercent": 35.0,
+          "points": [
+            {"romPercent": 0, "resistancePct": 100},
+            {"romPercent": 100, "resistancePct": 65}
+          ],
+          "coachingSummary": "开始最重",
+          "createdAt": 0
+        }
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(ResistanceAnalysisResult.self, from: legacyJSON)
+        XCTAssertEqual(decoded.curvePattern, .descending)
+        XCTAssertNil(decoded.endTime)
+        XCTAssertNil(decoded.endIsManual)
+        XCTAssertNil(decoded.autoPeakTimes)
+    }
 }

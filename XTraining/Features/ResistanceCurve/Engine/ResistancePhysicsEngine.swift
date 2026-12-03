@@ -52,23 +52,87 @@ enum ResistancePhysicsEngine {
 
     // MARK: - 主流程
 
+    /// 手动修改结束位置后重新算阻力（纯函数，不重新跑 Vision 追踪）
+    static func reanalyze(_ input: PhysicsInput, manualEnd: ManualEnd) throws -> ResistanceAnalysisResult {
+        var copy = input
+        copy.manualEnd = manualEnd
+        return try analyze(copy)
+    }
+
     /// 视频追踪结果 → 分析结果（挂片杠杆 / 绳索 / 自由重量）
     static func analyze(_ input: PhysicsInput) throws -> ResistanceAnalysisResult {
         let series = try signals(for: input)
         guard series.resistance.count >= 8 else { throw ResistanceAnalysisError.notEnoughFrames }
 
-        guard let maxProg = series.progress.max(), maxProg >= 0.5 else {
+        let maxProg = series.progress.max() ?? 0
+        if input.manualEnd == nil, maxProg < 0.5 {
             throw ResistanceAnalysisError.tooLittleMotion
         }
 
         // 按进度切出每一次动作的顶点（超过最大值 60% 进顶点，回落到 30% 以下结束）
-        let peaks = detectRepPeaks(series.progress, maxProgress: maxProg)
-        let endProgress = median(peaks.map(\.value)) ?? maxProg
-        guard endProgress >= 0.5 else { throw ResistanceAnalysisError.tooLittleMotion }
-
-        let endSeriesIdx = peaks.min { abs($0.value - endProgress) < abs($1.value - endProgress) }?.index
-            ?? (series.progress.indices.max { series.progress[$0] < series.progress[$1] } ?? 0)
+        let peaks = maxProg >= 0.5 ? detectRepPeaks(series.progress, maxProgress: maxProg) : []
+        let autoPeakTimes = peaks.map { input.frames[series.frameIndex[$0.index]].time }
         let reps = max(peaks.count, 1)
+
+        var endProgress = median(peaks.map(\.value)) ?? maxProg
+        var endSeriesIdx = peaks.min { abs($0.value - endProgress) < abs($1.value - endProgress) }?.index
+            ?? (series.progress.indices.max { series.progress[$0] < series.progress[$1] } ?? 0)
+        var endRaw = series.resistance[endSeriesIdx]
+        var endAngle = series.angle[endSeriesIdx]
+        var endTime = input.frames[series.frameIndex[endSeriesIdx]].time
+        var endOverride: (armPercent: Double, angleDeg: Double?, weights: [CGPoint])? = nil
+
+        if let manual = input.manualEnd {
+            endSeriesIdx = series.frameIndex.indices.min {
+                abs(input.frames[series.frameIndex[$0]].time - manual.time) <
+                abs(input.frames[series.frameIndex[$1]].time - manual.time)
+            } ?? endSeriesIdx
+            endTime = manual.time
+
+            if input.modality == .plateLoadedLever,
+               let p = input.pivot,
+               let manualW0 = manual.weights.first,
+               let startW0 = series.startWeights.first,
+               distance(p, manualW0) > 1e-6 {
+                let theta0 = LeverAngleFuser.angle(from: p, to: startW0)
+                let rawEndTheta = LeverAngleFuser.angle(from: p, to: manualW0)
+                let deltaRad = LeverAngleFuser.shortestDelta(from: theta0, to: rawEndTheta)
+                endProgress = abs(deltaRad) * 180 / .pi
+                endAngle = horizonAngle(from: p, to: manualW0)
+
+                let count = max(series.startWeights.count, manual.weights.count)
+                var resolvedWeights: [CGPoint] = []
+                resolvedWeights.reserveCapacity(count)
+                for k in 0..<count {
+                    if k < manual.weights.count {
+                        resolvedWeights.append(manual.weights[k])
+                    } else if k < series.startWeights.count {
+                        let sw = series.startWeights[k]
+                        let r = distance(p, sw)
+                        let a = LeverAngleFuser.angle(from: p, to: sw) + deltaRad
+                        resolvedWeights.append(LeverAngleFuser.pointOnCircle(pivot: p, radius: r, angleRad: a))
+                    }
+                }
+
+                if count <= 1 {
+                    endRaw = leverFactor(pivot: p, weight: manualW0) ?? 0
+                } else {
+                    let loads = (0..<count).map { i in i < input.weightLoads.count && input.weightLoads[i] > 0 ? input.weightLoads[i] : 1 }
+                    let radii = (0..<count).map { i in i < series.startWeights.count ? distance(p, series.startWeights[i]) : distance(p, resolvedWeights[i]) }
+                    let maxTorque = zip(loads, radii).reduce(0.0) { $0 + $1.0 * $1.1 }
+                    let rawT = leverTorque(pivot: p, weights: resolvedWeights.map { Optional($0) }, loads: loads, radii: radii) ?? 0
+                    endRaw = maxTorque > 0 ? min(1, rawT / maxTorque) : rawT
+                }
+                endOverride = (min(100, max(0, endRaw * 100)), endAngle, resolvedWeights)
+            } else {
+                // 自由重量 / 绳索：用该帧追踪到的手腕和关节
+                endProgress = series.progress[endSeriesIdx]
+                endRaw = series.resistance[endSeriesIdx]
+                endAngle = series.angle[endSeriesIdx]
+            }
+        }
+
+        guard endProgress >= 0.5 else { throw ResistanceAnalysisError.tooLittleMotion }
 
         // ROM% = min(100, 进度 / 结束进度 × 100)
         let rom = series.progress.map { min(100, max(0, $0 / endProgress * 100)) }
@@ -77,7 +141,6 @@ enum ResistancePhysicsEngine {
 
         // 开始、结束阻力直接用几何算，不用桶里平均
         let startRaw = series.startResistance
-        let endRaw = series.resistance[endSeriesIdx]
         rawNodes[0] = startRaw
         rawNodes[nodeCount - 1] = endRaw
 
@@ -85,7 +148,6 @@ enum ResistancePhysicsEngine {
         let startPct = nodes[0]
         let endPct = nodes[nodeCount - 1]
         let startAngle = series.startAngleDeg
-        let endAngle = series.angle[endSeriesIdx]
         let rotationDeg = endProgress
 
         var result = buildResult(modality: input.modality, nodes: nodes, muscle: input.muscleProfile,
@@ -97,8 +159,11 @@ enum ResistancePhysicsEngine {
         result.startAngleDeg = startAngle
         result.endAngleDeg = endAngle
         result.rotationDeg = rotationDeg
+        result.endTime = endTime
+        result.endIsManual = input.manualEnd != nil
+        result.autoPeakTimes = autoPeakTimes
 
-        let keys = keyFrames(input: input, series: series, rom: rom, endSeriesIdx: endSeriesIdx)
+        let keys = keyFrames(input: input, series: series, rom: rom, endSeriesIdx: endSeriesIdx, endOverride: endOverride)
         result.keyFrames = keys
         result.explanation = explain(modality: input.modality, keys: keys, pattern: result.curvePattern,
                                      plates: max(series.startWeights.count, input.frames.map(\.weights.count).max() ?? 0),
@@ -106,9 +171,10 @@ enum ResistancePhysicsEngine {
         result.pivotPoint = input.pivot.map(PlanePoint.init)
         result.pulleyPoint = input.pulley.map(PlanePoint.init)
 
-        // 看不清保护：转角 < 15° 或挂片+手腕都追不到的帧 > 40%
+        // 看不清保护：转角 < 15° 始终提示；手动改过结束时不因漏帧比例给提示
         let missingRatio = 1 - (input.validFrameRatio ?? series.validFrameRatio)
-        if rotationDeg < minValidRotationDeg || missingRatio > maxMissingFrameRatio {
+        let tooFewValidFrames = input.manualEnd == nil && missingRatio > maxMissingFrameRatio
+        if rotationDeg < minValidRotationDeg || tooFewValidFrames {
             result.curvePattern = .complex
             if rotationDeg < minValidRotationDeg {
                 let deg = Int(rotationDeg.rounded())
@@ -161,8 +227,14 @@ enum ResistancePhysicsEngine {
 
     static let keyLabels: [(String, Double)] = [("起点", 0), ("中段", 50), ("终点", 100)]
 
-    /// 起点 = 第一帧 / 用户画的灰线，中段 = ROM 最接近 50% 的帧，终点 = 选出的终点帧
-    static func keyFrames(input: PhysicsInput, series: Signals, rom: [Double], endSeriesIdx: Int) -> [ResistanceKeyFrame] {
+    /// 起点 = 第一帧 / 用户画的灰线，中段 = ROM 最接近 50% 的帧，终点 = 选出的终点帧（或手动点选的终点）
+    static func keyFrames(
+        input: PhysicsInput,
+        series: Signals,
+        rom: [Double],
+        endSeriesIdx: Int,
+        endOverride: (armPercent: Double, angleDeg: Double?, weights: [CGPoint])? = nil
+    ) -> [ResistanceKeyFrame] {
         guard !rom.isEmpty, series.frameIndex.count == rom.count else { return [] }
         let midK = rom.indices.min { abs(rom[$0] - 50) < abs(rom[$1] - 50) } ?? 0
         let endK = min(max(0, endSeriesIdx), rom.count - 1)
@@ -193,10 +265,26 @@ enum ResistancePhysicsEngine {
             )
         }
 
+        let endKey: ResistanceKeyFrame
+        if let ov = endOverride {
+            let f = input.frames[series.frameIndex[endK]]
+            endKey = ResistanceKeyFrame(
+                label: "终点",
+                romPercent: 100,
+                armPercent: ov.armPercent,
+                angleDeg: ov.angleDeg,
+                weights: ov.weights.map(PlanePoint.init),
+                hand: f.hand.map(PlanePoint.init),
+                joint: f.joint.map(PlanePoint.init)
+            )
+        } else {
+            endKey = makeKey(label: "终点", romTarget: 100, at: endK)
+        }
+
         return [
             startFrame,
             makeKey(label: "中段", romTarget: 50, at: midK),
-            makeKey(label: "终点", romTarget: 100, at: endK),
+            endKey,
         ]
     }
 

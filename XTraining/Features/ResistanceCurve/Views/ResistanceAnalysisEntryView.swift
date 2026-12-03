@@ -31,6 +31,9 @@ final class ResistanceFlowModel: ObservableObject {
     @Published var recognizing = false
     @Published var progress = 0.0
     @Published var result: ResistanceAnalysisResult?
+    @Published var lastInput: PhysicsInput?
+    @Published var converter: VideoCoordinateConverter?
+    @Published var videoDuration: Double = 0
     @Published var error: String?
 
     @Published var name = ""
@@ -70,6 +73,7 @@ final class ResistanceFlowModel: ObservableObject {
         videoURL = url
         gravityRoll = roll
         pivot = nil; weights = []; loads = []; pulley = nil; recognition = nil
+        lastInput = nil; converter = nil; videoDuration = 0
         firstFrame = await VideoAnchorTracker.firstFrame(url: url)
         if firstFrame == nil { error = VideoTrackingError.cannotRead.errorDescription }
     }
@@ -98,6 +102,8 @@ final class ResistanceFlowModel: ObservableObject {
                 return nil
             }()
             result = ResistancePhysicsEngine.analyze(profile: m, confidence: conf)
+            lastInput = nil
+            converter = nil
             if name.isEmpty { name = m.name }
             saved = false
             step = .result
@@ -132,6 +138,7 @@ final class ResistanceFlowModel: ObservableObject {
         task?.cancel()
         task = Task {
             do {
+                let geom = try? await VideoAnchorTracker.geometry(url: url)
                 let out = try await VideoAnchorTracker.track(url: url, setup: setup) { p in
                     Task { @MainActor in self.progress = p }
                 }
@@ -140,6 +147,10 @@ final class ResistanceFlowModel: ObservableObject {
                 var r = try ResistancePhysicsEngine.analyze(input)
                 r.matchedMachineId = machineId
                 if modality == .freeWeight, name.isEmpty { name = exercise.title }
+                let upright = geom?.size ?? firstFrame.map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 1080, height: 1920)
+                converter = VideoCoordinateConverter(uprightSize: upright, gravityRoll: setup.gravityRoll)
+                videoDuration = min(geom?.duration ?? (out.frames.last?.time ?? 0), setup.maxSeconds)
+                lastInput = input
                 result = r
                 saved = false
                 step = .result
@@ -149,6 +160,17 @@ final class ResistanceFlowModel: ObservableObject {
                 self.error = error.localizedDescription
                 step = modality.requiredAnchors.isEmpty ? .entry : .anchors
             }
+        }
+    }
+
+    /// 手动修改结束位置后直接用纯物理引擎重算（不重新跑 Vision）
+    func applyManualEnd(_ manualEnd: ManualEnd) {
+        guard let input = lastInput else { return }
+        let matchedId = result?.matchedMachineId
+        if var updated = try? ResistancePhysicsEngine.reanalyze(input, manualEnd: manualEnd) {
+            updated.matchedMachineId = matchedId
+            result = updated
+            saved = false
         }
     }
 
