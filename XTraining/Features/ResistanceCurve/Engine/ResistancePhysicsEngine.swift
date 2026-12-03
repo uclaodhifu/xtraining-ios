@@ -208,6 +208,19 @@ enum ResistancePhysicsEngine {
             )
         }
 
+        // 按用户自身四肢杠杆计算关节实际受力（无 body 数据时返回 nil，不影响旧算法）
+        var romByFrame = Array(repeating: 0.0, count: input.frames.count)
+        for (k, fi) in series.frameIndex.enumerated() where fi < romByFrame.count {
+            romByFrame[fi] = rom[k]
+        }
+        let endFrameIdx = series.frameIndex[min(max(0, endSeriesIdx), series.frameIndex.count - 1)]
+        result.bodyLeverage = BodyLeverageAnalyzer.analyze(
+            input: input,
+            machineCurve: nodes,
+            romPerFrame: romByFrame,
+            endFrameIndex: endFrameIdx
+        )
+
         let keys = keyFrames(input: input, series: series, rom: rom, endSeriesIdx: endSeriesIdx, endOverride: endOverride)
         result.keyFrames = keys
         result.explanation = explain(modality: input.modality, keys: keys, pattern: result.curvePattern,
@@ -832,6 +845,19 @@ enum ResistancePhysicsEngine {
                 shoulderToWristRef: input.shoulderToWristRef
             )
         }
+
+        // 按用户自身四肢杠杆计算关节实际受力
+        var romByFrame = Array(repeating: 0.0, count: input.frames.count)
+        for (k, fi) in series.frameIndex.enumerated() where fi < romByFrame.count {
+            romByFrame[fi] = romAll[k]
+        }
+        let endFrameIdx = series.frameIndex[min(max(0, endSeriesIdx), series.frameIndex.count - 1)]
+        result.bodyLeverage = BodyLeverageAnalyzer.analyze(
+            input: input,
+            machineCurve: nodes,
+            romPerFrame: romByFrame,
+            endFrameIndex: endFrameIdx
+        )
 
         // 起点 / 中段 / 终点 keyFrames（用归一化阻力百分比作 armPercent）
         let midK = romAll.indices.min { abs(romAll[$0] - 50) < abs(romAll[$1] - 50) } ?? 0

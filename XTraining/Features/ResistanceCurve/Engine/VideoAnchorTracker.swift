@@ -404,6 +404,7 @@ enum VideoAnchorTracker {
 
         var leverWeightsEngine: [[CGPoint?]] = Array(repeating: [], count: trackers.count)
         var leverWristsEngine: [CGPoint?] = []
+        var bodyPosesEngine: [BodyPose?] = []
         var hands: [CGPoint?] = [], joints: [CGPoint?] = [], times: [Double] = []
         var seen = 0, directValid = 0, wristFallback = 0, anyValid = 0
         let step = 1 / max(5, min(30, setup.targetFPS))
@@ -419,12 +420,13 @@ enum VideoAnchorTracker {
             seen += 1
 
             if isLever {
-                // 挂片杠杆模式同时跑人体姿态，记录每帧手腕位置用于追丢兜底
+                // 挂片杠杆模式同时跑人体姿态，记录每帧手腕位置用于追丢兜底 + 完整四肢关节点
                 let pose = VNDetectHumanBodyPoseRequest()
                 try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: orientation, options: [:]).perform([pose])
                 let wristVision = pose.results.flatMap { bestWrist($0) }
                 let wristEngine = wristVision.map(conv.visionToEngine)
                 leverWristsEngine.append(wristEngine)
+                bodyPosesEngine.append(pose.results.flatMap { bestBodyPose($0, converter: conv) })
 
                 if shoulderToWristRef == nil, let pair = pose.results.flatMap({ bestPair($0, pivot: .shoulder, weight: .wrist) }) {
                     let s = conv.visionToEngine(pair.pivot), w = conv.visionToEngine(pair.weight)
@@ -513,6 +515,7 @@ enum VideoAnchorTracker {
                 let wristVision = pose.results.flatMap { bestWrist($0) }
                 let wristEngine = wristVision.map(conv.visionToEngine)
                 leverWristsEngine.append(wristEngine)
+                bodyPosesEngine.append(pose.results.flatMap { bestBodyPose($0, converter: conv) })
 
                 if shoulderToWristRef == nil, let pair = pose.results.flatMap({ bestPair($0, pivot: .shoulder, weight: .wrist) }) {
                     let s = conv.visionToEngine(pair.pivot), w = conv.visionToEngine(pair.weight)
@@ -552,6 +555,7 @@ enum VideoAnchorTracker {
                 let pair = pose.results.flatMap { bestPair($0, pivot: setup.pivotJoint, weight: setup.weightJoint) }
                 joints.append(pair?.pivot)
                 hands.append(pair?.weight)
+                bodyPosesEngine.append(pose.results.flatMap { bestBodyPose($0, converter: conv) })
                 if pair != nil { directValid += 1; anyValid += 1 }
             }
 
@@ -566,7 +570,8 @@ enum VideoAnchorTracker {
             for i in times.indices {
                 let ws: [CGPoint?] = leverWeightsEngine.map { $0[i] }
                 let h = i < leverWristsEngine.count ? leverWristsEngine[i] : nil
-                frames.append(TrackedFrame(time: times[i], weights: ws, hand: h, joint: nil))
+                let b = i < bodyPosesEngine.count ? bodyPosesEngine[i] : nil
+                frames.append(TrackedFrame(time: times[i], weights: ws, hand: h, joint: nil, body: b))
             }
         } else {
             let filledHands = fillPoints(hands)
@@ -574,7 +579,8 @@ enum VideoAnchorTracker {
             for i in times.indices {
                 let h = filledHands[i].map(conv.visionToEngine)
                 let j = filledJoints[i].map(conv.visionToEngine)
-                frames.append(TrackedFrame(time: times[i], weights: [], hand: h, joint: j))
+                let b = i < bodyPosesEngine.count ? bodyPosesEngine[i] : nil
+                frames.append(TrackedFrame(time: times[i], weights: [], hand: h, joint: j, body: b))
             }
         }
         progress(1)
@@ -595,6 +601,35 @@ enum VideoAnchorTracker {
     }
 
     // MARK: - 姿态
+
+    /// 取置信度更高的一侧上/下肢关节点（引擎坐标）
+    static func bestBodyPose(_ observations: [VNHumanBodyPoseObservation], converter: VideoCoordinateConverter) -> BodyPose? {
+        guard let o = observations.max(by: { bodyArea($0) < bodyArea($1) }) else { return nil }
+        func sideScore(_ joints: [BodyJoint], left: Bool) -> Float {
+            joints.reduce(0) { sum, j in
+                guard let p = try? o.recognizedPoint(jointName(j, left: left)), p.confidence >= minConfidence else { return sum }
+                return sum + p.confidence
+            }
+        }
+        func pt(_ j: BodyJoint, left: Bool) -> CGPoint? {
+            guard let p = try? o.recognizedPoint(jointName(j, left: left)), p.confidence >= minConfidence else { return nil }
+            return converter.visionToEngine(p.location)
+        }
+        let upperLeft = sideScore([.shoulder, .elbow, .wrist], left: true) >= sideScore([.shoulder, .elbow, .wrist], left: false)
+        let lowerLeft = sideScore([.hip, .knee, .ankle], left: true) >= sideScore([.hip, .knee, .ankle], left: false)
+        let pose = BodyPose(
+            shoulder: pt(.shoulder, left: upperLeft),
+            elbow: pt(.elbow, left: upperLeft),
+            wrist: pt(.wrist, left: upperLeft),
+            hip: pt(.hip, left: lowerLeft),
+            knee: pt(.knee, left: lowerLeft),
+            ankle: pt(.ankle, left: lowerLeft)
+        )
+        if pose.shoulder == nil && pose.elbow == nil && pose.wrist == nil && pose.hip == nil && pose.knee == nil && pose.ankle == nil {
+            return nil
+        }
+        return pose
+    }
 
     /// 挂片模式取置信度更高的一侧手腕
     static func bestWrist(_ observations: [VNHumanBodyPoseObservation]) -> CGPoint? {
