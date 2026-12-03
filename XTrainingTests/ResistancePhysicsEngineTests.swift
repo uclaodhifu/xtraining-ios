@@ -59,18 +59,20 @@ final class ResistancePhysicsEngineTests: XCTestCase {
     }
 
     func testFlatCurve() throws {
-        // 只在水平附近 ±5° 动：力臂几乎不变
-        let r = try analyzeLever(from: -5, to: 5)
+        // 只在水平附近 ±10° 动（总转角 20° ≥ 15° 保护阈值，力臂变化仅 ~1.5%）
+        let r = try analyzeLever(from: -10, to: 10)
         XCTAssertEqual(r.curvePattern, .flat)
         XCTAssertLessThan(r.dropoffPercent, 8)
     }
 
-    func testDirectionDoesNotDependOnWhereRecordingStarts() throws {
-        // 用户反馈“上升下降判反了”：倒着放同一段视频，结论必须一样
-        let a = try analyzeLever(from: -70, to: 0)
-        let b = try analyzeLever(from: -70, to: 0, reversed: true)
-        XCTAssertEqual(a.curvePattern, b.curvePattern)
-        XCTAssertEqual(a.peakRomPercent, b.peakRomPercent)
+    func testStartAngleDefinesDirection() throws {
+        // 新规定：以第一帧画的灰线为开始；从 0°→50° 为下降阻力，从 50°→0°（顶端开录）为上升阻力
+        let fromBottom = try analyzeLever(from: 0, to: 50)
+        let fromTop = try analyzeLever(from: 50, to: 0)
+        XCTAssertEqual(fromBottom.curvePattern, .descending)
+        XCTAssertEqual(fromTop.curvePattern, .ascending)
+        XCTAssertEqual(fromBottom.startAngleDeg ?? 99, 0, accuracy: 2)
+        XCTAssertEqual(fromTop.startAngleDeg ?? 99, 50, accuracy: 2)
     }
 
     func testNoisyTrackingStillClassifies() throws {
@@ -254,5 +256,112 @@ final class ResistancePhysicsEngineTests: XCTestCase {
         XCTAssertLessThanOrEqual(keys[2].armPercent, 100.0001)
         XCTAssertGreaterThan(keys[2].armPercent, 90)
         XCTAssertTrue(r.explanation?[0].contains("几个挂片") == true)
+    }
+
+    // MARK: - 开始 / 结束阻力新规与追丢保护
+
+    func testLostPlateRecoversWithWrist() throws {
+        // 1. 追丢挂片仍能找到终点：0° → 50° 来回 3 次，30% 之后挂片全为 nil，手腕一直随杠杆转
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let plateR = 0.30
+        let wristR = 0.22
+        let wristOffsetDeg = -15.0
+        let perRep = 40, reps = 3, total = perRep * reps
+        var frames: [TrackedFrame] = []
+        for i in 0..<total {
+            let phase = Double(i % perRep) / Double(perRep)
+            let t = phase < 0.5 ? phase * 2 : (1 - phase) * 2
+            let deg = 50 * t
+            let rad = deg * .pi / 180
+            let wRad = (deg + wristOffsetDeg) * .pi / 180
+            let plate: CGPoint? = i < Int(Double(total) * 0.3)
+                ? CGPoint(x: p.x + CGFloat(plateR * cos(rad)), y: p.y + CGFloat(plateR * sin(rad)))
+                : nil
+            let hand = CGPoint(x: p.x + CGFloat(wristR * cos(wRad)), y: p.y + CGFloat(wristR * sin(wRad)))
+            frames.append(TrackedFrame(time: Double(i) / 20, weight: plate, hand: hand))
+        }
+        let initWeight = CGPoint(x: p.x + CGFloat(plateR), y: p.y)
+        let r = try E.analyze(PhysicsInput(modality: .plateLoadedLever, frames: frames, pivot: p, initialWeights: [initWeight]))
+        XCTAssertEqual(r.rotationDeg ?? 0, 50, accuracy: 5)
+        XCTAssertEqual(r.endAngleDeg ?? 0, 50, accuracy: 5)
+        XCTAssertEqual(r.curvePattern, .descending)
+        XCTAssertEqual(r.endResistancePct ?? 0, cos(50 * .pi / 180) * 100, accuracy: 6)
+        XCTAssertNil(r.trackingQualityNote)
+    }
+
+    func testStartUsesClickedLineNotTrackedFirstFrame() throws {
+        // 2. 开始就是画的灰线：点击灰线在 0°，即使追踪到的第一帧偏到 6°，开始角度也必须是 0°
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let radius = 0.3
+        let init0 = CGPoint(x: p.x + CGFloat(radius), y: p.y)
+        var frames = leverFrames(pivot: p, radius: radius, from: 0, to: 50, reps: 3)
+        let rad6 = 6.0 * .pi / 180
+        frames[0] = TrackedFrame(time: 0, weight: CGPoint(x: p.x + CGFloat(radius * cos(rad6)), y: p.y + CGFloat(radius * sin(rad6))))
+
+        let r0 = try E.analyze(PhysicsInput(modality: .plateLoadedLever, frames: frames, pivot: p, initialWeights: [init0]))
+        XCTAssertEqual(r0.startAngleDeg ?? 99, 0, accuracy: 0.5)
+        XCTAssertEqual(r0.startResistancePct ?? 0, 100, accuracy: 0.5)
+        XCTAssertEqual(r0.curvePattern, .descending)
+
+        // 灰线画在 50°（从顶端开始录）：开始 = 50°，结束 = 0°，结论反过来为 .ascending
+        let rad50 = 50.0 * .pi / 180
+        let init50 = CGPoint(x: p.x + CGFloat(radius * cos(rad50)), y: p.y + CGFloat(radius * sin(rad50)))
+        let framesTop = leverFrames(pivot: p, radius: radius, from: 50, to: 0, reps: 3)
+        let r50 = try E.analyze(PhysicsInput(modality: .plateLoadedLever, frames: framesTop, pivot: p, initialWeights: [init50]))
+        XCTAssertEqual(r50.startAngleDeg ?? 0, 50, accuracy: 0.5)
+        XCTAssertEqual(r50.endAngleDeg ?? 99, 0, accuracy: 3)
+        XCTAssertEqual(r50.curvePattern, .ascending)
+    }
+
+    func testSingleOvershootRepDoesNotShiftEndpoint() throws {
+        // 3. 3 次里有 1 次多转到 70°，其余两次 50° → 结束角度仍约 50°
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let radius = 0.3
+        let rep1 = leverFrames(pivot: p, radius: radius, from: 0, to: 50, reps: 1)
+        let rep2 = leverFrames(pivot: p, radius: radius, from: 0, to: 70, reps: 1)
+        let rep3 = leverFrames(pivot: p, radius: radius, from: 0, to: 50, reps: 1)
+        let combined = (rep1 + rep2 + rep3).enumerated().map { i, f in
+            TrackedFrame(time: Double(i) / 20, weights: f.weights)
+        }
+        let init0 = CGPoint(x: p.x + CGFloat(radius), y: p.y)
+        let r = try E.analyze(PhysicsInput(modality: .plateLoadedLever, frames: combined, pivot: p, initialWeights: [init0]))
+        XCTAssertEqual(r.endAngleDeg ?? 0, 50, accuracy: 3)
+        XCTAssertEqual(r.rotationDeg ?? 0, 50, accuracy: 3)
+        XCTAssertEqual(r.reps, 3)
+    }
+
+    func testSmallRotationShowsQualityNote() throws {
+        // 4. 只转 9° → trackingQualityNote 不为 nil，不给「平稳阻力」
+        let r = try analyzeLever(from: 0, to: 9)
+        XCTAssertNotNil(r.trackingQualityNote)
+        XCTAssertNotEqual(r.curvePattern, .flat)
+        XCTAssertEqual(r.curvePattern, .complex)
+    }
+
+    func testStuckPlateFallsBackToWrist() throws {
+        // 5. 挂片追踪卡住不动（全程有值，一直在 0°~3° 附近抖动），手腕正常随杠杆 0° → 50° 来回 3 次
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let plateR = 0.30
+        let wristR = 0.22
+        let wristOffsetDeg = -15.0
+        let perRep = 40, reps = 3, total = perRep * reps
+        var frames: [TrackedFrame] = []
+        for i in 0..<total {
+            let phase = Double(i % perRep) / Double(perRep)
+            let t = phase < 0.5 ? phase * 2 : (1 - phase) * 2
+            let deg = 50 * t
+            let stuckDeg = 1.5 + 1.5 * sin(Double(i) * 0.7) // 0° ~ 3° 之间抖动
+            let stuckRad = stuckDeg * .pi / 180
+            let wRad = (deg + wristOffsetDeg) * .pi / 180
+            let plate = CGPoint(x: p.x + CGFloat(plateR * cos(stuckRad)), y: p.y + CGFloat(plateR * sin(stuckRad)))
+            let hand = CGPoint(x: p.x + CGFloat(wristR * cos(wRad)), y: p.y + CGFloat(wristR * sin(wRad)))
+            frames.append(TrackedFrame(time: Double(i) / 20, weight: plate, hand: hand))
+        }
+        let initWeight = CGPoint(x: p.x + CGFloat(plateR), y: p.y)
+        let r = try E.analyze(PhysicsInput(modality: .plateLoadedLever, frames: frames, pivot: p, initialWeights: [initWeight]))
+        XCTAssertEqual(r.rotationDeg ?? 0, 50, accuracy: 5)
+        XCTAssertEqual(r.endAngleDeg ?? 0, 50, accuracy: 5)
+        XCTAssertEqual(r.curvePattern, .descending)
+        XCTAssertNil(r.trackingQualityNote)
     }
 }
