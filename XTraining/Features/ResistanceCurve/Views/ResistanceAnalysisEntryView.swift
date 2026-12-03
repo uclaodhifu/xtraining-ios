@@ -283,9 +283,10 @@ final class ResistanceFlowModel: ObservableObject {
         aiResult = nil
         step = .aiDetecting
         aiTask?.cancel()
+        let seedPlate: CGPoint? = weights.first ?? (fourBarPoints.count >= 5 ? fourBarPoints[4] : nil)
         aiTask = Task {
             do {
-                let res = try await LinkageDetector.detect(url: url) { p in
+                let res = try await LinkageDetector.detect(url: url, plateSeedVision: seedPlate) { p in
                     Task { @MainActor in self.aiProgress = p }
                 }
                 aiResult = res
