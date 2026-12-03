@@ -522,8 +522,8 @@ enum LinkageDetector {
             let rx = Double(p1.x) - (ct * Double(p0.x) - st * Double(p0.y))
             let ry = Double(p1.y) - (st * Double(p0.x) + ct * Double(p0.y))
             let m = 1.0 - ct
-            let cx = (m * rx + st * ry) / denom
-            let cy = (-st * rx + m * ry) / denom
+            let cx = (m * rx - st * ry) / denom
+            let cy = (st * rx + m * ry) / denom
             return CGPoint(x: cx, y: cy)
         }
 
@@ -564,8 +564,8 @@ enum LinkageDetector {
         let rx = m1x - (ct * m0x - st * m0y)
         let ry = m1y - (st * m0x + ct * m0y)
         let m = 1.0 - ct
-        let cx = (m * rx + st * ry) / denom
-        let cy = (-st * rx + m * ry) / denom
+        let cx = (m * rx - st * ry) / denom
+        let cy = (st * rx + m * ry) / denom
         guard cx.isFinite, cy.isFinite else { return nil }
         return (theta, CGPoint(x: cx, y: cy))
     }
@@ -1049,9 +1049,9 @@ enum LinkageDetector {
                     if d > maxDiff { maxDiff = d }
                 }
                 guard maxDiff < temporalThreshold else { continue }
-                // 局部空间梯度（Sobel 近似）判断边缘是否锐利（文字/图标）
-                let gx = abs(Double(first[idx + 1]) - Double(first[idx - 1]))
-                let gy = abs(Double(first[idx + width]) - Double(first[idx - width]))
+                // 局部空间梯度（四邻域最大对比度，可捕捉 1px 细字笔画与图标边缘）
+                let gx = max(abs(Double(first[idx + 1]) - base), abs(Double(first[idx - 1]) - base))
+                let gy = max(abs(Double(first[idx + width]) - base), abs(Double(first[idx - width]) - base))
                 if hypot(gx, gy) >= edgeThreshold {
                     // 轻微膨胀 3×3
                     for dy in -1...1 {
