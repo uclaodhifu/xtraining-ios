@@ -5,7 +5,7 @@ import CoreGraphics
 struct AnchorSelectionView: View {
     @ObservedObject var model: ResistanceFlowModel
 
-    private enum Handle: Equatable { case pivot, weight(Int), pulley }
+    private enum Handle: Equatable { case pivot, weight(Int), pulley, fourBar(Int) }
 
     @State private var dragging: Handle?
     @State private var dragPoint: CGPoint?       // 界面坐标（放大镜位置）
@@ -15,6 +15,14 @@ struct AnchorSelectionView: View {
     private let hitRadius: CGFloat = 30
     private let loupeSize: CGFloat = 110
     private let zoom: CGFloat = 2.5
+
+    private let fourBarLabels = [
+        "① 手柄转轴",
+        "② 挂片转轴",
+        "③ 手柄接头",
+        "④ 挂片接头",
+        "⑤ 挂片中心",
+    ]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,12 +44,19 @@ struct AnchorSelectionView: View {
     // MARK: 顶部提示 + 进度
 
     private var steps: [String] {
-        model.modality == .plateLoadedLever ? ["支点", "挂片", "分析"] : ["滑轮", "分析"]
+        switch model.modality {
+        case .plateLoadedLever: return ["支点", "挂片", "分析"]
+        case .plateLinkage: return model.useFourBar ? ["①", "②", "③", "④", "⑤", "分析"] : ["挂片", "分析"]
+        default: return ["滑轮", "分析"]
+        }
     }
 
     private var stepIndex: Int {
         switch model.modality {
         case .plateLoadedLever: return model.pivot == nil ? 0 : (model.weights.isEmpty ? 1 : 2)
+        case .plateLinkage:
+            if model.useFourBar { return min(5, model.fourBarPoints.count) }
+            return model.weights.isEmpty ? 0 : 1
         default: return model.pulley == nil ? 0 : 1
         }
     }
@@ -52,6 +67,13 @@ struct AnchorSelectionView: View {
             if model.pivot == nil { return AnchorRole.pivot.hint }
             if model.weights.isEmpty { return "点挂片的位置，有几个点几个" }
             return model.weights.count < ResistanceFlowModel.maxWeights ? "还有挂片可以继续点，没有就开始分析" : "挂片点好了，可以开始分析"
+        case .plateLinkage:
+            if model.useFourBar {
+                let idx = model.fourBarPoints.count
+                if idx < fourBarLabels.count { return "请依次点：\(fourBarLabels[idx])" }
+                return "5 个点标好了，可以开始分析"
+            }
+            return model.weights.isEmpty ? "点一下挂片中心，不用找转轴" : "挂片点好了，可以开始分析"
         default:
             return model.pulley == nil ? AnchorRole.pulley.hint : "点好了，可以开始分析"
         }
@@ -84,7 +106,7 @@ struct AnchorSelectionView: View {
             Image(decorative: img, scale: 1).resizable().aspectRatio(contentMode: .fit)
                 .frame(width: size.width, height: size.height)
             // 挂片到支点的连线
-            if let p = model.pivot {
+            if model.modality == .plateLoadedLever, let p = model.pivot {
                 ForEach(model.weights.indices, id: \.self) { i in
                     Path { path in
                         path.move(to: conv.visionToView(p, viewSize: size))
@@ -93,11 +115,27 @@ struct AnchorSelectionView: View {
                     .stroke(.white.opacity(0.6), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                 }
             }
-            if let p = model.pivot { marker(conv.visionToView(p, viewSize: size), color: Color(hex: 0x4dabf7), label: AnchorRole.pivot.title) }
-            if let p = model.pulley { marker(conv.visionToView(p, viewSize: size), color: Color(hex: 0x4dabf7), label: AnchorRole.pulley.title) }
-            ForEach(model.weights.indices, id: \.self) { i in
-                marker(conv.visionToView(model.weights[i], viewSize: size), color: resistanceAccent, label: weightLabel(i),
-                       selected: model.weights.count > 1 && i == selectedWeight)
+            if model.modality == .plateLinkage && model.useFourBar {
+                if model.fourBarPoints.count >= 4 {
+                    Path { path in
+                        path.move(to: conv.visionToView(model.fourBarPoints[0], viewSize: size))
+                        path.addLine(to: conv.visionToView(model.fourBarPoints[2], viewSize: size))
+                        path.addLine(to: conv.visionToView(model.fourBarPoints[3], viewSize: size))
+                        path.addLine(to: conv.visionToView(model.fourBarPoints[1], viewSize: size))
+                    }
+                    .stroke(.white.opacity(0.65), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                }
+                ForEach(model.fourBarPoints.indices, id: \.self) { i in
+                    let color: Color = i < 2 ? Color(hex: 0x4dabf7) : (i < 4 ? Color(hex: 0xffd43b) : resistanceAccent)
+                    marker(conv.visionToView(model.fourBarPoints[i], viewSize: size), color: color, label: fourBarLabels[i])
+                }
+            } else {
+                if let p = model.pivot { marker(conv.visionToView(p, viewSize: size), color: Color(hex: 0x4dabf7), label: AnchorRole.pivot.title) }
+                if let p = model.pulley { marker(conv.visionToView(p, viewSize: size), color: Color(hex: 0x4dabf7), label: AnchorRole.pulley.title) }
+                ForEach(model.weights.indices, id: \.self) { i in
+                    marker(conv.visionToView(model.weights[i], viewSize: size), color: resistanceAccent, label: weightLabel(i),
+                           selected: model.weights.count > 1 && i == selectedWeight)
+                }
             }
             if let d = dragPoint, dragging != nil {
                 loupe(img, at: d, rect: rect)
@@ -183,6 +221,10 @@ struct AnchorSelectionView: View {
             let d = hypot(q.x - p.x, q.y - p.y)
             if d < hitRadius && (best == nil || d < best!.1) { best = (h, d) }
         }
+        if model.modality == .plateLinkage && model.useFourBar {
+            for i in model.fourBarPoints.indices { consider(.fourBar(i), model.fourBarPoints[i]) }
+            return best?.0
+        }
         consider(.pivot, model.pivot)
         consider(.pulley, model.pulley)
         for i in model.weights.indices { consider(.weight(i), model.weights[i]) }
@@ -194,6 +236,7 @@ struct AnchorSelectionView: View {
         case .pivot: model.pivot = v
         case .pulley: model.pulley = v
         case .weight(let i): if i < model.weights.count { model.weights[i] = v }
+        case .fourBar(let i): if i < model.fourBarPoints.count { model.fourBarPoints[i] = v }
         }
     }
 
@@ -206,6 +249,20 @@ struct AnchorSelectionView: View {
                 model.weights.append(v)
                 model.loads.append(0)
                 selectedWeight = model.weights.count - 1
+            }
+        case .plateLinkage:
+            if model.useFourBar {
+                if model.fourBarPoints.count < 5 {
+                    model.fourBarPoints.append(v)
+                    if model.fourBarPoints.count == 5 {
+                        model.weights = [v]
+                        model.loads = [0]
+                    }
+                }
+            } else {
+                model.weights = [v]
+                if model.loads.isEmpty { model.loads = [0] }
+                selectedWeight = 0
             }
         case .cablePulley:
             model.pulley = v
@@ -223,6 +280,13 @@ struct AnchorSelectionView: View {
             } else {
                 model.pivot = nil
             }
+        case .plateLinkage:
+            if model.useFourBar {
+                if !model.fourBarPoints.isEmpty { model.fourBarPoints.removeLast() }
+            } else {
+                model.weights = []
+                model.loads = []
+            }
         default:
             model.pulley = nil
         }
@@ -236,7 +300,13 @@ struct AnchorSelectionView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if model.modality == .plateLoadedLever, !model.weights.isEmpty, selectedWeight < model.weights.count {
+            if model.modality == .plateLinkage {
+                Toggle("我能看到连杆（更准）", isOn: $model.useFourBar)
+                    .font(.footnote.bold())
+                    .tint(resistanceAccent)
+                    .foregroundStyle(.white)
+            }
+            if (model.modality == .plateLoadedLever || model.modality == .plateLinkage), !model.weights.isEmpty, selectedWeight < model.weights.count {
                 HStack(spacing: 6) {
                     Text(model.weights.count > 1 ? "挂片 \(selectedWeight + 1) 挂了多少" : "挂了多少").font(.footnote).foregroundStyle(.white)
                     ScrollView(.horizontal, showsIndicators: false) {

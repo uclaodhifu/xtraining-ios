@@ -5,9 +5,10 @@ import CoreGraphics
 // 坐标约定：引擎里的点都是“重力校准后的归一化坐标”，x、y 都在 0...1，y 轴朝上（和 Vision 一致），
 // 所以 y 越大 = 位置越高。
 
-/// 器械的四种力学模式
+/// 器械的力学模式
 enum EquipmentModality: String, Codable, CaseIterable, Identifiable, Hashable {
     case plateLoadedLever   // 挂片杠杆：点支点 P + 配重点 W
+    case plateLinkage       // 多连杆挂片：只点挂片，按「挂片升多少 ÷ 手走多远」算
     case cablePulley        // 绳索滑轮：姿态认关节 J、手腕 H，点滑轮 C
     case freeWeight         // 自由重量：不用点，按动作选关节 J 和手腕 W
     case selectorizedCam    // 插片凸轮：识别器械型号，查本地曲线库
@@ -17,6 +18,7 @@ enum EquipmentModality: String, Codable, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .plateLoadedLever: return "挂片杠杆"
+        case .plateLinkage: return "多连杆挂片"
         case .cablePulley: return "绳索滑轮"
         case .freeWeight: return "自由重量"
         case .selectorizedCam: return "插片凸轮"
@@ -26,6 +28,7 @@ enum EquipmentModality: String, Codable, CaseIterable, Identifiable, Hashable {
     var subtitle: String {
         switch self {
         case .plateLoadedLever: return "点一下转轴和挂片，按力臂算"
+        case .plateLinkage: return "找不到转轴也行：只点挂片，按「挂片升多少 ÷ 手走多远」算"
         case .cablePulley: return "点一下滑轮，按绳子和手臂的夹角算"
         case .freeWeight: return "哑铃、杠铃，不用点，认关节自动算"
         case .selectorizedCam: return "插销配重片，认出器械查曲线"
@@ -36,6 +39,7 @@ enum EquipmentModality: String, Codable, CaseIterable, Identifiable, Hashable {
     var requiredAnchors: [AnchorRole] {
         switch self {
         case .plateLoadedLever: return [.pivot, .weight]
+        case .plateLinkage: return [.weight]
         case .cablePulley: return [.pulley]
         case .freeWeight, .selectorizedCam: return []
         }
@@ -204,6 +208,18 @@ struct ResistanceAnalysisResult: Codable, Identifiable, Hashable {
     var endTime: Double? = nil              // 自动或手动的结束帧时间（秒）
     var endIsManual: Bool? = nil            // true = 用户手动改过结束位置
     var autoPeakTimes: [Double]? = nil      // 自动识别出的每次顶点时间（秒）
+
+    // 多连杆 / 空杆 / 自动找转轴 / 行李秤校准（默认 nil，旧数据可解码）
+    var handTravelRatio: Double? = nil      // 结束时手走的距离 ÷ 开始帧肩到手腕距离
+    var speedWarning: String? = nil         // 动作太快提醒
+    var emptyBarNote: String? = nil         // 空杆自重说明
+    var algorithmLabel: String? = nil       // 实际采用的算法标签
+    var kinematics: MachineKinematics? = nil
+    var guessedPivot: PivotGuess? = nil
+    var scaleReadings: [ScaleReading]? = nil
+    var linkagePath: [PlanePoint]? = nil    // 手的路线等分 4 格的 5 个点（开始 → 结束）
+    var linkageStepRises: [Double]? = nil   // 4 格对应的挂片竖直升高（用于画柱状图）
+    var rawNodes: [Double]? = nil           // 21 点未归一化原始阻力（供空杆/行李秤校准复用）
 }
 
 /// 可编码的平面点（引擎坐标，y 朝上）
@@ -315,6 +331,12 @@ struct PhysicsInput {
     var validFrameRatio: Double?    // 挂片或手腕至少追到一个的帧占比
     var jointName: String?          // 解释里用：绕哪个关节转（肩、肘…）
     var manualEnd: ManualEnd? = nil // 手动改过的结束位置
+    var emptyCurve: [Double]? = nil // 空杆 21 点未归一化原始曲线
+    var emptyBarKg: Double = 0      // 空杆当量（公斤，0 = 不扣）
+    var plateLoadKg: Double = 0     // 挂片总重（公斤，空则取 weightLoads 之和）
+    var fourBar: FourBarGeometry? = nil
+    var scaleReadings: [ScaleReading] = []
+    var shoulderToWristRef: Double? = nil // 开始帧肩到手腕距离（引擎坐标）
 
     init(modality: EquipmentModality, frames: [TrackedFrame], pivot: CGPoint? = nil,
          initialWeights: [CGPoint] = [], weightLoads: [Double] = [],

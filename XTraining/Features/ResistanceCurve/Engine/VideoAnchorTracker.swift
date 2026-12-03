@@ -126,16 +126,19 @@ struct TrackingOutput {
     var stability: Double           // 0...1，直接追到挂片（或姿态）的帧占比
     var wristFallbackRatio: Double = 0 // 0...1，挂片追丢后用手腕补的帧占比
     var validFrameRatio: Double = 1 // 0...1，挂片或手腕至少追到一个的帧占比
+    var shoulderToWristRef: Double? = nil // 开始帧肩到手腕距离（引擎坐标）
     var converter: VideoCoordinateConverter
     var duration: Double
 
     func physicsInput(weightLoads: [Double] = [], muscle: MuscleProfileKind?) -> PhysicsInput {
-        PhysicsInput(modality: modalityHint, frames: frames, pivot: pivot,
-                     initialWeights: initialWeights, weightLoads: weightLoads,
-                     pulley: pulley, muscleProfile: muscle,
-                     trackingStability: stability,
-                     wristFallbackRatio: wristFallbackRatio,
-                     validFrameRatio: validFrameRatio)
+        var input = PhysicsInput(modality: modalityHint, frames: frames, pivot: pivot,
+                                 initialWeights: initialWeights, weightLoads: weightLoads,
+                                 pulley: pulley, muscleProfile: muscle,
+                                 trackingStability: stability,
+                                 wristFallbackRatio: wristFallbackRatio,
+                                 validFrameRatio: validFrameRatio)
+        input.shoulderToWristRef = shoulderToWristRef
+        return input
     }
 
     var modalityHint: EquipmentModality = .plateLoadedLever
@@ -358,6 +361,8 @@ enum VideoAnchorTracker {
         guard reader.startReading() else { throw VideoTrackingError.cannotRead }
 
         let isLever = setup.modality == .plateLoadedLever
+        let isLinkage = setup.modality == .plateLinkage
+        let tracksPlates = isLever || isLinkage
         let boxSide: CGFloat = 0.14
 
         func makeTracker(around p: CGPoint) -> (VNTrackObjectRequest, VNDetectedObjectObservation?, CGVector) {
@@ -373,27 +378,29 @@ enum VideoAnchorTracker {
         var trackers: [VNTrackObjectRequest] = []
         var lastObs: [VNDetectedObjectObservation?] = []
         var offsets: [CGVector] = []
-        if isLever {
+        var lastValidVision: [CGPoint?] = []
+        if tracksPlates {
             for p in setup.weights {
                 let (req, obs, off) = makeTracker(around: p)
-                trackers.append(req); lastObs.append(obs); offsets.append(off)
+                trackers.append(req); lastObs.append(obs); offsets.append(off); lastValidVision.append(p)
             }
         }
 
         let pivotEngine = setup.pivot.map(conv.visionToEngine)
-        let initialWeightsEngine = isLever ? setup.weights.map(conv.visionToEngine) : []
+        let initialWeightsEngine = tracksPlates ? setup.weights.map(conv.visionToEngine) : []
         let radii: [Double] = {
-            guard let p = pivotEngine else { return [] }
+            guard isLever, let p = pivotEngine else { return [] }
             return initialWeightsEngine.map { hypot(Double($0.x - p.x), Double($0.y - p.y)) }
         }()
         let initAngles: [Double] = {
-            guard let p = pivotEngine else { return [] }
+            guard isLever, let p = pivotEngine else { return [] }
             return initialWeightsEngine.map { LeverAngleFuser.angle(from: p, to: $0) }
         }()
 
         var prevAngles: [Double?] = Array(repeating: nil, count: trackers.count)
         var initialWristAngle: Double? = nil
         var prevWristAngle: Double? = nil
+        var shoulderToWristRef: Double? = nil
 
         var leverWeightsEngine: [[CGPoint?]] = Array(repeating: [], count: trackers.count)
         var leverWristsEngine: [CGPoint?] = []
@@ -418,6 +425,12 @@ enum VideoAnchorTracker {
                 let wristVision = pose.results.flatMap { bestWrist($0) }
                 let wristEngine = wristVision.map(conv.visionToEngine)
                 leverWristsEngine.append(wristEngine)
+
+                if shoulderToWristRef == nil, let pair = pose.results.flatMap({ bestPair($0, pivot: .shoulder, weight: .wrist) }) {
+                    let s = conv.visionToEngine(pair.pivot), w = conv.visionToEngine(pair.weight)
+                    let d = hypot(Double(w.x - s.x), Double(w.y - s.y))
+                    if d > 1e-4 { shoulderToWristRef = d }
+                }
 
                 if let p = pivotEngine, let w = wristEngine, hypot(Double(w.x - p.x), Double(w.y - p.y)) > 1e-6 {
                     let rawW = LeverAngleFuser.angle(from: p, to: w)
@@ -493,6 +506,45 @@ enum VideoAnchorTracker {
                 if frameDirect { directValid += 1 }
                 if frameUsedWrist { wristFallback += 1 }
                 if frameHasAny { anyValid += 1 }
+            } else if isLinkage {
+                // 多连杆挂片：只追挂片（不做圆投影）+ 人体姿态手腕，追丢用最近有效位置重建追踪框
+                let pose = VNDetectHumanBodyPoseRequest()
+                try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: orientation, options: [:]).perform([pose])
+                let wristVision = pose.results.flatMap { bestWrist($0) }
+                let wristEngine = wristVision.map(conv.visionToEngine)
+                leverWristsEngine.append(wristEngine)
+
+                if shoulderToWristRef == nil, let pair = pose.results.flatMap({ bestPair($0, pivot: .shoulder, weight: .wrist) }) {
+                    let s = conv.visionToEngine(pair.pivot), w = conv.visionToEngine(pair.weight)
+                    let d = hypot(Double(w.x - s.x), Double(w.y - s.y))
+                    if d > 1e-4 { shoulderToWristRef = d }
+                }
+
+                var framePlateOK = !trackers.isEmpty
+                for k in trackers.indices {
+                    if isFirst {
+                        leverWeightsEngine[k].append(initialWeightsEngine[k])
+                        continue
+                    }
+                    var rawPlateEngine: CGPoint? = nil
+                    if let obs = lastObs[k] {
+                        trackers[k].inputObservation = obs
+                        try? seq.perform([trackers[k]], on: pixels, orientation: orientation)
+                        if let o = trackers[k].results?.first as? VNDetectedObjectObservation, o.confidence >= minConfidence {
+                            let ptVision = CGPoint(x: o.boundingBox.midX + offsets[k].dx, y: o.boundingBox.midY + offsets[k].dy)
+                            rawPlateEngine = conv.visionToEngine(ptVision)
+                            lastObs[k] = o
+                            lastValidVision[k] = ptVision
+                        } else if let prevV = lastValidVision[k] {
+                            let (req, newObs, off) = makeTracker(around: prevV)
+                            trackers[k] = req; lastObs[k] = newObs; offsets[k] = off
+                        }
+                    }
+                    leverWeightsEngine[k].append(rawPlateEngine)
+                    if rawPlateEngine == nil { framePlateOK = false }
+                }
+                if framePlateOK && wristEngine != nil { directValid += 1 }
+                if framePlateOK || wristEngine != nil { anyValid += 1 }
             } else {
                 // 绳索 / 自由重量：人体关节
                 let pose = VNDetectHumanBodyPoseRequest()
@@ -510,7 +562,7 @@ enum VideoAnchorTracker {
         guard times.count >= 8 else { throw VideoTrackingError.tooShort }
 
         var frames: [TrackedFrame] = []
-        if isLever {
+        if tracksPlates {
             for i in times.indices {
                 let ws: [CGPoint?] = leverWeightsEngine.map { $0[i] }
                 let h = i < leverWristsEngine.count ? leverWristsEngine[i] : nil
@@ -534,6 +586,7 @@ enum VideoAnchorTracker {
             stability: seen == 0 ? 0 : Double(directValid) / Double(seen),
             wristFallbackRatio: seen == 0 ? 0 : Double(wristFallback) / Double(seen),
             validFrameRatio: seen == 0 ? 0 : Double(anyValid) / Double(seen),
+            shoulderToWristRef: shoulderToWristRef,
             converter: conv,
             duration: seconds
         )

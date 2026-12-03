@@ -81,46 +81,60 @@ enum ResistanceFitEvaluator {
         }
         let peakReason = ResistanceFit.Reason(mark: peakMark, title: peakTitle, detail: peakDetail)
 
-        // 3. 幅度分（插片凸轮无 rotationDeg，不计入幅度分）
-        let isCam = r.modality == .selectorizedCam || r.rotationDeg == nil
-        let romScore: Double
-        let romMark: ResistanceFit.Mark
-        let romTitle: String
-        let romDetail: String
+        // 3. 幅度分（只把 selectorizedCam 当插片凸轮；多连杆用 handTravelRatio）
+        let isCam = r.modality == .selectorizedCam
+        var reasons: [ResistanceFit.Reason] = [forceReason, peakReason]
+        var romScore: Double? = nil
+        var romMark: ResistanceFit.Mark = .pass
+
         if isCam {
-            romScore = 100
             romMark = .pass
-            romTitle = "按型号典型曲线"
-            romDetail = "插片器械按型号曲线估算，不测个人动作幅度"
-        } else {
-            let deg = r.rotationDeg ?? 0
+            reasons.append(ResistanceFit.Reason(
+                mark: .pass,
+                title: "按型号典型曲线",
+                detail: "插片器械按型号曲线估算，不测个人动作幅度"
+            ))
+        } else if r.modality == .plateLinkage {
+            if let ratio = r.handTravelRatio {
+                if ratio >= 0.8 {
+                    romScore = 100
+                    romMark = .pass
+                    reasons.append(ResistanceFit.Reason(mark: .pass, title: "幅度用满了", detail: "手走了一个手臂长左右"))
+                } else if ratio >= 0.5 {
+                    romScore = 70
+                    romMark = .warn
+                    reasons.append(ResistanceFit.Reason(mark: .warn, title: "幅度一般", detail: "手走了大半个手臂长，还能再做完整一点"))
+                } else {
+                    romScore = 40
+                    romMark = .fail
+                    reasons.append(ResistanceFit.Reason(mark: .fail, title: "幅度偏小", detail: "手只走了半个手臂长，座椅可能太高或太靠后"))
+                }
+            }
+        } else if let deg = r.rotationDeg {
             let n = Int(deg.rounded())
             let part = r.modality == .plateLoadedLever ? "杠杆" : "手臂"
             if deg >= 40 {
                 romScore = 100
                 romMark = .pass
-                romTitle = "幅度用满了"
-                romDetail = "\(part)转了 \(n)°"
+                reasons.append(ResistanceFit.Reason(mark: .pass, title: "幅度用满了", detail: "\(part)转了 \(n)°"))
             } else if deg >= 25 {
                 romScore = 70
                 romMark = .warn
-                romTitle = "幅度一般"
-                romDetail = "\(part)转了 \(n)°，还能再做完整一点"
+                reasons.append(ResistanceFit.Reason(mark: .warn, title: "幅度一般", detail: "\(part)转了 \(n)°，还能再做完整一点"))
             } else {
                 romScore = 40
                 romMark = .fail
-                romTitle = "幅度偏小"
-                romDetail = "只转了 \(n)°，座椅可能太高或太靠后"
+                reasons.append(ResistanceFit.Reason(mark: .fail, title: "幅度偏小", detail: "只转了 \(n)°，座椅可能太高或太靠后"))
             }
         }
-        let romReason = ResistanceFit.Reason(mark: romMark, title: romTitle, detail: romDetail)
-
-        let reasons = [forceReason, peakReason, romReason]
 
         // 总分
-        let rawScore = isCam
-            ? forceScore * 0.7 + peakScore * 0.3
-            : forceScore * 0.5 + peakScore * 0.2 + romScore * 0.3
+        let rawScore: Double
+        if let rom = romScore {
+            rawScore = forceScore * 0.5 + peakScore * 0.2 + rom * 0.3
+        } else {
+            rawScore = forceScore * 0.7 + peakScore * 0.3
+        }
         let score = min(100, max(0, Int(rawScore.rounded())))
 
         // 结论

@@ -40,6 +40,13 @@ final class ResistanceFlowModel: ObservableObject {
     @Published var seat = ""
     @Published var saved = false
 
+    // 多连杆 / 空杆 / 四连杆 / 行李秤校准状态
+    @Published var emptyBarCurve: [Double]?
+    @Published var emptyBarKg: Double = 0
+    @Published var useFourBar = false
+    @Published var fourBarPoints: [CGPoint] = []    // Vision 坐标，5 个点
+    @Published var scaleReadings: [ScaleReading] = []
+
     let library = MachineProfileLibrary.load()
     let classifier: EquipmentClassifying = EquipmentClassifierService()
     private var task: Task<Void, Never>?
@@ -63,6 +70,7 @@ final class ResistanceFlowModel: ObservableObject {
     var anchorsComplete: Bool {
         switch modality {
         case .plateLoadedLever: return pivot != nil && !weights.isEmpty
+        case .plateLinkage: return useFourBar ? fourBarPoints.count == 5 : !weights.isEmpty
         case .cablePulley: return pulley != nil
         case .freeWeight, .selectorizedCam: return true
         }
@@ -73,9 +81,25 @@ final class ResistanceFlowModel: ObservableObject {
         videoURL = url
         gravityRoll = roll
         pivot = nil; weights = []; loads = []; pulley = nil; recognition = nil
+        fourBarPoints = []
         lastInput = nil; converter = nil; videoDuration = 0
         firstFrame = await VideoAnchorTracker.firstFrame(url: url)
         if firstFrame == nil { error = VideoTrackingError.cannotRead.errorDescription }
+    }
+
+    /// 用空杆视频提取未归一化的 21 点空杆曲线（若已选挂片位置则沿用，否则以画面中心点估算）
+    func loadEmptyBarVideo(_ url: URL, roll: Double = 0) async {
+        var setup = TrackingSetup(modality: modality == .plateLoadedLever ? .plateLoadedLever : .plateLinkage)
+        setup.pivot = pivot ?? CGPoint(x: 0.35, y: 0.5)
+        setup.weights = weights.isEmpty ? [CGPoint(x: 0.65, y: 0.5)] : weights
+        setup.gravityRoll = roll
+        if let out = try? await VideoAnchorTracker.track(url: url, setup: setup) {
+            let input = out.physicsInput(weightLoads: [], muscle: nil)
+            if let r = try? ResistancePhysicsEngine.analyze(input), let raw = r.rawNodes {
+                emptyBarCurve = raw
+                if emptyBarKg <= 0 { emptyBarKg = 10 }
+            }
+        }
     }
 
     func recognize() {
@@ -116,7 +140,9 @@ final class ResistanceFlowModel: ObservableObject {
         guard let url = videoURL else { return }
         var setup = TrackingSetup(modality: modality)
         setup.pivot = pivot
-        setup.weights = weights
+        setup.weights = (modality == .plateLinkage && useFourBar && fourBarPoints.count == 5)
+            ? [fourBarPoints[4]]
+            : weights
         setup.pulley = pulley
         setup.gravityRoll = gravityRoll
         switch modality {
@@ -133,6 +159,13 @@ final class ResistanceFlowModel: ObservableObject {
         let loads = self.loads
         let modality = self.modality
         let machineId = machine?.id
+        let useFB = self.useFourBar
+        let fbVision = self.fourBarPoints
+        let savedCal = name.isEmpty ? nil : ResistanceCalibrationStore.shared.load(machineName: name)
+        let emptyCurve = self.emptyBarCurve ?? savedCal?.emptyCurve
+        let emptyKg = self.emptyBarKg > 0 ? self.emptyBarKg : (savedCal?.emptyBarKg ?? 0)
+        let scale = !self.scaleReadings.isEmpty ? self.scaleReadings : (savedCal?.scaleReadings ?? [])
+
         progress = 0
         step = .analyzing
         task?.cancel()
@@ -142,13 +175,28 @@ final class ResistanceFlowModel: ObservableObject {
                 let out = try await VideoAnchorTracker.track(url: url, setup: setup) { p in
                     Task { @MainActor in self.progress = p }
                 }
+                let upright = geom?.size ?? firstFrame.map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 1080, height: 1920)
+                let conv = VideoCoordinateConverter(uprightSize: upright, gravityRoll: setup.gravityRoll)
                 var input = out.physicsInput(weightLoads: loads, muscle: muscle)
                 input.jointName = jointName
+                input.emptyCurve = emptyCurve
+                input.emptyBarKg = emptyKg
+                input.plateLoadKg = loads.reduce(0, +)
+                input.scaleReadings = scale
+                if modality == .plateLinkage && useFB && fbVision.count == 5 {
+                    let pts = fbVision.map { PlanePoint(conv.visionToEngine($0)) }
+                    input.fourBar = FourBarGeometry(
+                        handlePivot: pts[0],
+                        platePivot: pts[1],
+                        handleJoint: pts[2],
+                        plateJoint: pts[3],
+                        plateCenter: pts[4]
+                    )
+                }
                 var r = try ResistancePhysicsEngine.analyze(input)
                 r.matchedMachineId = machineId
                 if modality == .freeWeight, name.isEmpty { name = exercise.title }
-                let upright = geom?.size ?? firstFrame.map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 1080, height: 1920)
-                converter = VideoCoordinateConverter(uprightSize: upright, gravityRoll: setup.gravityRoll)
+                converter = conv
                 videoDuration = min(geom?.duration ?? (out.frames.last?.time ?? 0), setup.maxSeconds)
                 lastInput = input
                 result = r
@@ -171,6 +219,41 @@ final class ResistanceFlowModel: ObservableObject {
             updated.matchedMachineId = matchedId
             result = updated
             saved = false
+        }
+    }
+
+    /// 拖动修正自动找到的转轴后立即重算（不重新跑 Vision）
+    func applyPivotOverride(_ pivotEngine: CGPoint) {
+        guard var input = lastInput else { return }
+        input.pivot = pivotEngine
+        lastInput = input
+        let matchedId = result?.matchedMachineId
+        if var updated = try? ResistancePhysicsEngine.analyze(input) {
+            updated.matchedMachineId = matchedId
+            result = updated
+            saved = false
+        }
+    }
+
+    /// 应用行李秤实测读数校准（不重新跑 Vision）
+    func applyScaleCalibration(_ readings: [ScaleReading]) {
+        scaleReadings = readings
+        guard var input = lastInput else { return }
+        input.scaleReadings = readings
+        lastInput = input
+        let matchedId = result?.matchedMachineId
+        if var updated = try? ResistancePhysicsEngine.analyze(input) {
+            updated.matchedMachineId = matchedId
+            result = updated
+            saved = false
+        }
+        if !name.trimmingCharacters(in: .whitespaces).isEmpty {
+            ResistanceCalibrationStore.shared.save(MachineCalibration(
+                machineName: name,
+                emptyCurve: emptyBarCurve,
+                emptyBarKg: emptyBarKg,
+                scaleReadings: readings
+            ))
         }
     }
 
@@ -198,6 +281,14 @@ final class ResistanceFlowModel: ObservableObject {
         c.seat = seat.isEmpty ? nil : seat
         c.pattern = r.curvePattern.rawValue
         CurveStore.shared.save(c)
+        if emptyBarCurve != nil || !scaleReadings.isEmpty {
+            ResistanceCalibrationStore.shared.save(MachineCalibration(
+                machineName: n,
+                emptyCurve: emptyBarCurve,
+                emptyBarKg: emptyBarKg,
+                scaleReadings: scaleReadings
+            ))
+        }
         saved = true
     }
 }
@@ -265,6 +356,7 @@ struct ResistanceAnalysisEntryView: View {
     var names: [String] = []
     @StateObject private var level = LevelMonitor()
     @State private var pick: PhotosPickerItem?
+    @State private var pickEmpty: PhotosPickerItem?
     @State private var camera = false
     @State private var showMachines = false
 
@@ -312,6 +404,15 @@ struct ResistanceAnalysisEntryView: View {
                 if let m = try? await item.loadTransferable(type: PickedMovie.self) { await model.load(m.url, roll: 0) }
                 else { model.error = "视频读不出来，换一段试试" }
                 pick = nil
+            }
+        }
+        .onChange(of: pickEmpty) { _, item in
+            guard let item else { return }
+            Task {
+                if let m = try? await item.loadTransferable(type: PickedMovie.self) {
+                    await model.loadEmptyBarVideo(m.url, roll: 0)
+                }
+                pickEmpty = nil
             }
         }
         .fullScreenCover(isPresented: $camera) {
@@ -397,6 +498,7 @@ struct ResistanceAnalysisEntryView: View {
     private func icon(_ m: EquipmentModality) -> String {
         switch m {
         case .plateLoadedLever: return "gearshape.2.fill"
+        case .plateLinkage: return "link.circle.fill"
         case .cablePulley: return "point.topleft.down.to.point.bottomright.curvepath"
         case .freeWeight: return "dumbbell.fill"
         case .selectorizedCam: return "square.stack.3d.up.fill"
@@ -411,7 +513,17 @@ struct ResistanceAnalysisEntryView: View {
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color(.tertiarySystemFill)))
                     .foregroundStyle(on ? resistanceAccent : .secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(m.title).font(.subheadline.bold()).foregroundStyle(.primary)
+                    HStack(spacing: 6) {
+                        Text(m.title).font(.subheadline.bold()).foregroundStyle(.primary)
+                        if m == .plateLinkage {
+                            Text("新")
+                                .font(.caption2.weight(.heavy))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(resistanceAccent))
+                        }
+                    }
                     Text(m.subtitle).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -471,6 +583,11 @@ struct ResistanceAnalysisEntryView: View {
             }
             muscleSection
         case .plateLoadedLever:
+            emptyBarSection
+            muscleSection
+        case .plateLinkage:
+            howToFilmCard
+            emptyBarSection
             muscleSection
         case .selectorizedCam:
             section("哪台器械") {
@@ -487,6 +604,75 @@ struct ResistanceAnalysisEntryView: View {
             }
             Text("插片器械不用视频，按型号查本地曲线库").font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private var howToFilmCard: some View {
+        let tips = [
+            "从正侧面拍，别斜着拍",
+            "挂片和你的手都要在画面里",
+            "第一帧就是动作开始",
+            "手机放稳（架子或靠墙），别手持",
+            "在挂片中心贴一块亮色胶布，追踪更稳",
+            "发力 2 秒左右，做 3 次以上",
+        ]
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("怎么拍更准")
+                .font(.footnote.bold())
+                .foregroundStyle(.secondary)
+            ForEach(Array(tips.enumerated()), id: \.offset) { idx, text in
+                HStack(alignment: .top, spacing: 6) {
+                    Text("\(idx + 1).")
+                        .font(.caption.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(resistanceAccent)
+                    Text(text)
+                        .font(.caption)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+    }
+
+    private var emptyBarSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("空杆自重校准（可选）")
+                    .font(.footnote.bold())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if model.emptyBarCurve != nil, model.emptyBarKg > 0 {
+                    Text("已算进空杆 \(Int(model.emptyBarKg.rounded())) 公斤")
+                        .font(.caption2.bold())
+                        .foregroundStyle(Color(hex: 0x2f9e44))
+                }
+            }
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $pickEmpty, matching: .videos) {
+                    Label(model.emptyBarCurve == nil ? "先录空杆（更准，可跳过）" : "换一段空杆视频", systemImage: "scalemass")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.tertiarySystemFill)))
+                        .foregroundStyle(.primary)
+                }
+                if model.emptyBarCurve != nil {
+                    HStack(spacing: 4) {
+                        TextField("空杆kg", value: $model.emptyBarKg, format: .number)
+                            .keyboardType(.decimalPad)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 64)
+                        Text("kg").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
     }
 
     private var muscleSection: some View {
