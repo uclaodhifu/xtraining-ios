@@ -54,6 +54,14 @@ final class VideoTrackingTests: XCTestCase {
         XCTAssertEqual(Double(b.x - a.x), 0, accuracy: 1e-9)
     }
 
+    func testEngineToVisionRoundTrip() {
+        let c = VideoCoordinateConverter(uprightSize: CGSize(width: 1080, height: 1920), gravityRoll: 0.2)
+        let v = CGPoint(x: 0.3, y: 0.7)
+        let back = c.engineToVision(c.visionToEngine(v))
+        XCTAssertEqual(back.x, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(back.y, 0.7, accuracy: 1e-9)
+    }
+
     func testTrackingBoxStaysInsideFrame() {
         let c = VideoCoordinateConverter(uprightSize: CGSize(width: 1080, height: 1920))
         let box = c.trackingBox(around: CGPoint(x: 0.99, y: 0.01))

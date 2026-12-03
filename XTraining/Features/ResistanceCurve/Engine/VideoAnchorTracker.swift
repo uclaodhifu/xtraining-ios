@@ -52,6 +52,21 @@ struct VideoCoordinateConverter: Equatable {
         return CGPoint(x: x, y: y)
     }
 
+    /// 引擎坐标 → Vision 坐标（visionToEngine 的逆运算，用来把分析结果画回原图）
+    func engineToVision(_ p: CGPoint) -> CGPoint {
+        let side = max(uprightSize.width, uprightSize.height, 1)
+        let sx = uprightSize.width / side, sy = uprightSize.height / side
+        var x = Double(p.x), y = Double(p.y)
+        if gravityRoll != 0 {
+            let cx = Double(sx) / 2, cy = Double(sy) / 2
+            let c = cos(-gravityRoll), s = sin(-gravityRoll)
+            let dx = x - cx, dy = y - cy
+            x = cx + dx * c - dy * s
+            y = cy + dx * s + dy * c
+        }
+        return CGPoint(x: x / Double(max(sx, 1e-9)), y: y / Double(max(sy, 1e-9)))
+    }
+
     /// 以 Vision 坐标的点为中心、边长 side（相对短边）的正方形追踪框
     func trackingBox(around p: CGPoint, side: CGFloat = 0.08) -> CGRect {
         let short = max(min(uprightSize.width, uprightSize.height), 1)
