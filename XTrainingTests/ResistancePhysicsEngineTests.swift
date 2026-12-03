@@ -215,4 +215,44 @@ final class ResistancePhysicsEngineTests: XCTestCase {
             XCTAssertEqual($0 as? ResistanceAnalysisError, .tooLittleMotion)
         }
     }
+
+    // MARK: - 为什么是这个阻力
+
+    func testKeyFramesExplainAscendingLever() throws {
+        let r = try analyzeLever(from: -70, to: 0)
+        let keys = try XCTUnwrap(r.keyFrames)
+        XCTAssertEqual(keys.map(\.label), ["起点", "中段", "终点"])
+        XCTAssertLessThan(keys[0].armPercent, keys[2].armPercent)
+        XCTAssertEqual(keys[0].armPercent, cos(70 * .pi / 180) * 100, accuracy: 6)
+        XCTAssertEqual(keys[0].angleDeg ?? 0, -70, accuracy: 6)
+        XCTAssertFalse(keys[2].weights.isEmpty)
+        let text = try XCTUnwrap(r.explanation)
+        XCTAssertEqual(text.count, 3)
+        XCTAssertTrue(text[2].contains("越往后越重"), text[2])
+        XCTAssertTrue(text[1].contains("往下斜"), text[1])
+        XCTAssertNotNil(r.pivotPoint)
+    }
+
+    func testExplanationForBellAndCam() throws {
+        let bell = try analyzeLever(from: -60, to: 60)
+        XCTAssertTrue(bell.explanation?[2].contains("中段最重") == true, bell.explanation?[2] ?? "")
+        let lib = MachineProfileLibrary.load()
+        let leg = try XCTUnwrap(lib.match("腿屈伸"))
+        let cam = E.analyze(profile: leg)
+        XCTAssertEqual(cam.keyFrames?.count, 3)
+        XCTAssertTrue(cam.explanation?[0].contains("凸轮") == true)
+    }
+
+    func testMultiPlateArmIsRatio() throws {
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let frames = leverFrames(pivot: p, radius: 0.3, from: -70, to: 0).map { f -> TrackedFrame in
+            let w = f.weights[0]!
+            return TrackedFrame(time: f.time, weights: [w, CGPoint(x: p.x + (w.x - p.x) * 0.5, y: p.y + (w.y - p.y) * 0.5)])
+        }
+        let r = try E.analyze(PhysicsInput(modality: .plateLoadedLever, frames: frames, pivot: p, weightLoads: [20, 10]))
+        let keys = try XCTUnwrap(r.keyFrames)
+        XCTAssertLessThanOrEqual(keys[2].armPercent, 100.0001)
+        XCTAssertGreaterThan(keys[2].armPercent, 90)
+        XCTAssertTrue(r.explanation?[0].contains("几个挂片") == true)
+    }
 }

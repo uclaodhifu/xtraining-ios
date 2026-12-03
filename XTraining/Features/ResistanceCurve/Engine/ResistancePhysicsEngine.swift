@@ -63,9 +63,89 @@ enum ResistancePhysicsEngine {
         let rom = s.map { ($0 - lo) / (hi - lo) * 100 }
         let nodes = normalize(resample(rom: rom, values: r))
         let reps = countStrokes(rom)
-        return buildResult(modality: input.modality, nodes: nodes, muscle: input.muscleProfile,
-                           matchedMachineId: nil, camWarning: nil,
-                           stability: input.trackingStability, reps: reps)
+        var result = buildResult(modality: input.modality, nodes: nodes, muscle: input.muscleProfile,
+                                 matchedMachineId: nil, camWarning: nil,
+                                 stability: input.trackingStability, reps: reps)
+        let keys = keyFrames(input: input, series: series, rom: rom, smoothed: r)
+        result.keyFrames = keys
+        result.explanation = explain(modality: input.modality, keys: keys, pattern: result.curvePattern,
+                                     plates: input.frames.map(\.weights.count).max() ?? 0, joint: input.jointName)
+        result.pivotPoint = input.pivot.map(PlanePoint.init)
+        result.pulleyPoint = input.pulley.map(PlanePoint.init)
+        return result
+    }
+
+    // MARK: - 为什么是这个阻力
+
+    static let keyLabels: [(String, Double)] = [("起点", 0), ("中段", 50), ("终点", 100)]
+
+    /// 起点 / 中段 / 终点：各取 ROM 最接近的那一帧
+    static func keyFrames(input: PhysicsInput, series: Signals, rom: [Double], smoothed r: [Double]) -> [ResistanceKeyFrame] {
+        guard !rom.isEmpty, series.frameIndex.count == rom.count else { return [] }
+        return keyLabels.map { label, target in
+            let k = rom.indices.min { abs(rom[$0] - target) < abs(rom[$1] - target) } ?? 0
+            let f = input.frames[series.frameIndex[k]]
+            return ResistanceKeyFrame(label: label, romPercent: target, armPercent: min(100, max(0, r[k] * 100)),
+                                      angleDeg: series.angle[k],
+                                      weights: f.weights.compactMap { $0.map(PlanePoint.init) },
+                                      hand: f.hand.map(PlanePoint.init), joint: f.joint.map(PlanePoint.init))
+        }
+    }
+
+    static func explain(modality: EquipmentModality, keys: [ResistanceKeyFrame], pattern: CurvePattern,
+                        plates: Int, joint: String?) -> [String] {
+        guard keys.count == 3 else { return [] }
+        let a = keys.map { Int($0.armPercent.rounded()) }
+        func tilt(_ d: Double?) -> String {
+            guard let d else { return "" }
+            let v = Int(abs(d).rounded())
+            return v <= 3 ? "接近水平" : (d < 0 ? "往下斜 \(v)°" : "往上斜 \(v)°")
+        }
+        let ending = endingPhrase(a)
+        let j = joint ?? "关节"
+        switch modality {
+        case .plateLoadedLever:
+            return [
+                "挂片的重力一直竖直向下，压在你手上的是 重力 × 力臂（挂片到转轴的水平距离）" + (plates > 1 ? "，几个挂片的力矩加在一起算。" : "。"),
+                "起点时杠杆\(tilt(keys[0].angleDeg))，水平距离是杠杆长度的 \(a[0])%；中段\(tilt(keys[1].angleDeg))，是 \(a[1])%。",
+                "到终点杠杆\(tilt(keys[2].angleDeg))，水平距离变成 \(a[2])%，\(ending)。"
+            ]
+        case .cablePulley:
+            func ang(_ k: ResistanceKeyFrame) -> String { k.angleDeg.map { "\(Int($0.rounded()))°" } ?? "—" }
+            return [
+                "绳子的拉力沿着绳子方向，真正让\(j)转动的是绳子和手臂的夹角，越接近 90° 越重。",
+                "起点时夹角 \(ang(keys[0]))，有效力臂 \(a[0])%；中段夹角 \(ang(keys[1]))，是 \(a[1])%。",
+                "到终点夹角 \(ang(keys[2]))，有效力臂 \(a[2])%，\(ending)。"
+            ]
+        case .freeWeight:
+            return [
+                "哑铃的重力竖直向下，压在\(j)上的是 重力 × 手到\(j)的水平距离。",
+                "起点时手臂\(tilt(keys[0].angleDeg))，水平距离是手臂长度的 \(a[0])%；中段\(tilt(keys[1].angleDeg))，是 \(a[1])%。",
+                "到终点手臂\(tilt(keys[2].angleDeg))，水平距离 \(a[2])%，\(ending)。"
+            ]
+        case .selectorizedCam:
+            return [
+                "插片器械靠凸轮改变力臂：凸轮半径大的地方，阻力就大。",
+                "这台器械起点阻力是最重时的 \(a[0])%，中段 \(a[1])%。",
+                "到终点是 \(a[2])%，\(ending)。"
+            ]
+        }
+    }
+
+    /// 根据起点 / 中段 / 终点的力臂给一句结论
+    static func endingPhrase(_ a: [Int]) -> String {
+        if a[1] > max(a[0], a[2]) + 4 { return "所以中段最重、两头轻" }
+        if a[2] > a[0] + 5 { return "所以越往后越重" }
+        if a[2] < a[0] - 5 { return "所以越往后越轻" }
+        return "所以前后差不多重"
+    }
+
+    /// 插片器械：直接用曲线上起点 / 中段 / 终点的值
+    static func camKeyFrames(_ nodes: [Double]) -> [ResistanceKeyFrame] {
+        keyLabels.map { label, target in
+            let k = min(nodeCount - 1, Int(target / 5))
+            return ResistanceKeyFrame(label: label, romPercent: target, armPercent: nodes[k], angleDeg: nil)
+        }
     }
 
     /// 插片凸轮：直接用本地曲线库里这台器械的曲线
@@ -78,18 +158,24 @@ enum ResistancePhysicsEngine {
                                  muscle: nil, muscleCurveOverride: fit21(profile.muscleCurve),
                                  matchedMachineId: profile.id, camWarning: warning, stability: nil, reps: nil)
         result.coachingSummary += " " + profile.advice
+        let keys = camKeyFrames(result.points.map(\.resistancePct))
+        result.keyFrames = keys
+        result.explanation = explain(modality: .selectorizedCam, keys: keys, pattern: result.curvePattern, plates: 0, joint: nil)
         return result
     }
 
     // MARK: - 每帧原始信号
 
     struct Signals {
-        var resistance: [Double]
+        var resistance: [Double]        // 每帧有效力臂比例 0...1
         var progress: [Double]
+        var frameIndex: [Int] = []      // 每个样本对应 input.frames 的下标
+        var angle: [Double?] = []       // 每帧角度（度）
     }
 
     static func signals(for input: PhysicsInput) throws -> Signals {
-        var res: [Double] = [], prog: [Double] = []
+        var res: [Double] = [], prog: [Double] = [], idx: [Int] = [], ang: [Double?] = []
+        func add(_ i: Int, _ v: Double, _ s: Double, _ a: Double?) { res.append(v); prog.append(s); idx.append(i); ang.append(a) }
         switch input.modality {
         case .plateLoadedLever:
             guard let p = input.pivot else { throw ResistanceAnalysisError.missingAnchor(.pivot) }
@@ -100,38 +186,52 @@ enum ResistancePhysicsEngine {
             let radii = (0..<count).map { i -> Double in
                 median(input.frames.compactMap { f in i < f.weights.count ? f.weights[i].map { distance(p, $0) } : nil }) ?? 0
             }
-            for f in input.frames {
+            let maxTorque = zip(loads, radii).reduce(0.0) { $0 + $1.0 * $1.1 }
+            for (fi, f) in input.frames.enumerated() {
                 let present = f.weights.enumerated().compactMap { i, w in w.map { (i, $0) } }
-                guard !present.isEmpty else { continue }
+                guard let firstW = present.first?.1 else { continue }
                 let value: Double?
-                if count == 1, let w = present.first?.1 {
-                    value = leverFactor(pivot: p, weight: w)
+                if count == 1 {
+                    value = leverFactor(pivot: p, weight: firstW)
                 } else {
-                    value = leverTorque(pivot: p, weights: f.weights, loads: loads, radii: radii)
+                    value = leverTorque(pivot: p, weights: f.weights, loads: loads, radii: radii).map { maxTorque > 0 ? min(1, $0 / maxTorque) : $0 }
                 }
                 guard let v = value else { continue }
                 // 进度 = 挂片的加权平均高度（片子越高越接近缩短位）
                 let m = present.reduce(0.0) { $0 + loads[$1.0] }
                 let h = present.reduce(0.0) { $0 + loads[$1.0] * Double($1.1.y) } / m
-                res.append(v); prog.append(h)
+                add(fi, v, h, horizonAngle(from: p, to: firstW))
             }
         case .cablePulley:
             guard let c = input.pulley else { throw ResistanceAnalysisError.missingAnchor(.pulley) }
-            for f in input.frames {
+            for (fi, f) in input.frames.enumerated() {
                 guard let j = f.joint, let h = f.hand, let v = cableFactor(joint: j, hand: h, pulley: c) else { continue }
                 // 进度 = 手腕到滑轮的距离（越远越接近缩短位）
-                res.append(v); prog.append(distance(h, c))
+                add(fi, v, distance(h, c), cableAngle(joint: j, hand: h, pulley: c))
             }
         case .freeWeight:
-            for f in input.frames {
+            for (fi, f) in input.frames.enumerated() {
                 guard let j = f.joint, let w = f.hand ?? f.weights.compactMap({ $0 }).first,
                       let v = freeWeightFactor(joint: j, weight: w) else { continue }
-                res.append(v); prog.append(Double(w.y))
+                add(fi, v, Double(w.y), horizonAngle(from: j, to: w))
             }
         case .selectorizedCam:
             throw ResistanceAnalysisError.notEnoughFrames
         }
-        return Signals(resistance: res, progress: prog)
+        return Signals(resistance: res, progress: prog, frameIndex: idx, angle: ang)
+    }
+
+    /// 从 a 指向 b 的线和水平线的夹角（度，向上为正，-90...90）
+    static func horizonAngle(from a: CGPoint, to b: CGPoint) -> Double {
+        atan2(Double(b.y - a.y), abs(Double(b.x - a.x))) * 180 / .pi
+    }
+
+    /// 绳索：手臂（关节→手）和绳子（手→滑轮）的夹角（度，0...180）
+    static func cableAngle(joint j: CGPoint, hand h: CGPoint, pulley c: CGPoint) -> Double? {
+        let ax = Double(h.x - j.x), ay = Double(h.y - j.y), bx = Double(c.x - h.x), by = Double(c.y - h.y)
+        let la = hypot(ax, ay), lb = hypot(bx, by)
+        guard la > 1e-6, lb > 1e-6 else { return nil }
+        return acos(max(-1, min(1, (ax * bx + ay * by) / (la * lb)))) * 180 / .pi
     }
 
     // MARK: - 信号处理

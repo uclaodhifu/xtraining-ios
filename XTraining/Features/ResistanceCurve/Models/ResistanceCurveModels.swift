@@ -187,6 +187,35 @@ struct ResistanceAnalysisResult: Codable, Identifiable, Hashable {
     var trackingStability: Double?      // 追踪稳定率 0...1
     var reps: Int?
     var createdAt = Date()
+
+    // “为什么是这个阻力”：起点 / 中段 / 终点三个位置的几何快照 + 解释
+    var keyFrames: [ResistanceKeyFrame]? = nil
+    var explanation: [String]? = nil
+    var pivotPoint: PlanePoint? = nil       // 引擎坐标
+    var pulleyPoint: PlanePoint? = nil      // 引擎坐标
+}
+
+/// 可编码的平面点（引擎坐标，y 朝上）
+struct PlanePoint: Codable, Hashable {
+    var x: Double
+    var y: Double
+
+    init(x: Double, y: Double) { self.x = x; self.y = y }
+    init(_ p: CGPoint) { x = Double(p.x); y = Double(p.y) }
+    var cgPoint: CGPoint { CGPoint(x: x, y: y) }
+}
+
+/// 动作某个位置的样子：力臂占多少、杠杆/手臂角度、各点位置
+struct ResistanceKeyFrame: Codable, Hashable, Identifiable {
+    var label: String               // 起点 / 中段 / 终点
+    var romPercent: Double
+    var armPercent: Double          // 有效力臂占最大可能值的百分比（杠杆：水平距离 ÷ 杠杆长度）
+    var angleDeg: Double?           // 杠杆 / 手臂和水平线的夹角（向上为正）；绳索为绳子和手臂的夹角
+    var weights: [PlanePoint] = []
+    var hand: PlanePoint?
+    var joint: PlanePoint?
+
+    var id: String { label }
 }
 
 /// 目标肌群的发力曲线类型（长度-张力关系，0% = 拉长位）
@@ -259,6 +288,7 @@ struct PhysicsInput {
     var pulley: CGPoint?            // 绳索：滑轮（固定）
     var muscleProfile: MuscleProfileKind?
     var trackingStability: Double?
+    var jointName: String?          // 解释里用：绕哪个关节转（肩、肘…）
 
     init(modality: EquipmentModality, frames: [TrackedFrame], pivot: CGPoint? = nil, weightLoads: [Double] = [],
          pulley: CGPoint? = nil, muscleProfile: MuscleProfileKind? = nil, trackingStability: Double? = nil) {
