@@ -13,8 +13,9 @@ struct ResistanceFit: Equatable {
     var score: Int                              // 0...100
     var level: Level
     var headline: String                        // "合适" / "一般合适" / "不太合适"
-    var subline: String                         // "很搭" / "能练，但有一处可以调" / "两处对不上"
-    var reasons: [Reason]                       // 固定 3 条，顺序：发力、顶端、幅度
+    var subline: String                         // "很搭" / "能练，但有一处可以调" / "能练，但有两处可以调" / "两处对不上"
+    var basisLabel: String                      // "按你的身材" / "按一般人"
+    var reasons: [Reason]                       // 发力、顶端、幅度
     var tip: String                             // 怎么调
 }
 
@@ -31,9 +32,25 @@ enum ResistanceFitEvaluator {
             let t = muscleTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return t.isEmpty ? "目标肌群" : t
         }()
+        let body = r.bodyLeverage
+        let basisLabel = body != nil ? "按你的身材" : "按一般人"
 
-        // 1. 发力分（0~100）
-        let forceScore = min(100.0, max(0.0, rawMatch))
+        // 1. 发力分（有 bodyLeverage 时改用个人关节实际受力 × 个体发力曲线算匹配度）
+        let effectiveMatch: Double
+        if let body, body.jointTorquePct.count == ResistancePhysicsEngine.nodeCount {
+            let muscleRef: [Double]
+            if let personal = body.personalStrengthPct, personal.count == ResistancePhysicsEngine.nodeCount {
+                muscleRef = personal
+            } else {
+                let pts = r.points.compactMap(\.muscleForcePct)
+                muscleRef = pts.count == ResistancePhysicsEngine.nodeCount ? pts : Array(repeating: 100, count: ResistancePhysicsEngine.nodeCount)
+            }
+            effectiveMatch = ResistancePhysicsEngine.compare(resistance: body.jointTorquePct, muscle: muscleRef).lengthenedMatch
+        } else {
+            effectiveMatch = rawMatch
+        }
+
+        let forceScore = min(100.0, max(0.0, effectiveMatch))
         let forceMark: ResistanceFit.Mark
         let forceTitle: String
         if forceScore >= 80 {
@@ -46,22 +63,33 @@ enum ResistanceFitEvaluator {
             forceMark = .fail
             forceTitle = "发力对不上"
         }
+        let bodyPrefix = body.map { $0.isLowerBody ? "按你的腿长算，" : "按你的臂长算，" } ?? ""
         let forceDetail: String
         if forceMark == .pass && (r.curvePattern == .descending || startPct >= endPct) {
-            forceDetail = "开始时（\(muscleLabel)拉长）最重，正是你最有力的地方"
+            forceDetail = "\(bodyPrefix)开始时（\(muscleLabel)拉长）最重，正是你最有力的地方"
         } else if forceMark == .fail && endPct > startPct {
-            forceDetail = "开始时（\(muscleLabel)最有力）最轻，结束时最重"
+            forceDetail = "\(bodyPrefix)开始时（\(muscleLabel)最有力）最轻，结束时最重"
         } else {
-            forceDetail = "开始阻力 \(startPct)%，结束阻力 \(endPct)%"
+            forceDetail = "\(bodyPrefix)开始阻力 \(startPct)%，结束阻力 \(endPct)%"
         }
         let forceReason = ResistanceFit.Reason(mark: forceMark, title: forceTitle, detail: forceDetail)
 
-        // 2. 顶端分
+        // 2. 顶端分（有 bodyLeverage 时优先看 armEndPct：< 60% 不过载，> 140% 过载）
         let peakScore: Double
         let peakMark: ResistanceFit.Mark
         let peakTitle: String
         let peakDetail: String
-        if let warn = r.peakWarning {
+        if let body, body.armEndPct < 60 {
+            peakScore = 100
+            peakMark = .pass
+            peakTitle = "顶端不过载"
+            peakDetail = "结束时\(body.joint)的力臂只剩 \(Int(body.armEndPct.rounded()))%"
+        } else if let body, body.armEndPct > 140 {
+            peakScore = 40
+            peakMark = .fail
+            peakTitle = "顶端过载"
+            peakDetail = "结束时\(body.joint)的力臂变长到 \(Int(body.armEndPct.rounded()))%，顶端会特别吃力"
+        } else if let warn = r.peakWarning {
             if warn.contains("顶峰位过载") {
                 peakScore = 40
                 peakMark = .fail
@@ -186,6 +214,7 @@ enum ResistanceFitEvaluator {
             level: level,
             headline: headline,
             subline: subline,
+            basisLabel: basisLabel,
             reasons: reasons,
             tip: tip
         )

@@ -41,6 +41,18 @@ struct ResistanceResultView: View {
                             speedWarningCard(speed)
                         }
                         conclusion(r)
+                        if let body = r.bodyLeverage, r.modality != .selectorizedCam {
+                            BodyLeverageCard(
+                                result: r,
+                                bodyLeverage: body,
+                                startImage: model.firstFrame,
+                                videoURL: model.videoURL,
+                                converter: model.converter ?? model.firstFrame.map {
+                                    VideoCoordinateConverter(uprightSize: CGSize(width: $0.width, height: $0.height),
+                                                             gravityRoll: model.gravityRoll)
+                                }
+                            )
+                        }
                         if r.modality != .selectorizedCam,
                            let url = model.videoURL,
                            let endT = r.endTime,
@@ -611,9 +623,18 @@ struct ResistanceFitCard: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("你和\(machineTitle)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Text("你和\(machineTitle)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        let personal = fit.basisLabel == "按你的身材"
+                        Text(fit.basisLabel)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(personal ? Color(hex: 0x2f9e44) : .secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(personal ? Color(hex: 0x2f9e44).opacity(0.14) : Color(.tertiarySystemFill)))
+                    }
                     Text(fit.headline)
                         .font(.system(size: 24, weight: .heavy))
                         .foregroundStyle(levelColor)

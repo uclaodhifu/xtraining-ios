@@ -220,6 +220,31 @@ struct ResistanceAnalysisResult: Codable, Identifiable, Hashable {
     var linkagePath: [PlanePoint]? = nil    // 手的路线等分 4 格的 5 个点（开始 → 结束）
     var linkageStepRises: [Double]? = nil   // 4 格对应的挂片竖直升高（用于画柱状图）
     var rawNodes: [Double]? = nil           // 21 点未归一化原始阻力（供空杆/行李秤校准复用）
+    var bodyLeverage: BodyLeverage? = nil   // 按用户自己四肢杠杆算出的关节实际受力
+}
+
+/// 一帧上的关节与力方向快照（供「你的关节实际受力」示意图使用）
+struct BodyPoseSnapshot: Codable, Hashable {
+    var joint: PlanePoint
+    var proximal: PlanePoint? = nil
+    var mid: PlanePoint? = nil
+    var distal: PlanePoint
+    var forceDir: PlanePoint
+}
+
+/// 按用户本人身材与四肢比例算出的关节实际受力结果
+struct BodyLeverage: Codable, Hashable {
+    var joint: String                       // "肩" / "肘" / "膝"
+    var isLowerBody: Bool = false
+    var jointTorquePct: [Double]            // 21 点
+    var personalStrengthPct: [Double]? = nil // 21 点
+    var armStartPct: Double
+    var armEndPct: Double
+    var limbRatio: Double
+    var limbRatioLabel: String              // 例 "小臂偏短" / "小臂正常"
+    var keyStart: BodyPoseSnapshot
+    var keyEnd: BodyPoseSnapshot
+    var conclusion: String
 }
 
 /// 可编码的平面点（引擎坐标，y 朝上）
@@ -286,23 +311,35 @@ struct MachineProfile: Codable, Identifiable, Hashable {
     var advice: String
 }
 
+/// 一帧上识别出的上/下肢关节点（重力校准后的引擎坐标，y 朝上）
+struct BodyPose: Equatable {
+    var shoulder: CGPoint? = nil
+    var elbow: CGPoint? = nil
+    var wrist: CGPoint? = nil
+    var hip: CGPoint? = nil
+    var knee: CGPoint? = nil
+    var ankle: CGPoint? = nil
+}
+
 /// 视频追踪后的一帧（重力校准后的归一化坐标，y 朝上）
 struct TrackedFrame: Equatable {
     var time: Double
     var weights: [CGPoint?]  // 每个挂片位置（多挂片器械可以有 1~3 个），追丢的帧为 nil
     var hand: CGPoint?       // 手腕（自由重量时也当重物）
     var joint: CGPoint?      // 转动中心关节（绳索、自由重量）
+    var body: BodyPose?      // 完整上/下肢关节点（用于计算个人关节力臂）
 
-    init(time: Double, weights: [CGPoint?] = [], hand: CGPoint? = nil, joint: CGPoint? = nil) {
+    init(time: Double, weights: [CGPoint?] = [], hand: CGPoint? = nil, joint: CGPoint? = nil, body: BodyPose? = nil) {
         self.time = time
         self.weights = weights
         self.hand = hand
         self.joint = joint
+        self.body = body
     }
 
     /// 单挂片的便捷写法
-    init(time: Double, weight: CGPoint?, hand: CGPoint? = nil, joint: CGPoint? = nil) {
-        self.init(time: time, weights: [weight], hand: hand, joint: joint)
+    init(time: Double, weight: CGPoint?, hand: CGPoint? = nil, joint: CGPoint? = nil, body: BodyPose? = nil) {
+        self.init(time: time, weights: [weight], hand: hand, joint: joint, body: body)
     }
 }
 
