@@ -100,7 +100,7 @@ struct ResistanceOverlayView: View {
                 limb(joint: v(j, size), hand: v(h, size), key: k,
                      startHand: current == 0 ? nil : start.hand.map { v($0, size) }, size: size)
             }
-        case .selectorizedCam:
+        case .selectorizedCam, .plateLinkage:
             EmptyView()
         }
     }

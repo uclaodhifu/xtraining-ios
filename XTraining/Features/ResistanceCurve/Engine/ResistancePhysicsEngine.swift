@@ -59,8 +59,11 @@ enum ResistancePhysicsEngine {
         return try analyze(copy)
     }
 
-    /// 视频追踪结果 → 分析结果（挂片杠杆 / 绳索 / 自由重量）
+    /// 视频追踪结果 → 分析结果（挂片杠杆 / 多连杆挂片 / 绳索 / 自由重量）
     static func analyze(_ input: PhysicsInput) throws -> ResistanceAnalysisResult {
+        if input.modality == .plateLinkage {
+            return try analyzeLinkage(input)
+        }
         let series = try signals(for: input)
         guard series.resistance.count >= 8 else { throw ResistanceAnalysisError.notEnoughFrames }
 
@@ -144,6 +147,33 @@ enum ResistancePhysicsEngine {
         rawNodes[0] = startRaw
         rawNodes[nodeCount - 1] = endRaw
 
+        // 空杆自重合并（挂片杠杆）
+        var emptyBarNote: String? = nil
+        if input.modality == .plateLoadedLever {
+            let plateKg = input.plateLoadKg > 0 ? input.plateLoadKg : input.weightLoads.reduce(0, +)
+            if let empty = input.emptyCurve, input.emptyBarKg > 0, plateKg > 0 {
+                rawNodes = ResistanceCalibration.mergeEmptyBar(
+                    plateCurve: rawNodes,
+                    emptyCurve: empty,
+                    emptyBarKg: input.emptyBarKg,
+                    plateLoadKg: plateKg
+                )
+                emptyBarNote = "已扣除空杆自重（已算进空杆 \(Int(input.emptyBarKg.rounded())) 公斤）"
+            } else {
+                emptyBarNote = "没录空杆，结果只含挂片"
+            }
+        }
+
+        // 行李秤实测校准（优先级最高）
+        var algorithmLabel: String? = input.modality == .plateLoadedLever ? "按力臂算" : nil
+        var usedScaleReadings: [ScaleReading]? = nil
+        let validScale = input.scaleReadings.filter { $0.loadKg > 0 }
+        if validScale.count >= 2 {
+            rawNodes = ResistanceCalibration.applyScaleCalibration(videoCurve: rawNodes, readings: validScale)
+            algorithmLabel = "已用行李秤校准"
+            usedScaleReadings = validScale.sorted { $0.romPercent < $1.romPercent }
+        }
+
         let nodes = normalize(rawNodes)
         let startPct = nodes[0]
         let endPct = nodes[nodeCount - 1]
@@ -162,6 +192,21 @@ enum ResistancePhysicsEngine {
         result.endTime = endTime
         result.endIsManual = input.manualEnd != nil
         result.autoPeakTimes = autoPeakTimes
+        result.emptyBarNote = emptyBarNote
+        result.algorithmLabel = algorithmLabel
+        result.scaleReadings = usedScaleReadings
+        result.rawNodes = rawNodes
+
+        if input.modality == .plateLoadedLever {
+            result.speedWarning = detectSpeedWarning(
+                frames: input.frames,
+                frameIndex: series.frameIndex,
+                progress: series.progress,
+                peaks: peaks,
+                plateY: series.weightsPerFrame.map { $0.first.flatMap { $0 }.map { Double($0.y) } ?? 0 },
+                shoulderToWristRef: input.shoulderToWristRef
+            )
+        }
 
         let keys = keyFrames(input: input, series: series, rom: rom, endSeriesIdx: endSeriesIdx, endOverride: endOverride)
         result.keyFrames = keys
@@ -306,6 +351,12 @@ enum ResistancePhysicsEngine {
                 "起点时杠杆\(tilt(keys[0].angleDeg))，水平距离是杠杆长度的 \(a[0])%；中段\(tilt(keys[1].angleDeg))，是 \(a[1])%。",
                 "到终点杠杆\(tilt(keys[2].angleDeg))，水平距离变成 \(a[2])%，\(ending)。"
             ]
+        case .plateLinkage:
+            return [
+                "这台是多连杆挂片，没有固定转轴：按能量守恒，手每走一步挂片升得越高，手上越重。",
+                "起点阶段挂片升高比例约 \(a[0])%；中段约 \(a[1])%。",
+                "到终点阶段变成 \(a[2])%，\(ending)。"
+            ]
         case .cablePulley:
             func ang(_ k: ResistanceKeyFrame) -> String { k.angleDeg.map { "\(Int($0.rounded()))°" } ?? "—" }
             return [
@@ -367,11 +418,12 @@ enum ResistancePhysicsEngine {
     // MARK: - 每帧原始信号
 
     struct Signals {
-        var resistance: [Double]            // 每帧有效力臂比例 0...1
-        var progress: [Double]              // 每帧进度：|θ(t) − θ0|（度）
+        var resistance: [Double]            // 每帧有效力臂比例 0...1（多连杆模式存挂片竖直升高 y(t)）
+        var progress: [Double]              // 每帧进度：杠杆/自由重量为 |θ(t)−θ0|（度），多连杆为 |H(t)−H(0)|
         var frameIndex: [Int] = []          // 每个样本对应 input.frames 的下标
         var angle: [Double?] = []           // 每帧展示角度（度）
         var weightsPerFrame: [[CGPoint?]] = []
+        var handsPerFrame: [CGPoint?] = []
         var startResistance: Double = 0
         var startAngleDeg: Double? = nil
         var startWeights: [CGPoint] = []
@@ -531,9 +583,366 @@ enum ResistancePhysicsEngine {
                 validFrameRatio: Double(idx.count) / Double(totalFrames)
             )
 
+        case .plateLinkage:
+            guard let initPlate = input.initialWeights.first ?? input.frames.compactMap({ $0.weights.first ?? nil }).first else {
+                throw ResistanceAnalysisError.missingAnchor(.weight)
+            }
+            return try linkageSignals(frames: input.frames, initialPlate: initPlate)
+
         case .selectorizedCam:
             throw ResistanceAnalysisError.notEnoughFrames
         }
+    }
+
+    // MARK: - 多连杆挂片（能量守恒 dy/ds + 自动找转轴 + 四连杆 + 空杆 + 行李秤）
+
+    /// 多连杆挂片原始信号：填补缺帧、窗口 5 去抖、手直线进度 s(t)、挂片竖直升高 y(t)
+    static func linkageSignals(frames: [TrackedFrame], initialPlate: CGPoint) throws -> Signals {
+        guard frames.count >= 8 else { throw ResistanceAnalysisError.notEnoughFrames }
+        let rawPlates: [CGPoint?] = frames.map { $0.weights.first ?? nil }
+        let rawHands: [CGPoint?] = frames.map(\.hand)
+
+        let bothMissing = zip(rawPlates, rawHands).filter { $0 == nil && $1 == nil }.count
+        let validRatio = 1.0 - Double(bothMissing) / Double(max(1, frames.count))
+
+        let filledPlates = VideoAnchorTracker.fillPoints(rawPlates)
+        let filledHands = VideoAnchorTracker.fillPoints(rawHands)
+
+        var validIndices: [Int] = []
+        var validPlates: [CGPoint] = []
+        var validHands: [CGPoint] = []
+        for i in frames.indices {
+            guard let p = filledPlates[i], let h = filledHands[i] else { continue }
+            validIndices.append(i)
+            validPlates.append(p)
+            validHands.append(h)
+        }
+        guard validIndices.count >= 8 else { throw ResistanceAnalysisError.notEnoughFrames }
+
+        let smoothedPlates = smoothPoints(validPlates, window: 5)
+        let smoothedHands = smoothPoints(validHands, window: 5)
+        let h0 = smoothedHands[0]
+        let p0 = initialPlate
+
+        var ySeries: [Double] = []
+        var sSeries: [Double] = []
+        ySeries.reserveCapacity(validIndices.count)
+        sSeries.reserveCapacity(validIndices.count)
+
+        for i in validIndices.indices {
+            sSeries.append(distance(h0, smoothedHands[i]))
+            ySeries.append(Double(smoothedPlates[i].y - p0.y))
+        }
+
+        return Signals(
+            resistance: ySeries,
+            progress: sSeries,
+            frameIndex: validIndices,
+            angle: Array(repeating: nil, count: validIndices.count),
+            weightsPerFrame: smoothedPlates.map { [$0] },
+            handsPerFrame: smoothedHands.map { Optional($0) },
+            startResistance: 0,
+            startAngleDeg: nil,
+            startWeights: [initialPlate],
+            startHand: h0,
+            startJoint: nil,
+            validFrameRatio: validRatio
+        )
+    }
+
+    private static func analyzeLinkage(_ input: PhysicsInput) throws -> ResistanceAnalysisResult {
+        guard let initPlate = input.initialWeights.first ?? input.frames.compactMap({ $0.weights.first ?? nil }).first else {
+            throw ResistanceAnalysisError.missingAnchor(.weight)
+        }
+        let series = try linkageSignals(frames: input.frames, initialPlate: initPlate)
+        let n = series.progress.count
+        guard n >= 8 else { throw ResistanceAnalysisError.notEnoughFrames }
+
+        let maxProg = series.progress.max() ?? 0
+        guard maxProg > 1e-5 else { throw ResistanceAnalysisError.tooLittleMotion }
+
+        let peaks = detectRepPeaks(series.progress, maxProgress: maxProg)
+        let autoPeakTimes = peaks.map { input.frames[series.frameIndex[$0.index]].time }
+        let reps = max(peaks.count, 1)
+
+        var endProgress = median(peaks.map(\.value)) ?? maxProg
+        var endSeriesIdx = peaks.min { abs($0.value - endProgress) < abs($1.value - endProgress) }?.index
+            ?? (series.progress.indices.max { series.progress[$0] < series.progress[$1] } ?? 0)
+        var endTime = input.frames[series.frameIndex[endSeriesIdx]].time
+
+        if let manual = input.manualEnd {
+            endSeriesIdx = series.frameIndex.indices.min {
+                abs(input.frames[series.frameIndex[$0]].time - manual.time) <
+                abs(input.frames[series.frameIndex[$1]].time - manual.time)
+            } ?? endSeriesIdx
+            endProgress = series.progress[endSeriesIdx]
+            endTime = manual.time
+        }
+
+        guard endProgress > 1e-5 else { throw ResistanceAnalysisError.tooLittleMotion }
+
+        let romAll = series.progress.map { min(100, max(0, $0 / endProgress * 100)) }
+
+        // 只取发力段（s 递增）帧
+        var concIndices: [Int] = [0]
+        for i in 1..<n where series.progress[i] > series.progress[i - 1] + 1e-6 {
+            concIndices.append(i)
+        }
+        if concIndices.count < 4 { concIndices = Array(0..<n) }
+
+        let concROM = concIndices.map { romAll[$0] }
+        let concS = concIndices.map { series.progress[$0] }
+        let concY = concIndices.map { series.resistance[$0] }
+
+        // 1) 自动找转轴 & 判断运动学类型
+        let concPlates = concIndices.compactMap { series.weightsPerFrame[$0].first ?? nil }
+        let concHands = concIndices.compactMap { series.handsPerFrame[$0] }
+        let plateGuess = PivotFinder.fitCircle(concPlates)
+        let handGuess = PivotFinder.fitCircle(concHands)
+        let kinematics = PivotFinder.classify(plate: plateGuess, hand: handGuess)
+
+        // 2) 能量守恒 dy/ds：21 桶 y(ROM)，中间中心差分，两端用前/后 10%（兜底 15%）ROM 线性回归斜率
+        let yNodes = resample(rom: concROM, values: concY)
+        let ds = max(1e-6, endProgress / Double(nodeCount - 1))
+        var dyDsNodes = Array(repeating: 0.0, count: nodeCount)
+
+        for k in 1..<(nodeCount - 1) {
+            dyDsNodes[k] = max(0, (yNodes[k + 1] - yNodes[k - 1]) / (2 * ds))
+        }
+
+        let startSlope = endpointSlope(rom: concROM, s: concS, y: concY, range: 0...10)
+            ?? endpointSlope(rom: concROM, s: concS, y: concY, range: 0...15)
+            ?? ((yNodes[1] - yNodes[0]) / ds)
+        let endSlope = endpointSlope(rom: concROM, s: concS, y: concY, range: 90...100)
+            ?? endpointSlope(rom: concROM, s: concS, y: concY, range: 85...100)
+            ?? ((yNodes[nodeCount - 1] - yNodes[nodeCount - 2]) / ds)
+        dyDsNodes[0] = max(0, startSlope)
+        dyDsNodes[nodeCount - 1] = max(0, endSlope)
+
+        // 4 格示意图数据：手路线等分 4 格（5 个点）+ 每格挂片升高
+        let linkagePath: [PlanePoint] = [0.0, 25.0, 50.0, 75.0, 100.0].compactMap { target in
+            guard let best = concIndices.min(by: { abs(romAll[$0] - target) < abs(romAll[$1] - target) }),
+                  let h = series.handsPerFrame[best] else { return nil }
+            return PlanePoint(h)
+        }
+        let linkageStepRises: [Double] = [
+            max(0, yNodes[5] - yNodes[0]),
+            max(0, yNodes[10] - yNodes[5]),
+            max(0, yNodes[15] - yNodes[10]),
+            max(0, yNodes[20] - yNodes[15]),
+        ]
+
+        // 3) 按优先级选择算法：行李秤 > 四连杆 > 单转轴力臂（若有确认转轴）> dy/ds
+        var chosenRaw = dyDsNodes
+        var algorithmLabel = "按挂片升多少 ÷ 手走多远算"
+        var camNote: String? = nil
+        var usedFourBar = false
+
+        if let fb = input.fourBar {
+            let concFrameIndices = concIndices.map { series.frameIndex[$0] }
+            var romByFrame = Array(repeating: 0.0, count: input.frames.count)
+            for (k, fi) in series.frameIndex.enumerated() where fi < romByFrame.count {
+                romByFrame[fi] = romAll[k]
+            }
+            let sol = FourBarSolver.solve(geometry: fb, frames: input.frames, concentricIndices: concFrameIndices, romPerFrame: romByFrame)
+            if sol.fallbackNote == nil, sol.rawCurve.count == nodeCount {
+                chosenRaw = sol.rawCurve
+                algorithmLabel = "按四连杆算"
+                usedFourBar = true
+            } else {
+                camNote = sol.fallbackNote
+            }
+        } else if let confirmedPivot = input.pivot ?? (kinematics == .singlePivot ? plateGuess?.cgCenter : nil),
+                  kinematics == .singlePivot || input.pivot != nil {
+            let leverValues: [Double] = concIndices.map { k in
+                guard let w = series.weightsPerFrame[k].first ?? nil else { return 0 }
+                return leverFactor(pivot: confirmedPivot, weight: w) ?? 0
+            }
+            chosenRaw = resample(rom: concROM, values: leverValues)
+            algorithmLabel = "按单转轴力臂算"
+        }
+
+        // 4) 空杆自重合并
+        var emptyBarNote = "没录空杆，结果只含挂片"
+        let plateKg = input.plateLoadKg > 0 ? input.plateLoadKg : input.weightLoads.reduce(0, +)
+        if let empty = input.emptyCurve, input.emptyBarKg > 0, plateKg > 0 {
+            chosenRaw = ResistanceCalibration.mergeEmptyBar(
+                plateCurve: chosenRaw,
+                emptyCurve: empty,
+                emptyBarKg: input.emptyBarKg,
+                plateLoadKg: plateKg
+            )
+            emptyBarNote = "已扣除空杆自重（已算进空杆 \(Int(input.emptyBarKg.rounded())) 公斤）"
+        }
+
+        // 5) 行李秤校准（优先级最高）
+        var usedScaleReadings: [ScaleReading]? = nil
+        let validScale = input.scaleReadings.filter { $0.loadKg > 0 }
+        if validScale.count >= 2 {
+            chosenRaw = ResistanceCalibration.applyScaleCalibration(videoCurve: chosenRaw, readings: validScale)
+            algorithmLabel = "已用行李秤校准"
+            usedScaleReadings = validScale.sorted { $0.romPercent < $1.romPercent }
+        }
+
+        let nodes = normalize(chosenRaw)
+        let startPct = nodes[0]
+        let endPct = nodes[nodeCount - 1]
+
+        var result = buildResult(modality: .plateLinkage, nodes: nodes, muscle: input.muscleProfile,
+                                 matchedMachineId: nil, camWarning: camNote,
+                                 stability: input.trackingStability, reps: reps,
+                                 startResistancePct: startPct, endResistancePct: endPct)
+        result.startResistancePct = startPct
+        result.endResistancePct = endPct
+        result.startAngleDeg = nil
+        result.endAngleDeg = nil
+        result.rotationDeg = nil
+        result.endTime = endTime
+        result.endIsManual = input.manualEnd != nil
+        result.autoPeakTimes = autoPeakTimes
+        result.emptyBarNote = emptyBarNote
+        result.algorithmLabel = algorithmLabel
+        result.kinematics = kinematics
+        result.guessedPivot = input.pivot.map {
+            PivotGuess(center: PlanePoint($0), radius: plateGuess?.radius ?? distance($0, initPlate),
+                       rmsError: plateGuess?.rmsError ?? 0, arcDeg: plateGuess?.arcDeg ?? 0)
+        } ?? plateGuess
+        result.scaleReadings = usedScaleReadings
+        result.linkagePath = linkagePath
+        result.linkageStepRises = linkageStepRises
+        result.rawNodes = chosenRaw
+        result.pivotPoint = (input.pivot ?? (kinematics == .singlePivot ? plateGuess?.cgCenter : nil)).map(PlanePoint.init)
+
+        if let ref = input.shoulderToWristRef, ref > 1e-6 {
+            result.handTravelRatio = endProgress / ref
+        }
+
+        // 动作太快提醒（四连杆静力学模型不受动作快慢影响）
+        if !usedFourBar {
+            result.speedWarning = detectSpeedWarning(
+                frames: input.frames,
+                frameIndex: series.frameIndex,
+                progress: series.progress,
+                peaks: peaks,
+                plateY: series.resistance,
+                shoulderToWristRef: input.shoulderToWristRef
+            )
+        }
+
+        // 起点 / 中段 / 终点 keyFrames（用归一化阻力百分比作 armPercent）
+        let midK = romAll.indices.min { abs(romAll[$0] - 50) < abs(romAll[$1] - 50) } ?? 0
+        let endK = min(max(0, endSeriesIdx), n - 1)
+        func linkageKey(label: String, romTarget: Double, at k: Int, pct: Double) -> ResistanceKeyFrame {
+            let ws = series.weightsPerFrame[k].compactMap { $0 }.map(PlanePoint.init)
+            let h = series.handsPerFrame[k].map(PlanePoint.init)
+            return ResistanceKeyFrame(label: label, romPercent: romTarget, armPercent: pct, angleDeg: nil, weights: ws, hand: h, joint: nil)
+        }
+        let keys = [
+            linkageKey(label: "起点", romTarget: 0, at: 0, pct: nodes[0]),
+            linkageKey(label: "中段", romTarget: 50, at: midK, pct: nodes[10]),
+            linkageKey(label: "终点", romTarget: 100, at: endK, pct: nodes[nodeCount - 1])
+        ]
+        result.keyFrames = keys
+        result.explanation = explain(modality: .plateLinkage, keys: keys, pattern: result.curvePattern, plates: 1, joint: nil)
+
+        // 看不清 / 动得太少保护（不用 rotationDeg < 15°）
+        let missingRatio = 1 - (input.validFrameRatio ?? series.validFrameRatio)
+        let plateTotalRise = max(0, (series.resistance.max() ?? 0) - (series.resistance.min() ?? 0))
+        if input.manualEnd == nil && missingRatio > maxMissingFrameRatio {
+            result.curvePattern = .complex
+            result.trackingQualityNote = "挂片或手看不清，换个正侧面再录一次"
+        } else if (result.handTravelRatio != nil && result.handTravelRatio! < 0.25) || plateTotalRise < 0.02 {
+            result.curvePattern = .complex
+            result.trackingQualityNote = "只看到很小的动作，换个正侧面再录一次"
+        }
+
+        return result
+    }
+
+    /// 动作太快提醒：发力段 < 0.8 秒 或 挂片竖直加速度峰值 > 0.3g
+    static func detectSpeedWarning(
+        frames: [TrackedFrame],
+        frameIndex: [Int],
+        progress: [Double],
+        peaks: [(index: Int, value: Double)],
+        plateY: [Double],
+        shoulderToWristRef: Double?
+    ) -> String? {
+        let message = "动作有点快，挂片加速的力也被算进去了，慢一点（发力 1~2 秒）再录一次会更准"
+
+        // 1) 发力段用时 < 0.8 秒
+        let maxP = progress.max() ?? 0
+        if maxP > 1e-6, !peaks.isEmpty {
+            let lowThresh = maxP * 0.20
+            var durations: [Double] = []
+            for peak in peaks {
+                var startIdx = 0
+                var k = peak.index
+                while k > 0 {
+                    if progress[k] <= lowThresh {
+                        startIdx = k
+                        break
+                    }
+                    k -= 1
+                }
+                let dt = frames[frameIndex[peak.index]].time - frames[frameIndex[startIdx]].time
+                if dt > 0.05 { durations.append(dt) }
+            }
+            if let medDur = median(durations), medDur < 0.8 {
+                return message
+            }
+        }
+
+        // 2) 挂片竖直加速度峰值 > 0.3g（用肩到腕 ≈ 0.60m 作比例尺）
+        if plateY.count >= 5 {
+            let metersPerUnit = (shoulderToWristRef != nil && shoulderToWristRef! > 1e-4)
+                ? (0.60 / shoulderToWristRef!)
+                : 1.5
+            let ys = movingAverage(plateY, window: 3)
+            var peakAcc = 0.0
+            for i in 1..<(ys.count - 1) {
+                let t0 = frames[frameIndex[i - 1]].time
+                let t1 = frames[frameIndex[i]].time
+                let t2 = frames[frameIndex[i + 1]].time
+                let dt1 = t1 - t0, dt2 = t2 - t1
+                guard dt1 > 1e-3, dt2 > 1e-3 else { continue }
+                let v1 = (ys[i] - ys[i - 1]) / dt1
+                let v2 = (ys[i + 1] - ys[i]) / dt2
+                let accUnits = abs((v2 - v1) / (0.5 * (dt1 + dt2)))
+                let accMps2 = accUnits * metersPerUnit
+                if accMps2 > peakAcc { peakAcc = accMps2 }
+            }
+            if peakAcc > 0.3 * 9.81 {
+                return message
+            }
+        }
+        return nil
+    }
+
+    private static func smoothPoints(_ pts: [CGPoint], window: Int) -> [CGPoint] {
+        let xs = movingAverage(pts.map { Double($0.x) }, window: window)
+        let ys = movingAverage(pts.map { Double($0.y) }, window: window)
+        return zip(xs, ys).map { CGPoint(x: $0, y: $1) }
+    }
+
+    /// 对指定 ROM 范围内的 (s, y) 做最小二乘线性回归求斜率 dy/ds
+    private static func endpointSlope(rom: [Double], s: [Double], y: [Double], range: ClosedRange<Double>) -> Double? {
+        var xs: [Double] = [], ys: [Double] = []
+        for i in rom.indices where range.contains(rom[i]) {
+            xs.append(s[i]); ys.append(y[i])
+        }
+        guard xs.count >= 2 else { return nil }
+        let n = Double(xs.count)
+        let mx = xs.reduce(0, +) / n
+        let my = ys.reduce(0, +) / n
+        var num = 0.0, den = 0.0
+        for i in xs.indices {
+            let dx = xs[i] - mx
+            num += dx * (ys[i] - my)
+            den += dx * dx
+        }
+        guard den > 1e-10 else { return nil }
+        return num / den
     }
 
     /// 从 a 指向 b 的线和水平线的夹角（度，向上为正，-90...90）

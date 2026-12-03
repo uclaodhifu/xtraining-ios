@@ -7,14 +7,29 @@ struct ResistanceResultView: View {
     var names: [String] = []
     @Environment(\.colorScheme) private var colorScheme
     @State private var showEndEditor = false
+    @State private var showScaleSheet = false
 
     var body: some View {
         ScrollView {
             if let r = model.result {
                 VStack(alignment: .leading, spacing: 12) {
+                    if let algo = r.algorithmLabel {
+                        HStack(spacing: 6) {
+                            Image(systemName: "cpu")
+                                .font(.caption2)
+                                .foregroundStyle(resistanceAccent)
+                            Text(algo)
+                                .font(.caption.bold())
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Color(.secondarySystemGroupedBackground)))
+                    }
+
                     if let note = r.trackingQualityNote {
                         unreadableCard(r, note: note)
-                        if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
+                        if let img = model.firstFrame, r.modality != .selectorizedCam, r.modality != .plateLinkage, (r.keyFrames ?? []).count == 3 {
                             ResistanceOverlayView(result: r, image: img,
                                                   converter: VideoCoordinateConverter(uprightSize: CGSize(width: img.width, height: img.height),
                                                                                       gravityRoll: model.gravityRoll))
@@ -22,6 +37,9 @@ struct ResistanceResultView: View {
                         }
                     } else {
                         fitSection(r)
+                        if let speed = r.speedWarning {
+                            speedWarningCard(speed)
+                        }
                         conclusion(r)
                         if r.modality != .selectorizedCam,
                            let url = model.videoURL,
@@ -39,7 +57,15 @@ struct ResistanceResultView: View {
                                 onEdit: { showEndEditor = true }
                             )
                         }
-                        if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
+                        if r.modality == .plateLinkage, let img = model.firstFrame {
+                            LinkageStepOverlayCard(
+                                result: r,
+                                image: img,
+                                converter: model.converter ?? VideoCoordinateConverter(uprightSize: CGSize(width: img.width, height: img.height),
+                                                                                       gravityRoll: model.gravityRoll),
+                                onPivotDrag: { model.applyPivotOverride($0) }
+                            )
+                        } else if let img = model.firstFrame, r.modality != .selectorizedCam, (r.keyFrames ?? []).count == 3 {
                             ResistanceOverlayView(result: r, image: img,
                                                   converter: VideoCoordinateConverter(uprightSize: CGSize(width: img.width, height: img.height),
                                                                                       gravityRoll: model.gravityRoll))
@@ -49,6 +75,19 @@ struct ResistanceResultView: View {
                         ResistanceCurveChart(result: r, muscleTitle: model.effectiveMuscle?.title)
                             .padding(14).background(card)
                         advice(r)
+                        if r.modality != .selectorizedCam && model.lastInput != nil {
+                            Button {
+                                showScaleSheet = true
+                            } label: {
+                                Label(r.scaleReadings == nil ? "用行李秤校准这台" : "修改行李秤校准读数", systemImage: "scalemass.fill")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 46)
+                                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+                                    .foregroundStyle(Color(hex: 0x2f9e44))
+                            }
+                            .buttonStyle(.plain)
+                        }
                         ResistanceOtherTypesCard()
                         saveSection
                     }
@@ -60,6 +99,28 @@ struct ResistanceResultView: View {
         .sheet(isPresented: $showEndEditor) {
             EndFrameEditorView(model: model)
         }
+        .sheet(isPresented: $showScaleSheet) {
+            LuggageScaleCalibrationView(model: model)
+        }
+    }
+
+    private func speedWarningCard(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            warning(text)
+            Button {
+                model.step = .entry
+            } label: {
+                Text("重新录")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(resistanceAccent))
+                    .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(12)
+        .background(card)
     }
 
     private var card: some View {
@@ -163,12 +224,18 @@ struct ResistanceResultView: View {
             // 第一排：开始阻力 → 结束阻力
             HStack(spacing: 8) {
                 endpointTile(title: "开始阻力", value: "\(Int(startPct.rounded()))%",
-                             sub: angleCaption(r.startAngleDeg, modality: r.modality), accent: false)
+                             sub: r.modality == .plateLinkage
+                                ? "手走一格片升 \(Int(startPct.rounded()))"
+                                : angleCaption(r.startAngleDeg, modality: r.modality),
+                             accent: false)
                 Image(systemName: "arrow.right")
                     .font(.subheadline.bold())
                     .foregroundStyle(.secondary)
                 endpointTile(title: "结束阻力", value: "\(Int(endPct.rounded()))%",
-                             sub: angleCaption(r.endAngleDeg, modality: r.modality), accent: true)
+                             sub: r.modality == .plateLinkage
+                                ? "手走一格片升 \(Int(endPct.rounded()))"
+                                : angleCaption(r.endAngleDeg, modality: r.modality),
+                             accent: true)
             }
 
             // 第二排：转了多少 / 做了 / 最吃力
@@ -184,6 +251,23 @@ struct ResistanceResultView: View {
                     stat("最重到最轻", "-\(Int(r.dropoffPercent.rounded()))%")
                 }
                 stat("最吃力", peakLabel(r.peakRomPercent))
+            }
+
+            if r.modality == .plateLinkage {
+                if let k = r.kinematics, k != .singlePivot {
+                    Text("这台是\(k.title)，按挂片升多少 ÷ 手走多远算")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("这台是多连杆，没有固定转轴，所以按手和挂片的移动来算，不看力臂")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let emptyNote = r.emptyBarNote {
+                Text(emptyNote)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
         .padding(16).background(card)
@@ -365,6 +449,19 @@ struct ResistanceCurveChart: View {
                                 .foregroundStyle(Color(.systemGray))
                                 .lineStyle(StrokeStyle(lineWidth: 2.2, dash: [6, 5]))
                         }
+                    }
+                }
+                if let readings = result.scaleReadings, readings.count >= 2 {
+                    let maxKg = max(readings.map(\.loadKg).max() ?? 1, 1e-6)
+                    ForEach(readings) { sr in
+                        let y = sr.loadKg / maxKg * 100
+                        LineMark(x: .value("动作进度", sr.romPercent), y: .value("阻力", y),
+                                 series: .value("曲线", "实测曲线"))
+                            .foregroundStyle(Color(hex: 0x2f9e44))
+                            .lineStyle(StrokeStyle(lineWidth: 2.2))
+                        PointMark(x: .value("动作进度", sr.romPercent), y: .value("阻力", y))
+                            .foregroundStyle(Color(hex: 0x2f9e44))
+                            .symbolSize(48)
                     }
                 }
                 if let s = selected, let p = point(at: s) {
@@ -762,5 +859,152 @@ struct EndFrameConfirmCard: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Capsule().fill(.black.opacity(0.62)))
+    }
+}
+
+/// 多连杆结果页「手每走一步，片升多少」卡：左图画手路线 4 格（+ 可拖动修正的拟合转轴蓝点），右图画 4 根橙色竖条
+struct LinkageStepOverlayCard: View {
+    let result: ResistanceAnalysisResult
+    let image: CGImage
+    let converter: VideoCoordinateConverter
+    var onPivotDrag: (CGPoint) -> Void = { _ in }
+
+    @State private var draggedPivot: CGPoint? = nil
+    private let handBlue = Color(hex: 0x4dabf7)
+
+    var body: some View {
+        let pathPts = result.linkagePath ?? []
+        let rises = result.linkageStepRises ?? [0, 0, 0, 0]
+        let maxRise = max(rises.max() ?? 1, 1e-6)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("手每走一步，片升多少").font(.headline)
+                Spacer()
+                if let k = result.kinematics {
+                    Text(k.title)
+                        .font(.caption.bold())
+                        .foregroundStyle(resistanceAccent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(resistanceAccent.opacity(0.14)))
+                }
+            }
+
+            HStack(spacing: 10) {
+                GeometryReader { geo in
+                    let size = geo.size
+                    let toView: (PlanePoint) -> CGPoint = { pt in
+                        converter.visionToView(converter.engineToVision(pt.cgPoint), viewSize: size)
+                    }
+                    ZStack(alignment: .topLeading) {
+                        Image(decorative: image, scale: 1)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: size.width, height: size.height)
+                        Color.black.opacity(0.28)
+
+                        // 手的路线（蓝线，等分 4 格打点）
+                        if pathPts.count >= 2 {
+                            Path { p in
+                                let first = toView(pathPts[0])
+                                p.move(to: first)
+                                for pt in pathPts.dropFirst() {
+                                    p.addLine(to: toView(pt))
+                                }
+                            }
+                            .stroke(handBlue, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+
+                            ForEach(Array(pathPts.enumerated()), id: \.offset) { idx, pt in
+                                Circle()
+                                    .fill(idx == pathPts.count - 1 ? resistanceAccent : handBlue)
+                                    .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                                    .frame(width: 9, height: 9)
+                                    .position(toView(pt))
+                            }
+                        }
+
+                        // 自动找到的转轴蓝点（可拖动修正）
+                        if let guess = result.guessedPivot {
+                            let pt = draggedPivot ?? guess.cgCenter
+                            let pv = converter.visionToView(converter.engineToVision(pt), viewSize: size)
+                            ZStack {
+                                Circle()
+                                    .fill(handBlue.opacity(0.32))
+                                    .frame(width: 28, height: 28)
+                                Circle()
+                                    .fill(handBlue)
+                                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                                    .frame(width: 14, height: 14)
+                                Text("这里可能是转轴")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(.black.opacity(0.65)))
+                                    .offset(y: -22)
+                            }
+                            .position(pv)
+                            .gesture(
+                                DragGesture(minimumDistance: 2)
+                                    .onChanged { v in
+                                        if let vp = converter.viewToVision(v.location, viewSize: size) {
+                                            draggedPivot = converter.visionToEngine(vp)
+                                        }
+                                    }
+                                    .onEnded { _ in
+                                        if let dp = draggedPivot {
+                                            onPivotDrag(dp)
+                                        }
+                                    }
+                            )
+                        }
+
+                        Text("开始 → 结束")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(.black.opacity(0.62)))
+                            .padding(8)
+                    }
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+                }
+                .frame(height: 190)
+                .background(Color(hex: 0x1d2025))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                // 右侧：4 根橙色竖条，格间留 4pt 空隙，越长越重
+                VStack(alignment: .center, spacing: 6) {
+                    Text("片升多少")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
+                    HStack(alignment: .bottom, spacing: 4) {
+                        ForEach(Array(rises.prefix(4).enumerated()), id: \.offset) { idx, val in
+                            let h = max(12, CGFloat(val / maxRise) * 120)
+                            VStack(spacing: 4) {
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .fill(resistanceAccent)
+                                    .frame(width: 18, height: h)
+                                Text("\(idx + 1)")
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .frame(height: 144, alignment: .bottom)
+                    Text("越长越重")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.tertiarySystemFill)))
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
     }
 }
