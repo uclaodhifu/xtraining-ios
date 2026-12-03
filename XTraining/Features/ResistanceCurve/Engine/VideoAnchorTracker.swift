@@ -194,8 +194,8 @@ enum LeverAngleFuser {
     }
 
     /// 单帧融合：
-    /// 1) 若挂片离圆心距离偏差 ≤ 25% R 且相邻帧角度跳变 ≤ 25°，把挂片投影回半径 R 的圆上；
-    /// 2) 否则视为追丢，若拿到手腕位置，用手腕绕转轴转过的角度补：θ挂片(t) = θ挂片(0) + (θ手腕(t) − θ手腕(0))；
+    /// 1) 若挂片离圆心距离偏差 ≤ 25% R、相邻帧角度跳变 ≤ 25°，且与手腕相对起点的转角差 ≤ 12°，把挂片投影回半径 R 的圆上；
+    /// 2) 否则视为追丢或卡住不动，若拿到手腕位置，用手腕绕转轴转过的角度补：θ挂片(t) = θ挂片(0) + (θ手腕(t) − θ手腕(0))；
     /// 3) 两者都没有返回 .none。
     static func fuse(
         plate: CGPoint?,
@@ -207,7 +207,8 @@ enum LeverAngleFuser {
         previousAngle: Double? = nil,
         previousWristAngle: Double? = nil,
         maxRadialErrorRatio: Double = 0.25,
-        maxJumpDeg: Double = 25
+        maxJumpDeg: Double = 25,
+        maxWristMismatchDeg: Double = 12
     ) -> Result {
         guard radius > 1e-6 else { return Result(point: nil, angleRad: nil, wristAngleRad: previousWristAngle, source: .none) }
 
@@ -233,8 +234,18 @@ enum LeverAngleFuser {
                 let jumpOK = previousAngle == nil || abs(delta) * 180 / .pi <= maxJumpDeg
                 if jumpOK {
                     let unwrappedA = ref + delta
-                    let proj = pointOnCircle(pivot: pivot, radius: radius, angleRad: unwrappedA)
-                    return Result(point: proj, angleRad: unwrappedA, wristAngleRad: unwrappedWrist ?? previousWristAngle, source: .plate)
+                    let wristConsistent: Bool
+                    if let uw = unwrappedWrist, let w0 = initialWristAngle {
+                        let plateDelta = unwrappedA - initialPlateAngle
+                        let wristDelta = uw - w0
+                        wristConsistent = abs(plateDelta - wristDelta) * 180 / .pi <= maxWristMismatchDeg
+                    } else {
+                        wristConsistent = true
+                    }
+                    if wristConsistent {
+                        let proj = pointOnCircle(pivot: pivot, radius: radius, angleRad: unwrappedA)
+                        return Result(point: proj, angleRad: unwrappedA, wristAngleRad: unwrappedWrist ?? previousWristAngle, source: .plate)
+                    }
                 }
             }
         }

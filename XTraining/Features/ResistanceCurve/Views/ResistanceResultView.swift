@@ -5,6 +5,7 @@ import Charts
 struct ResistanceResultView: View {
     @ObservedObject var model: ResistanceFlowModel
     var names: [String] = []
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ScrollView {
@@ -71,8 +72,8 @@ struct ResistanceResultView: View {
                         Text("重新点挂片")
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity).frame(height: 46)
-                            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(resistanceAccent))
-                            .foregroundStyle(.white)
+                            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color(.tertiarySystemFill)))
+                            .foregroundStyle(.primary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -82,8 +83,8 @@ struct ResistanceResultView: View {
                     Text("重新录")
                         .font(.subheadline.bold())
                         .frame(maxWidth: .infinity).frame(height: 46)
-                        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color(.tertiarySystemFill)))
-                        .foregroundStyle(.primary)
+                        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(resistanceAccent))
+                        .foregroundStyle(.white)
                 }
                 .buttonStyle(.plain)
             }
@@ -233,7 +234,8 @@ struct ResistanceResultView: View {
     }
 
     private func warning(_ s: String) -> some View {
-        Text(s).font(.footnote).foregroundStyle(.orange)
+        Text(s).font(.footnote)
+            .foregroundStyle(colorScheme == .dark ? Color.orange : Color(hex: 0x946c00))
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.14)))
     }

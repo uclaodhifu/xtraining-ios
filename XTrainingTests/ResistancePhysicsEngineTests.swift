@@ -337,4 +337,31 @@ final class ResistancePhysicsEngineTests: XCTestCase {
         XCTAssertNotEqual(r.curvePattern, .flat)
         XCTAssertEqual(r.curvePattern, .complex)
     }
+
+    func testStuckPlateFallsBackToWrist() throws {
+        // 5. 挂片追踪卡住不动（全程有值，一直在 0°~3° 附近抖动），手腕正常随杠杆 0° → 50° 来回 3 次
+        let p = CGPoint(x: 0.4, y: 0.5)
+        let plateR = 0.30
+        let wristR = 0.22
+        let wristOffsetDeg = -15.0
+        let perRep = 40, reps = 3, total = perRep * reps
+        var frames: [TrackedFrame] = []
+        for i in 0..<total {
+            let phase = Double(i % perRep) / Double(perRep)
+            let t = phase < 0.5 ? phase * 2 : (1 - phase) * 2
+            let deg = 50 * t
+            let stuckDeg = 1.5 + 1.5 * sin(Double(i) * 0.7) // 0° ~ 3° 之间抖动
+            let stuckRad = stuckDeg * .pi / 180
+            let wRad = (deg + wristOffsetDeg) * .pi / 180
+            let plate = CGPoint(x: p.x + CGFloat(plateR * cos(stuckRad)), y: p.y + CGFloat(plateR * sin(stuckRad)))
+            let hand = CGPoint(x: p.x + CGFloat(wristR * cos(wRad)), y: p.y + CGFloat(wristR * sin(wRad)))
+            frames.append(TrackedFrame(time: Double(i) / 20, weight: plate, hand: hand))
+        }
+        let initWeight = CGPoint(x: p.x + CGFloat(plateR), y: p.y)
+        let r = try E.analyze(PhysicsInput(modality: .plateLoadedLever, frames: frames, pivot: p, initialWeights: [initWeight]))
+        XCTAssertEqual(r.rotationDeg ?? 0, 50, accuracy: 5)
+        XCTAssertEqual(r.endAngleDeg ?? 0, 50, accuracy: 5)
+        XCTAssertEqual(r.curvePattern, .descending)
+        XCTAssertNil(r.trackingQualityNote)
+    }
 }

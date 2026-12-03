@@ -134,6 +134,24 @@ final class VideoTrackingTests: XCTestCase {
         XCTAssertNil(lost.point)
     }
 
+    func testLeverAngleFuserFallsBackWhenPlateStuck() {
+        let pivot = CGPoint(x: 0.4, y: 0.5)
+        let r = 0.3
+        let initPlateAngle = 0.0
+        let initWristAngle = -20.0 * .pi / 180
+
+        // 挂片卡在起点附近（Δ = 2°），手腕已转 Δ = 40° → 差值 38° > 12°，判定挂片不可信，改用手腕推算（≈ 40°）
+        let stuckPlate = CGPoint(x: pivot.x + CGFloat(r * cos(2 * .pi / 180)),
+                                 y: pivot.y + CGFloat(r * sin(2 * .pi / 180)))
+        let wrist40 = CGPoint(x: pivot.x + CGFloat(0.2 * cos(20 * .pi / 180)),
+                              y: pivot.y + CGFloat(0.2 * sin(20 * .pi / 180))) // 从 -20° 到 +20° = +40°
+        let res = LeverAngleFuser.fuse(plate: stuckPlate, wrist: wrist40, pivot: pivot, radius: r,
+                                       initialPlateAngle: initPlateAngle, initialWristAngle: initWristAngle,
+                                       previousAngle: 0, previousWristAngle: initWristAngle)
+        XCTAssertEqual(res.source, .wrist)
+        XCTAssertEqual((res.angleRad ?? 0) * 180 / .pi, 40, accuracy: 1e-3)
+    }
+
     private func makeImage() -> CGImage {
         let ctx = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
