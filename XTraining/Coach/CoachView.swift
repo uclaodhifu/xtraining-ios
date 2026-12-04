@@ -73,6 +73,7 @@ struct CoachView: View {
 
     private var mode: CoachMode { CoachMode(rawValue: modeRaw) ?? .coach }
     private var ctx: CoachContext { CoachContext.build(store: store, current: current) }
+    private var chatPetState: PetState { bus.state == .lying ? .idle : bus.state }
 
     private let quick = [
         "帮我审查这周每个部位的有效组数，够不够、哪里多了",
@@ -146,7 +147,7 @@ struct CoachView: View {
 
     private var welcome: some View {
         VStack(spacing: 16) {
-            PixelPet(state: bus.state, size: 104).frame(width: 120, height: 120)
+            PixelPet(state: chatPetState, size: 104).frame(width: 120, height: 120)
             VStack(spacing: 4) {
                 Text("我是大队长").font(.title2.bold())
                 Text("运动科学教练。问我动作、痛感、计划，\n我会看着你在 X Training 里的真实记录回答。")
@@ -226,7 +227,7 @@ struct CoachView: View {
             }
             .buttonStyle(.plain)
             HStack(alignment: .bottom, spacing: 8) {
-                PixelPet(state: bus.state, size: 44).frame(width: 44, height: 44)
+                PixelPet(state: chatPetState, size: 44).frame(width: 44, height: 44)
                 TextField("问大队长…", text: $text, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($focused)
@@ -294,6 +295,8 @@ struct CoachSettingsView: View {
     @State private var cfg = CoachConfig.load()
     @AppStorage(CoachContext.injuryKey) private var injury = ""
     @AppStorage(PetBus.enabledKey) private var petOn = true
+    @AppStorage(PetBus.posKey) private var petPos = ""
+    @State private var posReset = false
 
     var body: some View {
         NavigationStack {
@@ -332,8 +335,23 @@ struct CoachSettingsView: View {
                 }
                 Section {
                     Toggle("训练页显示像素大队长", isOn: $petOn)
+                    if petOn {
+                        Button {
+                            petPos = ""
+                            posReset = true
+                            Haptic.success()
+                        } label: {
+                            HStack {
+                                Label("重置小人位置", systemImage: "arrow.counterclockwise")
+                                Spacer()
+                                if posReset {
+                                    Text("已回到右下角").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
                 } footer: {
-                    Text("记完一组、破纪录时会举铁给你加油；点它直接问大队长。")
+                    Text("可以按住拖动到屏幕两侧，点一下随机做动作，没事时会趴着休息；记完一组或破纪录时会站起来加油。")
                 }
             }
             .navigationTitle("大队长设置")
@@ -357,7 +375,7 @@ struct CoachHomeCard: View {
     var body: some View {
         Button { Haptic.tap(); open = true } label: {
             HStack(spacing: 12) {
-                PixelPet(state: bus.state, size: 52).frame(width: 56, height: 56)
+                PixelPet(state: bus.state == .lying ? .idle : bus.state, size: 52).frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("问大队长").font(.headline).foregroundStyle(.primary)
                     Text(bus.bubble ?? CoachContext.build(store: store, current: nil).summary)

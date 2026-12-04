@@ -28,7 +28,6 @@ struct EntryView: View {
     @State private var askName = false         // 横屏里加动作：弹个输入框
     @FocusState private var setupFocus: UUID?  // 正在写哪个动作的器械设置
     @AppStorage(PetBus.enabledKey) private var petOn = true   // 像素大队长陪练
-    @State private var showCoach = false
     @State private var doneSets = 0                // 写了次数的组数：变多了 = 刚做完一组
     @State private var prNames: Set<String> = []   // 已经庆祝过新纪录的动作
 
@@ -77,8 +76,8 @@ struct EntryView: View {
             .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
             }
             }
-            .overlay(alignment: .bottomTrailing) {
-                if petOn && !wide { FloatingPet { showCoach = true }.padding(.bottom, 6) }
+            .overlay {
+                if petOn && !wide { FloatingPet(topInset: 4, bottomInset: 8) }
             }
             .safeAreaInset(edge: .bottom) {
                 // 写重量/次数时，底下换成手写板；写完收起来又是休息计时
@@ -163,7 +162,6 @@ struct EntryView: View {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { hideKeyboard() } }
             }
             .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
-            .sheet(isPresented: $showCoach) { CoachView(current: workout).environmentObject(store) }
             .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
                 PlateSettings(name: m.id).presentationDetents([.medium])
             }
@@ -721,8 +719,10 @@ struct EntryView: View {
         if let name = prs.subtracting(prNames).first {
             let top = w.exercises.first { $0.name == name }?.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
             Haptic.success()
+            PetBus.shared.touch()
             PetBus.shared.cheer("新纪录！\(name) \(fmtNum(top))\(WU.s) 🏆", seconds: 4)
         } else if n > doneSets {
+            PetBus.shared.touch()
             PetBus.shared.cheer(n % 5 == 0 ? "已经 \(n) 组了，质量比数量重要" : PetBus.setLines[n % PetBus.setLines.count])
         }
     }
