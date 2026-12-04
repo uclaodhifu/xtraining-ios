@@ -11,12 +11,31 @@ final class CoachTests: XCTestCase {
     func testKnowledgeBaseLoadsAndSearches() {
         let kb = CoachKB.shared
         let hits = kb.search("每周训练容量 组数", topK: 5)
+        XCTAssertEqual(kb.version, "5.0.0")
+        XCTAssertEqual(kb.chunkCount, 770)
         XCTAssertFalse(kb.corePrompt.isEmpty, "coach-kb.json 没打进 App")
+        XCTAssertLessThan(kb.corePrompt.count, 2000, "v5.0 常驻 corePrompt 应保持精简")
         XCTAssertFalse(hits.isEmpty)
         XCTAssertLessThanOrEqual(hits.count, 5)
-        // 同一个标题最多两条
+        // v5.0 同标题去重（每个标题最多 1 条）
         let titles = Dictionary(grouping: hits, by: \.title)
-        XCTAssertTrue(titles.values.allSatisfy { $0.count <= 2 })
+        XCTAssertTrue(titles.values.allSatisfy { $0.count == 1 })
+        // 容量问题应命中顶刊或核心卡片
+        XCTAssertTrue(hits.contains { $0.type == "paper" })
+        XCTAssertTrue(hits.contains { $0.type == "core" })
+    }
+
+    func testTypeBoostPrioritizesCoreCards() {
+        XCTAssertGreaterThan(CoachKB.boost(for: "core"), CoachKB.boost(for: "paper"))
+        XCTAssertGreaterThan(CoachKB.boost(for: "paper"), CoachKB.boost(for: "comment"))
+        XCTAssertGreaterThan(CoachKB.boost(for: "comment"), CoachKB.boost(for: "video"))
+        XCTAssertEqual(CoachKB.boost(for: "unknown"), 1.0)
+
+        let topSetHits = CoachKB.shared.search("顶组 减负组", topK: 4)
+        XCTAssertEqual(topSetHits.first?.type, "core")
+
+        let domsHits = CoachKB.shared.search("酸痛 长肌肉", topK: 4)
+        XCTAssertEqual(domsHits.first?.type, "core")
     }
 
     func testSystemPromptCarriesProfile() {
