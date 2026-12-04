@@ -1,0 +1,1589 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100%;height:100%;-webkit-user-select:none;-webkit-touch-callout:none}
+body{display:flex;align-items:flex-end;justify-content:center}
+</style></head>
+<body>
+<steve-pet id="p" mode="inline" size="sm" state="idle" autonomy="on"></steve-pet>
+<script>
+/**
+ * <steve-pet> — Steve 张 (WOLF'S DEN) 像素桌面陪伴宠物 Web Component
+ * 零外部依赖，纯 HTML / CSS / SVG / JS，支持原生 HTML、React、Vue、Next.js、UniApp WebView、Electron。
+ *
+ * 属性：
+ *   mode="inline|floating"   显示模式（默认 inline）
+ *   size="sm|md|lg|xl"       尺寸预设（默认 md，亦支持 CSS 变量 --steve-pet-size）
+ *   state="idle|walking|thinking|speaking|lifting|sleeping" 初始状态（默认 idle）
+ *   autonomy="on|off"        是否开启自主眨眼、张望、巡逻踱步（默认 on）
+ *   greeting="..."           挂载后自动弹出的初始台词（可选）
+ *
+ * 公开方法：
+ *   el.setState(state)       切换状态（支持 flexing 作为 lifting 别名）
+ *   el.getState()            获取当前状态
+ *   el.say(text, duration)   弹出复古终端气泡台词（duration=0 时常驻）
+ *   el.hideBubble()          隐藏气泡
+ *   el.poke(customText?)     戳一戳互动：举铁炫技 2~3 次并弹出 Steve 金句
+ *   el.togglePump()          切换持续泵感举铁模式
+ */
+(function (globalScope) {
+  'use strict';
+
+  const DEFAULT_QUOTES = [
+    '无痛训练第一要位！',
+    '被车撞也酸痛，长肌肉吗？',
+    '少一点神话，多一点科学！',
+    '杠铃不是树上长出来的！',
+    '忘记拉伸了',
+    '不因流量放弃科学，也不因论文放弃思考。',
+    '没有绝对最好的动作，先看你的身体结构。',
+    '训练不是受苦竞赛，能持续输出才算数。',
+    '离心比向心重要？别神话单一环节。',
+    '核心不是硬憋，是内外稳定和抗旋。',
+    '感觉对了但没进步？先看渐进超负荷。',
+    '别拿个例当规律，先给概念下定义。',
+  ];
+
+  const WAKE_QUOTES = [
+    '谁叫我？忘记拉伸了……',
+    '刚眯一会儿，无痛训练第一要位！',
+    '醒了醒了，今天练推还是练拉？',
+  ];
+
+  const STATE_LABELS = {
+    idle: '待机巡逻',
+    walking: '自由踱步',
+    thinking: '思考分析',
+    speaking: '说话讲解',
+    lifting: '举铁炫技',
+    sleeping: '摸鱼睡觉',
+  };
+
+  const VALID_STATES = new Set(['idle', 'walking', 'thinking', 'speaking', 'lifting', 'sleeping']);
+
+  const SIZE_MAP = {
+    sm: 76,
+    md: 116,
+    lg: 156,
+    xl: 196,
+  };
+
+  function normalizeState(state) {
+    if (!state) return 'idle';
+    const s = String(state).trim().toLowerCase();
+    if (s === 'flexing' || s === 'lift' || s === 'pump') return 'lifting';
+    if (s === 'walk' || s === 'patrol') return 'walking';
+    if (s === 'think') return 'thinking';
+    if (s === 'speak' || s === 'talk' || s === 'talking') return 'speaking';
+    if (s === 'sleep' || s === 'nap') return 'sleeping';
+    return VALID_STATES.has(s) ? s : 'idle';
+  }
+
+  function buildTemplate() {
+    return `
+      <style>
+        :host {
+          --steve-pet-size: 116px;
+          --steve-purple: #8b6fa8;
+          --steve-gold: #facc15;
+          --steve-green: #22c55e;
+          --steve-bubble-bg: #14161f;
+          --steve-bubble-border: #3a3e54;
+          --steve-bubble-text: #f3f4f8;
+          --steve-accent-glow: rgba(139, 111, 168, 0.34);
+          display: inline-block;
+          position: relative;
+          user-select: none;
+          -webkit-user-select: none;
+          -webkit-tap-highlight-color: transparent;
+          font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", "PingFang SC", "Microsoft YaHei", sans-serif;
+          line-height: 1.4;
+        }
+
+        :host([mode="floating"]) {
+          position: fixed;
+          right: 22px;
+          bottom: 20px;
+          z-index: 9999;
+          pointer-events: none;
+        }
+
+        .pet-root {
+          position: relative;
+          display: inline-flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: flex-end;
+          pointer-events: auto;
+        }
+
+        :host([mode="inline"]) .pet-root {
+          min-width: calc(var(--steve-pet-size) + 44px);
+          padding-top: 4px;
+        }
+
+        :host([mode="floating"]) .pet-root {
+          cursor: grab;
+          touch-action: none;
+        }
+
+        :host([mode="floating"]) .pet-root.is-dragging {
+          cursor: grabbing;
+        }
+
+        /* 复古像素终端气泡 */
+        .bubble {
+          position: absolute;
+          bottom: calc(100% + 8px);
+          left: 50%;
+          transform: translateX(-50%) translateY(6px) scale(0.92);
+          min-width: 112px;
+          max-width: 248px;
+          width: max-content;
+          padding: 8px 12px;
+          background: var(--steve-bubble-bg);
+          color: var(--steve-bubble-text);
+          font-size: 12.5px;
+          font-weight: 600;
+          letter-spacing: 0.01em;
+          border: 2px solid var(--steve-bubble-border);
+          border-radius: 8px;
+          box-shadow:
+            0 6px 20px rgba(0, 0, 0, 0.45),
+            0 0 0 1px rgba(139, 111, 168, 0.22),
+            inset 0 1px 0 rgba(255, 255, 255, 0.06);
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1.35, 0.36, 1);
+          z-index: 10;
+          white-space: normal;
+          word-break: break-word;
+          text-align: left;
+        }
+
+        :host([mode="floating"]) .bubble {
+          left: auto;
+          right: 4px;
+          transform: translateX(0) translateY(6px) scale(0.92);
+        }
+
+        .bubble.visible {
+          opacity: 1;
+          transform: translateX(-50%) translateY(0) scale(1);
+        }
+
+        :host([mode="floating"]) .bubble.visible {
+          transform: translateX(0) translateY(0) scale(1);
+        }
+
+        .bubble::before {
+          content: "";
+          position: absolute;
+          left: 50%;
+          bottom: -8px;
+          transform: translateX(-50%);
+          border-width: 7px 6px 0 6px;
+          border-style: solid;
+          border-color: var(--steve-bubble-border) transparent transparent transparent;
+        }
+
+        .bubble::after {
+          content: "";
+          position: absolute;
+          left: 50%;
+          bottom: -5px;
+          transform: translateX(-50%);
+          border-width: 5px 4px 0 4px;
+          border-style: solid;
+          border-color: var(--steve-bubble-bg) transparent transparent transparent;
+        }
+
+        :host([mode="floating"]) .bubble::before,
+        :host([mode="floating"]) .bubble::after {
+          left: auto;
+          right: 36px;
+          transform: none;
+        }
+
+        :host([mode="floating"]) .bubble::after {
+          right: 38px;
+        }
+
+        .bubble-prefix {
+          display: inline-block;
+          color: var(--steve-gold);
+          margin-right: 5px;
+          font-weight: 800;
+        }
+
+        /* 宠物舞台与巡逻平移容器 */
+        .stage {
+          position: relative;
+          width: var(--steve-pet-size);
+          height: var(--steve-pet-size);
+          display: flex;
+          align-items: flex-end;
+          justify-content: center;
+          cursor: pointer;
+          transition: transform 0.32s cubic-bezier(0.22, 1.25, 0.36, 1), filter 0.2s ease;
+        }
+
+        .stage:hover {
+          filter: drop-shadow(0 6px 14px var(--steve-accent-glow));
+        }
+
+        .stage:hover .hover-spring {
+          transform: translateY(-4px) scale(1.03);
+        }
+
+        .stage:active .hover-spring {
+          transform: translateY(1px) scale(0.96, 1.03);
+        }
+
+        .patrol-mover {
+          width: 100%;
+          height: 100%;
+          transition: transform 0.55s cubic-bezier(0.42, 0, 0.25, 1);
+          will-change: transform;
+        }
+
+        .hover-spring {
+          width: 100%;
+          height: 100%;
+          transition: transform 0.22s cubic-bezier(0.22, 1.5, 0.36, 1);
+          transform-origin: 50% 94%;
+        }
+
+        .facing-flip {
+          width: 100%;
+          height: 100%;
+          transition: transform 0.14s ease-out;
+          transform-origin: 50% 50%;
+        }
+
+        .pet-root.facing-left .facing-flip {
+          transform: scaleX(-1);
+        }
+
+        svg.steve-svg {
+          width: 100%;
+          height: 100%;
+          overflow: visible;
+          image-rendering: pixelated;
+          display: block;
+        }
+
+        /* 悬浮状态小徽章（仅悬停或激活时优雅浮现） */
+        .floating-pill {
+          position: absolute;
+          bottom: -14px;
+          left: 50%;
+          transform: translateX(-50%) translateY(4px);
+          display: none;
+          align-items: center;
+          gap: 5px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          background: rgba(16, 18, 26, 0.9);
+          border: 1px solid rgba(139, 111, 168, 0.45);
+          color: #d8dce8;
+          font-size: 10px;
+          font-weight: 600;
+          white-space: nowrap;
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.18s ease, transform 0.18s ease;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        }
+
+        :host([mode="floating"]) .floating-pill {
+          display: inline-flex;
+        }
+
+        :host([mode="floating"]) .pet-root:hover .floating-pill,
+        :host([mode="floating"]) .pet-root.pump-locked .floating-pill {
+          opacity: 1;
+          transform: translateX(-50%) translateY(0);
+        }
+
+        .pill-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--steve-green);
+          box-shadow: 0 0 6px var(--steve-green);
+        }
+
+        .pet-root[data-state="thinking"] .pill-dot {
+          background: var(--steve-gold);
+          box-shadow: 0 0 6px var(--steve-gold);
+        }
+
+        .pet-root[data-state="lifting"] .pill-dot {
+          background: #f97316;
+          box-shadow: 0 0 6px #f97316;
+        }
+
+        .pet-root[data-state="sleeping"] .pill-dot {
+          background: #64748b;
+          box-shadow: none;
+        }
+
+        /* ================= SVG 骨骼与部件显隐控制 ================= */
+        .body-rig {
+          transform-origin: 18px 33px;
+        }
+
+        .head-rig {
+          transform-origin: 18px 20px;
+        }
+
+        .pet-shadow {
+          transform-origin: 18px 34px;
+        }
+
+        .arm-left {
+          transform-origin: 10px 22px;
+          transition: transform 0.2s ease;
+        }
+
+        .arm-right {
+          transform-origin: 26px 22px;
+          transition: transform 0.2s ease;
+        }
+
+        .leg-left {
+          transform-origin: 14px 30px;
+        }
+
+        .leg-right {
+          transform-origin: 22px 30px;
+        }
+
+        .eyes-blink-wrap {
+          transform-origin: 18px 16px;
+          transition: transform 0.08s ease;
+        }
+
+        .eyes-glance-wrap {
+          transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .pet-root.is-blinking .eyes-blink-wrap {
+          transform: scaleY(0.12);
+        }
+
+        .pet-root.glance-left .eyes-glance-wrap {
+          transform: translateX(-1px);
+        }
+
+        .pet-root.glance-right .eyes-glance-wrap {
+          transform: translateX(1px);
+        }
+
+        /* 表情与道具默认状态 */
+        .eyes-thinking,
+        .eyes-lifting,
+        .eyes-sleeping,
+        .mouth-thinking,
+        .mouth-speaking,
+        .mouth-lifting,
+        .mouth-sleeping,
+        .arms-lifting,
+        .fx-thinking,
+        .fx-speaking,
+        .fx-lifting,
+        .fx-sleeping,
+        .fx-poke {
+          display: none;
+        }
+
+        /* 思考状态部件 */
+        .pet-root[data-state="thinking"] .eyes-normal,
+        .pet-root[data-state="thinking"] .mouth-normal {
+          display: none;
+        }
+        .pet-root[data-state="thinking"] .eyes-thinking,
+        .pet-root[data-state="thinking"] .mouth-thinking,
+        .pet-root[data-state="thinking"] .fx-thinking {
+          display: inline;
+        }
+
+        /* 说话状态部件 */
+        .pet-root[data-state="speaking"] .mouth-normal {
+          display: none;
+        }
+        .pet-root[data-state="speaking"] .mouth-speaking,
+        .pet-root[data-state="speaking"] .fx-speaking {
+          display: inline;
+        }
+
+        /* 举铁炫技部件 */
+        .pet-root[data-state="lifting"] .eyes-normal,
+        .pet-root[data-state="lifting"] .mouth-normal,
+        .pet-root[data-state="lifting"] .arms-normal {
+          display: none;
+        }
+        .pet-root[data-state="lifting"] .eyes-lifting,
+        .pet-root[data-state="lifting"] .mouth-lifting,
+        .pet-root[data-state="lifting"] .arms-lifting,
+        .pet-root[data-state="lifting"] .fx-lifting {
+          display: inline;
+        }
+
+        /* 睡觉状态部件 */
+        .pet-root[data-state="sleeping"] .eyes-normal,
+        .pet-root[data-state="sleeping"] .mouth-normal {
+          display: none;
+        }
+        .pet-root[data-state="sleeping"] .eyes-sleeping,
+        .pet-root[data-state="sleeping"] .mouth-sleeping,
+        .pet-root[data-state="sleeping"] .fx-sleeping {
+          display: inline;
+        }
+
+        /* 戳一戳闪光叠加 */
+        .pet-root.poke-flash .fx-poke {
+          display: inline;
+        }
+
+        /* ================= 关键帧动画（Claude Pet 弹性压扁拉伸灵魂） ================= */
+
+        /* 1. 待机轻呼吸 squash & stretch */
+        .pet-root[data-state="idle"] .body-rig {
+          animation: steve-idle-breathe 2.4s ease-in-out infinite;
+        }
+        .pet-root[data-state="idle"] .pet-shadow {
+          animation: steve-idle-shadow 2.4s ease-in-out infinite;
+        }
+
+        @keyframes steve-idle-breathe {
+          0%, 100% { transform: scale(1, 1) translateY(0); }
+          50% { transform: scale(1.04, 0.96) translateY(0.4px); }
+        }
+        @keyframes steve-idle-shadow {
+          0%, 100% { transform: scaleX(1); opacity: 0.9; }
+          50% { transform: scaleX(1.06); opacity: 1; }
+        }
+
+        /* 2. 巡逻踱步（可爱两步跳走） */
+        .pet-root[data-state="walking"] .body-rig {
+          animation: steve-walk-hop 0.34s ease-in-out infinite;
+        }
+        .pet-root[data-state="walking"] .pet-shadow {
+          animation: steve-walk-shadow 0.34s ease-in-out infinite;
+        }
+        .pet-root[data-state="walking"] .leg-left {
+          animation: steve-step-l 0.34s steps(2, end) infinite;
+        }
+        .pet-root[data-state="walking"] .leg-right {
+          animation: steve-step-r 0.34s steps(2, end) infinite;
+        }
+        .pet-root[data-state="walking"] .arm-left {
+          animation: steve-arm-swing-l 0.34s ease-in-out infinite;
+        }
+        .pet-root[data-state="walking"] .arm-right {
+          animation: steve-arm-swing-r 0.34s ease-in-out infinite;
+        }
+
+        @keyframes steve-walk-hop {
+          0%, 100% { transform: translateY(0) scale(1.04, 0.96); }
+          50% { transform: translateY(-2.2px) scale(0.96, 1.04); }
+        }
+        @keyframes steve-walk-shadow {
+          0%, 100% { transform: scaleX(1.04); opacity: 0.95; }
+          50% { transform: scaleX(0.84); opacity: 0.65; }
+        }
+        @keyframes steve-step-l {
+          0% { transform: translateY(0); }
+          50% { transform: translateY(-1.4px); }
+        }
+        @keyframes steve-step-r {
+          0% { transform: translateY(-1.4px); }
+          50% { transform: translateY(0); }
+        }
+        @keyframes steve-arm-swing-l {
+          0%, 100% { transform: rotate(-9deg); }
+          50% { transform: rotate(9deg); }
+        }
+        @keyframes steve-arm-swing-r {
+          0%, 100% { transform: rotate(9deg); }
+          50% { transform: rotate(-9deg); }
+        }
+
+        /* 3. 思考分析 */
+        .pet-root[data-state="thinking"] .body-rig {
+          animation: steve-think-sway 2.2s ease-in-out infinite;
+        }
+        .pet-root[data-state="thinking"] .head-rig {
+          animation: steve-think-tilt 2.2s ease-in-out infinite;
+        }
+        .pet-root[data-state="thinking"] .arm-right {
+          transform: rotate(22deg) translate(-1px, -1px);
+        }
+        .think-q {
+          animation: steve-float-q 1.4s ease-in-out infinite;
+          transform-origin: 29px 5px;
+        }
+        .think-dot-1 { animation: steve-dot-bounce 1.2s ease-in-out infinite 0s; }
+        .think-dot-2 { animation: steve-dot-bounce 1.2s ease-in-out infinite 0.18s; }
+        .think-dot-3 { animation: steve-dot-bounce 1.2s ease-in-out infinite 0.36s; }
+        .think-gear {
+          transform-origin: 7px 6px;
+          animation: steve-gear-spin 3.2s linear infinite;
+        }
+
+        @keyframes steve-think-sway {
+          0%, 100% { transform: translateX(0) scale(1, 1); }
+          50% { transform: translateX(0.6px) scale(1.02, 0.98); }
+        }
+        @keyframes steve-think-tilt {
+          0%, 100% { transform: rotate(-2.5deg); }
+          50% { transform: rotate(2.5deg); }
+        }
+        @keyframes steve-float-q {
+          0%, 100% { transform: translateY(0); opacity: 0.95; }
+          50% { transform: translateY(-2.2px); opacity: 1; }
+        }
+        @keyframes steve-dot-bounce {
+          0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+          30% { transform: translateY(-1.8px); opacity: 1; }
+        }
+        @keyframes steve-gear-spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+
+        /* 4. 说话讲解（嘴型跳动 + DJI 绿灯脉冲 + 像素声波） */
+        .pet-root[data-state="speaking"] .body-rig {
+          animation: steve-speak-bounce 0.44s ease-in-out infinite;
+        }
+        .pet-root[data-state="speaking"] .arm-left {
+          animation: steve-speak-gesture-l 0.65s ease-in-out infinite;
+        }
+        .pet-root[data-state="speaking"] .arm-right {
+          animation: steve-speak-gesture-r 0.65s ease-in-out infinite;
+        }
+        .mouth-talk-open {
+          animation: steve-talk-mouth 0.24s steps(2, end) infinite;
+        }
+        .wave-1 { animation: steve-wave-pulse 0.52s ease-in-out infinite 0s; }
+        .wave-2 { animation: steve-wave-pulse 0.52s ease-in-out infinite 0.14s; }
+        .wave-3 { animation: steve-wave-pulse 0.52s ease-in-out infinite 0.28s; }
+
+        @keyframes steve-speak-bounce {
+          0%, 100% { transform: scale(1, 1) translateY(0); }
+          45% { transform: scale(1.04, 0.96) translateY(0.5px); }
+          75% { transform: scale(0.98, 1.03) translateY(-0.8px); }
+        }
+        @keyframes steve-speak-gesture-l {
+          0%, 100% { transform: rotate(0deg); }
+          50% { transform: rotate(12deg); }
+        }
+        @keyframes steve-speak-gesture-r {
+          0%, 100% { transform: rotate(0deg); }
+          50% { transform: rotate(-16deg) translateY(-0.5px); }
+        }
+        @keyframes steve-talk-mouth {
+          0% { opacity: 1; }
+          50% { opacity: 0.05; }
+        }
+        @keyframes steve-wave-pulse {
+          0%, 100% { opacity: 0.2; transform: translateX(0); }
+          50% { opacity: 1; transform: translateX(0.9px); }
+        }
+
+        /* 5. 举铁炫技（杠铃推举 + 汗滴 + 闪光） */
+        .pet-root[data-state="lifting"] .body-rig {
+          animation: steve-lift-body 0.72s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+        }
+        .pet-root[data-state="lifting"] .barbell-rig {
+          animation: steve-barbell-press 0.72s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+        }
+        .pet-root[data-state="lifting"] .pet-shadow {
+          animation: steve-lift-shadow 0.72s ease-in-out infinite;
+        }
+        .sweat-drop {
+          animation: steve-sweat 0.72s ease-out infinite;
+        }
+        .lift-spark-1 {
+          animation: steve-sparkle 0.72s ease-in-out infinite 0s;
+          transform-origin: 6px 4px;
+        }
+        .lift-spark-2 {
+          animation: steve-sparkle 0.72s ease-in-out infinite 0.36s;
+          transform-origin: 30px 4px;
+        }
+
+        @keyframes steve-lift-body {
+          0%, 100% { transform: scale(1.07, 0.93) translateY(0.9px); }
+          45%, 60% { transform: scale(0.96, 1.05) translateY(-0.6px); }
+        }
+        @keyframes steve-barbell-press {
+          0%, 100% { transform: translateY(0px); }
+          45%, 60% { transform: translateY(-4.2px); }
+        }
+        @keyframes steve-lift-shadow {
+          0%, 100% { transform: scaleX(1.1); opacity: 1; }
+          50% { transform: scaleX(0.92); opacity: 0.8; }
+        }
+        @keyframes steve-sweat {
+          0% { transform: translate(0, 0); opacity: 0; }
+          25% { opacity: 1; }
+          100% { transform: translate(2.5px, 2.5px); opacity: 0; }
+        }
+        @keyframes steve-sparkle {
+          0%, 100% { opacity: 0.15; transform: scale(0.7); }
+          50% { opacity: 1; transform: scale(1.25); }
+        }
+
+        /* 6. 摸鱼睡觉（慢呼吸 + 漂浮像素 Zzz） */
+        .pet-root[data-state="sleeping"] .body-rig {
+          animation: steve-sleep-breathe 3.2s ease-in-out infinite;
+        }
+        .pet-root[data-state="sleeping"] .head-rig {
+          transform: rotate(5deg) translateY(0.8px);
+        }
+        .zzz-1 { animation: steve-zzz-rise 2.6s ease-out infinite 0s; }
+        .zzz-2 { animation: steve-zzz-rise 2.6s ease-out infinite 0.85s; }
+        .zzz-3 { animation: steve-zzz-rise 2.6s ease-out infinite 1.7s; }
+
+        @keyframes steve-sleep-breathe {
+          0%, 100% { transform: scale(1.06, 0.92) translateY(1.2px); }
+          50% { transform: scale(1.1, 0.88) translateY(1.7px); }
+        }
+        @keyframes steve-zzz-rise {
+          0% { transform: translate(0, 2px) scale(0.75); opacity: 0; }
+          25% { opacity: 0.95; }
+          85% { opacity: 0.85; }
+          100% { transform: translate(3px, -6px) scale(1.08); opacity: 0; }
+        }
+
+        /* DJI 领夹麦绿灯 LED 状态 */
+        .dji-led {
+          animation: steve-led-idle 2.2s steps(2, end) infinite;
+        }
+        .dji-led-glow {
+          animation: steve-led-glow-idle 2.2s ease-in-out infinite;
+        }
+
+        .pet-root[data-state="speaking"] .dji-led {
+          animation: steve-led-speak 0.28s steps(2, end) infinite;
+        }
+        .pet-root[data-state="speaking"] .dji-led-glow {
+          animation: steve-led-glow-speak 0.28s ease-in-out infinite;
+        }
+
+        .pet-root[data-state="sleeping"] .dji-led {
+          animation: none;
+          opacity: 0.35;
+        }
+        .pet-root[data-state="sleeping"] .dji-led-glow {
+          animation: none;
+          opacity: 0;
+        }
+
+        @keyframes steve-led-idle {
+          0%, 72%, 100% { opacity: 1; }
+          85% { opacity: 0.25; }
+        }
+        @keyframes steve-led-glow-idle {
+          0%, 72%, 100% { opacity: 0.48; }
+          85% { opacity: 0.08; }
+        }
+        @keyframes steve-led-speak {
+          0%, 100% { opacity: 1; fill: #4ade80; }
+          50% { opacity: 0.65; fill: #22c55e; }
+        }
+        @keyframes steve-led-glow-speak {
+          0%, 100% { opacity: 0.9; }
+          50% { opacity: 0.25; }
+        }
+
+        /* 戳一戳爆星 */
+        .poke-burst {
+          animation: steve-poke-pop 0.55s ease-out forwards;
+          transform-origin: 18px 10px;
+        }
+        @keyframes steve-poke-pop {
+          0% { opacity: 1; transform: scale(0.7) translateY(2px); }
+          55% { opacity: 1; transform: scale(1.15) translateY(-2px); }
+          100% { opacity: 0; transform: scale(1.3) translateY(-4px); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+          }
+        }
+      </style>
+
+      <div class="pet-root" data-state="idle" role="button" tabindex="0" aria-label="Steve 张 像素宠物，单击戳一戳互动，双击切换举铁模式">
+        <!-- 复古终端气泡 -->
+        <div class="bubble" role="status" aria-live="polite">
+          <span class="bubble-prefix">&gt;</span><span class="bubble-text"></span>
+        </div>
+
+        <!-- 舞台与像素角色 -->
+        <div class="stage">
+          <div class="patrol-mover">
+            <div class="hover-spring">
+              <div class="facing-flip">
+                <svg class="steve-svg" viewBox="0 0 36 36" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+                  <!-- 地面像素投影 -->
+                  <g class="pet-shadow">
+                    <rect x="10" y="34" width="16" height="1" fill="#000000" fill-opacity="0.38" />
+                    <rect x="12" y="35" width="12" height="1" fill="#000000" fill-opacity="0.22" />
+                  </g>
+
+                  <!-- 整体骨骼（弹性呼吸 / 跳跃 / 推举） -->
+                  <g class="body-rig">
+                    <!-- 腿部与短裤 -->
+                    <g class="pet-shorts">
+                      <rect x="12" y="29" width="12" height="1" fill="#1f212b" />
+                      <rect x="12" y="30" width="5" height="1" fill="#181a22" />
+                      <rect x="19" y="30" width="5" height="1" fill="#181a22" />
+                    </g>
+
+                    <g class="leg-left">
+                      <rect x="13" y="31" width="3" height="1" fill="#e5b088" />
+                      <rect x="12" y="32" width="4" height="1" fill="#20232e" />
+                      <rect x="13" y="32" width="1" height="1" fill="#8b6fa8" />
+                      <rect x="12" y="33" width="4" height="1" fill="#e2e8f0" />
+                    </g>
+
+                    <g class="leg-right">
+                      <rect x="20" y="31" width="3" height="1" fill="#e5b088" />
+                      <rect x="20" y="32" width="4" height="1" fill="#20232e" />
+                      <rect x="22" y="32" width="1" height="1" fill="#8b6fa8" />
+                      <rect x="20" y="33" width="4" height="1" fill="#e2e8f0" />
+                    </g>
+
+                    <!-- 常态双臂（自然下垂 / 摆臂 / 讲解手势 / 托腮思考） -->
+                    <g class="arms-normal">
+                      <g class="arm-left">
+                        <rect x="8" y="21" width="3" height="3" fill="#7c6199" />
+                        <rect x="9" y="21" width="2" height="1" fill="#9f84bc" />
+                        <rect x="8" y="24" width="3" height="3" fill="#f1c29b" />
+                        <rect x="8" y="24" width="1" height="3" fill="#daa077" />
+                        <rect x="8" y="27" width="3" height="1" fill="#e5b088" />
+                      </g>
+                      <g class="arm-right">
+                        <rect x="25" y="21" width="3" height="3" fill="#7c6199" />
+                        <rect x="25" y="21" width="2" height="1" fill="#9f84bc" />
+                        <rect x="25" y="24" width="3" height="3" fill="#f1c29b" />
+                        <rect x="27" y="24" width="1" height="3" fill="#daa077" />
+                        <rect x="25" y="27" width="3" height="1" fill="#e5b088" />
+                      </g>
+                    </g>
+
+                    <!-- 举铁双臂 + 像素杠铃（lifting 状态显示） -->
+                    <g class="arms-lifting">
+                      <!-- 上臂与袖口（固定连接肩部） -->
+                      <rect x="8" y="19" width="3" height="3" fill="#7c6199" />
+                      <rect x="8" y="19" width="2" height="1" fill="#9f84bc" />
+                      <rect x="8" y="12" width="2" height="7" fill="#f1c29b" />
+                      <rect x="8" y="12" width="1" height="7" fill="#daa077" />
+
+                      <rect x="25" y="19" width="3" height="3" fill="#7c6199" />
+                      <rect x="26" y="19" width="2" height="1" fill="#9f84bc" />
+                      <rect x="26" y="12" width="2" height="7" fill="#f1c29b" />
+                      <rect x="27" y="12" width="1" height="7" fill="#daa077" />
+
+                      <!-- 推举运动组件：小臂 + 握拳 + 像素杠铃 -->
+                      <g class="barbell-rig">
+                        <!-- 延伸前臂保证推举无断层 -->
+                        <rect x="8" y="8" width="2" height="7" fill="#f1c29b" />
+                        <rect x="8" y="8" width="1" height="7" fill="#daa077" />
+                        <rect x="26" y="8" width="2" height="7" fill="#f1c29b" />
+                        <rect x="27" y="8" width="1" height="7" fill="#daa077" />
+
+                        <!-- 杠铃钢杆 -->
+                        <rect x="2" y="7" width="32" height="1" fill="#cbd5e1" />
+                        <rect x="11" y="7" width="14" height="1" fill="#f8fafc" />
+
+                        <!-- 左侧配重片 + 金色卡扣 -->
+                        <rect x="6" y="6" width="1" height="3" fill="#facc15" />
+                        <rect x="4" y="4" width="2" height="7" fill="#1e202b" />
+                        <rect x="4" y="5" width="1" height="5" fill="#8b6fa8" />
+                        <rect x="2" y="5" width="2" height="5" fill="#323647" />
+                        <rect x="2" y="5" width="1" height="3" fill="#525870" />
+
+                        <!-- 右侧配重片 + 金色卡扣 -->
+                        <rect x="29" y="6" width="1" height="3" fill="#facc15" />
+                        <rect x="30" y="4" width="2" height="7" fill="#1e202b" />
+                        <rect x="31" y="5" width="1" height="5" fill="#8b6fa8" />
+                        <rect x="32" y="5" width="2" height="5" fill="#323647" />
+                        <rect x="33" y="5" width="1" height="3" fill="#525870" />
+
+                        <!-- 握杠双手 -->
+                        <rect x="8" y="6" width="3" height="2" fill="#f1c29b" />
+                        <rect x="8" y="6" width="3" height="1" fill="#fbd8b8" />
+                        <rect x="25" y="6" width="3" height="2" fill="#f1c29b" />
+                        <rect x="25" y="6" width="3" height="1" fill="#fbd8b8" />
+                      </g>
+                    </g>
+
+                    <!-- 宽肩躯干：水洗紫 WOLF'S DEN T恤 (#8b6fa8) -->
+                    <g class="pet-torso">
+                      <!-- 肩线与领口 -->
+                      <rect x="11" y="20" width="14" height="1" fill="#7c6199" />
+                      <rect x="16" y="20" width="4" height="1" fill="#d89e76" />
+                      <rect x="15" y="20" width="1" height="1" fill="#644b7e" />
+                      <rect x="20" y="20" width="1" height="1" fill="#644b7e" />
+
+                      <!-- 躯干主体 -->
+                      <rect x="11" y="21" width="14" height="7" fill="#8b6fa8" />
+                      <rect x="16" y="21" width="4" height="1" fill="#644b7e" />
+
+                      <!-- 水洗做旧光影质感 -->
+                      <rect x="12" y="21" width="3" height="1" fill="#9f84bc" />
+                      <rect x="21" y="21" width="3" height="1" fill="#9f84bc" />
+                      <rect x="11" y="23" width="1" height="4" fill="#755a92" />
+                      <rect x="24" y="23" width="1" height="4" fill="#755a92" />
+                      <rect x="13" y="26" width="1" height="1" fill="#9a7eb8" />
+                      <rect x="12" y="28" width="12" height="1" fill="#684e82" />
+
+                      <!-- 胸口亮金色倒三角 WOLF'S DEN 徽章 -->
+                      <rect x="15" y="24" width="6" height="1" fill="#5e4677" />
+                      <rect x="16" y="25" width="4" height="1" fill="#5e4677" />
+                      <rect x="17" y="26" width="2" height="1" fill="#5e4677" />
+                      <rect x="15" y="23" width="6" height="1" fill="#facc15" />
+                      <rect x="16" y="23" width="2" height="1" fill="#fef08a" />
+                      <rect x="16" y="24" width="4" height="1" fill="#facc15" />
+                      <rect x="17" y="25" width="2" height="1" fill="#eab308" />
+
+                      <!-- 领口黑色 DJI 领夹麦 + 呼吸闪烁绿灯 LED (#22c55e) -->
+                      <rect x="20" y="20" width="2" height="3" fill="#14151a" />
+                      <rect x="20" y="20" width="2" height="1" fill="#323540" />
+                      <rect class="dji-led-glow" x="20" y="20" width="3" height="3" fill="#22c55e" fill-opacity="0.38" />
+                      <rect class="dji-led" x="21" y="21" width="1" height="1" fill="#22c55e" />
+                    </g>
+
+                    <!-- 头部 + 炭黑做旧棒球帽（白色狼头徽章）+ 灵动像素表情 -->
+                    <g class="head-rig">
+                      <!-- 耳朵 -->
+                      <rect x="11" y="15" width="1" height="2" fill="#dfa47c" />
+                      <rect x="24" y="15" width="1" height="2" fill="#dfa47c" />
+
+                      <!-- 脸部轮廓 -->
+                      <rect x="12" y="13" width="12" height="6" fill="#f2c49e" />
+                      <rect x="13" y="19" width="10" height="1" fill="#e5b088" />
+                      <!-- 帽檐投影 -->
+                      <rect x="12" y="13" width="12" height="1" fill="#d49a73" />
+                      <!-- 柔和腮红暖意 -->
+                      <rect x="13" y="17" width="1" height="1" fill="#ea9e88" fill-opacity="0.65" />
+                      <rect x="22" y="17" width="1" height="1" fill="#ea9e88" fill-opacity="0.65" />
+
+                      <!-- 眼睛层（支持眨眼与左右张望） -->
+                      <g class="eyes-glance-wrap">
+                        <g class="eyes-blink-wrap">
+                          <!-- 常态亮眼 -->
+                          <g class="eyes-normal">
+                            <rect x="14" y="15" width="2" height="2" fill="#16171d" />
+                            <rect x="14" y="15" width="1" height="1" fill="#ffffff" />
+                            <rect x="20" y="15" width="2" height="2" fill="#16171d" />
+                            <rect x="20" y="15" width="1" height="1" fill="#ffffff" />
+                          </g>
+
+                          <!-- 思考斜视眯眼 -->
+                          <g class="eyes-thinking">
+                            <rect x="14" y="14" width="2" height="2" fill="#16171d" />
+                            <rect x="15" y="14" width="1" height="1" fill="#ffffff" />
+                            <rect x="14" y="16" width="2" height="1" fill="#e5b088" />
+                            <rect x="20" y="14" width="2" height="2" fill="#16171d" />
+                            <rect x="21" y="14" width="1" height="1" fill="#ffffff" />
+                            <rect x="20" y="16" width="2" height="1" fill="#e5b088" />
+                          </g>
+
+                          <!-- 举铁燃系闪星眼 -->
+                          <g class="eyes-lifting">
+                            <rect x="14" y="14" width="2" height="1" fill="#3b261c" />
+                            <rect x="14" y="15" width="2" height="2" fill="#16171d" />
+                            <rect x="14" y="15" width="1" height="1" fill="#fef08a" />
+                            <rect x="20" y="14" width="2" height="1" fill="#3b261c" />
+                            <rect x="20" y="15" width="2" height="2" fill="#16171d" />
+                            <rect x="20" y="15" width="1" height="1" fill="#fef08a" />
+                          </g>
+                        </g>
+
+                        <!-- 睡觉闭眼（不受眨眼影响） -->
+                        <g class="eyes-sleeping">
+                          <rect x="14" y="16" width="2" height="1" fill="#2a211c" />
+                          <rect x="20" y="16" width="2" height="1" fill="#2a211c" />
+                        </g>
+                      </g>
+
+                      <!-- 嘴部层 -->
+                      <g class="mouth-normal">
+                        <rect x="17" y="18" width="2" height="1" fill="#8f4e3c" />
+                      </g>
+                      <g class="mouth-thinking">
+                        <rect x="17" y="18" width="3" height="1" fill="#8f4e3c" />
+                      </g>
+                      <g class="mouth-speaking">
+                        <rect x="17" y="18" width="2" height="1" fill="#7d4131" />
+                        <g class="mouth-talk-open">
+                          <rect x="16" y="17" width="4" height="2" fill="#52231b" />
+                          <rect x="17" y="18" width="2" height="1" fill="#f472b6" />
+                        </g>
+                      </g>
+                      <g class="mouth-lifting">
+                        <rect x="16" y="17" width="4" height="2" fill="#5c2820" />
+                        <rect x="17" y="17" width="2" height="1" fill="#ffffff" />
+                      </g>
+                      <g class="mouth-sleeping">
+                        <rect x="17" y="18" width="1" height="1" fill="#9c5a44" />
+                      </g>
+
+                      <!-- 炭黑做旧棒球帽 + 白色像素狼头徽章 -->
+                      <g class="pet-cap">
+                        <!-- 帽顶钮 -->
+                        <rect x="17" y="7" width="2" height="1" fill="#2f323e" />
+                        <!-- 帽冠主体 -->
+                        <rect x="13" y="8" width="10" height="1" fill="#262933" />
+                        <rect x="12" y="9" width="12" height="1" fill="#1e2028" />
+                        <rect x="11" y="10" width="14" height="2" fill="#1a1c23" />
+                        <!-- 水洗做旧磨损高光像素 -->
+                        <rect x="13" y="9" width="1" height="1" fill="#3f4352" />
+                        <rect x="22" y="9" width="1" height="1" fill="#383c4a" />
+                        <rect x="12" y="11" width="1" height="1" fill="#343846" />
+                        <rect x="23" y="10" width="1" height="1" fill="#303441" />
+                        <!-- 白色像素狼头 / WOLF'S DEN 徽章 -->
+                        <rect x="16" y="9" width="1" height="1" fill="#f8fafc" />
+                        <rect x="19" y="9" width="1" height="1" fill="#f8fafc" />
+                        <rect x="16" y="10" width="4" height="1" fill="#f8fafc" />
+                        <rect x="17" y="11" width="2" height="1" fill="#cbd5e1" />
+                        <!-- 帽檐 -->
+                        <rect x="10" y="12" width="16" height="1" fill="#111319" />
+                        <rect x="14" y="12" width="8" height="1" fill="#262934" />
+                      </g>
+                    </g>
+                  </g>
+
+                  <!-- ================= 像素特效叠加层 ================= -->
+
+                  <!-- 思考特效：浮动像素 ? + 思考圆点 + 小齿轮 -->
+                  <g class="fx-thinking">
+                    <g class="think-q">
+                      <rect x="27" y="1" width="3" height="1" fill="#facc15" />
+                      <rect x="29" y="2" width="1" height="1" fill="#facc15" />
+                      <rect x="28" y="3" width="1" height="1" fill="#facc15" />
+                      <rect x="28" y="5" width="1" height="1" fill="#fef08a" />
+                    </g>
+                    <rect class="think-dot-1" x="14" y="4" width="1" height="1" fill="#c4b5fd" />
+                    <rect class="think-dot-2" x="17" y="3" width="2" height="1" fill="#a78bfa" />
+                    <rect class="think-dot-3" x="21" y="4" width="1" height="1" fill="#c4b5fd" />
+                    <g class="think-gear">
+                      <rect x="6" y="5" width="3" height="3" fill="#94a3b8" />
+                      <rect x="7" y="4" width="1" height="5" fill="#94a3b8" />
+                      <rect x="5" y="6" width="5" height="1" fill="#94a3b8" />
+                      <rect x="7" y="6" width="1" height="1" fill="#14161f" />
+                    </g>
+                  </g>
+
+                  <!-- 说话特效：像素声波条 -->
+                  <g class="fx-speaking">
+                    <rect class="wave-1" x="26" y="17" width="1" height="2" fill="#4ade80" />
+                    <rect class="wave-2" x="28" y="16" width="1" height="4" fill="#22c55e" />
+                    <rect class="wave-3" x="30" y="15" width="1" height="6" fill="#86efac" />
+                  </g>
+
+                  <!-- 举铁特效：飞溅像素汗滴 + 金色闪星 -->
+                  <g class="fx-lifting">
+                    <g class="sweat-drop">
+                      <rect x="25" y="13" width="1" height="2" fill="#38bdf8" />
+                      <rect x="26" y="14" width="1" height="1" fill="#bae6fd" />
+                    </g>
+                    <g class="lift-spark-1">
+                      <rect x="6" y="1" width="1" height="3" fill="#fde047" />
+                      <rect x="5" y="2" width="3" height="1" fill="#fde047" />
+                    </g>
+                    <g class="lift-spark-2">
+                      <rect x="29" y="1" width="1" height="3" fill="#fde047" />
+                      <rect x="28" y="2" width="3" height="1" fill="#fde047" />
+                    </g>
+                  </g>
+
+                  <!-- 睡觉特效：像素 Zzz -->
+                  <g class="fx-sleeping">
+                    <g class="zzz-1" fill="#94a3b8">
+                      <rect x="24" y="10" width="2" height="1" />
+                      <rect x="24" y="11" width="1" height="1" />
+                      <rect x="24" y="12" width="2" height="1" />
+                    </g>
+                    <g class="zzz-2" fill="#c4b5fd">
+                      <rect x="26" y="6" width="3" height="1" />
+                      <rect x="27" y="7" width="1" height="1" />
+                      <rect x="26" y="8" width="3" height="1" />
+                    </g>
+                    <g class="zzz-3" fill="#e2e8f0">
+                      <rect x="29" y="2" width="3" height="1" />
+                      <rect x="30" y="3" width="1" height="1" />
+                      <rect x="29" y="4" width="3" height="1" />
+                    </g>
+                  </g>
+
+                  <!-- 戳一戳爆星特效 -->
+                  <g class="fx-poke">
+                    <g class="poke-burst">
+                      <rect x="9" y="9" width="1" height="1" fill="#fde047" />
+                      <rect x="26" y="9" width="1" height="1" fill="#fde047" />
+                      <rect x="17" y="4" width="2" height="1" fill="#c084fc" />
+                      <rect x="12" y="6" width="1" height="1" fill="#4ade80" />
+                      <rect x="23" y="6" width="1" height="1" fill="#4ade80" />
+                    </g>
+                  </g>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 悬浮模式状态小胶囊 -->
+        <div class="floating-pill">
+          <span class="pill-dot"></span>
+          <span class="pill-label">待机巡逻</span>
+        </div>
+      </div>
+    `;
+  }
+
+  class StevePetElement extends HTMLElement {
+    static get observedAttributes() {
+      return ['mode', 'size', 'state', 'autonomy', 'greeting'];
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this.shadowRoot.innerHTML = buildTemplate();
+
+      this._root = this.shadowRoot.querySelector('.pet-root');
+      this._stage = this.shadowRoot.querySelector('.stage');
+      this._patrolMover = this.shadowRoot.querySelector('.patrol-mover');
+      this._bubble = this.shadowRoot.querySelector('.bubble');
+      this._bubbleText = this.shadowRoot.querySelector('.bubble-text');
+      this._pillLabel = this.shadowRoot.querySelector('.pill-label');
+
+      this._state = 'idle';
+      this._baseState = 'idle';
+      this._pumpLocked = false;
+      this._quotes = DEFAULT_QUOTES.slice();
+      this._lastQuoteIdx = -1;
+      this._patrolX = 0;
+
+      // 定时器引用，卸载时全部释放
+      this._blinkTimer = null;
+      this._glanceTimer = null;
+      this._patrolTimer = null;
+      this._patrolEndTimer = null;
+      this._walkLoopTimer = null;
+      this._pokeRestoreTimer = null;
+      this._pokeFlashTimer = null;
+      this._bubbleTimer = null;
+      this._clickTimer = null;
+
+      // 悬浮模式拖拽状态
+      this._dragging = false;
+      this._dragMoved = false;
+      this._dragStartX = 0;
+      this._dragStartY = 0;
+      this._dragBaseRight = 22;
+      this._dragBaseBottom = 20;
+
+      this._onStageClick = this._handleClick.bind(this);
+      this._onStageDblClick = this._handleDblClick.bind(this);
+      this._onKeyDown = this._handleKeyDown.bind(this);
+      this._onPointerDown = this._handlePointerDown.bind(this);
+      this._onPointerMove = this._handlePointerMove.bind(this);
+      this._onPointerUp = this._handlePointerUp.bind(this);
+    }
+
+    connectedCallback() {
+      this._applySize(this.getAttribute('size') || 'md');
+      if (!this.hasAttribute('mode')) {
+        this.setAttribute('mode', 'inline');
+      }
+      const initState = normalizeState(this.getAttribute('state') || 'idle');
+      this._applyStateInternal(initState, { emit: false, keepBase: true });
+
+      this._stage.addEventListener('click', this._onStageClick);
+      this._stage.addEventListener('dblclick', this._onStageDblClick);
+      this._root.addEventListener('keydown', this._onKeyDown);
+      this._root.addEventListener('pointerdown', this._onPointerDown);
+      window.addEventListener('pointermove', this._onPointerMove);
+      window.addEventListener('pointerup', this._onPointerUp);
+
+      this._startAutonomy();
+
+      const greeting = this.getAttribute('greeting');
+      if (greeting) {
+        this.say(greeting, 4200);
+      }
+    }
+
+    disconnectedCallback() {
+      this._stage.removeEventListener('click', this._onStageClick);
+      this._stage.removeEventListener('dblclick', this._onStageDblClick);
+      this._root.removeEventListener('keydown', this._onKeyDown);
+      this._root.removeEventListener('pointerdown', this._onPointerDown);
+      window.removeEventListener('pointermove', this._onPointerMove);
+      window.removeEventListener('pointerup', this._onPointerUp);
+      this._clearAllTimers();
+    }
+
+    attributeChangedCallback(name, oldValue, newValue) {
+      if (oldValue === newValue) return;
+      if (name === 'size') {
+        this._applySize(newValue || 'md');
+      } else if (name === 'state') {
+        const next = normalizeState(newValue);
+        if (next !== this._state) {
+          this.setState(next);
+        }
+      } else if (name === 'autonomy') {
+        if (this._isAutonomyEnabled()) {
+          this._startAutonomy();
+        } else {
+          this._stopAutonomy();
+        }
+      } else if (name === 'mode') {
+        if (newValue !== 'floating') {
+          this.style.right = '';
+          this.style.bottom = '';
+        }
+      }
+    }
+
+    // ================= 公开 JS API =================
+
+    getState() {
+      return this._state;
+    }
+
+    setState(nextState, options = {}) {
+      const normalized = normalizeState(nextState);
+      this._clearPokeRestore();
+      if (this._patrolEndTimer) {
+        clearTimeout(this._patrolEndTimer);
+        this._patrolEndTimer = null;
+      }
+      if (normalized !== 'lifting') {
+        this._pumpLocked = false;
+        this._root.classList.remove('pump-locked');
+      }
+      this._applyStateInternal(normalized, {
+        emit: options.emit !== false,
+        keepBase: true,
+      });
+
+      if (normalized === 'walking') {
+        this._startContinuousWalk();
+      } else {
+        this._stopContinuousWalk();
+        if (normalized !== 'idle') {
+          this._resetPatrolPosition();
+        }
+      }
+
+      if (normalized === 'lifting' && !options.quiet) {
+        this.say(options.quote || this._pickNextQuote(), 3400);
+      }
+
+      return this;
+    }
+
+    say(text, duration = 3600) {
+      if (this._bubbleTimer) {
+        clearTimeout(this._bubbleTimer);
+        this._bubbleTimer = null;
+      }
+      if (!text) {
+        this.hideBubble();
+        return this;
+      }
+      this._bubbleText.textContent = String(text);
+      this._bubble.classList.add('visible');
+
+      if (duration > 0) {
+        this._bubbleTimer = setTimeout(() => {
+          this.hideBubble();
+        }, duration);
+      }
+      return this;
+    }
+
+    hideBubble() {
+      if (this._bubbleTimer) {
+        clearTimeout(this._bubbleTimer);
+        this._bubbleTimer = null;
+      }
+      this._bubble.classList.remove('visible');
+      return this;
+    }
+
+    poke(customText) {
+      const wasSleeping = this._state === 'sleeping';
+      const returnState = wasSleeping ? 'idle' : (this._state === 'lifting' ? this._baseState : this._state);
+
+      this._clearPokeRestore();
+      this._stopContinuousWalk();
+      this._resetPatrolPosition();
+
+      // 爆星特效
+      this._root.classList.remove('poke-flash');
+      void this._root.offsetWidth;
+      this._root.classList.add('poke-flash');
+      if (this._pokeFlashTimer) clearTimeout(this._pokeFlashTimer);
+      this._pokeFlashTimer = setTimeout(() => {
+        this._root.classList.remove('poke-flash');
+      }, 600);
+
+      // 切换到举铁炫技并弹金句
+      this._applyStateInternal('lifting', { emit: true, keepBase: false });
+      const line = customText || (wasSleeping ? this._pickRandom(WAKE_QUOTES) : this._pickNextQuote());
+      this.say(line, 3400);
+
+      this.dispatchEvent(new CustomEvent('steve-poke', {
+        bubbles: true,
+        composed: true,
+        detail: { quote: line, wokeUp: wasSleeping },
+      }));
+
+      // 如果未开启持续泵感模式，推举 3 次后自动回到原状态
+      if (!this._pumpLocked) {
+        this._pokeRestoreTimer = setTimeout(() => {
+          this._pokeRestoreTimer = null;
+          if (!this._pumpLocked && this._state === 'lifting') {
+            this._applyStateInternal(returnState, { emit: true, keepBase: true });
+            if (returnState === 'walking') {
+              this._startContinuousWalk();
+            }
+          }
+        }, 2250);
+      }
+
+      return this;
+    }
+
+    togglePump() {
+      this._clearPokeRestore();
+      this._pumpLocked = !this._pumpLocked;
+      this._root.classList.toggle('pump-locked', this._pumpLocked);
+
+      if (this._pumpLocked) {
+        this._stopContinuousWalk();
+        this._resetPatrolPosition();
+        this._applyStateInternal('lifting', { emit: true, keepBase: true });
+        this.say('进入持续泵感模式！双击收杠。', 3000);
+      } else {
+        this._applyStateInternal('idle', { emit: true, keepBase: true });
+        this.say('收杠！今天容量够了，去恢复。', 2800);
+      }
+      return this._pumpLocked;
+    }
+
+    getQuotes() {
+      return this._quotes.slice();
+    }
+
+    setQuotes(list) {
+      if (Array.isArray(list) && list.length > 0) {
+        this._quotes = list.map(String);
+        this._lastQuoteIdx = -1;
+      }
+      return this;
+    }
+
+    // ================= 内部实现 =================
+
+    _applySize(sizeAttr) {
+      const key = String(sizeAttr || 'md').trim().toLowerCase();
+      let px = SIZE_MAP[key];
+      if (!px) {
+        const parsed = parseInt(key, 10);
+        px = Number.isFinite(parsed) && parsed >= 40 ? parsed : SIZE_MAP.md;
+      }
+      this.style.setProperty('--steve-pet-size', `${px}px`);
+    }
+
+    _applyStateInternal(nextState, { emit, keepBase }) {
+      const prev = this._state;
+      this._state = nextState;
+      if (keepBase) {
+        this._baseState = nextState;
+      }
+      this._root.setAttribute('data-state', nextState);
+      if (this._pillLabel) {
+        this._pillLabel.textContent = this._pumpLocked && nextState === 'lifting'
+          ? '持续泵感中'
+          : (STATE_LABELS[nextState] || '待机巡逻');
+      }
+
+      if (this.getAttribute('state') !== nextState) {
+        this.setAttribute('state', nextState);
+      }
+
+      if (emit && prev !== nextState) {
+        this.dispatchEvent(new CustomEvent('steve-state-change', {
+          bubbles: true,
+          composed: true,
+          detail: { state: nextState, previousState: prev },
+        }));
+      }
+    }
+
+    _isAutonomyEnabled() {
+      return (this.getAttribute('autonomy') || 'on').toLowerCase() !== 'off';
+    }
+
+    _startAutonomy() {
+      this._stopAutonomy();
+      if (!this._isAutonomyEnabled()) return;
+      this._scheduleBlink();
+      this._scheduleGlance();
+      this._scheduleIdlePatrol();
+    }
+
+    _stopAutonomy() {
+      if (this._blinkTimer) { clearTimeout(this._blinkTimer); this._blinkTimer = null; }
+      if (this._glanceTimer) { clearTimeout(this._glanceTimer); this._glanceTimer = null; }
+      if (this._patrolTimer) { clearTimeout(this._patrolTimer); this._patrolTimer = null; }
+      if (this._patrolEndTimer) { clearTimeout(this._patrolEndTimer); this._patrolEndTimer = null; }
+    }
+
+    _clearAllTimers() {
+      this._stopAutonomy();
+      this._stopContinuousWalk();
+      this._clearPokeRestore();
+      if (this._pokeFlashTimer) { clearTimeout(this._pokeFlashTimer); this._pokeFlashTimer = null; }
+      if (this._bubbleTimer) { clearTimeout(this._bubbleTimer); this._bubbleTimer = null; }
+      if (this._clickTimer) { clearTimeout(this._clickTimer); this._clickTimer = null; }
+    }
+
+    _clearPokeRestore() {
+      if (this._pokeRestoreTimer) {
+        clearTimeout(this._pokeRestoreTimer);
+        this._pokeRestoreTimer = null;
+      }
+    }
+
+    _scheduleBlink() {
+      const delay = 2200 + Math.random() * 3200;
+      this._blinkTimer = setTimeout(() => {
+        if (this._state !== 'sleeping' && this._isAutonomyEnabled()) {
+          this._doBlink();
+          // 22% 概率来一次可爱双眨眼
+          if (Math.random() < 0.22) {
+            setTimeout(() => {
+              if (this._state !== 'sleeping') this._doBlink();
+            }, 220);
+          }
+        }
+        if (this.isConnected && this._isAutonomyEnabled()) {
+          this._scheduleBlink();
+        }
+      }, delay);
+    }
+
+    _doBlink() {
+      this._root.classList.add('is-blinking');
+      setTimeout(() => {
+        this._root.classList.remove('is-blinking');
+      }, 120);
+    }
+
+    _scheduleGlance() {
+      const delay = 3200 + Math.random() * 3600;
+      this._glanceTimer = setTimeout(() => {
+        if (this._state === 'idle' && this._isAutonomyEnabled()) {
+          const dirs = ['glance-left', 'glance-right', ''];
+          const pick = dirs[Math.floor(Math.random() * dirs.length)];
+          this._root.classList.remove('glance-left', 'glance-right');
+          if (pick) {
+            this._root.classList.add(pick);
+            setTimeout(() => {
+              this._root.classList.remove('glance-left', 'glance-right');
+            }, 1100 + Math.random() * 800);
+          }
+        }
+        if (this.isConnected && this._isAutonomyEnabled()) {
+          this._scheduleGlance();
+        }
+      }, delay);
+    }
+
+    _scheduleIdlePatrol() {
+      const delay = 5200 + Math.random() * 5200;
+      this._patrolTimer = setTimeout(() => {
+        if (this._state === 'idle' && this._isAutonomyEnabled() && !this._dragging) {
+          this._doMiniPatrolHop();
+        }
+        if (this.isConnected && this._isAutonomyEnabled()) {
+          this._scheduleIdlePatrol();
+        }
+      }, delay);
+    }
+
+    _doMiniPatrolHop() {
+      const maxOffset = this.getAttribute('mode') === 'floating' ? 14 : 22;
+      const candidates = [-maxOffset, 0, maxOffset].filter((x) => x !== this._patrolX);
+      const targetX = candidates[Math.floor(Math.random() * candidates.length)];
+      const goingLeft = targetX < this._patrolX;
+
+      this._root.classList.toggle('facing-left', goingLeft);
+      this._root.setAttribute('data-state', 'walking');
+      this._patrolX = targetX;
+      this._patrolMover.style.transform = `translateX(${targetX}px)`;
+
+      if (this._patrolEndTimer) clearTimeout(this._patrolEndTimer);
+      this._patrolEndTimer = setTimeout(() => {
+        if (this._state === 'idle') {
+          this._root.setAttribute('data-state', 'idle');
+          // 偶尔面向回正
+          if (targetX === 0) {
+            this._root.classList.remove('facing-left');
+          }
+        }
+      }, 680);
+    }
+
+    _startContinuousWalk() {
+      this._stopContinuousWalk();
+      let dir = 1;
+      const step = () => {
+        if (this._state !== 'walking') return;
+        const maxOffset = this.getAttribute('mode') === 'floating' ? 16 : 26;
+        const target = dir * maxOffset;
+        this._root.classList.toggle('facing-left', dir < 0);
+        this._patrolX = target;
+        this._patrolMover.style.transform = `translateX(${target}px)`;
+        dir = -dir;
+        this._walkLoopTimer = setTimeout(step, 900);
+      };
+      step();
+    }
+
+    _stopContinuousWalk() {
+      if (this._walkLoopTimer) {
+        clearTimeout(this._walkLoopTimer);
+        this._walkLoopTimer = null;
+      }
+    }
+
+    _resetPatrolPosition() {
+      this._patrolX = 0;
+      this._patrolMover.style.transform = 'translateX(0px)';
+      this._root.classList.remove('facing-left');
+    }
+
+    _pickNextQuote() {
+      if (this._quotes.length === 0) return '少一点神话，多一点科学！';
+      if (this._quotes.length === 1) return this._quotes[0];
+      let idx = Math.floor(Math.random() * this._quotes.length);
+      if (idx === this._lastQuoteIdx) {
+        idx = (idx + 1) % this._quotes.length;
+      }
+      this._lastQuoteIdx = idx;
+      return this._quotes[idx];
+    }
+
+    _pickRandom(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    // ================= 交互事件处理 =================
+
+    _handleClick() {
+      if (this._dragMoved) {
+        this._dragMoved = false;
+        return;
+      }
+      // 防抖区分单击与双击
+      if (this._clickTimer) clearTimeout(this._clickTimer);
+      this._clickTimer = setTimeout(() => {
+        this._clickTimer = null;
+        this.poke();
+      }, 210);
+    }
+
+    _handleDblClick(e) {
+      e.preventDefault();
+      if (this._clickTimer) {
+        clearTimeout(this._clickTimer);
+        this._clickTimer = null;
+      }
+      this.togglePump();
+    }
+
+    _handleKeyDown(e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        this.poke();
+      }
+    }
+
+    // 悬浮模式支持按住拖拽微调位置
+    _handlePointerDown(e) {
+      if (this.getAttribute('mode') !== 'floating') return;
+      if (e.button !== 0) return;
+      this._dragging = true;
+      this._dragMoved = false;
+      this._dragStartX = e.clientX;
+      this._dragStartY = e.clientY;
+      const computed = window.getComputedStyle(this);
+      this._dragBaseRight = parseFloat(computed.right) || 22;
+      this._dragBaseBottom = parseFloat(computed.bottom) || 20;
+      this._root.classList.add('is-dragging');
+    }
+
+    _handlePointerMove(e) {
+      if (!this._dragging) return;
+      const dx = e.clientX - this._dragStartX;
+      const dy = e.clientY - this._dragStartY;
+      if (!this._dragMoved && Math.hypot(dx, dy) > 6) {
+        this._dragMoved = true;
+      }
+      if (!this._dragMoved) return;
+
+      const nextRight = Math.max(8, Math.min(window.innerWidth - 96, this._dragBaseRight - dx));
+      const nextBottom = Math.max(8, Math.min(window.innerHeight - 96, this._dragBaseBottom - dy));
+      this.style.right = `${Math.round(nextRight)}px`;
+      this.style.bottom = `${Math.round(nextBottom)}px`;
+    }
+
+    _handlePointerUp() {
+      if (!this._dragging) return;
+      this._dragging = false;
+      this._root.classList.remove('is-dragging');
+    }
+  }
+
+  if (!customElements.get('steve-pet')) {
+    customElements.define('steve-pet', StevePetElement);
+  }
+
+  if (globalScope) {
+    globalScope.StevePetElement = StevePetElement;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+// X Training：气泡由原生界面画，这里只负责像素动画
+(function(){
+  var p = document.getElementById('p');
+  try {
+    var st = document.createElement('style');
+    st.textContent = '.bubble,.floating-pill{display:none!important}:host([mode="inline"]) .pet-root{min-width:0!important;padding-top:0!important}';
+    p.shadowRoot.appendChild(st);
+  } catch (e) {}
+  window.xtSize = function(px){ p.setAttribute('size', String(Math.max(40, Math.round(px)))); };
+  window.xtState = function(s){ if (p && p.setState) p.setState(s, { quiet: true, emit: false }); };
+  window.xtAuto = function(on){ p.setAttribute('autonomy', on ? 'on' : 'off'); };
+})();
+</script>
+</body></html>
