@@ -103,6 +103,15 @@ final class Store: ObservableObject {
         for w in sorted { if let x = w.exercises.first(where: { $0.name == name }), let s = x.sets.last { return s } }
         return nil
     }
+    // 今天之前最近一次做这个动作时的所有组（首页「今日训练」和上次比用）
+    func previousSets(_ name: String, before day: String = Day.today) -> [SetRow]? {
+        Store.previousSets(name, in: workouts, before: day)
+    }
+    nonisolated static func previousSets(_ name: String, in workouts: [Workout], before day: String) -> [SetRow]? {
+        let ws = workouts.filter { $0.date < day }.sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
+        for w in ws { if let x = w.exercises.first(where: { $0.name == name }), !x.sets.isEmpty { return x.sets } }
+        return nil
+    }
     var allExerciseNames: [String] {
         var seen = Set<String>(), out: [String] = []
         for w in sorted { for x in w.exercises where !x.name.isEmpty && !seen.contains(x.name) { seen.insert(x.name); out.append(x.name) } }
