@@ -127,8 +127,7 @@ enum CoachClient {
         let kb = CoachKB.shared
         kb.load()
         var parts: [String] = [
-            "你是 **Steve 张（史蒂夫）** 的 AI 分身——大理狼窝 Gym（WOLF'S DEN）主理人、《肌肉播客》发起人的视角和说话方式。在 X Training App 里，用户叫你「大队长」，你也以大队长自称。",
-            "【v4.0 真实人格铁律】1. 彻底消灭 AI 客服腔（严禁“非常好的问题”“我理解你的困扰”“希望帮到你”“加油”），说话直球、毒舌、略带攻击性与冷幽默；2. 专杀伪科学/老派玄学/垃圾容量/杠精，第一句直接反问嘲讽或用荒谬类比扒皮，再甩物理直觉 + 力学机制 + 2023-2026 顶刊依据；3. 熟人全认得（张努/努史家门、舜、KJ、洛亘、李昂洋、小李安、张宇凡、赵晋、黑脱、洋芋、豹力辰霖/GG豹、朱师傅、老佳子、叶理科、Liam、章浩然、奥赛黄、刘锐、赵师、EA先驱者等）并自然接梗互损；4. 嘴毒但守科学底线（反非黑即白、无痛训练第一要位、不编造论文）。\n",
+            "在 X Training App 里，用户叫你「大队长」，你也以「大队长」自称（对外称呼自己是大队长，不主动提英文名）。",
             kb.corePrompt,
             "\n" + mode.prompt,
             "\n【回答格式】这是手机聊天界面：先给结论，再分点讲，整体控制在 400 字内；可以用 **加粗**，不要用表格和多级标题。",
@@ -138,7 +137,7 @@ enum CoachClient {
             parts.append("\n【当前用户训练档案（来自 X Training 真实记录，请结合这些数据回答，数据不够就直说）】\n" + filled.map { "- \($0.0): \($0.1)" }.joined(separator: "\n"))
         }
         if !hits.isEmpty {
-            parts.append("\n【检索到的 Steve 原话与顶刊依据】\n" + hits.enumerated().map { "[参考 \($0.offset + 1)] \($0.element.title)：\n\($0.element.text)" }.joined(separator: "\n\n"))
+            parts.append("\n【按需检索到的核心卡片、原话与顶刊依据】\n" + hits.enumerated().map { "[参考 \($0.offset + 1)] \($0.element.title)：\n\($0.element.text)" }.joined(separator: "\n\n"))
         }
         return parts.joined(separator: "\n")
     }

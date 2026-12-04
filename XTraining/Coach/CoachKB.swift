@@ -1,7 +1,7 @@
 import Foundation
 
-// MARK: - 大队长知识包：coach-kb.json（v4.0：536 条切片）+ 本机 BM25 检索
-// 移植自 steve-coach-client.js：分词（英文单词 + 中文单字和相邻两字）、BM25(k1=1.5, b=0.75)、同标题最多取 2 条
+// MARK: - 大队长知识包：coach-kb.json（v5.0：770 条切片 + 940 字精简核心提示词）+ 本机 BM25 加权检索
+// 移植自 steve-coach-client.js v5.0：分词（英文单词 + 中文单字和相邻两字）、BM25(k1=1.5, b=0.75)、分类加权（core 1.6x / paper 1.4x / comment 1.15x / video 1.0x）、同标题去重
 
 struct CoachChunk: Decodable {
     let id: String
@@ -28,6 +28,14 @@ final class CoachKB: @unchecked Sendable {
     }
     private struct Doc { let chunk: CoachChunk; let tf: [String: Int]; let len: Int }
 
+    static let typeBoost: [String: Double] = [
+        "core": 1.6,
+        "paper": 1.4,
+        "comment": 1.15,
+        "video": 1.0,
+    ]
+    static func boost(for type: String) -> Double { typeBoost[type] ?? 1.0 }
+
     private let lock = NSLock()
     private var docs: [Doc] = []
     private var idf: [String: Double] = [:]
@@ -35,6 +43,11 @@ final class CoachKB: @unchecked Sendable {
     private(set) var corePrompt = ""
     private(set) var version = ""
     private var loaded = false
+
+    var chunkCount: Int {
+        load()
+        return docs.count
+    }
 
     // 第一次用的时候在后台读（500KB，几十毫秒）
     func load() {
@@ -75,14 +88,14 @@ final class CoachKB: @unchecked Sendable {
                 let w = idf[t] ?? 1
                 s += w * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * Double(d.len) / avgLen))
             }
-            if s > 0 { scored.append((s, d)) }
+            if s > 0 { scored.append((s * Self.boost(for: d.chunk.type), d)) }
         }
         scored.sort { $0.0 > $1.0 }
         var out: [CoachHit] = []
         var seen: [String: Int] = [:]
         for (s, d) in scored {
             let c = seen[d.chunk.title, default: 0]
-            if c >= 2 { continue }
+            if c >= 1 { continue }
             seen[d.chunk.title] = c + 1
             out.append(CoachHit(id: d.chunk.id, title: d.chunk.title, type: d.chunk.type, text: d.chunk.text, score: (s * 100).rounded() / 100))
             if out.count >= topK { break }
