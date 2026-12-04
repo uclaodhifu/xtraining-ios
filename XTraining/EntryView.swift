@@ -27,6 +27,10 @@ struct EntryView: View {
     @State private var prevLock: UIInterfaceOrientationMask = .portrait
     @State private var askName = false         // 横屏里加动作：弹个输入框
     @FocusState private var setupFocus: UUID?  // 正在写哪个动作的器械设置
+    @AppStorage(PetBus.enabledKey) private var petOn = true   // 像素大队长陪练
+    @State private var showCoach = false
+    @State private var doneSets = 0                // 写了次数的组数：变多了 = 刚做完一组
+    @State private var prNames: Set<String> = []   // 已经庆祝过新纪录的动作
 
     init(workout: Workout) {
         _workout = State(initialValue: workout)
@@ -73,6 +77,9 @@ struct EntryView: View {
             .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
             }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if petOn && !wide { FloatingPet { showCoach = true }.padding(.bottom, 6) }
+            }
             .safeAreaInset(edge: .bottom) {
                 // 写重量/次数时，底下换成手写板；写完收起来又是休息计时
                 if wide {
@@ -108,12 +115,15 @@ struct EntryView: View {
                 if w.exercises.isEmpty && w.note.isEmpty { EntryDraft.clear() } else { EntryDraft.save(w) }
             }
             // 切到后台（来电话、锁屏、被系统关掉之前）再存一次草稿
+            .onChange(of: workout) { _, w in petReact(w) }
             .onChange(of: phase) { _, p in
                 if p != .active, isNew, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
             }
             .onAppear {
                 BugLog.add("页面 " + (isNew ? "开始训练" : "修改训练") + "，输入方式 \(inputMode)")
                 prevLock = AppDelegate.lock
+                doneSets = Self.filledSets(workout)
+                prNames = currentPRs(workout)
                 HeartLive.shared.inEntry = true
                 HeartLive.shared.start()      // 连上打开了的心率来源（耳机/手表/手环）
                 if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
@@ -153,6 +163,7 @@ struct EntryView: View {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { hideKeyboard() } }
             }
             .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
+            .sheet(isPresented: $showCoach) { CoachView(current: workout).environmentObject(store) }
             .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
                 PlateSettings(name: m.id).presentationDetents([.medium])
             }
@@ -689,6 +700,33 @@ struct EntryView: View {
                 .overlay(alignment: .leading) { Rectangle().fill(Paper.margin).frame(width: 1.5).padding(.leading, labelW + 6) }
     }
 
+    // MARK: 像素大队长：做完一组 / 破纪录时举铁加油
+    private static func filledSets(_ w: Workout) -> Int {
+        w.exercises.filter { !$0.isCardio }.reduce(0) { $0 + $1.sets.filter { !$0.r.isEmpty }.count }
+    }
+    // 这次里已经超过以前最重的动作（重量和次数都写了才算）
+    private func currentPRs(_ w: Workout) -> Set<String> {
+        var out = Set<String>()
+        for x in w.exercises where !x.isCardio {
+            let top = x.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
+            if top > 0, let b = allBest(x.name), top > b { out.insert(x.name) }
+        }
+        return out
+    }
+    private func petReact(_ w: Workout) {
+        let n = Self.filledSets(w)
+        let prs = currentPRs(w)
+        defer { doneSets = n; prNames = prNames.union(prs) }
+        guard petOn else { return }
+        if let name = prs.subtracting(prNames).first {
+            let top = w.exercises.first { $0.name == name }?.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
+            Haptic.success()
+            PetBus.shared.cheer("新纪录！\(name) \(fmtNum(top))\(WU.s) 🏆", seconds: 4)
+        } else if n > doneSets {
+            PetBus.shared.cheer(n % 5 == 0 ? "已经 \(n) 组了，质量比数量重要" : PetBus.setLines[n % PetBus.setLines.count])
+        }
+    }
+
     // 这个动作以前（今天以前）最重的一次，用来判断新纪录
     private func allBest(_ name: String) -> Double? {
         store.workouts.filter { $0.id != workout.id && $0.date <= workout.date }
@@ -817,6 +855,9 @@ struct EntryView: View {
         }
         store.upsert(workout)
         EntryDraft.clear()
+        // 回到首页：首页卡片上的大队长举铁庆祝打卡
+        let n = workout.setCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { PetBus.shared.cheer(n > 0 ? "打卡成功！今天 \(n) 组 💪" : "打卡成功！", seconds: 4) }
         // 选了健身房：打卡到地球（公开才传，只传当天的）
         if let g = workout.gym {
             GymStore.shared.checkin(workoutID: workout.id, gym: g, parts: workout.parts, date: workout.date)

@@ -43,6 +43,8 @@ struct MeView: View {
                     MeGroup {
                         MeNav { HeartPage() } label: { HeartRow() }
                         MeDivider(inset: 58)
+                        MeCoachRow()
+                        MeDivider(inset: 58)
                         MeNav { ExerciseLibView() } label: {
                             MeLinkLabel(system: "books.vertical.fill", colors: [Color(hex: 0xffb340), Color(hex: 0xff9500)], title: "动作库", sub: "要领和练哪块肌肉")
                         }
