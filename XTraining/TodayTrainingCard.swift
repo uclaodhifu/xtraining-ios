@@ -5,10 +5,13 @@ import SwiftUI
 enum TodayCompare: Equatable {
     case up(Double)       // 最大重量比上次重
     case moreSets(Int)    // 重量一样，组数更多
-    case same             // 完全一样
-    case lower            // 比上次轻（不显示标签）
+    case same             // 持平
+    case down(Double)     // 最大重量比上次轻
     case first            // 以前没练过
 }
+
+// 每一组和上次同一组比
+enum SetTrend { case flat, up, down, pr }
 
 enum TodayTraining {
     static func best(_ sets: [SetRow]) -> Double { sets.map(\.weight).max() ?? 0 }
@@ -18,22 +21,34 @@ enum TodayTraining {
         guard let previous, !previous.isEmpty else { return .first }
         let a = best(today), b = best(previous)
         if a > b + 0.001 { return .up(((a - b) * 10).rounded() / 10) }
-        if a < b - 0.001 { return .lower }
+        if a < b - 0.001 { return .down(((b - a) * 10).rounded() / 10) }
         if today.count > previous.count { return .moreSets(today.count - previous.count) }
-        if today.count < previous.count { return .lower }
         return .same
     }
 
-    // 副标题：部位 · H:mm 开始 · N 分钟（时长算不准就不显示）
-    // startMs：最早的 createdAt（毫秒）；endSec：最晚的 editedAt（秒）
-    static func subtitle(parts: [String], startMs: Double, endSec: Double) -> String {
+    // 每组：比上次同一组重=绿，轻=红；本次最重那组超过上次最好成绩 = PR
+    static func trends(today: [SetRow], previous: [SetRow]?) -> [SetTrend] {
+        guard let previous, !previous.isEmpty else { return today.map { _ in .flat } }
+        var out: [SetTrend] = today.enumerated().map { i, s in
+            guard i < previous.count, s.weight > 0, previous[i].weight > 0 else { return .flat }
+            if s.weight > previous[i].weight + 0.001 { return .up }
+            if s.weight < previous[i].weight - 0.001 { return .down }
+            return .flat
+        }
+        let pb = best(previous)
+        if let i = today.indices.max(by: { today[$0].weight < today[$1].weight }), today[i].weight > pb + 0.001 { out[i] = .pr }
+        return out
+    }
+
+    // 副标题：部位 · H:mm 开始（startMs：最早的 createdAt，毫秒）
+    // 时长：endSec 是最晚的 editedAt（秒），算不准返回 nil
+    static func subtitle(parts: [String], startMs: Double) -> String {
         var out: [String] = []
         if !parts.isEmpty { out.append(parts.joined(separator: " + ")) }
         if startMs > 0 {
             let f = DateFormatter(); f.dateFormat = "H:mm"
             out.append(f.string(from: Date(timeIntervalSince1970: startMs / 1000)) + " 开始")
         }
-        if let m = minutes(startMs: startMs, endSec: endSec) { out.append("\(m) 分钟") }
         return out.joined(separator: " · ")
     }
     static func minutes(startMs: Double, endSec: Double) -> Int? {
@@ -59,8 +74,8 @@ struct TodayTrainingCard: View {
         let id: UUID
         let ex: Exercise
         let workout: Workout
-        let cmp: TodayCompare
-        let pr: Int?   // 破上次纪录的那一组（最重的一组）
+        let cmp: TodayCompare?          // 有氧不比
+        let states: [SetTrend]
     }
 
     private var ws: [Workout] { store.todays.sorted { $0.createdAt < $1.createdAt } }
@@ -68,11 +83,10 @@ struct TodayTrainingCard: View {
     private var items: [Item] {
         ws.flatMap { w in
             w.exercises.filter { !$0.name.isEmpty || !$0.sets.isEmpty }.map { x in
+                if x.isCardio { return Item(id: x.id, ex: x, workout: w, cmp: nil, states: x.sets.map { _ in .flat }) }
                 let prev = store.previousSets(x.name)
-                let cmp: TodayCompare = x.isCardio ? .lower : TodayTraining.compare(today: x.sets, previous: prev)   // 有氧不比
-                var pr: Int? = nil
-                if case .up = cmp, let i = x.sets.indices.max(by: { x.sets[$0].weight < x.sets[$1].weight }) { pr = i }
-                return Item(id: x.id, ex: x, workout: w, cmp: cmp, pr: pr)
+                return Item(id: x.id, ex: x, workout: w, cmp: TodayTraining.compare(today: x.sets, previous: prev),
+                            states: TodayTraining.trends(today: x.sets, previous: prev))
             }
         }
     }
@@ -82,7 +96,8 @@ struct TodayTrainingCard: View {
         let shown = expanded ? all : Array(all.prefix(3))
         VStack(alignment: .leading, spacing: 0) {
             header
-            stats.padding(.vertical, 16)
+            stats.padding(.top, 12).padding(.bottom, 8)
+            legend.padding(.horizontal, 4).padding(.bottom, 8)
             ForEach(shown) { it in
                 Divider()
                 row(it)
@@ -94,109 +109,136 @@ struct TodayTrainingCard: View {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
                 } label: {
                     Text(expanded ? "收起" : "展开全部 \(all.count) 个动作")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity).padding(.top, 12).contentShape(Rectangle())
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.top, 8).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+    }
+
+    private var times: (start: Double, end: Double) {
+        (ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0, ws.map(\.editedAt).max() ?? 0)
     }
 
     private var header: some View {
         let set = Set(ws.flatMap(\.parts))
         let parts = Parts.all.filter { set.contains($0) }
-        let start = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
-        let end = ws.map(\.editedAt).max() ?? 0
-        return HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("今日训练").font(.title3.bold())
-                Text(TodayTraining.subtitle(parts: parts, startMs: start, endSec: end))
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        return HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("今日训练").font(.headline)
+                Text(TodayTraining.subtitle(parts: parts, startMs: times.start))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             Button {
                 Haptic.tap()
                 if let w = ws.max(by: { $0.createdAt < $1.createdAt }) { onOpen(w) }
             } label: {
-                HStack(spacing: 2) {
-                    Text("继续记")
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold))
-                }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Brand.pink)
+                Image(systemName: "plus").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background(Circle().fill(Brand.pink))
             }
             .buttonStyle(PressScale())
+            .accessibilityLabel("继续记")
         }
     }
 
     private var stats: some View {
         let exCount = ws.reduce(0) { $0 + $1.exercises.count }
         let sets = ws.reduce(0) { $0 + $1.setCount }
-        let vol = ws.reduce(0.0) { $0 + $1.volume }
-        return HStack(spacing: 8) {
-            box("\(exCount)", "动作")
-            box("\(sets)", "组")
-            box(Int(vol.rounded()).formatted(.number.grouping(.automatic)), "容量 \(WU.s)")
+        let mins = TodayTraining.minutes(startMs: times.start, endSec: times.end)
+        return HStack(spacing: 0) {
+            stat("\(exCount)", "动作")
+            Divider().frame(height: 40)
+            stat("\(sets)", "组")
+            Divider().frame(height: 40)
+            stat(mins.map(String.init) ?? "—", "分钟")
         }
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.tertiarySystemFill)))
     }
 
-    private func box(_ v: String, _ l: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(v).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+    private func stat(_ v: String, _ l: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(v).font(.system(size: 40, weight: .heavy)).monospacedDigit().tracking(-1.5)
+                .lineLimit(1).minimumScaleFactor(0.5)
                 .contentTransition(.numericText())
-            Text(l).font(.caption).foregroundStyle(.secondary)
+            Text(l).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8).padding(.horizontal, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(.tertiarySystemFill)))
+        .padding(.horizontal, 12)
+    }
+
+    private var legend: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(Trend.up).frame(width: 8, height: 8); Text("比上次重") }
+            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(Trend.down).frame(width: 8, height: 8); Text("比上次轻") }
+            HStack(spacing: 4) { Text("PR").font(.system(size: 10, weight: .heavy)).foregroundStyle(Trend.up); Text("新纪录") }
+        }
+        .font(.system(size: 10)).foregroundStyle(.secondary)
     }
 
     private func row(_ it: Item) -> some View {
         Button { Haptic.tap(); onOpen(it.workout) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Circle().fill(Parts.color(Parts.of(it.ex.name) ?? "")).frame(width: 8, height: 8)
-                    Text(it.ex.name.isEmpty ? "未命名动作" : it.ex.name)
-                        .font(.callout.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                    Spacer(minLength: 8)
-                    badge(it.cmp)
-                }
-                ChipWrap(spacing: 8) {
-                    ForEach(Array(it.ex.sets.enumerated()), id: \.offset) { i, s in
-                        let hi = i == it.pr
-                        Text(TodayTraining.chip(s, cardio: it.ex.isCardio))
-                            .font(.footnote.weight(hi ? .semibold : .regular)).monospacedDigit()
-                            .foregroundStyle(hi ? Color.white : Color.primary)
-                            .padding(.vertical, 4).padding(.horizontal, 8)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(hi ? Brand.pink : Color(.tertiarySystemFill)))
+            HStack(alignment: .top, spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5).fill(Parts.color(Parts.of(it.ex.name) ?? "")).frame(width: 3)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(it.ex.name.isEmpty ? "未命名动作" : it.ex.name)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                        Spacer(minLength: 8)
+                        if let c = it.cmp { badge(c) }
+                    }
+                    ChipWrap(spacing: 4) {
+                        ForEach(Array(it.ex.sets.enumerated()), id: \.offset) { i, s in
+                            chip(TodayTraining.chip(s, cardio: it.ex.isCardio), i < it.states.count ? it.states[i] : .flat)
+                        }
                     }
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
     }
 
+    @ViewBuilder private func chip(_ t: String, _ st: SetTrend) -> some View {
+        let fg: Color = st == .pr ? .white : st == .up ? Trend.up : st == .down ? Trend.down : .primary
+        let bg: Color = st == .pr ? Trend.up : st == .up ? Trend.up.opacity(0.14) : st == .down ? Trend.down.opacity(0.12) : Color(.tertiarySystemFill)
+        HStack(spacing: 2) {
+            Text(t).font(.caption.weight(st == .flat ? .regular : .semibold)).monospacedDigit()
+            if st == .pr { Text("PR").font(.system(size: 9, weight: .heavy)) }
+        }
+        .foregroundStyle(fg)
+        .padding(.vertical, 2).padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(bg))
+    }
+
     @ViewBuilder private func badge(_ c: TodayCompare) -> some View {
         switch c {
-        case .up(let d): tag("↑ \(fmtNum(d))\(WU.s)", accent: true)
-        case .moreSets(let n): tag("多 \(n) 组", accent: false)
-        case .same: tag("和上次一样", accent: false)
-        case .first: tag("第一次", accent: false)
-        case .lower: EmptyView()
+        case .up(let d): tag("↑ \(fmtNum(d))\(WU.s)", Trend.up)
+        case .down(let d): tag("↓ \(fmtNum(d))\(WU.s)", Trend.down)
+        case .moreSets(let n): tag("多 \(n) 组", Trend.up)
+        case .same: tag("持平", nil)
+        case .first: tag("第一次", nil)
         }
     }
 
-    private func tag(_ t: String, accent: Bool) -> some View {
-        Text(t).font(.caption.weight(.semibold))
-            .foregroundStyle(accent ? Brand.pink : Color.secondary)
-            .padding(.vertical, 4).padding(.horizontal, 8)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(accent ? Brand.pink.opacity(0.12) : Color(.tertiarySystemFill)))
+    private func tag(_ t: String, _ c: Color?) -> some View {
+        Text(t).font(.caption2.weight(.bold)).monospacedDigit()
+            .foregroundStyle(c ?? Color.secondary)
+            .padding(.vertical, 2).padding(.horizontal, 6)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(c.map { $0.opacity(0.14) } ?? Color(.tertiarySystemFill)))
     }
+}
+
+// 绿涨红跌：白天用深一点的绿/红，夜间用亮一点的
+enum Trend {
+    static let up = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.19, green: 0.82, blue: 0.35, alpha: 1) : UIColor(red: 0.14, green: 0.54, blue: 0.24, alpha: 1) })
+    static let down = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1, green: 0.41, blue: 0.38, alpha: 1) : UIColor(red: 0.84, green: 0, blue: 0.08, alpha: 1) })
 }
 
 // 小胶囊自动换行

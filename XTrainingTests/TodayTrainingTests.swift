@@ -18,7 +18,7 @@ final class TodayTrainingTests: XCTestCase {
     }
     func testCompareLower() {
         let c = TodayTraining.compare(today: sets([("50", "10")]), previous: sets([("60", "8")]))
-        XCTAssertEqual(c, .lower)
+        XCTAssertEqual(c, .down(10))
     }
     func testCompareFirst() {
         XCTAssertEqual(TodayTraining.compare(today: sets([("20", "10")]), previous: nil), .first)
@@ -40,9 +40,16 @@ final class TodayTrainingTests: XCTestCase {
         XCTAssertNil(TodayTraining.minutes(startMs: start * 1000, endSec: 0))
         XCTAssertEqual(TodayTraining.minutes(startMs: start * 1000, endSec: start + 52 * 60), 52)
         XCTAssertNil(TodayTraining.minutes(startMs: start * 1000, endSec: start + 400 * 60))
-        let sub = TodayTraining.subtitle(parts: ["胸", "肩"], startMs: start * 1000, endSec: 0)
+        let sub = TodayTraining.subtitle(parts: ["胸", "肩"], startMs: start * 1000)
         XCTAssertTrue(sub.hasPrefix("胸 + 肩 · "))
-        XCTAssertFalse(sub.contains("分钟"))
+        XCTAssertTrue(sub.hasSuffix("开始"))
+    }
+    func testSetTrends() {
+        let t = TodayTraining.trends(today: sets([("30", "10"), ("32.5", "8"), ("35", "6")]), previous: sets([("30", "10"), ("30", "8"), ("32.5", "6")]))
+        XCTAssertEqual(t, [.flat, .up, .pr])
+        let d = TodayTraining.trends(today: sets([("60", "10"), ("55", "9")]), previous: sets([("60", "10"), ("60", "9")]))
+        XCTAssertEqual(d, [.flat, .down])
+        XCTAssertEqual(TodayTraining.trends(today: sets([("20", "10")]), previous: nil), [.flat])
     }
     func testChipText() {
         XCTAssertEqual(TodayTraining.chip(SetRow(w: "", r: "12"), cardio: false), "0×12")
