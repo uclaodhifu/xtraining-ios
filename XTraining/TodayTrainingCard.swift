@@ -173,9 +173,9 @@ struct TodayTrainingCard: View {
 
     private var legend: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(Trend.up).frame(width: 8, height: 8); Text("比上次重") }
-            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(Trend.down).frame(width: 8, height: 8); Text("比上次轻") }
-            HStack(spacing: 4) { Text("PR").font(.system(size: 10, weight: .heavy)).foregroundStyle(Trend.up); Text("新纪录") }
+            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(TrendColor.up).frame(width: 8, height: 8); Text("比上次重") }
+            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(TrendColor.down).frame(width: 8, height: 8); Text("比上次轻") }
+            HStack(spacing: 4) { Text("PR").font(.system(size: 10, weight: .heavy)).foregroundStyle(TrendColor.up); Text("新纪录") }
         }
         .font(.system(size: 10)).foregroundStyle(.secondary)
     }
@@ -205,8 +205,8 @@ struct TodayTrainingCard: View {
     }
 
     @ViewBuilder private func chip(_ t: String, _ st: SetTrend) -> some View {
-        let fg: Color = st == .pr ? .white : st == .up ? Trend.up : st == .down ? Trend.down : .primary
-        let bg: Color = st == .pr ? Trend.up : st == .up ? Trend.up.opacity(0.14) : st == .down ? Trend.down.opacity(0.12) : Color(.tertiarySystemFill)
+        let fg: Color = st == .pr ? .white : st == .up ? TrendColor.up : st == .down ? TrendColor.down : .primary
+        let bg: Color = st == .pr ? TrendColor.up : st == .up ? TrendColor.up.opacity(0.14) : st == .down ? TrendColor.down.opacity(0.12) : Color(.tertiarySystemFill)
         HStack(spacing: 2) {
             Text(t).font(.caption.weight(st == .flat ? .regular : .semibold)).monospacedDigit()
             if st == .pr { Text("PR").font(.system(size: 9, weight: .heavy)) }
@@ -218,9 +218,9 @@ struct TodayTrainingCard: View {
 
     @ViewBuilder private func badge(_ c: TodayCompare) -> some View {
         switch c {
-        case .up(let d): tag("↑ \(fmtNum(d))\(WU.s)", Trend.up)
-        case .down(let d): tag("↓ \(fmtNum(d))\(WU.s)", Trend.down)
-        case .moreSets(let n): tag("多 \(n) 组", Trend.up)
+        case .up(let d): tag("↑ \(fmtNum(d))\(WU.s)", TrendColor.up)
+        case .down(let d): tag("↓ \(fmtNum(d))\(WU.s)", TrendColor.down)
+        case .moreSets(let n): tag("多 \(n) 组", TrendColor.up)
         case .same: tag("持平", nil)
         case .first: tag("第一次", nil)
         }
@@ -236,7 +236,7 @@ struct TodayTrainingCard: View {
 }
 
 // 绿涨红跌：白天用深一点的绿/红，夜间用亮一点的
-enum Trend {
+enum TrendColor {
     static let up = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.19, green: 0.82, blue: 0.35, alpha: 1) : UIColor(red: 0.14, green: 0.54, blue: 0.24, alpha: 1) })
     static let down = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1, green: 0.41, blue: 0.38, alpha: 1) : UIColor(red: 0.84, green: 0, blue: 0.08, alpha: 1) })
 }
