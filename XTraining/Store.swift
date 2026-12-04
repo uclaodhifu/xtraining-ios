@@ -107,7 +107,7 @@ final class Store: ObservableObject {
     func previousSets(_ name: String, before day: String = Day.today) -> [SetRow]? {
         Store.previousSets(name, in: workouts, before: day)
     }
-    static func previousSets(_ name: String, in workouts: [Workout], before day: String) -> [SetRow]? {
+    nonisolated static func previousSets(_ name: String, in workouts: [Workout], before day: String) -> [SetRow]? {
         let ws = workouts.filter { $0.date < day }.sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
         for w in ws { if let x = w.exercises.first(where: { $0.name == name }), !x.sets.isEmpty { return x.sets } }
         return nil
