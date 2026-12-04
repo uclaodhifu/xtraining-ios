@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - 大队长知识包：coach-kb.json（480 条切片）+ 本机 BM25 检索
+// MARK: - 大队长知识包：coach-kb.json（v4.0：536 条切片）+ 本机 BM25 检索
 // 移植自 steve-coach-client.js：分词（英文单词 + 中文单字和相邻两字）、BM25(k1=1.5, b=0.75)、同标题最多取 2 条
 
 struct CoachChunk: Decodable {
