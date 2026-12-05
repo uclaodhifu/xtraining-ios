@@ -230,17 +230,21 @@ struct GymDouyinCard: View {
         }
     }
 
+    // 抖音主页地址：有 sec_uid 用官方网页主页（装了抖音会被通用链接直接拉起 App），否则用分享短链
+    static func profileURL(dy: String, dyu: String?) -> URL? {
+        if let u = dyu?.trimmingCharacters(in: .whitespacesAndNewlines), u.hasPrefix("MS4w"),
+           let enc = u.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) {
+            return URL(string: "https://www.douyin.com/user/\(enc)")
+        }
+        return URL(string: dy.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     private func openDouyin() {
         Haptic.tap()
-        if let dyu = g.dyu?.trimmingCharacters(in: .whitespacesAndNewlines), !dyu.isEmpty,
-           let enc = dyu.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-           let appURL = URL(string: "snssdk1128://user/profile/\(enc)"),
-           UIApplication.shared.canOpenURL(appURL) {
-            UIApplication.shared.open(appURL)
-            return
-        }
-        if let webURL = URL(string: dy) {
-            UIApplication.shared.open(webURL)
+        guard let url = Self.profileURL(dy: dy, dyu: g.dyu) else { return }
+        let web = URL(string: dy.trimmingCharacters(in: .whitespacesAndNewlines))
+        UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { ok in
+            if !ok, let web { UIApplication.shared.open(web) }
         }
     }
 }
