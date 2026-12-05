@@ -34,6 +34,7 @@ struct HomeView: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                     CoachHomeCard().rise(3)
+                    GlobeHomeCard().rise(3)
                     RaceAlert().rise(3)
                     DataWall { showWeight = true }.rise(4)
                     historySection.rise(5)
@@ -66,7 +67,6 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             Spacer()
-            GlobeButton(size: 38)
             AvatarView(size: 38)
             Button { Haptic.tap(.medium); editing = newWorkout(chosen.wrappedValue) } label: {
                 Image(systemName: "plus").font(.title3.bold()).foregroundStyle(Brand.ink)
