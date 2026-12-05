@@ -123,6 +123,20 @@ struct CoachError: LocalizedError {
 }
 
 enum CoachClient {
+    private static func sourceSuffix(for hit: CoachHit) -> String {
+        guard let src = hit.source else { return "" }
+        if let cite = src.citation, !cite.isEmpty {
+            return "（出处：\(cite)）"
+        }
+        if src.kind == "douyin", let date = src.date, !date.isEmpty {
+            return "（出处：抖音视频 \(date)）"
+        }
+        if let url = src.url, !url.isEmpty {
+            return "（出处：\(url)）"
+        }
+        return ""
+    }
+
     static func systemPrompt(mode: CoachMode, profile: [(String, String)], hits: [CoachHit]) -> String {
         let kb = CoachKB.shared
         kb.load()
@@ -130,14 +144,14 @@ enum CoachClient {
             "在 X Training App 里，用户叫你「大队长」，你也以「大队长」自称（对外称呼自己是大队长，不主动提英文名）。",
             kb.corePrompt,
             "\n" + mode.prompt,
-            "\n【回答格式】这是手机聊天界面：先给结论，再分点讲，整体控制在 400 字内；可以用 **加粗**，不要用表格和多级标题。",
+            "\n【回答格式】这是手机聊天界面：先给结论，再分点讲，整体控制在 400 字内；可以用 **加粗**，不要用表格和多级标题。引用论文只能用参考里给出的出处，不得自己编造论文名或数据。",
         ]
         let filled = profile.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if !filled.isEmpty {
             parts.append("\n【当前用户训练档案（来自 X Training 真实记录，请结合这些数据回答，数据不够就直说）】\n" + filled.map { "- \($0.0): \($0.1)" }.joined(separator: "\n"))
         }
         if !hits.isEmpty {
-            parts.append("\n【按需检索到的核心卡片、原话与顶刊依据】\n" + hits.enumerated().map { "[参考 \($0.offset + 1)] \($0.element.title)：\n\($0.element.text)" }.joined(separator: "\n\n"))
+            parts.append("\n【按需检索到的核心卡片、原话与顶刊依据】\n" + hits.enumerated().map { "[参考 \($0.offset + 1)] \($0.element.title)\(sourceSuffix(for: $0.element))：\n\($0.element.text)" }.joined(separator: "\n\n"))
         }
         return parts.joined(separator: "\n")
     }

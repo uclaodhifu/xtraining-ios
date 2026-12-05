@@ -1,0 +1,110 @@
+{
+  "p_2023-2026-hypertrophy-meta-analyses_1": {
+    "tags": ["容量", "周容量", "频率", "协同肌", "边际递减", "增肌"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1007/s40279-025-02344-w",
+      "citation": "Pelland et al. Sports Med. 2026;56(2):481-505",
+      "date": "2025-12"
+    }
+  },
+  "p_2023-2026-hypertrophy-meta-analyses_2": {
+    "tags": ["RIR", "力竭", "RPE", "余力", "增肌", "力量"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1007/s40279-024-02069-2",
+      "citation": "Robinson et al. Sports Med. 2024;54(9):2209-2231",
+      "date": "2024-07"
+    }
+  },
+  "p_2023-2026-hypertrophy-meta-analyses_3": {
+    "tags": ["拉长位", "局部程", "ROM", "动作幅度", "全行程", "增肌"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.47206/ijsc.v3i1.182",
+      "citation": "Wolf et al. Int J Strength Cond. 2023;3(1)",
+      "date": "2023-03"
+    }
+  },
+  "p_2023-2026-hypertrophy-meta-analyses_4": {
+    "tags": ["组间休息", "休息时间", "增肌", "机械张力"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.3389/fspor.2024.1429789",
+      "citation": "Singer et al. Front Sports Act Living. 2024;6:1429789",
+      "date": "2024-08"
+    }
+  },
+  "p_2023-2026-hypertrophy-meta-analyses_5": {
+    "tags": ["负荷区间", "RM", "大重量", "小重量", "机械张力", "增肌"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1519/jsc.0000000000002200",
+      "citation": "Schoenfeld et al. J Strength Cond Res. 2017;31(12):3508-3523",
+      "date": "2017-12"
+    }
+  },
+  "p_2023-2026-nutrition-recovery-biomechanics-papers_1": {
+    "tags": ["自由重量", "固定器械", "杠铃", "增肌", "专项性"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1186/s13102-023-00713-4",
+      "citation": "Haugen et al. BMC Sports Sci Med Rehabil. 2023;15(1)",
+      "date": "2023-08"
+    }
+  },
+  "p_2023-2026-nutrition-recovery-biomechanics-papers_2": {
+    "tags": ["蛋白质", "单餐吸收", "乳清", "酪蛋白", "合成代谢", "补剂"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1016/j.xcrm.2023.101324",
+      "citation": "Trommelen et al. Cell Rep Med. 2023;4(12):101324",
+      "date": "2023-12"
+    }
+  },
+  "p_2023-2026-nutrition-recovery-biomechanics-papers_3": {
+    "tags": ["热量盈余", "增肌", "体脂", "饮食", "干净增肌"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1186/s40798-023-00651-y",
+      "citation": "Helms et al. Sports Med Open. 2023;9(1)",
+      "date": "2023-11"
+    }
+  },
+  "p_2023-2026-nutrition-recovery-biomechanics-papers_4": {
+    "tags": ["减载周", "停训", "恢复", "疲劳", "Deload"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.7717/peerj.16777",
+      "citation": "Coleman et al. PeerJ. 2024;12:e16777",
+      "date": "2024-01"
+    }
+  },
+  "p_2023-2026-nutrition-recovery-biomechanics-papers_5": {
+    "tags": ["递减组", "超级组", "省时", "增肌", "容量"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1186/s40798-023-00620-5",
+      "citation": "Sødal et al. Sports Med Open. 2023;9(1)",
+      "date": "2023-07"
+    }
+  },
+  "p_2023-2026-nutrition-recovery-biomechanics-papers_6": {
+    "tags": ["肌腱", "关节", "重负荷慢速", "无痛训练", "结缔组织"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1007/s40279-022-01695-y",
+      "citation": "Lazarczuk et al. Sports Med. 2022;52(10):2405-2429",
+      "date": "2022-06"
+    }
+  },
+  "p_2023-2026-nutrition-recovery-biomechanics-papers_7": {
+    "tags": ["睡眠", "熬夜", "恢复", "睾酮", "减脂"],
+    "source": {
+      "kind": "doi",
+      "url": "https://doi.org/10.1016/j.jsams.2018.01.012",
+      "citation": "Knowles et al. J Sci Med Sport. 2018;21(9):959-968",
+      "date": "2018-09"
+    }
+  }
+}

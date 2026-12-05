@@ -11,8 +11,8 @@ final class CoachTests: XCTestCase {
     func testKnowledgeBaseLoadsAndSearches() {
         let kb = CoachKB.shared
         let hits = kb.search("每周训练容量 组数", topK: 5)
-        XCTAssertEqual(kb.version, "5.0.0")
-        XCTAssertEqual(kb.chunkCount, 770)
+        XCTAssertEqual(kb.version, "6.0.0")
+        XCTAssertEqual(kb.chunkCount, 971)
         XCTAssertFalse(kb.corePrompt.isEmpty, "coach-kb.json 没打进 App")
         XCTAssertLessThan(kb.corePrompt.count, 2000, "v5.0 常驻 corePrompt 应保持精简")
         XCTAssertFalse(hits.isEmpty)
