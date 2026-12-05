@@ -107,4 +107,14 @@ final class GlobeGymDouyinTests: XCTestCase {
         XCTAssertEqual(GymDouyinCard.subtitle(dyn: "@铁馆健身望京", dyf: 999), "@铁馆健身望京 · 999 粉丝")
         XCTAssertEqual(GymDouyinCard.subtitle(dyn: "铁馆健身望京", dyf: nil), "@铁馆健身望京")
     }
+
+    func testDouyinProfileURL() {
+        let sec = "MS4wLjABAAAAIIN_C1oBl6DohXRwXMq1DQ"
+        XCTAssertEqual(GymDouyinCard.profileURL(dy: "https://v.douyin.com/abc/", dyu: sec)?.absoluteString,
+                       "https://www.douyin.com/user/\(sec)")
+        XCTAssertEqual(GymDouyinCard.profileURL(dy: "https://v.douyin.com/abc/", dyu: nil)?.absoluteString,
+                       "https://v.douyin.com/abc/")
+        XCTAssertEqual(GymDouyinCard.profileURL(dy: " https://v.douyin.com/abc/ ", dyu: "123456")?.absoluteString,
+                       "https://v.douyin.com/abc/")
+    }
 }
