@@ -30,6 +30,9 @@ struct GymPage: View {
                         stat("\(g.week)", "本周")
                         stat(g.top.first ?? "—", "最常练")
                     }
+                    if let dy = g.dy?.trimmingCharacters(in: .whitespacesAndNewlines), !dy.isEmpty {
+                        GymDouyinCard(g: g, dy: dy)
+                    }
                     GymLocationBox(g: g)
                     card("最近在这练的人", note: "只显示公开的") {
                         if g.recent.isEmpty {
@@ -160,6 +163,85 @@ struct GymPage: View {
             gs.checkin(workoutID: "gym-" + Day.today, gym: g.ref, parts: [], date: Day.today)
         }
         show("已打卡 ✓")
+    }
+}
+
+// 健身房关联的抖音主页（只有后台填了 dy 才显示）
+struct GymDouyinCard: View {
+    var g: GymInfo
+    var dy: String
+
+    static func formatFollowers(_ count: Int) -> String {
+        if count >= 10_000 {
+            return String(format: "%.1f 万", Double(count) / 10_000.0)
+        }
+        return "\(max(0, count))"
+    }
+
+    static func subtitle(dyn: String?, dyf: Int?) -> String {
+        let raw = (dyn ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = raw.hasPrefix("@") ? String(raw.dropFirst()) : raw
+        guard !name.isEmpty else { return "点开看看" }
+        if let dyf, dyf > 0 {
+            return "@\(name) · \(formatFollowers(dyf)) 粉丝"
+        }
+        return "@\(name)"
+    }
+
+    var body: some View {
+        Button { openDouyin() } label: {
+            HStack(spacing: 12) {
+                avatar
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("抖音主页").font(.subheadline.bold()).foregroundStyle(.primary)
+                    Text(Self.subtitle(dyn: g.dyn, dyf: g.dyf))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 3) {
+                    Text("打开")
+                    Image(systemName: "chevron.right").font(.caption2.bold())
+                }
+                .font(.subheadline.bold())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(Capsule().fill(Brand.pink))
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel("抖音主页")
+    }
+
+    @ViewBuilder private var avatar: some View {
+        let fallback = GymAvatar(url: g.cover, seed: g.id, size: 40)
+        if let dya = g.dya?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !dya.isEmpty,
+           let u = URL(string: GymAPI.img(dya)) {
+            AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.2))) { ph in
+                if let img = ph.image { img.resizable().scaledToFill() } else { fallback }
+            }
+            .frame(width: 40, height: 40)
+            .clipShape(Circle())
+        } else {
+            fallback
+        }
+    }
+
+    private func openDouyin() {
+        Haptic.tap()
+        if let dyu = g.dyu?.trimmingCharacters(in: .whitespacesAndNewlines), !dyu.isEmpty,
+           let enc = dyu.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+           let appURL = URL(string: "snssdk1128://user/profile/\(enc)"),
+           UIApplication.shared.canOpenURL(appURL) {
+            UIApplication.shared.open(appURL)
+            return
+        }
+        if let webURL = URL(string: dy) {
+            UIApplication.shared.open(webURL)
+        }
     }
 }
 

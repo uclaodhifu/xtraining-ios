@@ -836,7 +836,63 @@ struct Stars: View {
     }
 }
 
-// MARK: - 首页右上角的小地球按钮（慢慢转，常去的健身房有新打卡亮小红点）
+// MARK: - 首页「打卡地球」横条（样式与 CoachHomeCard 保持一致）
+struct GlobeHomeCard: View {
+    @ObservedObject private var gs = GymStore.shared
+    @State private var show = false
+
+    static func subtitle(world: GymWorld?, hasLastGym: Bool, myGymWeek: Int) -> String {
+        guard let world else { return "看看大家在哪练" }
+        guard hasLastGym else { return "本周 \(world.weekPeople) 人打卡 · 去看看谁在练" }
+        return "本周 \(world.weekPeople) 人打卡 · 我的健身房 \(myGymWeek) 人"
+    }
+
+    var body: some View {
+        Button { Haptic.tap(); show = true } label: {
+            HStack(spacing: 12) {
+                TimelineView(.animation(minimumInterval: 1 / 15, paused: Motion.calm)) { tl in
+                    let spin = Motion.calm ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 8
+                    GlobeBall(
+                        proj: GlobeProj(lon0: 112 - spin, lat0: 25, r: 26, c: CGPoint(x: 26, y: 26)),
+                        dots: (gs.world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) },
+                        small: true
+                    )
+                }
+                .frame(width: 52, height: 52)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                .shadow(color: Color(hex: 0x8134af).opacity(0.45), radius: 6)
+                .overlay(alignment: .topTrailing) {
+                    if gs.hasNew {
+                        Circle().fill(Color.red).frame(width: 11, height: 11)
+                            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                            .offset(x: 1, y: -1)
+                    }
+                }
+                .frame(width: 56, height: 56)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("打卡地球").font(.headline).foregroundStyle(.primary)
+                    Text(Self.subtitle(world: gs.world, hasLastGym: gs.lastGym != nil, myGymWeek: gs.myGymWeek))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "globe.asia.australia.fill")
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Brand.pink)
+                    .frame(width: 36, height: 36).background(Circle().fill(Brand.pink.opacity(0.12)))
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+            .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel("打卡地球")
+        .fullScreenCover(isPresented: $show) { GlobeScreen() }
+        .task { await gs.refresh() }
+    }
+}
+
+// MARK: - 首页右上角的小地球按钮（保留兼容）
 struct GlobeButton: View {
     @ObservedObject private var gs = GymStore.shared
     @State private var show = false

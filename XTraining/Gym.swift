@@ -48,6 +48,11 @@ struct GymInfo: Codable, Hashable, Identifiable {
     var photos: [String]
     var pending: [GymPending]
     var recent: [GymPerson]
+    var dy: String? = nil
+    var dyu: String? = nil
+    var dyn: String? = nil
+    var dya: String? = nil
+    var dyf: Int? = nil
     var ref: GymRef { GymRef(id: id, name: name, city: city, lat: lat, lon: lon) }
     func count(_ range: Int) -> Int { range == 0 ? week : range == 1 ? month : total }
 }
