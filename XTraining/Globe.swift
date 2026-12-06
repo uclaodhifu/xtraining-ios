@@ -584,6 +584,11 @@ struct GlobeScreen: View {
                 await gs.refresh()
                 gs.seenCount = max(1, gs.myGymWeek)
             }
+            .onChange(of: gs.blockedUIDs) { _, blocked in
+                if let pk = person, blocked.contains(pk.person.uid) {
+                    withAnimation(.snappy) { person = nil }
+                }
+            }
         }
         .preferredColorScheme(.dark)
     }
@@ -706,8 +711,9 @@ struct GlobeScreen: View {
         VStack(spacing: 1) {
             if figure {
                 Text("\(g.count(range))").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color(hex: 0xffd1e6))
-                // 站的是最近在这打卡的人自己选的小人，人多的地方站 2~3 个
-                let people = Array(g.recent.prefix(g.count(range) >= 6 ? 3 : g.count(range) >= 3 ? 2 : 1))
+                // 站的是最近在这打卡的人自己选的小人，人多的地方站 2~3 个（过滤已屏蔽用户）
+                let visible = g.recent.filter { !gs.isBlocked($0.uid) }
+                let people = Array(visible.prefix(g.count(range) >= 6 ? 3 : g.count(range) >= 3 ? 2 : 1))
                 HStack(spacing: -8) {
                     ForEach(Array(people.enumerated()), id: \.offset) { i, p in
                         Lifter(kind: .of(p.parts.first ?? g.top.first), char: p.uid == gs.uid ? .mine : .from(p.a), t: t + Double(i) * 0.7, size: 34, photo: av.face(p, me: gs.uid))
@@ -735,7 +741,7 @@ struct GlobeScreen: View {
         let top = c.gyms.max { ($0.count(range), $0.checkins) < ($1.count(range), $1.checkins) } ?? c.gyms[0]
         let ppl = c.gyms.reduce(0) { $0 + $1.count(range) }
         var seen = Set<String>()
-        let people = c.gyms.flatMap { g in g.recent.map { (g, $0) } }.sorted { $0.1.t > $1.1.t }.filter { seen.insert($0.1.uid).inserted }.prefix(3)
+        let people = c.gyms.flatMap { g in g.recent.filter { !gs.isBlocked($0.uid) }.map { (g, $0) } }.sorted { $0.1.t > $1.1.t }.filter { seen.insert($0.1.uid).inserted }.prefix(3)
         let cities = Array(Set(c.gyms.map { GlobeCities.short($0) }).filter { !$0.isEmpty }).sorted()
         return VStack(spacing: 2) {
             if ppl > 0 && !people.isEmpty {

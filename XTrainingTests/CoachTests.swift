@@ -1,7 +1,7 @@
 import XCTest
 @testable import XTraining
 
-// 大队长：分词、BM25 检索、知识包能读到
+// 大队长：分词、BM25 检索、原创循证知识包读取
 final class CoachTests: XCTestCase {
     func testTokenizeChineseBigramsAndEnglish() {
         let t = CoachKB.tokenize("卧推 RPE8")
@@ -11,16 +11,14 @@ final class CoachTests: XCTestCase {
     func testKnowledgeBaseLoadsAndSearches() {
         let kb = CoachKB.shared
         let hits = kb.search("每周训练容量 组数", topK: 5)
-        XCTAssertEqual(kb.version, "6.0.0")
-        XCTAssertEqual(kb.chunkCount, 971)
-        XCTAssertFalse(kb.corePrompt.isEmpty, "coach-kb.json 没打进 App")
-        XCTAssertLessThan(kb.corePrompt.count, 2000, "v5.0 常驻 corePrompt 应保持精简")
+        XCTAssertEqual(kb.version, "7.0.0")
+        XCTAssertEqual(kb.chunkCount, 80)
+        XCTAssertFalse(kb.corePrompt.isEmpty, "coach-kb.json 未加载成功")
+        XCTAssertLessThan(kb.corePrompt.count, 2000)
         XCTAssertFalse(hits.isEmpty)
         XCTAssertLessThanOrEqual(hits.count, 5)
-        // v5.0 同标题去重（每个标题最多 1 条）
         let titles = Dictionary(grouping: hits, by: \.title)
         XCTAssertTrue(titles.values.allSatisfy { $0.count == 1 })
-        // 容量问题应命中顶刊或核心卡片
         XCTAssertTrue(hits.contains { $0.type == "paper" })
         XCTAssertTrue(hits.contains { $0.type == "core" })
     }

@@ -14,7 +14,11 @@ targets:
   XTraining:
     type: application
     platform: iOS
-    sources: [XTraining, Shared]
+    sources:
+      - path: XTraining
+        excludes:
+          - Coach/coach-kb.json
+      - Shared
     dependencies:
       - target: XTrainingWidgets
     scheme:
@@ -89,7 +93,10 @@ targets:
   XTrainingTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [XTrainingTests]
+    sources:
+      - XTrainingTests
+      - path: XTraining/Coach/coach-kb.json
+        buildPhase: resources
     dependencies:
       - target: XTraining
     settings:
@@ -98,3 +105,25 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
+  XTrainingUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [XTrainingUITests]
+    dependencies:
+      - target: XTraining
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        TEST_TARGET_NAME: XTraining
+schemes:
+  XTrainingUITests:
+    build:
+      targets:
+        XTraining: all
+        XTrainingUITests: [test]
+    test:
+      targets:
+        - XTrainingUITests

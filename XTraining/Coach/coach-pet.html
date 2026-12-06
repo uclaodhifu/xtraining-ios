@@ -6,49 +6,39 @@ html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100%;h
 body{display:flex;align-items:flex-end;justify-content:center}
 </style></head>
 <body>
-<steve-pet id="p" mode="inline" size="sm" state="idle" autonomy="on"></steve-pet>
+<coach-pet id="p" mode="inline" size="sm" state="idle" autonomy="on"></coach-pet>
 <script>
 /**
- * <steve-pet> — Steve 张 (WOLF'S DEN) 像素桌面陪伴宠物 Web Component
- * 零外部依赖，纯 HTML / CSS / SVG / JS，支持原生 HTML、React、Vue、Next.js、UniApp WebView、Electron。
+ * <coach-pet> — X Training 像素陪练 Web Component
+ * 零外部依赖，纯 HTML / CSS / SVG / JS。
  *
  * 属性：
  *   mode="inline|floating"   显示模式（默认 inline）
- *   size="sm|md|lg|xl"       尺寸预设（默认 md，亦支持 CSS 变量 --steve-pet-size）
- *   state="idle|walking|thinking|speaking|lifting|sleeping" 初始状态（默认 idle）
+ *   size="sm|md|lg|xl"       尺寸预设（默认 md，亦支持 CSS 变量 --coach-pet-size）
+ *   state="idle|walking|thinking|speaking|lifting|flexing|jumping|lying|sleeping"
  *   autonomy="on|off"        是否开启自主眨眼、张望、巡逻踱步（默认 on）
  *   greeting="..."           挂载后自动弹出的初始台词（可选）
- *
- * 公开方法：
- *   el.setState(state)       切换状态（支持 flexing 作为 lifting 别名）
- *   el.getState()            获取当前状态
- *   el.say(text, duration)   弹出复古终端气泡台词（duration=0 时常驻）
- *   el.hideBubble()          隐藏气泡
- *   el.poke(customText?)     戳一戳互动：举铁炫技 2~3 次并弹出 Steve 金句
- *   el.togglePump()          切换持续泵感举铁模式
  */
 (function (globalScope) {
   'use strict';
 
   const DEFAULT_QUOTES = [
-    '无痛训练第一要位！',
-    '被车撞也酸痛，长肌肉吗？',
-    '少一点神话，多一点科学！',
-    '杠铃不是树上长出来的！',
-    '忘记拉伸了',
-    '不因流量放弃科学，也不因论文放弃思考。',
-    '没有绝对最好的动作，先看你的身体结构。',
-    '训练不是受苦竞赛，能持续输出才算数。',
-    '离心比向心重要？别神话单一环节。',
-    '核心不是硬憋，是内外稳定和抗旋。',
-    '感觉对了但没进步？先看渐进超负荷。',
-    '别拿个例当规律，先给概念下定义。',
+    '再来一组！',
+    '稳住核心',
+    '控制离心，别甩',
+    '动作质量第一',
+    '喝口水，准备下一组',
+    '呼吸节奏稳住',
+    '无痛训练永远第一',
+    '专注目标肌群发力',
+    '一步步来，渐进超负荷',
+    '状态不错，继续保持',
   ];
 
   const WAKE_QUOTES = [
-    '谁叫我？忘记拉伸了……',
-    '刚眯一会儿，无痛训练第一要位！',
-    '醒了醒了，今天练推还是练拉？',
+    '醒了醒了，下一组走起！',
+    '刚歇一会儿，继续练！',
+    '准备好了，今天练哪块？',
   ];
 
   const STATE_LABELS = {
@@ -90,14 +80,14 @@ body{display:flex;align-items:flex-end;justify-content:center}
     return `
       <style>
         :host {
-          --steve-pet-size: 116px;
-          --steve-purple: #8b6fa8;
-          --steve-gold: #facc15;
-          --steve-green: #22c55e;
-          --steve-bubble-bg: #14161f;
-          --steve-bubble-border: #3a3e54;
-          --steve-bubble-text: #f3f4f8;
-          --steve-accent-glow: rgba(139, 111, 168, 0.34);
+          --coach-pet-size: 116px;
+          --coach-brand: #dd2a7b;
+          --coach-gold: #facc15;
+          --coach-green: #22c55e;
+          --coach-bubble-bg: #14161f;
+          --coach-bubble-border: #3a3e54;
+          --coach-bubble-text: #f3f4f8;
+          --coach-accent-glow: rgba(221, 42, 123, 0.34);
           display: inline-block;
           position: relative;
           user-select: none;
@@ -125,7 +115,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
         }
 
         :host([mode="inline"]) .pet-root {
-          min-width: calc(var(--steve-pet-size) + 44px);
+          min-width: calc(var(--coach-pet-size) + 44px);
           padding-top: 4px;
         }
 
@@ -148,16 +138,16 @@ body{display:flex;align-items:flex-end;justify-content:center}
           max-width: 248px;
           width: max-content;
           padding: 8px 12px;
-          background: var(--steve-bubble-bg);
-          color: var(--steve-bubble-text);
+          background: var(--coach-bubble-bg);
+          color: var(--coach-bubble-text);
           font-size: 12.5px;
           font-weight: 600;
           letter-spacing: 0.01em;
-          border: 2px solid var(--steve-bubble-border);
+          border: 2px solid var(--coach-bubble-border);
           border-radius: 8px;
           box-shadow:
             0 6px 20px rgba(0, 0, 0, 0.45),
-            0 0 0 1px rgba(139, 111, 168, 0.22),
+            0 0 0 1px rgba(221, 42, 123, 0.22),
             inset 0 1px 0 rgba(255, 255, 255, 0.06);
           opacity: 0;
           pointer-events: none;
@@ -191,7 +181,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
           transform: translateX(-50%);
           border-width: 7px 6px 0 6px;
           border-style: solid;
-          border-color: var(--steve-bubble-border) transparent transparent transparent;
+          border-color: var(--coach-bubble-border) transparent transparent transparent;
         }
 
         .bubble::after {
@@ -202,7 +192,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
           transform: translateX(-50%);
           border-width: 5px 4px 0 4px;
           border-style: solid;
-          border-color: var(--steve-bubble-bg) transparent transparent transparent;
+          border-color: var(--coach-bubble-bg) transparent transparent transparent;
         }
 
         :host([mode="floating"]) .bubble::before,
@@ -218,7 +208,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
 
         .bubble-prefix {
           display: inline-block;
-          color: var(--steve-gold);
+          color: var(--coach-gold);
           margin-right: 5px;
           font-weight: 800;
         }
@@ -226,8 +216,8 @@ body{display:flex;align-items:flex-end;justify-content:center}
         /* 宠物舞台与巡逻平移容器 */
         .stage {
           position: relative;
-          width: var(--steve-pet-size);
-          height: var(--steve-pet-size);
+          width: var(--coach-pet-size);
+          height: var(--coach-pet-size);
           display: flex;
           align-items: flex-end;
           justify-content: center;
@@ -236,7 +226,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
         }
 
         .stage:hover {
-          filter: drop-shadow(0 6px 14px var(--steve-accent-glow));
+          filter: drop-shadow(0 6px 14px var(--coach-accent-glow));
         }
 
         .stage:hover .hover-spring {
@@ -272,7 +262,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
           transform: scaleX(-1);
         }
 
-        svg.steve-svg {
+        svg.coach-svg {
           width: 100%;
           height: 100%;
           overflow: visible;
@@ -292,7 +282,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
           padding: 2px 8px;
           border-radius: 999px;
           background: rgba(16, 18, 26, 0.9);
-          border: 1px solid rgba(139, 111, 168, 0.45);
+          border: 1px solid rgba(221, 42, 123, 0.45);
           color: #d8dce8;
           font-size: 10px;
           font-weight: 600;
@@ -317,13 +307,13 @@ body{display:flex;align-items:flex-end;justify-content:center}
           width: 6px;
           height: 6px;
           border-radius: 50%;
-          background: var(--steve-green);
-          box-shadow: 0 0 6px var(--steve-green);
+          background: var(--coach-green);
+          box-shadow: 0 0 6px var(--coach-green);
         }
 
         .pet-root[data-state="thinking"] .pill-dot {
-          background: var(--steve-gold);
-          box-shadow: 0 0 6px var(--steve-gold);
+          background: var(--coach-gold);
+          box-shadow: 0 0 6px var(--coach-gold);
         }
 
         .pet-root[data-state="lifting"] .pill-dot {
@@ -489,319 +479,319 @@ body{display:flex;align-items:flex-end;justify-content:center}
           display: inline;
         }
 
-        /* ================= 关键帧动画（Claude Pet 弹性压扁拉伸灵魂） ================= */
+        /* ================= 关键帧动画 ================= */
 
         /* 1. 待机轻呼吸 squash & stretch */
         .pet-root[data-state="idle"] .body-rig {
-          animation: steve-idle-breathe 2.4s ease-in-out infinite;
+          animation: coach-idle-breathe 2.4s ease-in-out infinite;
         }
         .pet-root[data-state="idle"] .pet-shadow {
-          animation: steve-idle-shadow 2.4s ease-in-out infinite;
+          animation: coach-idle-shadow 2.4s ease-in-out infinite;
         }
 
-        @keyframes steve-idle-breathe {
+        @keyframes coach-idle-breathe {
           0%, 100% { transform: scale(1, 1) translateY(0); }
           50% { transform: scale(1.04, 0.96) translateY(0.4px); }
         }
-        @keyframes steve-idle-shadow {
+        @keyframes coach-idle-shadow {
           0%, 100% { transform: scaleX(1); opacity: 0.9; }
           50% { transform: scaleX(1.06); opacity: 1; }
         }
 
         /* 2. 巡逻踱步（可爱两步跳走） */
         .pet-root[data-state="walking"] .body-rig {
-          animation: steve-walk-hop 0.34s ease-in-out infinite;
+          animation: coach-walk-hop 0.34s ease-in-out infinite;
         }
         .pet-root[data-state="walking"] .pet-shadow {
-          animation: steve-walk-shadow 0.34s ease-in-out infinite;
+          animation: coach-walk-shadow 0.34s ease-in-out infinite;
         }
         .pet-root[data-state="walking"] .leg-left {
-          animation: steve-step-l 0.34s steps(2, end) infinite;
+          animation: coach-step-l 0.34s steps(2, end) infinite;
         }
         .pet-root[data-state="walking"] .leg-right {
-          animation: steve-step-r 0.34s steps(2, end) infinite;
+          animation: coach-step-r 0.34s steps(2, end) infinite;
         }
         .pet-root[data-state="walking"] .arm-left {
-          animation: steve-arm-swing-l 0.34s ease-in-out infinite;
+          animation: coach-arm-swing-l 0.34s ease-in-out infinite;
         }
         .pet-root[data-state="walking"] .arm-right {
-          animation: steve-arm-swing-r 0.34s ease-in-out infinite;
+          animation: coach-arm-swing-r 0.34s ease-in-out infinite;
         }
 
-        @keyframes steve-walk-hop {
+        @keyframes coach-walk-hop {
           0%, 100% { transform: translateY(0) scale(1.04, 0.96); }
           50% { transform: translateY(-2.2px) scale(0.96, 1.04); }
         }
-        @keyframes steve-walk-shadow {
+        @keyframes coach-walk-shadow {
           0%, 100% { transform: scaleX(1.04); opacity: 0.95; }
           50% { transform: scaleX(0.84); opacity: 0.65; }
         }
-        @keyframes steve-step-l {
+        @keyframes coach-step-l {
           0% { transform: translateY(0); }
           50% { transform: translateY(-1.4px); }
         }
-        @keyframes steve-step-r {
+        @keyframes coach-step-r {
           0% { transform: translateY(-1.4px); }
           50% { transform: translateY(0); }
         }
-        @keyframes steve-arm-swing-l {
+        @keyframes coach-arm-swing-l {
           0%, 100% { transform: rotate(-9deg); }
           50% { transform: rotate(9deg); }
         }
-        @keyframes steve-arm-swing-r {
+        @keyframes coach-arm-swing-r {
           0%, 100% { transform: rotate(9deg); }
           50% { transform: rotate(-9deg); }
         }
 
         /* 3. 思考分析 */
         .pet-root[data-state="thinking"] .body-rig {
-          animation: steve-think-sway 2.2s ease-in-out infinite;
+          animation: coach-think-sway 2.2s ease-in-out infinite;
         }
         .pet-root[data-state="thinking"] .head-rig {
-          animation: steve-think-tilt 2.2s ease-in-out infinite;
+          animation: coach-think-tilt 2.2s ease-in-out infinite;
         }
         .pet-root[data-state="thinking"] .arm-right {
           transform: rotate(22deg) translate(-1px, -1px);
         }
         .think-q {
-          animation: steve-float-q 1.4s ease-in-out infinite;
+          animation: coach-float-q 1.4s ease-in-out infinite;
           transform-origin: 29px 5px;
         }
-        .think-dot-1 { animation: steve-dot-bounce 1.2s ease-in-out infinite 0s; }
-        .think-dot-2 { animation: steve-dot-bounce 1.2s ease-in-out infinite 0.18s; }
-        .think-dot-3 { animation: steve-dot-bounce 1.2s ease-in-out infinite 0.36s; }
+        .think-dot-1 { animation: coach-dot-bounce 1.2s ease-in-out infinite 0s; }
+        .think-dot-2 { animation: coach-dot-bounce 1.2s ease-in-out infinite 0.18s; }
+        .think-dot-3 { animation: coach-dot-bounce 1.2s ease-in-out infinite 0.36s; }
         .think-gear {
           transform-origin: 7px 6px;
-          animation: steve-gear-spin 3.2s linear infinite;
+          animation: coach-gear-spin 3.2s linear infinite;
         }
 
-        @keyframes steve-think-sway {
+        @keyframes coach-think-sway {
           0%, 100% { transform: translateX(0) scale(1, 1); }
           50% { transform: translateX(0.6px) scale(1.02, 0.98); }
         }
-        @keyframes steve-think-tilt {
+        @keyframes coach-think-tilt {
           0%, 100% { transform: rotate(-2.5deg); }
           50% { transform: rotate(2.5deg); }
         }
-        @keyframes steve-float-q {
+        @keyframes coach-float-q {
           0%, 100% { transform: translateY(0); opacity: 0.95; }
           50% { transform: translateY(-2.2px); opacity: 1; }
         }
-        @keyframes steve-dot-bounce {
+        @keyframes coach-dot-bounce {
           0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
           30% { transform: translateY(-1.8px); opacity: 1; }
         }
-        @keyframes steve-gear-spin {
+        @keyframes coach-gear-spin {
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
         }
 
-        /* 4. 说话讲解（嘴型跳动 + DJI 绿灯脉冲 + 像素声波） */
+        /* 4. 说话讲解（嘴型跳动 + 像素声波） */
         .pet-root[data-state="speaking"] .body-rig {
-          animation: steve-speak-bounce 0.44s ease-in-out infinite;
+          animation: coach-speak-bounce 0.44s ease-in-out infinite;
         }
         .pet-root[data-state="speaking"] .arm-left {
-          animation: steve-speak-gesture-l 0.65s ease-in-out infinite;
+          animation: coach-speak-gesture-l 0.65s ease-in-out infinite;
         }
         .pet-root[data-state="speaking"] .arm-right {
-          animation: steve-speak-gesture-r 0.65s ease-in-out infinite;
+          animation: coach-speak-gesture-r 0.65s ease-in-out infinite;
         }
         .mouth-talk-open {
-          animation: steve-talk-mouth 0.24s steps(2, end) infinite;
+          animation: coach-talk-mouth 0.24s steps(2, end) infinite;
         }
-        .wave-1 { animation: steve-wave-pulse 0.52s ease-in-out infinite 0s; }
-        .wave-2 { animation: steve-wave-pulse 0.52s ease-in-out infinite 0.14s; }
-        .wave-3 { animation: steve-wave-pulse 0.52s ease-in-out infinite 0.28s; }
+        .wave-1 { animation: coach-wave-pulse 0.52s ease-in-out infinite 0s; }
+        .wave-2 { animation: coach-wave-pulse 0.52s ease-in-out infinite 0.14s; }
+        .wave-3 { animation: coach-wave-pulse 0.52s ease-in-out infinite 0.28s; }
 
-        @keyframes steve-speak-bounce {
+        @keyframes coach-speak-bounce {
           0%, 100% { transform: scale(1, 1) translateY(0); }
           45% { transform: scale(1.04, 0.96) translateY(0.5px); }
           75% { transform: scale(0.98, 1.03) translateY(-0.8px); }
         }
-        @keyframes steve-speak-gesture-l {
+        @keyframes coach-speak-gesture-l {
           0%, 100% { transform: rotate(0deg); }
           50% { transform: rotate(12deg); }
         }
-        @keyframes steve-speak-gesture-r {
+        @keyframes coach-speak-gesture-r {
           0%, 100% { transform: rotate(0deg); }
           50% { transform: rotate(-16deg) translateY(-0.5px); }
         }
-        @keyframes steve-talk-mouth {
+        @keyframes coach-talk-mouth {
           0% { opacity: 1; }
           50% { opacity: 0.05; }
         }
-        @keyframes steve-wave-pulse {
+        @keyframes coach-wave-pulse {
           0%, 100% { opacity: 0.2; transform: translateX(0); }
           50% { opacity: 1; transform: translateX(0.9px); }
         }
 
         /* 5. 举铁炫技（杠铃推举 + 汗滴 + 闪光） */
         .pet-root[data-state="lifting"] .body-rig {
-          animation: steve-lift-body 0.72s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+          animation: coach-lift-body 0.72s cubic-bezier(0.35, 0, 0.25, 1) infinite;
         }
         .pet-root[data-state="lifting"] .barbell-rig {
-          animation: steve-barbell-press 0.72s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+          animation: coach-barbell-press 0.72s cubic-bezier(0.35, 0, 0.25, 1) infinite;
         }
         .pet-root[data-state="lifting"] .pet-shadow {
-          animation: steve-lift-shadow 0.72s ease-in-out infinite;
+          animation: coach-lift-shadow 0.72s ease-in-out infinite;
         }
         .sweat-drop {
-          animation: steve-sweat 0.72s ease-out infinite;
+          animation: coach-sweat 0.72s ease-out infinite;
         }
         .lift-spark-1 {
-          animation: steve-sparkle 0.72s ease-in-out infinite 0s;
+          animation: coach-sparkle 0.72s ease-in-out infinite 0s;
           transform-origin: 6px 4px;
         }
         .lift-spark-2 {
-          animation: steve-sparkle 0.72s ease-in-out infinite 0.36s;
+          animation: coach-sparkle 0.72s ease-in-out infinite 0.36s;
           transform-origin: 30px 4px;
         }
 
-        @keyframes steve-lift-body {
+        @keyframes coach-lift-body {
           0%, 100% { transform: scale(1.07, 0.93) translateY(0.9px); }
           45%, 60% { transform: scale(0.96, 1.05) translateY(-0.6px); }
         }
-        @keyframes steve-barbell-press {
+        @keyframes coach-barbell-press {
           0%, 100% { transform: translateY(0px); }
           45%, 60% { transform: translateY(-4.2px); }
         }
-        @keyframes steve-lift-shadow {
+        @keyframes coach-lift-shadow {
           0%, 100% { transform: scaleX(1.1); opacity: 1; }
           50% { transform: scaleX(0.92); opacity: 0.8; }
         }
-        @keyframes steve-sweat {
+        @keyframes coach-sweat {
           0% { transform: translate(0, 0); opacity: 0; }
           25% { opacity: 1; }
           100% { transform: translate(2.5px, 2.5px); opacity: 0; }
         }
-        @keyframes steve-sparkle {
+        @keyframes coach-sparkle {
           0%, 100% { opacity: 0.15; transform: scale(0.7); }
           50% { opacity: 1; transform: scale(1.25); }
         }
 
         /* 6. 摸鱼睡觉（慢呼吸 + 漂浮像素 Zzz） */
         .pet-root[data-state="sleeping"] .body-rig {
-          animation: steve-sleep-breathe 3.2s ease-in-out infinite;
+          animation: coach-sleep-breathe 3.2s ease-in-out infinite;
         }
         .pet-root[data-state="sleeping"] .head-rig {
           transform: rotate(5deg) translateY(0.8px);
         }
-        .zzz-1 { animation: steve-zzz-rise 2.6s ease-out infinite 0s; }
-        .zzz-2 { animation: steve-zzz-rise 2.6s ease-out infinite 0.85s; }
-        .zzz-3 { animation: steve-zzz-rise 2.6s ease-out infinite 1.7s; }
+        .zzz-1 { animation: coach-zzz-rise 2.6s ease-out infinite 0s; }
+        .zzz-2 { animation: coach-zzz-rise 2.6s ease-out infinite 0.85s; }
+        .zzz-3 { animation: coach-zzz-rise 2.6s ease-out infinite 1.7s; }
 
-        @keyframes steve-sleep-breathe {
+        @keyframes coach-sleep-breathe {
           0%, 100% { transform: scale(1.06, 0.92) translateY(1.2px); }
           50% { transform: scale(1.1, 0.88) translateY(1.7px); }
         }
-        @keyframes steve-zzz-rise {
+        @keyframes coach-zzz-rise {
           0% { transform: translate(0, 2px) scale(0.75); opacity: 0; }
           25% { opacity: 0.95; }
           85% { opacity: 0.85; }
           100% { transform: translate(3px, -6px) scale(1.08); opacity: 0; }
         }
 
-        /* DJI 领夹麦绿灯 LED 状态 */
-        .dji-led {
-          animation: steve-led-idle 2.2s steps(2, end) infinite;
+        /* 胸前状态指示灯动画 */
+        .status-led {
+          animation: coach-led-idle 2.2s steps(2, end) infinite;
         }
-        .dji-led-glow {
-          animation: steve-led-glow-idle 2.2s ease-in-out infinite;
-        }
-
-        .pet-root[data-state="speaking"] .dji-led {
-          animation: steve-led-speak 0.28s steps(2, end) infinite;
-        }
-        .pet-root[data-state="speaking"] .dji-led-glow {
-          animation: steve-led-glow-speak 0.28s ease-in-out infinite;
+        .status-led-glow {
+          animation: coach-led-glow-idle 2.2s ease-in-out infinite;
         }
 
-        .pet-root[data-state="sleeping"] .dji-led,
-        .pet-root[data-state="lying"] .dji-led {
+        .pet-root[data-state="speaking"] .status-led {
+          animation: coach-led-speak 0.28s steps(2, end) infinite;
+        }
+        .pet-root[data-state="speaking"] .status-led-glow {
+          animation: coach-led-glow-speak 0.28s ease-in-out infinite;
+        }
+
+        .pet-root[data-state="sleeping"] .status-led,
+        .pet-root[data-state="lying"] .status-led {
           animation: none;
           opacity: 0.35;
         }
-        .pet-root[data-state="sleeping"] .dji-led-glow,
-        .pet-root[data-state="lying"] .dji-led-glow {
+        .pet-root[data-state="sleeping"] .status-led-glow,
+        .pet-root[data-state="lying"] .status-led-glow {
           animation: none;
           opacity: 0;
         }
 
         /* 7. 秀肌肉（身体左右扭两下，0.6s 一周期 ≈ 1.2s 两下） */
         .pet-root[data-state="flexing"] .body-rig {
-          animation: steve-flex-twist 0.6s ease-in-out infinite;
+          animation: coach-flex-twist 0.6s ease-in-out infinite;
         }
         .pet-root[data-state="flexing"] .pet-shadow {
-          animation: steve-flex-shadow 0.6s ease-in-out infinite;
+          animation: coach-flex-shadow 0.6s ease-in-out infinite;
         }
-        @keyframes steve-flex-twist {
+        @keyframes coach-flex-twist {
           0%, 100% { transform: rotate(0deg) scale(1.04, 0.97); }
           25% { transform: rotate(-7deg) scale(1.06, 0.95) translateY(-0.5px); }
           50% { transform: rotate(0deg) scale(1.02, 0.99); }
           75% { transform: rotate(7deg) scale(1.06, 0.95) translateY(-0.5px); }
         }
-        @keyframes steve-flex-shadow {
+        @keyframes coach-flex-shadow {
           0%, 100% { transform: scaleX(1.05); opacity: 0.95; }
           25%, 75% { transform: scaleX(1.12); opacity: 1; }
         }
 
         /* 8. 原地跳（向上跳 3px 再落下压扁 squash，0.5s 一次 ≈ 1s 跳 2 次） */
         .pet-root[data-state="jumping"] .body-rig {
-          animation: steve-jump-hop 0.5s cubic-bezier(0.28, 0.84, 0.42, 1) infinite;
+          animation: coach-jump-hop 0.5s cubic-bezier(0.28, 0.84, 0.42, 1) infinite;
         }
         .pet-root[data-state="jumping"] .pet-shadow {
-          animation: steve-jump-shadow 0.5s ease-in-out infinite;
+          animation: coach-jump-shadow 0.5s ease-in-out infinite;
         }
         .pet-root[data-state="jumping"] .arm-left {
-          animation: steve-jump-arm-l 0.5s ease-in-out infinite;
+          animation: coach-jump-arm-l 0.5s ease-in-out infinite;
         }
         .pet-root[data-state="jumping"] .arm-right {
-          animation: steve-jump-arm-r 0.5s ease-in-out infinite;
+          animation: coach-jump-arm-r 0.5s ease-in-out infinite;
         }
-        @keyframes steve-jump-hop {
+        @keyframes coach-jump-hop {
           0% { transform: translateY(0) scale(1, 1); }
           16% { transform: translateY(0.8px) scale(1.1, 0.88); }
           48% { transform: translateY(-3px) scale(0.94, 1.07); }
           76% { transform: translateY(0.9px) scale(1.12, 0.86); }
           100% { transform: translateY(0) scale(1, 1); }
         }
-        @keyframes steve-jump-shadow {
+        @keyframes coach-jump-shadow {
           0%, 100% { transform: scaleX(1); opacity: 0.9; }
           16%, 76% { transform: scaleX(1.14); opacity: 1; }
           48% { transform: scaleX(0.68); opacity: 0.45; }
         }
-        @keyframes steve-jump-arm-l {
+        @keyframes coach-jump-arm-l {
           0%, 100% { transform: rotate(0deg); }
           48% { transform: rotate(24deg); }
         }
-        @keyframes steve-jump-arm-r {
+        @keyframes coach-jump-arm-r {
           0%, 100% { transform: rotate(0deg); }
           48% { transform: rotate(-24deg); }
         }
 
-        @keyframes steve-led-idle {
+        @keyframes coach-led-idle {
           0%, 72%, 100% { opacity: 1; }
           85% { opacity: 0.25; }
         }
-        @keyframes steve-led-glow-idle {
+        @keyframes coach-led-glow-idle {
           0%, 72%, 100% { opacity: 0.48; }
           85% { opacity: 0.08; }
         }
-        @keyframes steve-led-speak {
+        @keyframes coach-led-speak {
           0%, 100% { opacity: 1; fill: #4ade80; }
           50% { opacity: 0.65; fill: #22c55e; }
         }
-        @keyframes steve-led-glow-speak {
+        @keyframes coach-led-glow-speak {
           0%, 100% { opacity: 0.9; }
           50% { opacity: 0.25; }
         }
 
         /* 戳一戳爆星 */
         .poke-burst {
-          animation: steve-poke-pop 0.55s ease-out forwards;
+          animation: coach-poke-pop 0.55s ease-out forwards;
           transform-origin: 18px 10px;
         }
-        @keyframes steve-poke-pop {
+        @keyframes coach-poke-pop {
           0% { opacity: 1; transform: scale(0.7) translateY(2px); }
           55% { opacity: 1; transform: scale(1.15) translateY(-2px); }
           100% { opacity: 0; transform: scale(1.3) translateY(-4px); }
@@ -840,7 +830,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
           <div class="patrol-mover">
             <div class="hover-spring">
               <div class="facing-flip">
-                <svg class="steve-svg" viewBox="0 0 36 36" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+                <svg class="coach-svg" viewBox="0 0 36 36" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
                   <!-- 地面像素投影 -->
                   <g class="pet-shadow">
                     <rect x="10" y="34" width="16" height="1" fill="#000000" fill-opacity="0.38" />
@@ -859,29 +849,29 @@ body{display:flex;align-items:flex-end;justify-content:center}
                     <g class="leg-left">
                       <rect x="13" y="31" width="3" height="1" fill="#e5b088" />
                       <rect x="12" y="32" width="4" height="1" fill="#20232e" />
-                      <rect x="13" y="32" width="1" height="1" fill="#8b6fa8" />
+                      <rect x="13" y="32" width="1" height="1" fill="#dd2a7b" />
                       <rect x="12" y="33" width="4" height="1" fill="#e2e8f0" />
                     </g>
 
                     <g class="leg-right">
                       <rect x="20" y="31" width="3" height="1" fill="#e5b088" />
                       <rect x="20" y="32" width="4" height="1" fill="#20232e" />
-                      <rect x="22" y="32" width="1" height="1" fill="#8b6fa8" />
+                      <rect x="22" y="32" width="1" height="1" fill="#dd2a7b" />
                       <rect x="20" y="33" width="4" height="1" fill="#e2e8f0" />
                     </g>
 
                     <!-- 常态双臂（自然下垂 / 摆臂 / 讲解手势 / 托腮思考） -->
                     <g class="arms-normal">
                       <g class="arm-left">
-                        <rect x="8" y="21" width="3" height="3" fill="#7c6199" />
-                        <rect x="9" y="21" width="2" height="1" fill="#9f84bc" />
+                        <rect x="8" y="21" width="3" height="3" fill="#c21f6a" />
+                        <rect x="9" y="21" width="2" height="1" fill="#ff5c8a" />
                         <rect x="8" y="24" width="3" height="3" fill="#f1c29b" />
                         <rect x="8" y="24" width="1" height="3" fill="#daa077" />
                         <rect x="8" y="27" width="3" height="1" fill="#e5b088" />
                       </g>
                       <g class="arm-right">
-                        <rect x="25" y="21" width="3" height="3" fill="#7c6199" />
-                        <rect x="25" y="21" width="2" height="1" fill="#9f84bc" />
+                        <rect x="25" y="21" width="3" height="3" fill="#c21f6a" />
+                        <rect x="25" y="21" width="2" height="1" fill="#ff5c8a" />
                         <rect x="25" y="24" width="3" height="3" fill="#f1c29b" />
                         <rect x="27" y="24" width="1" height="3" fill="#daa077" />
                         <rect x="25" y="27" width="3" height="1" fill="#e5b088" />
@@ -891,13 +881,13 @@ body{display:flex;align-items:flex-end;justify-content:center}
                     <!-- 举铁双臂 + 像素杠铃（lifting 状态显示） -->
                     <g class="arms-lifting">
                       <!-- 上臂与袖口（固定连接肩部） -->
-                      <rect x="8" y="19" width="3" height="3" fill="#7c6199" />
-                      <rect x="8" y="19" width="2" height="1" fill="#9f84bc" />
+                      <rect x="8" y="19" width="3" height="3" fill="#c21f6a" />
+                      <rect x="8" y="19" width="2" height="1" fill="#ff5c8a" />
                       <rect x="8" y="12" width="2" height="7" fill="#f1c29b" />
                       <rect x="8" y="12" width="1" height="7" fill="#daa077" />
 
-                      <rect x="25" y="19" width="3" height="3" fill="#7c6199" />
-                      <rect x="26" y="19" width="2" height="1" fill="#9f84bc" />
+                      <rect x="25" y="19" width="3" height="3" fill="#c21f6a" />
+                      <rect x="26" y="19" width="2" height="1" fill="#ff5c8a" />
                       <rect x="26" y="12" width="2" height="7" fill="#f1c29b" />
                       <rect x="27" y="12" width="1" height="7" fill="#daa077" />
 
@@ -916,14 +906,14 @@ body{display:flex;align-items:flex-end;justify-content:center}
                         <!-- 左侧配重片 + 金色卡扣 -->
                         <rect x="6" y="6" width="1" height="3" fill="#facc15" />
                         <rect x="4" y="4" width="2" height="7" fill="#1e202b" />
-                        <rect x="4" y="5" width="1" height="5" fill="#8b6fa8" />
+                        <rect x="4" y="5" width="1" height="5" fill="#dd2a7b" />
                         <rect x="2" y="5" width="2" height="5" fill="#323647" />
                         <rect x="2" y="5" width="1" height="3" fill="#525870" />
 
                         <!-- 右侧配重片 + 金色卡扣 -->
                         <rect x="29" y="6" width="1" height="3" fill="#facc15" />
                         <rect x="30" y="4" width="2" height="7" fill="#1e202b" />
-                        <rect x="31" y="5" width="1" height="5" fill="#8b6fa8" />
+                        <rect x="31" y="5" width="1" height="5" fill="#dd2a7b" />
                         <rect x="32" y="5" width="2" height="5" fill="#323647" />
                         <rect x="33" y="5" width="1" height="3" fill="#525870" />
 
@@ -935,43 +925,36 @@ body{display:flex;align-items:flex-end;justify-content:center}
                       </g>
                     </g>
 
-                    <!-- 宽肩躯干：水洗紫 WOLF'S DEN T恤 (#8b6fa8) -->
+                    <!-- 宽肩躯干：X Training 品牌运动 T 恤 -->
                     <g class="pet-torso">
                       <!-- 肩线与领口 -->
-                      <rect x="11" y="20" width="14" height="1" fill="#7c6199" />
+                      <rect x="11" y="20" width="14" height="1" fill="#c21f6a" />
                       <rect x="16" y="20" width="4" height="1" fill="#d89e76" />
-                      <rect x="15" y="20" width="1" height="1" fill="#644b7e" />
-                      <rect x="20" y="20" width="1" height="1" fill="#644b7e" />
+                      <rect x="15" y="20" width="1" height="1" fill="#9c1654" />
+                      <rect x="20" y="20" width="1" height="1" fill="#9c1654" />
 
                       <!-- 躯干主体 -->
-                      <rect x="11" y="21" width="14" height="7" fill="#8b6fa8" />
-                      <rect x="16" y="21" width="4" height="1" fill="#644b7e" />
+                      <rect x="11" y="21" width="14" height="7" fill="#dd2a7b" />
+                      <rect x="16" y="21" width="4" height="1" fill="#9c1654" />
 
                       <!-- 水洗做旧光影质感 -->
-                      <rect x="12" y="21" width="3" height="1" fill="#9f84bc" />
-                      <rect x="21" y="21" width="3" height="1" fill="#9f84bc" />
-                      <rect x="11" y="23" width="1" height="4" fill="#755a92" />
-                      <rect x="24" y="23" width="1" height="4" fill="#755a92" />
-                      <rect x="13" y="26" width="1" height="1" fill="#9a7eb8" />
-                      <rect x="12" y="28" width="12" height="1" fill="#684e82" />
+                      <rect x="12" y="21" width="3" height="1" fill="#ff5c8a" />
+                      <rect x="21" y="21" width="3" height="1" fill="#ff5c8a" />
+                      <rect x="11" y="23" width="1" height="4" fill="#b81c62" />
+                      <rect x="24" y="23" width="1" height="4" fill="#b81c62" />
+                      <rect x="13" y="26" width="1" height="1" fill="#f04b8e" />
+                      <rect x="12" y="28" width="12" height="1" fill="#8f134b" />
 
-                      <!-- 胸口亮金色倒三角 WOLF'S DEN 徽章 -->
-                      <rect x="15" y="24" width="6" height="1" fill="#5e4677" />
-                      <rect x="16" y="25" width="4" height="1" fill="#5e4677" />
-                      <rect x="17" y="26" width="2" height="1" fill="#5e4677" />
-                      <rect x="15" y="23" width="6" height="1" fill="#facc15" />
-                      <rect x="16" y="23" width="2" height="1" fill="#fef08a" />
-                      <rect x="16" y="24" width="4" height="1" fill="#facc15" />
-                      <rect x="17" y="25" width="2" height="1" fill="#eab308" />
-
-                      <!-- 领口黑色 DJI 领夹麦 + 呼吸闪烁绿灯 LED (#22c55e) -->
-                      <rect x="20" y="20" width="2" height="3" fill="#14151a" />
-                      <rect x="20" y="20" width="2" height="1" fill="#323540" />
-                      <rect class="dji-led-glow" x="20" y="20" width="3" height="3" fill="#22c55e" fill-opacity="0.38" />
-                      <rect class="dji-led" x="21" y="21" width="1" height="1" fill="#22c55e" />
+                      <!-- 胸口白色像素 X Training 徽章 -->
+                      <rect x="16" y="23" width="1" height="1" fill="#ffffff" />
+                      <rect x="19" y="23" width="1" height="1" fill="#ffffff" />
+                      <rect x="17" y="24" width="2" height="1" fill="#ffffff" />
+                      <rect x="16" y="25" width="1" height="1" fill="#ffffff" />
+                      <rect x="19" y="25" width="1" height="1" fill="#ffffff" />
+                      <rect x="17" y="26" width="2" height="1" fill="#9c1654" />
                     </g>
 
-                    <!-- 头部 + 炭黑做旧棒球帽（白色狼头徽章）+ 灵动像素表情 -->
+                    <!-- 头部 + 炭黑运动帽 + 像素表情 -->
                     <g class="head-rig">
                       <!-- 耳朵 -->
                       <rect x="11" y="15" width="1" height="2" fill="#dfa47c" />
@@ -1047,7 +1030,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
                         <rect x="17" y="18" width="1" height="1" fill="#9c5a44" />
                       </g>
 
-                      <!-- 炭黑做旧棒球帽 + 白色像素狼头徽章 -->
+                      <!-- 炭黑运动帽 + X Training 像素徽章 -->
                       <g class="pet-cap">
                         <!-- 帽顶钮 -->
                         <rect x="17" y="7" width="2" height="1" fill="#2f323e" />
@@ -1060,11 +1043,12 @@ body{display:flex;align-items:flex-end;justify-content:center}
                         <rect x="22" y="9" width="1" height="1" fill="#383c4a" />
                         <rect x="12" y="11" width="1" height="1" fill="#343846" />
                         <rect x="23" y="10" width="1" height="1" fill="#303441" />
-                        <!-- 白色像素狼头 / WOLF'S DEN 徽章 -->
-                        <rect x="16" y="9" width="1" height="1" fill="#f8fafc" />
-                        <rect x="19" y="9" width="1" height="1" fill="#f8fafc" />
-                        <rect x="16" y="10" width="4" height="1" fill="#f8fafc" />
-                        <rect x="17" y="11" width="2" height="1" fill="#cbd5e1" />
+                        <!-- 品牌像素 X 徽章 -->
+                        <rect x="16" y="9" width="1" height="1" fill="#ff5c8a" />
+                        <rect x="19" y="9" width="1" height="1" fill="#ff5c8a" />
+                        <rect x="17" y="10" width="2" height="1" fill="#ffffff" />
+                        <rect x="16" y="11" width="1" height="1" fill="#ff5c8a" />
+                        <rect x="19" y="11" width="1" height="1" fill="#ff5c8a" />
                         <!-- 帽檐 -->
                         <rect x="10" y="12" width="16" height="1" fill="#111319" />
                         <rect x="14" y="12" width="8" height="1" fill="#262934" />
@@ -1082,9 +1066,9 @@ body{display:flex;align-items:flex-end;justify-content:center}
                       <rect x="28" y="3" width="1" height="1" fill="#facc15" />
                       <rect x="28" y="5" width="1" height="1" fill="#fef08a" />
                     </g>
-                    <rect class="think-dot-1" x="14" y="4" width="1" height="1" fill="#c4b5fd" />
-                    <rect class="think-dot-2" x="17" y="3" width="2" height="1" fill="#a78bfa" />
-                    <rect class="think-dot-3" x="21" y="4" width="1" height="1" fill="#c4b5fd" />
+                    <rect class="think-dot-1" x="14" y="4" width="1" height="1" fill="#ff8fab" />
+                    <rect class="think-dot-2" x="17" y="3" width="2" height="1" fill="#ff5c8a" />
+                    <rect class="think-dot-3" x="21" y="4" width="1" height="1" fill="#ff8fab" />
                     <g class="think-gear">
                       <rect x="6" y="5" width="3" height="3" fill="#94a3b8" />
                       <rect x="7" y="4" width="1" height="5" fill="#94a3b8" />
@@ -1123,7 +1107,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
                       <rect x="24" y="11" width="1" height="1" />
                       <rect x="24" y="12" width="2" height="1" />
                     </g>
-                    <g class="zzz-2" fill="#c4b5fd">
+                    <g class="zzz-2" fill="#ff8fab">
                       <rect x="26" y="6" width="3" height="1" />
                       <rect x="27" y="7" width="1" height="1" />
                       <rect x="26" y="8" width="3" height="1" />
@@ -1140,7 +1124,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
                     <g class="poke-burst">
                       <rect x="9" y="9" width="1" height="1" fill="#fde047" />
                       <rect x="26" y="9" width="1" height="1" fill="#fde047" />
-                      <rect x="17" y="4" width="2" height="1" fill="#c084fc" />
+                      <rect x="17" y="4" width="2" height="1" fill="#ff5c8a" />
                       <rect x="12" y="6" width="1" height="1" fill="#4ade80" />
                       <rect x="23" y="6" width="1" height="1" fill="#4ade80" />
                     </g>
@@ -1160,7 +1144,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
     `;
   }
 
-  class StevePetElement extends HTMLElement {
+  class CoachPetElement extends HTMLElement {
     static get observedAttributes() {
       return ['mode', 'size', 'state', 'autonomy', 'greeting'];
     }
@@ -1356,7 +1340,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
       const line = customText || (wasSleeping ? this._pickRandom(WAKE_QUOTES) : this._pickNextQuote());
       this.say(line, 3400);
 
-      this.dispatchEvent(new CustomEvent('steve-poke', {
+      this.dispatchEvent(new CustomEvent('coach-poke', {
         bubbles: true,
         composed: true,
         detail: { quote: line, wokeUp: wasSleeping },
@@ -1387,10 +1371,10 @@ body{display:flex;align-items:flex-end;justify-content:center}
         this._stopContinuousWalk();
         this._resetPatrolPosition();
         this._applyStateInternal('lifting', { emit: true, keepBase: true });
-        this.say('进入持续泵感模式！双击收杠。', 3000);
+        this.say('进入持续举铁模式！双击收杠。', 3000);
       } else {
         this._applyStateInternal('idle', { emit: true, keepBase: true });
-        this.say('收杠！今天容量够了，去恢复。', 2800);
+        this.say('收杠！喝口水恢复一下。', 2800);
       }
       return this._pumpLocked;
     }
@@ -1416,7 +1400,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
         const parsed = parseInt(key, 10);
         px = Number.isFinite(parsed) && parsed >= 40 ? parsed : SIZE_MAP.md;
       }
-      this.style.setProperty('--steve-pet-size', `${px}px`);
+      this.style.setProperty('--coach-pet-size', `${px}px`);
     }
 
     _applyStateInternal(nextState, { emit, keepBase }) {
@@ -1437,7 +1421,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
       }
 
       if (emit && prev !== nextState) {
-        this.dispatchEvent(new CustomEvent('steve-state-change', {
+        this.dispatchEvent(new CustomEvent('coach-state-change', {
           bubbles: true,
           composed: true,
           detail: { state: nextState, previousState: prev },
@@ -1592,7 +1576,7 @@ body{display:flex;align-items:flex-end;justify-content:center}
     }
 
     _pickNextQuote() {
-      if (this._quotes.length === 0) return '少一点神话，多一点科学！';
+      if (this._quotes.length === 0) return '再来一组！';
       if (this._quotes.length === 1) return this._quotes[0];
       let idx = Math.floor(Math.random() * this._quotes.length);
       if (idx === this._lastQuoteIdx) {
@@ -1673,12 +1657,12 @@ body{display:flex;align-items:flex-end;justify-content:center}
     }
   }
 
-  if (!customElements.get('steve-pet')) {
-    customElements.define('steve-pet', StevePetElement);
+  if (!customElements.get('coach-pet')) {
+    customElements.define('coach-pet', CoachPetElement);
   }
 
   if (globalScope) {
-    globalScope.StevePetElement = StevePetElement;
+    globalScope.CoachPetElement = CoachPetElement;
   }
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>

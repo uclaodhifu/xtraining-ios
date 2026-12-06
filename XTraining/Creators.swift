@@ -115,7 +115,7 @@ struct CreatorsView: View {
                         }
                     }
                 } header: { Text("推荐关注") } footer: {
-                    Text("点 ▶ 会在抖音按名字搜索，确认是本人再关注。")
+                    Text("点 ▶ 会在抖音按名字搜索，确认账号无误后再关注。")
                 }
             }
         }

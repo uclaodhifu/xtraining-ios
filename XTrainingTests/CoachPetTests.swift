@@ -89,11 +89,16 @@ final class CoachPetTests: XCTestCase {
     func testPetHTMLHooksAndAccessibilityLabel() throws {
         let url = try XCTUnwrap(Bundle.main.url(forResource: "coach-pet", withExtension: "html"), "coach-pet.html 没打进 App")
         let html = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(html.contains("<coach-pet"))
+        XCTAssertTrue(html.contains("CoachPetElement"))
+        XCTAssertTrue(html.contains("coach-poke"))
+        XCTAssertTrue(html.contains("coach-state-change"))
         XCTAssertTrue(html.contains("window.xtFace"))
         XCTAssertTrue(html.contains("data-state=\"lying\""))
         XCTAssertTrue(html.contains("data-state=\"flexing\""))
         XCTAssertTrue(html.contains("data-state=\"jumping\""))
         XCTAssertTrue(html.contains("aria-label=\"大队长\""))
-        XCTAssertFalse(html.contains("aria-label=\"Steve"))
+        XCTAssertFalse(html.lowercased().contains("steve"), "coach-pet.html 不应包含 steve")
+        XCTAssertFalse(html.lowercased().contains("wolf"), "coach-pet.html 不应包含 wolf")
     }
 }

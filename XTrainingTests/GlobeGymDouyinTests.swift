@@ -38,7 +38,7 @@ final class GlobeGymDouyinTests: XCTestCase {
         let json = """
         {
           "id": "g2",
-          "name": "狼窝健身房",
+          "name": "铁馆训练营",
           "city": "大理",
           "lat": 25.61,
           "lon": 100.23,
@@ -55,7 +55,7 @@ final class GlobeGymDouyinTests: XCTestCase {
           "recent": [],
           "dy": "https://v.douyin.com/abc123/",
           "dyu": "MS4wLjABAAAAxyz",
-          "dyn": "狼窝Gym",
+          "dyn": "铁馆Gym",
           "dya": "https://p3.douyinpic.com/avatar.jpg",
           "dyf": 12000
         }
@@ -63,7 +63,7 @@ final class GlobeGymDouyinTests: XCTestCase {
         let g = try JSONDecoder().decode(GymInfo.self, from: Data(json.utf8))
         XCTAssertEqual(g.dy, "https://v.douyin.com/abc123/")
         XCTAssertEqual(g.dyu, "MS4wLjABAAAAxyz")
-        XCTAssertEqual(g.dyn, "狼窝Gym")
+        XCTAssertEqual(g.dyn, "铁馆Gym")
         XCTAssertEqual(g.dya, "https://p3.douyinpic.com/avatar.jpg")
         XCTAssertEqual(g.dyf, 12000)
     }

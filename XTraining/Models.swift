@@ -77,7 +77,7 @@ enum Day {
     }()
     static func str(_ d: Date = Date()) -> String { fmt.string(from: d) }
     static func date(_ s: String) -> Date { fmt.date(from: s) ?? Date() }
-    static var today: String { str() }
+    static var today: String { DemoMode.active ? DemoMode.fixedToday : str() }
     static func add(_ s: String, _ n: Int) -> String {
         str(Calendar.current.date(byAdding: .day, value: n, to: date(s)) ?? Date())
     }

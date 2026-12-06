@@ -86,6 +86,11 @@ struct CoachView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 16) {
+                        Text("大队长是 AI 虚拟教练，回答仅供参考，不是医疗建议；有疼痛请就医")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
                         if !hasKey { keyCard }
                         if chat.msgs.isEmpty { welcome } else {
                             ForEach(chat.msgs) { m in bubble(m).id(m.id) }
@@ -196,7 +201,7 @@ struct CoachView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                     } label: {
-                        Text("参考了 \(m.hits.count) 条原话和综述").font(.caption).foregroundStyle(.secondary)
+                        Text("参考了 \(m.hits.count) 条研究和指南").font(.caption).foregroundStyle(.secondary)
                     }
                     .tint(.secondary)
                 }

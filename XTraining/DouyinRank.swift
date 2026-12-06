@@ -204,6 +204,7 @@ final class DouyinRankFeed: ObservableObject {
     }
 
     func refresh() async {
+        guard FeatureFlags.hotTab else { return }
         guard let data = await EventsCDN.fetch("/douyin-rank.json"),
               let p = try? JSONDecoder().decode(DouyinRankPayload.self, from: data), !p.items.isEmpty else { return }
         UserDefaults.standard.set(data, forKey: Self.cacheKey)
