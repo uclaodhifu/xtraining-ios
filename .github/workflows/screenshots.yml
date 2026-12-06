@@ -112,69 +112,13 @@ jobs:
                   exit(1)
               }
               let hasAlpha = (checkImg.alphaInfo != .none && checkImg.alphaInfo != .noneSkipFirst && checkImg.alphaInfo != .noneSkipLast)
-              print("\(url.lastPathComponent): \(checkImg.width)x\(checkImg.height) hasAlpha=\(hasAlpha)")
+              print("\(url.path): \(checkImg.width)x\(checkImg.height) hasAlpha=\(hasAlpha)")
               if hasAlpha {
                   fputs("Alpha channel still present in \(path)\n", stderr)
                   exit(1)
               }
           }
           SWIFT
-
-          capture_batch() {
-            local UDID="$1"
-            local SUBDIR="$2"
-            local LANG="$3"
-            local LOCALE="$4"
-            local MODE="$5"
-            local SCREENS="$6"
-            local DOUBLE_LEN="$7"
-
-            local DIR="$OUT_ROOT/$SUBDIR"
-            local SAFE_ID
-            SAFE_ID=$(echo "$SUBDIR" | tr '/' '-')
-            local XCRESULT="$RUNNER_TEMP/result-$SAFE_ID.xcresult"
-            mkdir -p "$DIR"
-            rm -rf "$XCRESULT"
-
-            xcodebuild test-without-building \
-              -project XTraining.xcodeproj \
-              -scheme XTrainingUITests \
-              -destination "id=$UDID" \
-              -derivedDataPath build-ui \
-              -resultBundlePath "$XCRESULT" \
-              -only-testing:XTrainingUITests/ScreenshotTests/testCaptureAppStoreScreenshots \
-              TEST_RUNNER_SCREENSHOT_OUT_DIR="$DIR" \
-              TEST_RUNNER_DEMO_THEME="$MODE" \
-              TEST_RUNNER_DEMO_LANG="$LANG" \
-              TEST_RUNNER_DEMO_LOCALE="$LOCALE" \
-              TEST_RUNNER_DEMO_SCREENS="$SCREENS" \
-              TEST_RUNNER_DEMO_DOUBLE_LENGTH="$DOUBLE_LEN"
-
-            local EXPECTED
-            EXPECTED=$(echo "$SCREENS" | tr ',' '\n' | wc -l | tr -d ' ')
-            if [ "$(find "$DIR" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')" -lt "$EXPECTED" ]; then
-              mkdir -p "$RUNNER_TEMP/export-$SAFE_ID"
-              xcrun xcresulttool export attachments --path "$XCRESULT" --output-path "$RUNNER_TEMP/export-$SAFE_ID" || true
-              python3 - "$RUNNER_TEMP/export-$SAFE_ID" "$DIR" << 'PYEXPORT'
-          import json, os, shutil, sys
-          src_dir, dst_dir = sys.argv[1], sys.argv[2]
-          manifest = os.path.join(src_dir, "manifest.json")
-          if os.path.exists(manifest):
-              data = json.load(open(manifest))
-              for item in data:
-                  for att in item.get("attachments", []):
-                      fn = att.get("exportedFileName")
-                      name = att.get("suggestedHumanReadableName", "")
-                      if fn and name:
-                          base = name.split("_")[0]
-                          if not base.endswith(".png"):
-                              base += ".png"
-                          shutil.copy2(os.path.join(src_dir, fn), os.path.join(dst_dir, base))
-          PYEXPORT
-            fi
-
-            swift "$RUNNER_TEMP/strip_alpha.swift" "$DIR"/*.png
-          }
 
           run_device() {
             local LABEL="$1"
@@ -196,25 +140,41 @@ jobs:
               --batteryState charged \
               --batteryLevel 100
 
-            # 1. 英文 App Store 6 张（en_US, lb）
-            capture_batch "$UDID" "en/$LABEL" "en" "en_US" "$THEME" "home,log,progress,races,globe,resistance" "NO"
-            # 2. 简体中文 App Store 6 张（zh_CN, kg）
-            capture_batch "$UDID" "zh-Hans/$LABEL" "zh-Hans" "zh_CN" "$THEME" "home,log,progress,races,globe,resistance" "NO"
-
-            # 3. iPhone 6.9 额外截 PR 验收所需的白天/夜间 6 页图 + 双倍长度伪语言验证图
+            local BATCHES="en/$LABEL|en|en_US|$THEME|home,log,progress,races,globe,resistance|NO;zh-Hans/$LABEL|zh-Hans|zh_CN|$THEME|home,log,progress,races,globe,resistance|NO"
             if [ "$LABEL" = "iphone-6.9" ] && [ "$INCLUDE_PR" = "true" ]; then
-              capture_batch "$UDID" "pr-en-light" "en" "en_US" "light" "home,log,progress,races,me,privacy" "NO"
-              capture_batch "$UDID" "pr-en-dark" "en" "en_US" "dark" "home,log,progress,races,me,privacy" "NO"
-              capture_batch "$UDID" "pr-pseudolang" "en" "en_US" "light" "home,progress,races,me" "YES"
+              BATCHES="$BATCHES;pr-en-light|en|en_US|light|home,log,progress,races,me,privacy|NO;pr-en-dark|en|en_US|dark|home,log,progress,races,me,privacy|NO;pr-pseudolang|en|en_US|light|home,progress,races,me|YES"
             fi
+
+            local XCRESULT="$RUNNER_TEMP/result-$LABEL.xcresult"
+            rm -rf "$XCRESULT"
+
+            # 单台设备单次 xcodebuild 完成全部批次，避免连续调用导致 CoreSimulator 目标失联
+            xcodebuild test-without-building \
+              -project XTraining.xcodeproj \
+              -scheme XTrainingUITests \
+              -destination "id=$UDID" \
+              -derivedDataPath build-ui \
+              -resultBundlePath "$XCRESULT" \
+              -only-testing:XTrainingUITests/ScreenshotTests/testCaptureAppStoreScreenshots \
+              TEST_RUNNER_SCREENSHOT_OUT_DIR="$OUT_ROOT" \
+              TEST_RUNNER_DEMO_BATCHES="$BATCHES"
 
             xcrun simctl status_bar "$UDID" clear || true
             xcrun simctl shutdown "$UDID" || true
+            sleep 2
           }
 
           run_device "iphone-6.9" "iPhone 17 Pro Max" "iPhone 16 Pro Max"
           run_device "iphone-6.3" "iPhone 17 Pro" "iPhone 16 Pro"
           run_device "ipad-13" "iPad Pro 13-inch (M5)" "iPad Pro 13-inch (M4)" "iPad Pro 13-inch"
+
+          COUNT=$(find "$OUT_ROOT" -type f -name '*.png' | wc -l | tr -d ' ')
+          echo "Total screenshots captured: $COUNT"
+          [ "$COUNT" -ge 36 ]
+          swiftc "$RUNNER_TEMP/strip_alpha.swift" -o "$RUNNER_TEMP/strip_alpha"
+          find "$OUT_ROOT" -type f -name '*.png' | sort | while IFS= read -r png; do
+            "$RUNNER_TEMP/strip_alpha" "$png"
+          done
 
           (cd "$OUT_ROOT" && zip -r "$GITHUB_WORKSPACE/appstore-screenshots.zip" .)
           unzip -l "$GITHUB_WORKSPACE/appstore-screenshots.zip"
