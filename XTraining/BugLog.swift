@@ -43,11 +43,11 @@ enum BugLog {
         let b = info["CFBundleVersion"] as? String ?? "?"
         let mode = ["数字手写", "全部手写", "键盘"][min(max(UserDefaults.standard.integer(forKey: InputMode.key), 0), 2)]
         let unit = UserDefaults.standard.string(forKey: WU.key) ?? "kg"
-        let kb = UITextInputMode.activeInputModes.compactMap(\.primaryLanguage).joined(separator: ",")
+        let locale = Locale.current.identifier
         let now = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
         return """
         X Training \(v) (\(b)) · iOS \(UIDevice.current.systemVersion) · \(modelName)
-        输入方式：\(mode) · 单位 \(unit) · 键盘 \(kb.isEmpty ? "?" : kb) · \(now)
+        输入方式：\(mode) · 单位 \(unit) · 地区 \(locale) · \(now)
         """
     }
     // 从 start 开始的记录，时间写成「开始后第几秒」

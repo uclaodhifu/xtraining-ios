@@ -62,7 +62,7 @@ enum Overload {
         Ref(year: "2026", text: "Phillips SM, et al. ACSM Position Stand: Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults.", src: "Med Sci Sports Exerc, 2026"),
         Ref(year: "2026", text: "Lyristakis P, et al. The Influence of Individual Resistance Training Variables on Muscle Strength: A Systematic Review and Meta-analysis.", src: "Sports Med, 2026"),
         Ref(year: "2023", text: "Refalo MC, et al. Influence of Resistance Training Proximity-to-Failure on Skeletal Muscle Hypertrophy: A Systematic Review with Meta-analysis.", src: "Sports Med, 2023"),
-        Ref(year: "2023", text: "Wolf M, et al. Partial vs Full Range of Motion Resistance Training: A Systematic Review and Meta-analysis.", src: "Int J Strength Cond, 2023"),
+        Ref(year: "2023", text: "Kassiano W, et al. Which ROMs Lead to Rome? A Systematic Review of the Effects of Range of Motion on Muscle Hypertrophy.", src: "J Strength Cond Res, 2023"),
         Ref(year: "2022", text: "Plotkin D, et al. Progressive Overload Without Progressing Load? The Effects of Load or Repetition Progression on Muscular Adaptations.", src: "PeerJ, 2022"),
         Ref(year: "2021", text: "Lopez P, et al. Resistance Training Load Effects on Muscle Hypertrophy and Strength Gain: Systematic Review and Network Meta-analysis.", src: "Med Sci Sports Exerc, 2021"),
     ]

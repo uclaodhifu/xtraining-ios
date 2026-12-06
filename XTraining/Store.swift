@@ -221,6 +221,43 @@ final class Store: ObservableObject {
         } }
         return (try? enc.encode(Backup(entries: workouts, weights: weights, ink: ink.isEmpty ? nil : ink))) ?? Data()
     }
+
+    // 清空本机所有数据 + iCloud 键值存储（我 → 隐私与数据 → 清空本机所有数据）
+    func eraseAllLocalData() {
+        let kv = NSUbiquitousKeyValueStore.default
+        kv.removeObject(forKey: "xt.sync")
+        kv.removeObject(forKey: "xt.syncT")
+        kv.synchronize()
+
+        for k in ud.dictionaryRepresentation().keys where k.hasPrefix("xt.") {
+            ud.removeObject(forKey: k)
+        }
+        for k in ["brandTitle", "brandEmo", "theme", "skin", "heroBg", "heroPhoto", "restSec", "prPinned"] {
+            ud.removeObject(forKey: k)
+        }
+        EntryDraft.clear()
+        let fm = FileManager.default
+        if let appSup = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            try? fm.removeItem(at: appSup.appendingPathComponent("ink", isDirectory: true))
+            try? fm.removeItem(at: appSup.appendingPathComponent("hr", isDirectory: true))
+        }
+        if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
+            try? fm.removeItem(at: docs.appendingPathComponent("physique", isDirectory: true))
+            try? fm.removeItem(at: docs.appendingPathComponent("my-avatar.jpg"))
+        }
+        workouts = []
+        weights = []
+        food = [:]
+        restDays = []
+        doneDays = []
+        cycle = Cycle()
+        liftCharts = [:]
+        follow = []
+        avatar = nil
+        nickname = ""
+        plateCfg = [:]
+        hero = HeroItem.defaults
+    }
 }
 
 enum ImportError: LocalizedError {

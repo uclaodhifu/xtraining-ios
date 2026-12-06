@@ -33,7 +33,9 @@ struct HomeView: View {
                         TodayTrainingCard { w in editing = w }.rise(2)
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
-                    CoachHomeCard().rise(3)
+                    if FeatureFlags.coachChat {
+                        CoachHomeCard().rise(3)
+                    }
                     GlobeHomeCard().rise(3)
                     RaceAlert().rise(3)
                     DataWall { showWeight = true }.rise(4)

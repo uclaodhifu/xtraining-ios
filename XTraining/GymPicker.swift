@@ -80,6 +80,8 @@ struct GymPicker: View {
     @State private var pick: GymRef? = nil
     @State private var adding = false
     @State private var searching = false
+    @State private var askConsentFor: ConsentAction? = nil
+    private enum ConsentAction { case addGym, confirmPick }
 
     var body: some View {
         NavigationStack {
@@ -99,7 +101,9 @@ struct GymPicker: View {
                     if candidates.isEmpty {
                         Text(gs.location == nil && !gs.locDenied ? "正在找附近的健身房…" : "没找到，换个名字试试，或者自己添加").font(.footnote).foregroundStyle(.secondary)
                     }
-                    Button { adding = true } label: {
+                    Button {
+                        if UGCConsent.agreed { adding = true } else { askConsentFor = .addGym }
+                    } label: {
                         HStack(spacing: 12) {
                             Circle().strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3])).foregroundStyle(Brand.pink.opacity(0.6))
                                 .frame(width: 46, height: 46).overlay(Image(systemName: "plus").font(.title3).foregroundStyle(Brand.pink))
@@ -130,10 +134,11 @@ struct GymPicker: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    Haptic.success()
-                    selected = pick ?? selected
-                    if let p = selected { gs.lastGym = p }
-                    dismiss()
+                    if gs.isPublic && !UGCConsent.agreed {
+                        askConsentFor = .confirmPick
+                    } else {
+                        confirmSelection()
+                    }
                 } label: {
                     Text("就选这家").font(.headline).foregroundStyle(Brand.ink)
                         .frame(maxWidth: .infinity).frame(height: 52)
@@ -147,12 +152,30 @@ struct GymPicker: View {
             .sheet(isPresented: $adding) {
                 AddGymSheet(initialName: query) { g in pick = g; selected = g; gs.lastGym = g; dismiss() }
             }
+            .sheet(isPresented: Binding(get: { askConsentFor != nil }, set: { if !$0 { askConsentFor = nil } })) {
+                CommunityGuidelinesSheet(onAgree: {
+                    let act = askConsentFor
+                    askConsentFor = nil
+                    switch act {
+                    case .addGym: adding = true
+                    case .confirmPick: confirmSelection()
+                    case nil: break
+                    }
+                }, onCancel: { askConsentFor = nil })
+            }
             .task { pick = selected; gs.locate(); await gs.refresh() }
             .task(id: gs.location?.coordinate.latitude) { await searchMap() }
             .onChange(of: query) { _, q in
                 if q.isEmpty { Task { await searchMap() } }
             }
         }
+    }
+
+    private func confirmSelection() {
+        Haptic.success()
+        selected = pick ?? selected
+        if let p = selected { gs.lastGym = p }
+        dismiss()
     }
 
     private func row(_ c: GymCandidate) -> some View {
@@ -366,11 +389,21 @@ struct AddGymSheet: View {
 
     private func save() async {
         guard let c = coord else { return }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard NickFilter.isValidGymName(trimmedName) else {
+            error = "健身房名称不合适，换一个吧"
+            return
+        }
+        let userNick = (UserDefaults.standard.string(forKey: "xt.nickname") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !userNick.isEmpty && !NickFilter.isValidNickname(userNick) {
+            error = "昵称不合适，换一个吧"
+            return
+        }
         saving = true; defer { saving = false }
         if city.isEmpty, let p = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: c.latitude, longitude: c.longitude)).first {
             city = p.locality ?? p.administrativeArea ?? ""
         }
-        let ref = GymRef(name: name.trimmingCharacters(in: .whitespaces), city: city.trimmingCharacters(in: .whitespaces), lat: c.latitude, lon: c.longitude)
+        let ref = GymRef(name: trimmedName, city: city.trimmingCharacters(in: .whitespaces), lat: c.latitude, lon: c.longitude)
         // 网不好也先记下来，保存训练时再补建
         let g = await gs.ensureID(ref) ?? ref
         if let image, !g.id.isEmpty { _ = await gs.upload(photo: image, gym: g.id) }

@@ -1,0 +1,350 @@
+import SwiftUI
+
+/// App Store 截图与演示模式（启动参数 `-demoData YES` 开启）
+enum DemoMode {
+    static let fixedToday = "2026-12-08"
+
+    static var active: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-demoData") else { return false }
+        if i + 1 < args.count {
+            let v = args[i + 1].uppercased()
+            return v == "YES" || v == "TRUE" || v == "1"
+        }
+        return true
+    }
+
+    /// 可选：指定直接打开的页面（home / log / progress / races / globe / resistance / me / privacy）
+    static var screen: String? {
+        guard active else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-demoScreen"), i + 1 < args.count else { return nil }
+        return args[i + 1].lowercased()
+    }
+
+    /// 可选：强制主题（light / dark）
+    static var colorSchemeOverride: ColorScheme? {
+        guard active else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-demoTheme"), i + 1 < args.count else { return nil }
+        switch args[i + 1].lowercased() {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+}
+
+enum DemoData {
+    static let followedRaceIDs = ["hj-bj-pro", "austria", "india"]
+
+    /// 生成 8 周训练（胸/背/腿/肩/手臂，固定日期 2026-12-08，含当日胸推 PR）、体重 78 → 75 kg、3 场追赛
+    static func buildWorkouts(today: String = DemoMode.fixedToday) -> [Workout] {
+        var list: [Workout] = []
+        let gym = GymRef(id: "demo-sh-1", name: "Iron Lab", city: "上海", lat: 31.2304, lon: 121.4737)
+        let baseTs = Day.date(today).timeIntervalSince1970 * 1000
+
+        // 8 周（w = 0 最早，w = 7 最近，最后一天落在 2026-12-08）
+        for w in 0..<8 {
+            let weeksBack = 7 - w
+            let bump = Double(w) * 2.5
+
+            // 1) 胸（落在周一 / 今天 2026-12-08）
+            let chestDay = Day.add(today, -weeksBack * 7)
+            var chest = Workout()
+            chest.id = "demo-chest-\(w)"
+            chest.date = chestDay
+            chest.parts = ["胸"]
+            chest.mood = w >= 6 ? 4 : 3
+            chest.gym = gym
+            chest.createdAt = baseTs - Double(weeksBack * 7) * 86400_000 + 3600_000
+            let benchTop = 75.0 + bump
+            let incTop = 26.0 + Double(w / 2) * 2.0
+            let flyTop = 45.0 + Double(w) * 2.5
+            chest.exercises = [
+                Exercise(name: "卧推", sets: [
+                    SetRow(w: fmt(benchTop - 10), r: "10"),
+                    SetRow(w: fmt(benchTop - 5), r: "8"),
+                    SetRow(w: fmt(benchTop), r: w == 7 ? "8" : "7"),
+                    SetRow(w: fmt(benchTop), r: w == 7 ? "7" : "6"),
+                ]),
+                Exercise(name: "上斜卧推", sets: [
+                    SetRow(w: fmt(incTop), r: "10"),
+                    SetRow(w: fmt(incTop), r: "10"),
+                    SetRow(w: fmt(incTop + 2), r: w == 7 ? "9" : "8"),
+                ]),
+                Exercise(name: "蝴蝶机夹胸", sets: [
+                    SetRow(w: fmt(flyTop), r: "12"),
+                    SetRow(w: fmt(flyTop), r: "12"),
+                    SetRow(w: fmt(flyTop), r: w == 7 ? "12" : "10"),
+                ]),
+            ]
+            list.append(chest)
+
+            // 2) 背（每次胸前 5 天，确保都在 today 之前）
+            let backOffset = weeksBack * 7 + 5
+            if backOffset <= 56 {
+                let backDay = Day.add(today, -backOffset)
+                var back = Workout()
+                back.id = "demo-back-\(w)"
+                back.date = backDay
+                back.parts = ["背"]
+                back.mood = 3
+                back.gym = gym
+                back.createdAt = baseTs - Double(backOffset) * 86400_000 + 3600_000
+                let latW = 55.0 + bump
+                let rowW = 65.0 + bump
+                back.exercises = [
+                    Exercise(name: "高位下拉", sets: [
+                        SetRow(w: fmt(latW - 5), r: "10"),
+                        SetRow(w: fmt(latW), r: "10"),
+                        SetRow(w: fmt(latW), r: "9"),
+                    ]),
+                    Exercise(name: "杠铃划船", sets: [
+                        SetRow(w: fmt(rowW), r: "8"),
+                        SetRow(w: fmt(rowW), r: "8"),
+                        SetRow(w: fmt(rowW), r: "8"),
+                    ]),
+                    Exercise(name: "坐姿划船", sets: [
+                        SetRow(w: fmt(50 + Double(w) * 2.5), r: "12"),
+                        SetRow(w: fmt(50 + Double(w) * 2.5), r: "11"),
+                    ]),
+                ]
+                list.append(back)
+            }
+
+            // 3) 腿（每次胸前 3 天）
+            let legOffset = weeksBack * 7 + 3
+            if legOffset <= 56 {
+                let legDay = Day.add(today, -legOffset)
+                var leg = Workout()
+                leg.id = "demo-leg-\(w)"
+                leg.date = legDay
+                leg.parts = ["腿"]
+                leg.mood = 4
+                leg.gym = gym
+                leg.createdAt = baseTs - Double(legOffset) * 86400_000 + 3600_000
+                let sqW = 95.0 + Double(w) * 5.0
+                let rdlW = 80.0 + bump
+                leg.exercises = [
+                    Exercise(name: "深蹲", sets: [
+                        SetRow(w: fmt(sqW - 10), r: "8"),
+                        SetRow(w: fmt(sqW), r: "6"),
+                        SetRow(w: fmt(sqW), r: "6"),
+                        SetRow(w: fmt(sqW), r: "6"),
+                    ]),
+                    Exercise(name: "罗马尼亚硬拉", sets: [
+                        SetRow(w: fmt(rdlW), r: "8"),
+                        SetRow(w: fmt(rdlW), r: "8"),
+                        SetRow(w: fmt(rdlW), r: "8"),
+                    ]),
+                    Exercise(name: "腿屈伸", sets: [
+                        SetRow(w: fmt(50 + Double(w) * 2.5), r: "12"),
+                        SetRow(w: fmt(50 + Double(w) * 2.5), r: "12"),
+                    ]),
+                ]
+                list.append(leg)
+            }
+
+            // 4) 肩 + 手臂（每次胸前 1 天）
+            let armOffset = weeksBack * 7 + 1
+            if armOffset <= 56 {
+                let armDay = Day.add(today, -armOffset)
+                var sa = Workout()
+                sa.id = "demo-shoulder-arm-\(w)"
+                sa.date = armDay
+                sa.parts = ["肩", "手臂"]
+                sa.mood = 3
+                sa.gym = gym
+                sa.createdAt = baseTs - Double(armOffset) * 86400_000 + 3600_000
+                let ohpW = 42.5 + Double(w) * 1.25
+                sa.exercises = [
+                    Exercise(name: "推举", sets: [
+                        SetRow(w: fmt(ohpW), r: "8"),
+                        SetRow(w: fmt(ohpW), r: "8"),
+                        SetRow(w: fmt(ohpW), r: "8"),
+                    ]),
+                    Exercise(name: "侧平举", sets: [
+                        SetRow(w: "12", r: "15"),
+                        SetRow(w: "12", r: "14"),
+                        SetRow(w: "12", r: "14"),
+                    ]),
+                    Exercise(name: "二头弯举", sets: [
+                        SetRow(w: fmt(14 + Double(w / 3) * 2), r: "10"),
+                        SetRow(w: fmt(14 + Double(w / 3) * 2), r: "10"),
+                    ]),
+                    Exercise(name: "三头下压", sets: [
+                        SetRow(w: fmt(27.5 + Double(w / 2) * 2.5), r: "12"),
+                        SetRow(w: fmt(27.5 + Double(w / 2) * 2.5), r: "12"),
+                    ]),
+                ]
+                list.append(sa)
+            }
+        }
+        return list.sorted { $0.date < $1.date }
+    }
+
+    /// 8 周体重记录：78.0 kg 平稳下降至 75.0 kg
+    static func buildWeights(today: String = DemoMode.fixedToday) -> [WeightRow] {
+        var rows: [WeightRow] = []
+        let totalPoints = 16
+        for i in 0...totalPoints {
+            let daysAgo = (totalPoints - i) * 3
+            let progress = Double(i) / Double(totalPoints)
+            let wave = (i % 2 == 0 ? 0.1 : -0.1) * (i == 0 || i == totalPoints ? 0 : 1)
+            let kg = ((78.0 - 3.0 * progress + wave) * 10).rounded() / 10
+            rows.append(WeightRow(date: Day.add(today, -daysAgo), kg: kg))
+        }
+        return rows
+    }
+
+    /// 演示用打卡地球数据（纯虚拟像素小人，无真人照片、无第三方链接）
+    static func buildGymWorld() -> GymWorld {
+        let now = Day.date(DemoMode.fixedToday).timeIntervalSince1970
+        let gyms: [GymInfo] = [
+            GymInfo(
+                id: "demo-sh-1", name: "Iron Lab", city: "上海", lat: 31.2304, lon: 121.4737,
+                by: "X", uid: "demo-u1", total: 148, checkins: 42, week: 24, month: 68,
+                top: ["胸", "背", "腿"], cover: nil, photos: [], pending: [],
+                recent: [
+                    GymPerson(uid: "demo-u1", nick: "X", parts: ["胸"], t: now - 1200, a: "boy", p: nil),
+                    GymPerson(uid: "demo-u2", nick: "Kai", parts: ["背"], t: now - 3600, a: "cap", p: nil),
+                    GymPerson(uid: "demo-u3", nick: "Mia", parts: ["腿"], t: now - 7200, a: "girl", p: nil),
+                ]
+            ),
+            GymInfo(
+                id: "demo-bj-1", name: "Power House", city: "北京", lat: 39.9042, lon: 116.4074,
+                by: "Leo", uid: "demo-u4", total: 120, checkins: 36, week: 19, month: 54,
+                top: ["腿", "背"], cover: nil, photos: [], pending: [],
+                recent: [
+                    GymPerson(uid: "demo-u4", nick: "Leo", parts: ["腿"], t: now - 2400, a: "bald", p: nil),
+                    GymPerson(uid: "demo-u5", nick: "Rin", parts: ["肩"], t: now - 5400, a: "panda", p: nil),
+                ]
+            ),
+            GymInfo(
+                id: "demo-sz-1", name: "Apex Barbell", city: "深圳", lat: 22.5431, lon: 114.0579,
+                by: "Sam", uid: "demo-u6", total: 96, checkins: 28, week: 15, month: 41,
+                top: ["背", "胸"], cover: nil, photos: [], pending: [],
+                recent: [
+                    GymPerson(uid: "demo-u6", nick: "Sam", parts: ["背"], t: now - 4000, a: "robot", p: nil),
+                ]
+            ),
+            GymInfo(
+                id: "demo-cd-1", name: "Metro Strength", city: "成都", lat: 30.5728, lon: 104.0668,
+                by: "Noa", uid: "demo-u7", total: 84, checkins: 21, week: 12, month: 33,
+                top: ["胸", "手臂"], cover: nil, photos: [], pending: [],
+                recent: [
+                    GymPerson(uid: "demo-u7", nick: "Noa", parts: ["手臂"], t: now - 6000, a: "cap", p: nil),
+                ]
+            ),
+            GymInfo(
+                id: "demo-tyo-1", name: "Gold Iron Tokyo", city: "东京", lat: 35.6762, lon: 139.6503,
+                by: "Ken", uid: "demo-u8", total: 112, checkins: 31, week: 18, month: 49,
+                top: ["胸", "肩"], cover: nil, photos: [], pending: [],
+                recent: [
+                    GymPerson(uid: "demo-u8", nick: "Ken", parts: ["胸"], t: now - 2800, a: "boy", p: nil),
+                ]
+            ),
+            GymInfo(
+                id: "demo-nyc-1", name: "Hudson Barbell", city: "纽约", lat: 40.7128, lon: -74.0060,
+                by: "Max", uid: "demo-u9", total: 132, checkins: 35, week: 21, month: 58,
+                top: ["腿", "胸"], cover: nil, photos: [], pending: [],
+                recent: [
+                    GymPerson(uid: "demo-u9", nick: "Max", parts: ["腿"], t: now - 3100, a: "bald", p: nil),
+                ]
+            ),
+            GymInfo(
+                id: "demo-ldn-1", name: "Thames Strength", city: "伦敦", lat: 51.5074, lon: -0.1278,
+                by: "Eva", uid: "demo-u10", total: 79, checkins: 19, week: 11, month: 29,
+                top: ["背", "腿"], cover: nil, photos: [], pending: [],
+                recent: [
+                    GymPerson(uid: "demo-u10", nick: "Eva", parts: ["背"], t: now - 4900, a: "girl", p: nil),
+                ]
+            ),
+        ]
+        return GymWorld(
+            t: now,
+            weekPeople: 120,
+            weekGyms: gyms.count,
+            monthPeople: 332,
+            monthGyms: gyms.count,
+            allPeople: 771,
+            gyms: gyms
+        )
+    }
+
+    /// 演示用阻力曲线结果（挂片上斜推胸：拉长位与中段强，与胸大肌发力曲线高匹配）
+    static func sampleResistanceResult() -> ResistanceAnalysisResult {
+        let nodes: [Double] = [
+            92, 95, 98, 100, 99,
+            96, 92, 88, 84, 79,
+            75, 71, 67, 64, 61,
+            58, 56, 54, 53, 52, 51
+        ]
+        var res = ResistancePhysicsEngine.buildResult(
+            modality: .plateLoadedLever,
+            nodes: nodes,
+            muscle: .chestPress,
+            matchedMachineId: nil,
+            camWarning: nil,
+            stability: 0.96,
+            reps: 3,
+            startResistancePct: 92,
+            endResistancePct: 51
+        )
+        res.startAngleDeg = -14
+        res.endAngleDeg = 58
+        res.rotationDeg = 72
+        res.algorithmLabel = "按力臂算"
+        res.explanation = [
+            "起始位杠杆接近水平（-14°），力臂达到最大，拉长位刺激充分。",
+            "推到顶峰（58°）时力臂缩短至约 51%，符合胸大肌越靠近缩短位发力越弱的特点。",
+            "拉长位匹配度高，可作为胸部主力复合动作。"
+        ]
+        return res
+    }
+
+    /// 将演示数据灌入 Store 与 GymStore（仅在 -demoData YES 时调用）
+    @MainActor
+    static func seed(store: Store) {
+        let today = DemoMode.fixedToday
+        let workouts = buildWorkouts(today: today)
+        store.workouts = workouts
+        store.weights = buildWeights(today: today)
+        store.restDays = []
+        store.doneDays = []
+        store.follow = followedRaceIDs
+        store.nickname = "X"
+        store.avatar = nil
+        store.cycle = Cycle(
+            on: true,
+            steps: [["胸"], ["背"], ["腿"], [], ["肩", "手臂"], []],
+            start: today
+        )
+        store.liftCharts = ["胸": ["卧推"], "背": ["高位下拉"], "腿": ["深蹲"], "肩": ["推举"], "手臂": ["二头弯举"]]
+        UserDefaults.standard.set(false, forKey: "xt.avatarPending")
+        LifterChar.mine = .boy
+        AvatarCache.shared.clearMine()
+
+        let gs = GymStore.shared
+        gs.world = buildGymWorld()
+        gs.failed = false
+        gs.loading = false
+        gs.lastGym = GymRef(id: "demo-sh-1", name: "Iron Lab", city: "上海", lat: 31.2304, lon: 121.4737)
+    }
+
+    /// 用于“正在录入一组”演示截图的训练草稿
+    static func activeLogWorkout(from storeWorkouts: [Workout]) -> Workout {
+        if var w = storeWorkouts.last(where: { $0.date == DemoMode.fixedToday }) {
+            if !w.exercises.isEmpty {
+                w.exercises[0].sets.append(SetRow(w: "92.5", r: ""))
+            }
+            return w
+        }
+        return buildWorkouts().last ?? Workout()
+    }
+
+    private static func fmt(_ v: Double) -> String {
+        v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
+    }
+}

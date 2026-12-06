@@ -156,6 +156,7 @@ final class RaceFeed: ObservableObject {
 
     // 拉最新清单；追了的比赛改了时间就重新排提醒，取消了的比赛就撤掉提醒
     func refresh(follow: [String]) async {
+        if DemoMode.active { return }
         await refreshLive()
         guard let data = await EventsCDN.fetch("/events.json"),
               let f = try? JSONDecoder().decode(Feed.self, from: data), !f.events.isEmpty else { return }

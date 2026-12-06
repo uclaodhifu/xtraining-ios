@@ -350,6 +350,16 @@ final class ResistanceFlowModel: ObservableObject {
         }
     }
 
+    func loadDemo(result: ResistanceAnalysisResult, machineName: String) {
+        modality = result.modality
+        muscle = .chestPress
+        name = machineName
+        seat = "4"
+        self.result = result
+        saved = false
+        step = .result
+    }
+
     func back() {
         switch step {
         case .entry: break
@@ -387,6 +397,8 @@ final class ResistanceFlowModel: ObservableObject {
 
 struct ResistanceCurveFlow: View {
     var names: [String] = []
+    var demoResult: ResistanceAnalysisResult? = nil
+    var demoMachineName: String = ""
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = ResistanceFlowModel()
 
@@ -400,6 +412,11 @@ struct ResistanceCurveFlow: View {
                 case .aiResult: AILinkageResultView(model: model)
                 case .analyzing: analyzing
                 case .result: ResistanceResultView(model: model, names: names)
+                }
+            }
+            .onAppear {
+                if let demo = demoResult, model.result == nil {
+                    model.loadDemo(result: demo, machineName: demoMachineName)
                 }
             }
             .navigationTitle(title)

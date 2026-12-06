@@ -19,6 +19,13 @@ final class AvatarCache: ObservableObject {
         mine = UIImage(data: jpg)
     }
 
+    func clearMine() {
+        try? FileManager.default.removeItem(at: file)
+        mine = nil
+        imgs.removeAll()
+        loading.removeAll()
+    }
+
     // 地球上某个人的头：自己用本机的照片（审核前也看得到），别人用审核通过的照片
     func face(_ p: GymPerson, me: String) -> UIImage? {
         if p.uid == me { return LifterChar.mine == .photo ? mine : nil }
@@ -126,31 +133,41 @@ struct AvatarCropper: View {
     }
 }
 
-// 打卡小人页的「换照片」格子：选照片 → 裁剪 → 存本机 + 上传
+// 打卡小人页的「换照片」格子：首次需同意社区规则 → 选照片 → 裁剪 → 存本机 + 上传
 struct AvatarPickCell<Label: View>: View {
     var onDone: () -> Void
     @ViewBuilder var label: () -> Label
     @State private var item: PhotosPickerItem? = nil
     @State private var picked: UIImage? = nil
+    @State private var showPicker = false
+    @State private var askConsent = false
     var body: some View {
-        PhotosPicker(selection: $item, matching: .images) { label() }
-            .buttonStyle(PressScale())
-            .onChange(of: item) { _, it in
-                guard let it else { return }
-                Task {
-                    if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) { picked = img }
-                    item = nil
-                }
+        Button {
+            if UGCConsent.agreed { showPicker = true } else { askConsent = true }
+        } label: {
+            label()
+        }
+        .buttonStyle(PressScale())
+        .photosPicker(isPresented: $showPicker, selection: $item, matching: .images)
+        .sheet(isPresented: $askConsent) {
+            CommunityGuidelinesSheet(onAgree: { showPicker = true })
+        }
+        .onChange(of: item) { _, it in
+            guard let it else { return }
+            Task {
+                if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) { picked = img }
+                item = nil
             }
-            .fullScreenCover(item: Binding(get: { picked.map { IdentImage(img: $0) } }, set: { if $0 == nil { picked = nil } })) { x in
-                AvatarCropper(image: x.img) { jpg in
-                    AvatarCache.shared.setMine(jpg)
-                    LifterChar.mine = .photo
-                    GymStore.shared.setChar(.photo)
-                    GymStore.shared.uploadAvatar(jpg)
-                    onDone()
-                }
+        }
+        .fullScreenCover(item: Binding(get: { picked.map { IdentImage(img: $0) } }, set: { if $0 == nil { picked = nil } })) { x in
+            AvatarCropper(image: x.img) { jpg in
+                AvatarCache.shared.setMine(jpg)
+                LifterChar.mine = .photo
+                GymStore.shared.setChar(.photo)
+                GymStore.shared.uploadAvatar(jpg)
+                onDone()
             }
+        }
     }
 }
 

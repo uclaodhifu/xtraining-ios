@@ -12,6 +12,12 @@ struct GymPage: View {
     @State private var uploading = false
     @State private var toast = ""
     @State private var big: String? = nil
+    @State private var showPhotoPicker = false
+    @State private var askConsentFor: PendingAction? = nil
+    @State private var reportTarget: UGCReportTarget? = nil
+    @State private var actionPerson: GymPerson? = nil
+
+    private enum PendingAction { case checkin, photo }
 
     private var g: GymInfo? { gs.gym(gymID) }
 
@@ -22,7 +28,8 @@ struct GymPage: View {
                     VStack(spacing: 6) {
                         GymAvatar(url: g.cover, seed: g.id, size: 118, ring: true)
                         Text(g.name).font(.system(size: 24, weight: .heavy)).multilineTextAlignment(.center).padding(.top, 6)
-                        Text([g.city, g.by.isEmpty ? "" : "由 @\(g.by) 添加"].filter { !$0.isEmpty }.joined(separator: " · "))
+                        let creatorLabel = (g.by.isEmpty || gs.isBlocked(g.uid)) ? "" : "由 @\(g.by) 添加"
+                        Text([g.city, creatorLabel].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     HStack(spacing: 8) {
@@ -35,16 +42,33 @@ struct GymPage: View {
                     }
                     GymLocationBox(g: g)
                     card("最近在这练的人", note: "只显示公开的") {
-                        if g.recent.isEmpty {
+                        let visiblePeople = g.recent.filter { !gs.isBlocked($0.uid) }
+                        if visiblePeople.isEmpty {
                             Text("还没有人公开打卡").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 14) {
-                                    ForEach(g.recent, id: \.uid) { p in
+                                    ForEach(visiblePeople, id: \.uid) { p in
+                                        let isMe = p.uid == gs.uid
                                         VStack(spacing: 3) {
                                             PersonDot(nick: p.nick, uid: p.uid, size: 48)
-                                            Text(p.uid == gs.uid ? "我" : p.nick).font(.caption2).lineLimit(1).frame(maxWidth: 56)
+                                            Text(isMe ? "我" : p.nick).font(.caption2).lineLimit(1).frame(maxWidth: 56)
                                             Text(p.parts.isEmpty ? when(p.t) : p.parts.joined(separator: "·")).font(.system(size: 10, weight: .bold)).foregroundStyle(Brand.pink).lineLimit(1)
+                                        }
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            if !isMe { actionPerson = p }
+                                        }
+                                        .contextMenu {
+                                            if !isMe {
+                                                Button {
+                                                    reportTarget = UGCReportTarget(targetType: "user", targetId: p.uid, label: p.nick.isEmpty ? "用户" : p.nick)
+                                                } label: { Label("举报", systemImage: "exclamationmark.bubble") }
+                                                Button(role: .destructive) {
+                                                    gs.blockUser(uid: p.uid, nick: p.nick)
+                                                    show("已屏蔽此用户")
+                                                } label: { Label("屏蔽此用户", systemImage: "person.slash") }
+                                            }
                                         }
                                     }
                                 }
@@ -55,7 +79,13 @@ struct GymPage: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
                                 ForEach(g.photos, id: \.self) { u in
-                                    GymAvatar(url: u, seed: g.id, size: 62).onTapGesture { big = u }
+                                    GymAvatar(url: u, seed: g.id, size: 62)
+                                        .onTapGesture { big = u }
+                                        .contextMenu {
+                                            Button(role: .destructive) {
+                                                reportTarget = UGCReportTarget(targetType: "photo", targetId: u, label: "\(g.name) 照片")
+                                            } label: { Label("举报照片", systemImage: "exclamationmark.bubble") }
+                                        }
                                 }
                                 ForEach(Array((gs.myUploads[g.id] ?? []).enumerated()), id: \.offset) { _, d in
                                     GymAvatar(url: nil, seed: g.id, size: 62, local: d).overlay(alignment: .bottom) { pendingBadge }
@@ -63,18 +93,23 @@ struct GymPage: View {
                                 ForEach(g.pending.filter { $0.uid == gs.uid && (gs.myUploads[g.id] ?? []).isEmpty }, id: \.url) { p in
                                     GymAvatar(url: p.url, seed: g.id, size: 62).overlay(alignment: .bottom) { pendingBadge }
                                 }
-                                PhotosPicker(selection: $item, matching: .images) {
+                                Button {
+                                    if UGCConsent.agreed { showPhotoPicker = true } else { askConsentFor = .photo }
+                                } label: {
                                     Circle().strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3])).foregroundStyle(Color(.tertiaryLabel))
                                         .frame(width: 62, height: 62)
                                         .overlay { if uploading { ProgressView() } else { VStack(spacing: 1) { Image(systemName: "plus"); Text("传照片").font(.system(size: 10)) }.foregroundStyle(.secondary) } }
                                 }
+                                .buttonStyle(.plain)
                                 .disabled(uploading)
                             }
                             .padding(.vertical, 4)
                         }
                         Text("第一张照片会直接当头像，之后的照片后台审核，后台也能换头像。").font(.caption).foregroundStyle(.secondary)
                     }
-                    Button { checkinHere(g) } label: {
+                    Button {
+                        if UGCConsent.agreed { checkinHere(g) } else { askConsentFor = .checkin }
+                    } label: {
                         Text("今天在这打卡").font(.headline).foregroundStyle(Brand.ink)
                             .frame(maxWidth: .infinity).frame(height: 50)
                             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Brand.gradient))
@@ -90,6 +125,22 @@ struct GymPage: View {
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
         .preferredColorScheme(nil)
+        .toolbar {
+            if let g {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(role: .destructive) {
+                            reportTarget = UGCReportTarget(targetType: "gym", targetId: g.id, label: g.name)
+                        } label: {
+                            Label("举报", systemImage: "exclamationmark.bubble")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $item, matching: .images)
         .overlay(alignment: .top) {
             if !toast.isEmpty {
                 Text(toast).font(.subheadline.bold()).padding(.horizontal, 16).padding(.vertical, 10)
@@ -97,8 +148,57 @@ struct GymPage: View {
             }
         }
         .sheet(item: Binding(get: { big.map(StrID.init) }, set: { big = $0?.id })) { s in
-            AsyncImage(url: URL(string: GymAPI.img(s.id))) { $0.resizable().scaledToFit() } placeholder: { ProgressView() }
-                .presentationDetents([.medium, .large])
+            NavigationStack {
+                AsyncImage(url: URL(string: GymAPI.img(s.id))) { $0.resizable().scaledToFit() } placeholder: { ProgressView() }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.black.ignoresSafeArea())
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("关闭") { big = nil } }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Menu {
+                                Button(role: .destructive) {
+                                    let photoURL = s.id
+                                    let gymName = g?.name ?? ""
+                                    big = nil
+                                    reportTarget = UGCReportTarget(targetType: "photo", targetId: photoURL, label: "\(gymName) 照片")
+                                } label: {
+                                    Label("举报照片", systemImage: "exclamationmark.bubble")
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                            }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $reportTarget) { target in
+            ReportSheet(target: target) { msg in show(msg) }
+        }
+        .sheet(isPresented: Binding(get: { askConsentFor != nil }, set: { if !$0 { askConsentFor = nil } })) {
+            CommunityGuidelinesSheet(onAgree: {
+                let act = askConsentFor
+                askConsentFor = nil
+                switch act {
+                case .checkin: if let g { checkinHere(g) }
+                case .photo: showPhotoPicker = true
+                case nil: break
+                }
+            }, onCancel: { askConsentFor = nil })
+        }
+        .confirmationDialog(actionPerson?.nick ?? "", isPresented: Binding(get: { actionPerson != nil }, set: { if !$0 { actionPerson = nil } }), titleVisibility: .visible) {
+            if let p = actionPerson {
+                Button("举报") {
+                    actionPerson = nil
+                    reportTarget = UGCReportTarget(targetType: "user", targetId: p.uid, label: p.nick.isEmpty ? "用户" : p.nick)
+                }
+                Button("屏蔽此用户", role: .destructive) {
+                    gs.blockUser(uid: p.uid, nick: p.nick)
+                    actionPerson = nil
+                    show("已屏蔽此用户")
+                }
+            }
+            Button("取消", role: .cancel) { actionPerson = nil }
         }
         .onChange(of: item) { _, it in
             guard let it else { return }
@@ -152,6 +252,11 @@ struct GymPage: View {
 
     // 今天练过就带上部位；还没练也能先打卡
     private func checkinHere(_ g: GymInfo) {
+        let rawNick = store.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rawNick.isEmpty && !NickFilter.isValidNickname(rawNick) {
+            show("昵称不合适，换一个吧")
+            return
+        }
         Haptic.success()
         if !gs.isPublic { gs.isPublic = true }
         let ws = store.todays

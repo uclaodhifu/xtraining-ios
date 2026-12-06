@@ -2,7 +2,7 @@ import SwiftUI
 
 // 打开 App 的动画：深色背景上，渐变 X 弹出来，TRAINING 一个字母一个字母亮起，然后整个画面放大淡出
 struct SplashHost: View {
-    @State private var done = false
+    @State private var done = DemoMode.active
     var body: some View {
         ZStack {
             // 动画结束再放出首页，首页卡片的浮现动画正好接上

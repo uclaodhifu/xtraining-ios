@@ -38,16 +38,33 @@ enum Orientation {
 @main
 struct XTrainingApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var store = Store()
+    @StateObject private var store: Store
     @AppStorage("theme") private var theme = "system"
     @AppStorage("skin") private var skin = "ins"
+
+    init() {
+        let s = Store()
+        if DemoMode.active {
+            DemoData.seed(store: s)
+        }
+        _store = StateObject(wrappedValue: s)
+    }
+
+    private var colorScheme: ColorScheme? {
+        if let demo = DemoMode.colorSchemeOverride { return demo }
+        return theme == "light" ? .light : theme == "dark" ? .dark : nil
+    }
 
     var body: some Scene {
         WindowGroup {
             SplashHost()
                 .environmentObject(store)
-                .task { CloudSync.shared.start(store) }
-                .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
+                .task {
+                    if !DemoMode.active {
+                        CloudSync.shared.start(store)
+                    }
+                }
+                .preferredColorScheme(colorScheme)
                 .tint(Brand.pink)
                 .environment(\.locale, Locale(identifier: "zh_CN"))   // 日期选择器等系统控件显示中文
                 .fontDesign(.rounded)

@@ -112,12 +112,20 @@ final class CoachKB: @unchecked Sendable {
         return docs.map(\.chunk)
     }
 
-    // 第一次用的时候在后台读（<= 1.5 MB，几十毫秒）
+    private static func resourceURL(name: String, ext: String) -> URL? {
+        if let u = Bundle.main.url(forResource: name, withExtension: ext) { return u }
+        for b in Bundle.allBundles where b.bundlePath.hasSuffix(".xctest") {
+            if let u = b.url(forResource: name, withExtension: ext) { return u }
+        }
+        return nil
+    }
+
+    // 第一次用的时候在后台读（主 App 排除 coach-kb.json 时静默返回空，绝不崩）
     func load() {
         lock.lock(); defer { lock.unlock() }
         if loaded { return }
         loaded = true
-        guard let url = Bundle.main.url(forResource: "coach-kb", withExtension: "json"),
+        guard let url = Self.resourceURL(name: "coach-kb", ext: "json"),
               let data = try? Data(contentsOf: url),
               let f = try? JSONDecoder().decode(File.self, from: data) else { return }
         corePrompt = f.corePrompt ?? ""
@@ -144,7 +152,7 @@ final class CoachKB: @unchecked Sendable {
     }
 
     private func loadSynonyms() {
-        guard let url = Bundle.main.url(forResource: "coach-synonyms", withExtension: "json"),
+        guard let url = Self.resourceURL(name: "coach-synonyms", ext: "json"),
               let data = try? Data(contentsOf: url),
               let sf = try? JSONDecoder().decode(SynonymFile.self, from: data) else {
             synonymRules = []

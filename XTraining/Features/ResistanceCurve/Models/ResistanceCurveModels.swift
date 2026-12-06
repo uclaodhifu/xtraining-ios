@@ -232,7 +232,7 @@ struct BodyPoseSnapshot: Codable, Hashable {
     var forceDir: PlanePoint
 }
 
-/// 按用户本人身材与四肢比例算出的关节实际受力结果
+/// 按用户个人身材与四肢比例算出的关节实际受力结果
 struct BodyLeverage: Codable, Hashable {
     var joint: String                       // "肩" / "肘" / "膝"
     var isLowerBody: Bool = false

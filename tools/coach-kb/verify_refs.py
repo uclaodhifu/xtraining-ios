@@ -18,7 +18,7 @@ from pathlib import Path
 
 DEFAULT_SOURCES = [
     Path(__file__).resolve().parent / "sources" / "papers_v6.json",
-    Path(__file__).resolve().parent / "sources" / "legacy_papers_sources.json",
+    Path(__file__).resolve().parent / "sources" / "papers_legacy.json",
 ]
 
 

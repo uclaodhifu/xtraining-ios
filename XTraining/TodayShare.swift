@@ -65,6 +65,8 @@ struct TodayCard: View {
     var onGym: () -> Void
     @State private var item: TodayItem? = nil
     @State private var loading = true
+    @State private var reportTarget: UGCReportTarget? = nil
+    @State private var alertMsg: String? = nil
 
     private var p: GymPerson { pick.person }
     private var char: LifterChar { p.uid == me ? .mine : .from(p.a) }
@@ -87,6 +89,19 @@ struct TodayCard: View {
                     Text("\(pick.gym.name) · \(when)").font(.caption).foregroundStyle(Color(hex: 0xa5a8c2)).lineLimit(1)
                 }
                 Spacer(minLength: 4)
+                if p.uid != me {
+                    Menu {
+                        Button {
+                            reportTarget = UGCReportTarget(targetType: "user", targetId: p.uid, label: p.nick.isEmpty ? "用户" : p.nick)
+                        } label: { Label("举报", systemImage: "exclamationmark.bubble") }
+                        Button(role: .destructive) {
+                            GymStore.shared.blockUser(uid: p.uid, nick: p.nick)
+                            onClose()
+                        } label: { Label("屏蔽此用户", systemImage: "person.slash") }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.subheadline.bold()).foregroundStyle(Color(hex: 0xa5a8c2)).padding(8)
+                    }
+                }
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.subheadline.bold()).foregroundStyle(Color(hex: 0xa5a8c2)).padding(8)
                 }
@@ -116,6 +131,12 @@ struct TodayCard: View {
             loading = true; item = nil
             if isToday, let r = await GymAPI.today(uid: p.uid) { item = r }
             loading = false
+        }
+        .sheet(item: $reportTarget) { target in
+            ReportSheet(target: target) { msg in alertMsg = msg }
+        }
+        .alert(alertMsg ?? "", isPresented: Binding(get: { alertMsg != nil }, set: { if !$0 { alertMsg = nil } })) {
+            Button("好") { alertMsg = nil }
         }
     }
 

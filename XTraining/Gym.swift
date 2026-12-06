@@ -135,6 +135,17 @@ enum GymAPI {
     static func photo(gym: String, uid: String, jpg: Data) async -> Bool {
         await call(req("photo?gym=\(gym)&uid=\(uid)", method: "POST", body: jpg, type: "image/jpeg", timeout: 40)) != nil
     }
+    static func report(uid: String, targetType: String, targetId: String, reason: String) async -> Bool {
+        await call(req("report", method: "POST", json: [
+            "uid": uid,
+            "target_type": targetType,
+            "target_id": targetId,
+            "reason": reason,
+        ])) != nil
+    }
+    static func deleteMe(uid: String) async -> Bool {
+        await call(req("delete-me", method: "POST", json: ["uid": uid])) != nil
+    }
 }
 
 @MainActor
@@ -146,11 +157,13 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var location: CLLocation? = nil
     @Published var locDenied = false
     @Published var myUploads: [String: [Data]] = [:]   // 自己刚传、还在审核的照片（本机显示“审核中”）
+    @Published var blockedUIDs: Set<String> = []
+    @Published var blockedNames: [String: String] = [:]
 
     private let ud = UserDefaults.standard
     private let lm = CLLocationManager()
 
-    let uid: String = {
+    private(set) var uid: String = {
         if let s = UserDefaults.standard.string(forKey: "xt.uid") { return s }
         let s = UUID().uuidString.lowercased(); UserDefaults.standard.set(s, forKey: "xt.uid"); return s
     }()
@@ -190,9 +203,51 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         lm.delegate = self
         lm.desiredAccuracy = kCLLocationAccuracyHundredMeters
         if let d = ud.data(forKey: "xt.gymWorld"), let w = try? JSONDecoder().decode(GymWorld.self, from: d) { world = w }
+        blockedUIDs = Set(ud.stringArray(forKey: "xt.blockedUIDs") ?? [])
+        blockedNames = (ud.dictionary(forKey: "xt.blockedNames") as? [String: String]) ?? [:]
+    }
+
+    func isBlocked(_ targetUID: String) -> Bool {
+        guard !targetUID.isEmpty, targetUID != uid else { return false }
+        return blockedUIDs.contains(targetUID)
+    }
+
+    func blockUser(uid targetUID: String, nick: String) {
+        guard !targetUID.isEmpty, targetUID != uid else { return }
+        blockedUIDs.insert(targetUID)
+        if !nick.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            blockedNames[targetUID] = nick
+        }
+        ud.set(Array(blockedUIDs).sorted(), forKey: "xt.blockedUIDs")
+        ud.set(blockedNames, forKey: "xt.blockedNames")
+        let myUID = uid
+        Task { _ = await GymAPI.report(uid: myUID, targetType: "user", targetId: targetUID, reason: "block") }
+    }
+
+    func unblockUser(_ targetUID: String) {
+        blockedUIDs.remove(targetUID)
+        blockedNames.removeValue(forKey: targetUID)
+        ud.set(Array(blockedUIDs).sorted(), forKey: "xt.blockedUIDs")
+        ud.set(blockedNames, forKey: "xt.blockedNames")
+    }
+
+    func resetIdentityAfterDelete() {
+        let newUID = UUID().uuidString.lowercased()
+        uid = newUID
+        ud.set(newUID, forKey: "xt.uid")
+        UGCConsent.agreed = false
+        ud.removeObject(forKey: "xt.gymQueue")
+        ud.removeObject(forKey: "xt.gymSent")
+        ud.removeObject(forKey: "xt.todayWorkout")
+        ud.removeObject(forKey: "xt.avatarPending")
+        ud.removeObject(forKey: "xt.charPending")
+        myUploads = [:]
+        AvatarCache.shared.clearMine()
+        objectWillChange.send()
     }
 
     func refresh() async {
+        if DemoMode.active { return }
         if loading { return }
         loading = true; defer { loading = false }
         if let (w, d) = await GymAPI.world() {
@@ -220,6 +275,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     // MARK: 定位（只用来排附近的健身房，不上传）
     func locate() {
+        if DemoMode.active { return }
         switch lm.authorizationStatus {
         case .notDetermined: lm.requestWhenInUseAuthorization()
         case .denied, .restricted: locDenied = true
@@ -254,14 +310,16 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     // MARK: 建健身房 / 打卡 / 传照片
     func ensureID(_ g: GymRef) async -> GymRef? {
         if !g.id.isEmpty { return g }
-        guard let id = await GymAPI.create(g, by: Store.nick, uid: uid) else { return nil }
+        guard NickFilter.isValidGymName(g.name) else { return nil }
+        let safeNick = NickFilter.isValidNickname(Store.nick) ? Store.nick : "健身人"
+        guard let id = await GymAPI.create(g, by: safeNick, uid: uid) else { return nil }
         var r = g; r.id = id; return r
     }
 
-    // 保存训练时调用：公开才传；同一次训练只传一次；传不上就排队
+    // 保存训练时调用：公开且已同意社区规则才传；同一次训练只传一次；传不上就排队
     func checkin(workoutID: String, gym: GymRef, parts: [String], date: String) {
         lastGym = gym
-        guard isPublic, date == Day.today else { return }
+        guard isPublic, UGCConsent.agreed, date == Day.today else { return }
         let key = workoutID + "|" + gym.name + "|" + parts.joined(separator: ",")
         guard !sent.contains(key) else { return }
         var q = queue.filter { $0["w"] != workoutID }
@@ -278,7 +336,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     // 改了公开设置：马上按新档位重传（档位降低时服务器会删掉多余的内容）
     func reshareToday() {
-        guard let d = ud.data(forKey: "xt.todayWorkout"), let w = try? JSONDecoder().decode(Workout.self, from: d),
+        guard UGCConsent.agreed, let d = ud.data(forKey: "xt.todayWorkout"), let w = try? JSONDecoder().decode(Workout.self, from: d),
               w.date == Day.today, let g = w.gym else { return }
         let level = isPublic ? shareLevel : 1
         let ex = Self.todayEx(w, level: level), uid = uid
@@ -316,7 +374,8 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
             guard let g = await ensureID(ref) else { return }
             if lastGym?.name == g.name && (lastGym?.id ?? "").isEmpty { lastGym = g }
             let parts = (item["parts"] ?? "").split(separator: ",").map(String.init)
-            guard await GymAPI.checkin(gym: g.id, uid: uid, nick: Store.nick, parts: parts) else { return }
+            let safeNick = NickFilter.isValidNickname(Store.nick) ? Store.nick : "健身人"
+            guard await GymAPI.checkin(gym: g.id, uid: uid, nick: safeNick, parts: parts) else { return }
             queue = queue.filter { $0 != item }
             sent.insert(item["key"] ?? "")
         }

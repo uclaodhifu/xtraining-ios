@@ -16,18 +16,30 @@ struct MeView: View {
     @State private var message: String? = nil
     @State private var syncing = false
     @State private var clearing = false
+    @State private var nickDraft = ""
+    @State private var pendingNick: String? = nil
+    @State private var askNickConsent = false
+    @FocusState private var nickFocused: Bool
 
     var body: some View {
         NavigationStack {
             // 不用 Form/List：「我」页卡片多、高度会变（运动日历、数字动画、心率），系统列表的自动算高会排版死循环闪退（第 49–54 版），
             // 改成普通滚动页，样式还是分组卡片
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 22) {
                     MeGroup {
                         HStack(spacing: 14) {
                             AvatarPicker()
                             VStack(alignment: .leading, spacing: 4) {
-                                TextField("你的昵称", text: $store.nickname).font(.title3.bold())
+                                TextField("你的昵称", text: $nickDraft)
+                                    .font(.title3.bold())
+                                    .focused($nickFocused)
+                                    .submitLabel(.done)
+                                    .onSubmit { commitNickname() }
+                                    .onChange(of: nickFocused) { _, f in if !f { commitNickname() } }
+                                    .onAppear { nickDraft = store.nickname }
+                                    .onChange(of: store.nickname) { _, v in if nickDraft != v { nickDraft = v } }
                                 Text("\(store.workouts.count) 次训练 · 连续 \(store.streak) 天").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
@@ -42,8 +54,10 @@ struct MeView: View {
                     }
                     MeGroup {
                         MeNav { HeartPage() } label: { HeartRow() }
-                        MeDivider(inset: 58)
-                        MeCoachRow()
+                        if FeatureFlags.coachChat {
+                            MeDivider(inset: 58)
+                            MeCoachRow()
+                        }
                         MeDivider(inset: 58)
                         MeNav { ExerciseLibView() } label: {
                             MeLinkLabel(system: "books.vertical.fill", colors: [Color(hex: 0xffb340), Color(hex: 0xff9500)], title: "动作库", sub: "要领和练哪块肌肉")
@@ -117,12 +131,16 @@ struct MeView: View {
                         }
                         .pickerStyle(.segmented).meRow()
                     }
-                    MeGroup(header: "数据", footer: "推荐「用同步码找回」：在网页版「我 → 同步码」点复制，回来填上网站密码就行，训练记录和头像都会搬过来。导出的 .json 备份里带着体重和手写笔迹，导回来笔迹照样显示。重复导入不会重复添加。") {
+                    MeGroup(header: "数据", footer: FeatureFlags.webSync
+                            ? "推荐「用同步码找回」：在网页版「我 → 同步码」点复制，回来填上网站密码就行，训练记录和头像都会搬过来。导出的 .json 备份里带着体重和手写笔迹，导回来笔迹照样显示。重复导入不会重复添加。"
+                            : "导出的 .json 备份里带着体重和手写笔迹，导回来笔迹照样显示。重复导入不会重复添加。") {
                         MeButton("从备忘录导入训练记录（自动纠错）", "note.text.badge.plus") { notesImport = true }
                         MeDivider()
                         MeButton("从文件导入备份", "doc.badge.plus") { importing = true }
-                        MeDivider()
-                        MeButton("用同步码找回（含头像）", "arrow.triangle.2.circlepath") { syncing = true }
+                        if FeatureFlags.webSync {
+                            MeDivider()
+                            MeButton("用同步码找回（含头像）", "arrow.triangle.2.circlepath") { syncing = true }
+                        }
                         MeDivider()
                         MeButton("粘贴备份内容", "doc.on.clipboard") { pasteImport() }
                         MeDivider()
@@ -131,6 +149,8 @@ struct MeView: View {
                         }
                         .meRow()
                     }
+                    PrivacyDataSection()
+                        .id("privacySection")
                     MeGroup(footer: "清除前可以先导出备份，清掉以后还能导回来。") {
                         Button(role: .destructive) { clearing = true } label: {
                             Label("一键清除训练记录", systemImage: "trash").foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
@@ -145,8 +165,25 @@ struct MeView: View {
             }
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
+            .onAppear {
+                if DemoMode.screen == "privacy" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        proxy.scrollTo("privacySection", anchor: .center)
+                    }
+                }
+            }
+            }
             .sheet(isPresented: $notesImport) { NotesImportView() }
             .sheet(isPresented: $clearing) { ClearDataView().presentationDetents([.medium, .large]) }
+            .sheet(isPresented: $askNickConsent) {
+                CommunityGuidelinesSheet(onAgree: {
+                    if let n = pendingNick { store.nickname = n; nickDraft = n }
+                    pendingNick = nil
+                }, onCancel: {
+                    nickDraft = store.nickname
+                    pendingNick = nil
+                })
+            }
             .navigationTitle("我")
             .sheet(isPresented: $syncing) { SyncRestoreView() }
             .sheet(isPresented: $importing) {
@@ -180,9 +217,30 @@ extension MeView {
             message = "剪贴板是空的。先把备份 .json 文件的内容复制下来，再回来点这里。"
             return
         }
-        // 复制的是同步码：走同步码找回
-        if s.count < 60, s.filter({ $0.isLetter || $0.isNumber }).count >= 16, !s.contains("{") { syncing = true; return }
+        // 复制的是同步码：走同步码找回（仅开启网页版同步时触发）
+        if FeatureFlags.webSync, s.count < 60, s.filter({ $0.isLetter || $0.isNumber }).count >= 16, !s.contains("{") { syncing = true; return }
         run(Data(s.utf8))
+    }
+    func commitNickname() {
+        let trimmed = nickDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == store.nickname { return }
+        if trimmed.isEmpty {
+            store.nickname = ""
+            nickDraft = ""
+            return
+        }
+        guard NickFilter.isValidNickname(trimmed) else {
+            nickDraft = store.nickname
+            message = "昵称不合适，换一个吧"
+            return
+        }
+        if !UGCConsent.agreed {
+            pendingNick = trimmed
+            askNickConsent = true
+            return
+        }
+        store.nickname = trimmed
+        nickDraft = trimmed
     }
 }
 

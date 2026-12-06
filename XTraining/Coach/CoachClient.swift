@@ -111,8 +111,8 @@ enum CoachMode: String, CaseIterable, Identifiable {
     var name: String { self == .coach ? "动作问诊" : "训练计划" }
     var prompt: String {
         switch self {
-        case .coach: return "【模式：1v1 铁馆毒舌问诊】严禁客服客套话！遇到伪科学、老派玄学或自我感动直接带刺反问怼醒对方，再甩物理直觉类比 + 底层力学机制 + 无痛落地方案（无痛永远排第一）。"
-        case .plan: return "【模式：训练计划与容量审计】看到盲目堆组数直接开喷，结合 2025 Pelland(协同肌0.5组)、2026 Steele(9 vs 36组) 与顶组+减负组逻辑砍掉垃圾容量，给高效可持续计划。"
+        case .coach: return "【模式：1v1 动作问诊】不要说客服套话。遇到常见伪科学或低效盲练，直接指出逻辑漏洞，再给物理直觉类比、运动科学机制与无痛落地方案（关节无痛永远排第一）。"
+        case .plan: return "【模式：训练计划与容量审计】检查每周有效组数（协同肌按 0.5 组折算）与恢复负荷，砍掉低质量垃圾容量，给出清晰、可持续的顶组 + 减负组进阶安排。"
         }
     }
 }
@@ -128,9 +128,6 @@ enum CoachClient {
         if let cite = src.citation, !cite.isEmpty {
             return "（出处：\(cite)）"
         }
-        if src.kind == "douyin", let date = src.date, !date.isEmpty {
-            return "（出处：抖音视频 \(date)）"
-        }
         if let url = src.url, !url.isEmpty {
             return "（出处：\(url)）"
         }
@@ -141,7 +138,7 @@ enum CoachClient {
         let kb = CoachKB.shared
         kb.load()
         var parts: [String] = [
-            "在 X Training App 里，用户叫你「大队长」，你也以「大队长」自称（对外称呼自己是大队长，不主动提英文名）。",
+            "在 X Training App 里，你是原创虚拟 AI 运动科学教练「大队长」（不是真人）。",
             kb.corePrompt,
             "\n" + mode.prompt,
             "\n【回答格式】这是手机聊天界面：先给结论，再分点讲，整体控制在 400 字内；可以用 **加粗**，不要用表格和多级标题。引用论文只能用参考里给出的出处，不得自己编造论文名或数据。",
@@ -151,7 +148,7 @@ enum CoachClient {
             parts.append("\n【当前用户训练档案（来自 X Training 真实记录，请结合这些数据回答，数据不够就直说）】\n" + filled.map { "- \($0.0): \($0.1)" }.joined(separator: "\n"))
         }
         if !hits.isEmpty {
-            parts.append("\n【按需检索到的核心卡片、原话与顶刊依据】\n" + hits.enumerated().map { "[参考 \($0.offset + 1)] \($0.element.title)\(sourceSuffix(for: $0.element))：\n\($0.element.text)" }.joined(separator: "\n\n"))
+            parts.append("\n【按需检索到的循证核心卡、研究与权威指南】\n" + hits.enumerated().map { "[参考 \($0.offset + 1)] \($0.element.title)\(sourceSuffix(for: $0.element))：\n\($0.element.text)" }.joined(separator: "\n\n"))
         }
         return parts.joined(separator: "\n")
     }
