@@ -51,7 +51,10 @@ final class BodyLeverageTests: XCTestCase {
         let body = try XCTUnwrap(BodyLeverageAnalyzer.analyze(input: input, machineCurve: machine, romPerFrame: rom, endFrameIndex: n - 1))
         XCTAssertEqual(body.armEndPct, 50, accuracy: 2)
         XCTAssertEqual(body.jointTorquePct.last ?? 0, 50, accuracy: 3)
-        XCTAssertTrue(body.conclusion.contains("力臂只剩一半左右"), body.conclusion)
+        XCTAssertTrue(
+            body.conclusion.contains("力臂只剩一半左右") || body.conclusion.lowercased().contains("down to about half"),
+            body.conclusion
+        )
     }
 
     // 4. 肢体比例：肩肘 0.30、肘腕 0.26 → limbRatio ≈ 0.87，label 与 2.4 规则一致
@@ -69,7 +72,9 @@ final class BodyLeverageTests: XCTestCase {
         let body = try XCTUnwrap(BodyLeverageAnalyzer.analyze(input: input, machineCurve: Array(repeating: 100, count: 21), romPerFrame: rom, endFrameIndex: n - 1))
         XCTAssertEqual(body.limbRatio, 0.26 / 0.30, accuracy: 0.01)
         XCTAssertEqual(body.limbRatioLabel, BodyLeverageAnalyzer.limbRatioLabel(ratio: body.limbRatio, isLowerBody: false))
-        XCTAssertTrue(body.limbRatioLabel.contains("正常") || body.limbRatioLabel.contains("偏"))
+        XCTAssertFalse(body.limbRatioLabel.isEmpty)
+        let lbl = body.limbRatioLabel.lowercased()
+        XCTAssertTrue(lbl.contains("正常") || lbl.contains("偏") || lbl.contains("average") || lbl.contains("shorter") || lbl.contains("longer"), body.limbRatioLabel)
     }
 
     // 5. 关节点缺失 > 50% → bodyLeverage == nil，合适度标签「按一般人」
@@ -90,7 +95,7 @@ final class BodyLeverageTests: XCTestCase {
                                            lengthenedMatch: 90, peakWarning: nil, trackingStability: 0.9, reps: 3)
         res.rotationDeg = 48
         let fit = try XCTUnwrap(ResistanceFitEvaluator.evaluate(res, muscleTitle: "背阔肌 / 中背"))
-        XCTAssertEqual(fit.basisLabel, "按一般人")
+        XCTAssertEqual(fit.basisLabel, String(localized: "General average"))
     }
 
     // 6. ResistanceFitEvaluator：有 bodyLeverage 且 armEndPct = 54 → 顶端 ✓，detail 含 "54%"，标签「按你的身材」
@@ -115,10 +120,13 @@ final class BodyLeverageTests: XCTestCase {
             conclusion: "结束时肩的力臂只剩一半左右，机器在顶端其实不难，顶峰收缩可以停 1 秒"
         )
         let fit = try XCTUnwrap(ResistanceFitEvaluator.evaluate(res, muscleTitle: "背阔肌 / 中背"))
-        XCTAssertEqual(fit.basisLabel, "按你的身材")
+        XCTAssertEqual(fit.basisLabel, String(localized: "Based on your body"))
         XCTAssertEqual(fit.reasons[1].mark, .pass)
         XCTAssertTrue(fit.reasons[1].detail.contains("54%"), fit.reasons[1].detail)
-        XCTAssertTrue(fit.reasons[0].detail.hasPrefix("按你的臂长算，"), fit.reasons[0].detail)
+        XCTAssertTrue(
+            fit.reasons[0].detail.hasPrefix("按你的臂长算，") || fit.reasons[0].detail.hasPrefix("Based on your arm length,"),
+            fit.reasons[0].detail
+        )
     }
 
     // 7. 旧 JSON（无 bodyLeverage）能正常解码

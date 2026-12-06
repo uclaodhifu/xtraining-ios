@@ -21,8 +21,13 @@ enum NotesParser {
             guard let d = $0["date"] as? String, let k = ($0["kg"] as? Double) ?? Double("\($0["kg"] ?? "")"), k > 20, k < 300 else { return nil }
             return (d, k)
         }
-        // 体重写成动作的，交给体重记录
-        ws = ws.map { w in var w = w; w.exercises.removeAll { ["体重", "称重", "晨重"].contains($0.name) }; return w }
+        // 体重写成动作的，交给体重记录（兼容中英文）
+        let bwNames: Set<String> = ["体重", "称重", "晨重", "weight", "bodyweight", "bw"]
+        ws = ws.map { w in
+            var w = w
+            w.exercises.removeAll { bwNames.contains($0.name.replacingOccurrences(of: " ", with: "").lowercased()) }
+            return w
+        }
         var fixes: [Fix] = [], orig: [UUID: String] = [:]
         let set = Set(known)
         for i in ws.indices {
@@ -56,7 +61,7 @@ enum NotesParser {
         if set.contains(n) { return n }
         // 跟已知动作只差一个字、而且读音一样（拼音输入法选错字）才改。
         // 读音不一样的不改：上斜/下斜、哑铃/杠铃、坐姿/站姿 这类是不同动作
-        guard n.count >= 3 else { return n }
+        guard n.count >= 3, n.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) else { return n }
         let py = pinyin(n)
         let close = known.filter { $0.count == n.count && dist(Array($0), Array(n)) == 1 && pinyin($0) == py }
         return close.count == 1 ? close[0] : n
@@ -106,29 +111,31 @@ struct NotesImportView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("把备忘录里的训练记录整段粘进来", text: $text, axis: .vertical).lineLimit(6...14)
+                    TextField("Paste your workout notes here", text: $text, axis: .vertical).lineLimit(6...14)
                         .font(.callout)
                     HStack {
                         Button { if let t = UIPasteboard.general.string { text = t } } label: {
-                            Label("粘贴", systemImage: "doc.on.clipboard")
+                            Label("Paste", systemImage: "doc.on.clipboard")
                         }
                         Spacer()
-                        Button("识别") { hideKeyboard(); reparse() }
+                        Button("Parse") { hideKeyboard(); reparse() }
                             .bold().disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    // 备忘录里常只写“11月20日”，这里选是哪一年
-                    Picker("年份", selection: $year) {
-                        Text("自动").tag(0)
-                        ForEach((2015...thisYear).reversed(), id: \.self) { y in Text(verbatim: "\(y)年").tag(y) }
+                    // 备忘录里常只写“11月20日”或“Dec 8”，这里选是哪一年
+                    Picker("Year", selection: $year) {
+                        Text("Auto").tag(0)
+                        ForEach((2015...thisYear).reversed(), id: \.self) { y in
+                            Text(verbatim: AppLang.isChinese ? "\(y)年" : "\(y)").tag(y)
+                        }
                     }
                     .onChange(of: year) { _, _ in if result != nil { reparse() } }
-                    // 有人用磅记：写了 lb/磅 的自动换成公斤；没写单位的按这里选的算
-                    Picker("单位", selection: $unit) {
-                        Text("自动").tag(0); Text("公斤 kg").tag(1); Text("磅 lb").tag(2)
+                    // 写了 lb/磅 或 kg/公斤 自动换算；没写单位的按这里选的算
+                    Picker("Unit", selection: $unit) {
+                        Text("Auto").tag(0); Text("Kilograms (kg)").tag(1); Text("Pounds (lb)").tag(2)
                     }
                     .onChange(of: unit) { _, _ in if result != nil { reparse() } }
                 } footer: {
-                    Text("单位：写了 lb、磅 或 kg、公斤 的都会自动换算成你在「我」里设的单位（现在是 \(WU.lb ? "磅" : "公斤")，135磅 = 61.2kg）；没写单位的数字按这里选的算，「自动」就看整段里写磅多还是写公斤多。\n年份：只写了月日的记录按选的年份导入；选「自动」就按今天往前推（比今天晚的日期算去年）。写了年份的（如 2024年3月5日）照写的来。\n支持：11月20日 胸+肩 / 卧推 60kg 8 8 6 / 卧推 60×8 65×6 / 深蹲 100×5×5 / 侧平举 8kg 3组×15 / 跑步 30分钟 / 体重 90.5。读音一样的错别字会自动改正（如 握推 → 卧推），改错了点一下那行就不改。")
+                    Text("Units: weights with kg or lb are converted automatically to your current unit (\(WU.s)). Numbers without units follow the Unit setting above (Auto infers from your text).\nYear: dates without a year use the selected year, or Auto to infer the most recent past date.\nExamples: Dec 8 Push / Bench Press 135lb x 8 x 3 / Squat 225 lbs 5x5 / Lat Pulldown 3x10 55kg / Running 30min / Weight 165lb.")
                 }
 
                 if let r = result {
@@ -141,31 +148,36 @@ struct NotesImportView: View {
                                     if keep { kept.remove(f) } else { kept.insert(f) }
                                 } label: {
                                     HStack {
-                                        Text(f.from).strikethrough(!keep).foregroundStyle(keep ? Color.primary : .secondary).bold(keep)
+                                        Text(DataVocab.exercise(f.from)).strikethrough(!keep).foregroundStyle(keep ? Color.primary : .secondary).bold(keep)
                                         Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
-                                        Text(f.to).strikethrough(keep).bold(!keep).foregroundStyle(keep ? Color.secondary : Color(hex: 0xe8590c))
+                                        Text(DataVocab.exercise(f.to)).strikethrough(keep).bold(!keep).foregroundStyle(keep ? Color.secondary : Color(hex: 0xe8590c))
                                         Spacer()
-                                        Text(keep ? "不改" : "改").font(.caption).foregroundStyle(.secondary)
+                                        Text(keep ? String(localized: "Keep") : String(localized: "Fix")).font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                                 .buttonStyle(.plain)
                             }
-                        } header: { Text("自动纠错 \(r.fixes.count) 处") } footer: { Text("点一下就保留原来的名字") }
+                        } header: { Text("Auto-fixed \(r.fixes.count)") } footer: { Text("Tap any row to keep the original name") }
                     }
-                    Section("识别到 \(r.workouts.count) 次训练" + (r.weights.isEmpty ? "" : "、\(r.weights.count) 条体重")) {
-                        if r.workouts.isEmpty { Text("没认出训练记录，检查一下格式").foregroundStyle(.secondary) }
+                    Section(r.weights.isEmpty
+                        ? String(localized: "Found \(r.workouts.count) workouts")
+                        : String(localized: "Found \(r.workouts.count) workouts, \(r.weights.count) weights")) {
+                        if r.workouts.isEmpty { Text("No workouts detected — check the format and try again").foregroundStyle(.secondary) }
                         ForEach(r.workouts) { w in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(slashDate(w.date)).font(.subheadline.bold())
+                                    Text(Day.shortDate(w.date)).font(.subheadline.bold())
                                     Text(w.displayTitle).font(.subheadline).foregroundStyle(.secondary)
                                     Spacer()
                                     if store.workouts.contains(where: { $0.id == w.id }) {
-                                        Text("已导入过").font(.caption2).foregroundStyle(.secondary)
+                                        Text("Already imported").font(.caption2).foregroundStyle(.secondary)
                                     }
                                 }
                                 ForEach(w.exercises) { x in
-                                    Text("\(x.name)  " + (x.isCardio ? "\(x.sets.first?.min ?? "")分钟" : x.sets.map(setLabel).joined(separator: "  ")))
+                                    let detail = x.isCardio
+                                        ? String(localized: "\(x.sets.first?.min ?? "") min")
+                                        : x.sets.map(setLabel).joined(separator: "  ")
+                                    Text("\(x.displayName)  \(detail)")
                                         .font(.caption).lineLimit(2)
                                 }
                             }
@@ -175,12 +187,12 @@ struct NotesImportView: View {
                 }
                 if !done.isEmpty { Section { Text(done).foregroundStyle(.green) } }
             }
-            .navigationTitle("从备忘录导入")
+            .navigationTitle("Import from Notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("导入") { doImport() }.bold()
+                    Button("Import") { doImport() }.bold()
                         .disabled((result?.workouts.isEmpty ?? true) && (result?.weights.isEmpty ?? true))
                 }
             }
@@ -206,10 +218,10 @@ struct NotesImportView: View {
         do {
             let (n, wn) = try store.importBackup(data)
             Haptic.success()
-            done = "导入好了：新加 \(n) 次训练、\(wn) 条体重"
+            done = String(localized: "Imported \(n) workouts and \(wn) weight entries")
             result = nil; text = ""
         } catch {
-            done = "导入失败：\(error.localizedDescription)"
+            done = String(localized: "Import failed: \(error.localizedDescription)")
         }
     }
 }

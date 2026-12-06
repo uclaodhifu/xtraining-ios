@@ -32,6 +32,51 @@ final class Store: ObservableObject {
         nickname = ud.string(forKey: "xt.nickname") ?? ""
         plateCfg = load("plateCfg") ?? [:]
         hero = load("hero") ?? HeroItem.defaults
+        migrateLegacyLbStorageIfNeeded()
+    }
+
+    /// 兼容老版本：若老用户此前在旧版“把记录原地转成 lb”模式下存过数据，一次性无损迁移回内部 kg 存储
+    private func migrateLegacyLbStorageIfNeeded() {
+        guard !ud.bool(forKey: WU.storageV2Key) else { return }
+        if ud.string(forKey: WU.key) == "lb" {
+            if !workouts.isEmpty {
+                workouts = workouts.map { w in
+                    var w = w
+                    for i in w.exercises.indices {
+                        for k in w.exercises[i].sets.indices {
+                            let raw = w.exercises[i].sets[k].w
+                            if let v = Double(raw), v > 0 {
+                                w.exercises[i].sets[k].w = WU.storeKgString(WU.toKg(v, fromLb: true))
+                            }
+                        }
+                    }
+                    return w
+                }
+            }
+            if !plateCfg.isEmpty {
+                plateCfg = plateCfg.mapValues { c in
+                    var c = c
+                    c.kg = WU.plate(c.kg, toLb: false)
+                    c.base = (WU.toKg(c.base, fromLb: true) * 100).rounded() / 100
+                    return c
+                }
+            }
+            if let d = ud.data(forKey: "xt.targets"),
+               let t = try? JSONDecoder().decode([String: Double].self, from: d),
+               let nd = try? JSONEncoder().encode(t.mapValues { (WU.toKg($0, fromLb: true) * 100).rounded() / 100 }) {
+                ud.set(nd, forKey: "xt.targets")
+            }
+            if !AnchorStore.shared.anchors.isEmpty {
+                AnchorStore.shared.anchors = AnchorStore.shared.anchors.map { a in
+                    var a = a
+                    if let v = Double(a.kg), v > 0 {
+                        a.kg = WU.storeKgString(WU.toKg(v, fromLb: true))
+                    }
+                    return a
+                }
+            }
+        }
+        ud.set(true, forKey: WU.storageV2Key)
     }
 
     private func save<T: Encodable>(_ v: T, _ key: String) {
@@ -51,26 +96,14 @@ final class Store: ObservableObject {
         if let i = workouts.firstIndex(where: { $0.id == w.id }) { workouts[i] = w } else { workouts.append(w) }
     }
     // 把一个动作改到某个部位：以后都按这个算，以前练过这个动作的训练也补上这个部位
-    // 换重量单位：所有训练的重量、挂片设置、目标重量、锚点一起换算
-    func switchUnit(toLb: Bool) {
-        guard toLb != WU.lb else { return }
-        let now = Date().timeIntervalSince1970
-        workouts = workouts.map { w in
-            var w = w, changed = false
-            for i in w.exercises.indices { for k in w.exercises[i].sets.indices {
-                let o = w.exercises[i].sets[k].w, n = WU.conv(o, toLb: toLb)
-                if n != o { w.exercises[i].sets[k].w = n; changed = true }
-            } }
-            if changed { w.editedAt = now }
-            return w
-        }
-        plateCfg = plateCfg.mapValues { c in var c = c; c.kg = WU.plate(c.kg, toLb: toLb); c.base = WU.conv(c.base, toLb: toLb); return c }
-        let ud = UserDefaults.standard
-        if let d = ud.data(forKey: "xt.targets"), let t = try? JSONDecoder().decode([String: Double].self, from: d),
-           let nd = try? JSONEncoder().encode(t.mapValues { WU.conv($0, toLb: toLb) }) { ud.set(nd, forKey: "xt.targets") }
-        AnchorStore.shared.anchors = AnchorStore.shared.anchors.map { a in var a = a; a.kg = WU.conv(a.kg, toLb: toLb); return a }
-        ud.set(toLb ? "lb" : "kg", forKey: WU.key)
+    // 换显示重量单位：内部数据永远存 kg，仅切换显示单位，不改写原始记录
+    func setUnit(toLb: Bool) {
+        WU.setUnit(toLb ? "lb" : "kg")
         objectWillChange.send()
+    }
+
+    func switchUnit(toLb: Bool) {
+        setUnit(toLb: toLb)
     }
 
     func setPart(_ name: String, _ p: String) {
@@ -128,9 +161,9 @@ final class Store: ObservableObject {
     }
     var weekCount: Int {
         let cal = Calendar(identifier: .iso8601)
-        let start = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        let start = cal.dateInterval(of: .weekOfYear, for: Day.nowDate)?.start ?? Day.nowDate
         let mon = Day.str(start)
-        return Set(workouts.filter { $0.date >= mon }.map(\.date)).count
+        return Set(workouts.filter { $0.date >= mon && $0.date <= Day.today }.map(\.date)).count
     }
     var sets7: Int { workouts.filter { Day.between($0.date, Day.today) < 7 }.reduce(0) { $0 + $1.setCount } }
 
@@ -198,10 +231,11 @@ final class Store: ObservableObject {
         for e in entries {
             guard var w = one(e, Workout.self) else { continue }
             // 备忘录导入的“体重”动作搬到体重记录
-            for x in w.exercises where ["体重", "称重", "晨重"].contains(x.name.replacingOccurrences(of: " ", with: "")) {
+            let bwNames: Set<String> = ["体重", "称重", "晨重", "bodyweight", "weight", "bw"]
+            for x in w.exercises where bwNames.contains(x.name.replacingOccurrences(of: " ", with: "").lowercased()) {
                 if let v = x.sets.compactMap({ Double($0.w) ?? Double($0.r) }).first, v > 20, v < 300 { logWeight(v, on: w.date) }
             }
-            w.exercises.removeAll { ["体重", "称重", "晨重"].contains($0.name.replacingOccurrences(of: " ", with: "")) }
+            w.exercises.removeAll { bwNames.contains($0.name.replacingOccurrences(of: " ", with: "").lowercased()) }
             if !have.contains(w.id) && !fresh.contains(where: { $0.id == w.id }) { fresh.append(w) }
         }
         CloudSync.shared.forgive(fresh.map(\.id))   // 以前清掉又导回来的，别被 iCloud 当成已删除再删一次
@@ -264,8 +298,8 @@ enum ImportError: LocalizedError {
     case notJSON, empty
     var errorDescription: String? {
         switch self {
-        case .notJSON: return "这不是备份文件（里面没有 JSON 内容）"
-        case .empty: return "备份里没有找到训练或体重记录"
+        case .notJSON: return String(localized: "Not a valid backup file (no JSON found)")
+        case .empty: return String(localized: "No workouts or body-weight entries found in this backup")
         }
     }
 }

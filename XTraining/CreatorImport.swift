@@ -18,8 +18,8 @@ struct CreatorImportView: View {
         NavigationStack {
             Form {
                 Picker("", selection: $mode) {
-                    Text("截图识别").tag(0)
-                    Text("粘贴多行").tag(1)
+                    Text("Screenshot OCR").tag(0)
+                    Text("Paste Lines").tag(1)
                 }
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
@@ -27,19 +27,19 @@ struct CreatorImportView: View {
                 if mode == 0 {
                     Section {
                         PhotosPicker(selection: $picks, maxSelectionCount: 20, matching: .images) {
-                            Label("选关注列表截图（可多张）", systemImage: "photo.stack")
+                            Label("Choose Following List Screenshots (up to 20)", systemImage: "photo.stack")
                         }
-                        if busy { HStack { ProgressView(); Text("识别中…").foregroundStyle(.secondary) } }
+                        if busy { HStack { ProgressView(); Text("Recognizing...").foregroundStyle(.secondary) } }
                     } footer: {
-                        Text("在抖音打开“我 → 关注”，往下滑一屏截一张。识别在手机上完成，图片不会上传。")
+                        Text("Take screenshots of your following list. Recognition runs on-device and images are never uploaded.")
                     }
                 } else {
                     Section {
-                        TextField("每行一个：名字 抖音号或链接", text: $text, axis: .vertical).lineLimit(5...12)
-                        Button("识别这些行") { found = merge(parseLines(text)) }
+                        TextField("One per line: Name and URL or handle", text: $text, axis: .vertical).lineLimit(5...12)
+                        Button("Parse Lines") { found = merge(parseLines(text)) }
                             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     } footer: {
-                        Text("例：张三 zhangsan123。也可以把多段抖音分享文字一起粘进来。只写名字也行，会按名字搜。")
+                        Text("Example: Jeff Nippard https://youtube.com/@JeffNippard. Names alone will search YouTube.")
                     }
                 }
 
@@ -51,17 +51,17 @@ struct CreatorImportView: View {
                                     .foregroundStyle(c.on ? Brand.pink : .secondary)
                                     .onTapGesture { c.on.toggle() }
                                 CreatorAvatar(c: Creator(name: c.name, link: c.link, avatar: c.avatar), size: 34)
-                                TextField("名字", text: $c.name)
+                                TextField("Name", text: $c.name)
                                 if c.link != c.name {
-                                    Text(c.link.hasPrefix("http") ? "链接" : c.link).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(c.link.hasPrefix("http") ? String(localized: "Link") : c.link).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
                         }
                     } header: {
                         HStack {
-                            Text("识别到 \(found.count) 个，勾选要导入的")
+                            Text("\(found.count) found, select to import")
                             Spacer()
-                            Button(found.allSatisfy(\.on) ? "全不选" : "全选") {
+                            Button(found.allSatisfy(\.on) ? String(localized: "Deselect All") : String(localized: "Select All")) {
                                 let v = !found.allSatisfy(\.on); for i in found.indices { found[i].on = v }
                             }
                             .font(.caption.bold()).textCase(nil)
@@ -69,13 +69,14 @@ struct CreatorImportView: View {
                     }
                 }
             }
-            .navigationTitle("批量导入博主")
+            .navigationTitle("Batch Import Creators")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("导入 \(found.filter(\.on).count) 个") { save() }.bold()
-                        .disabled(!found.contains(where: \.on))
+                    let count = found.filter(\.on).count
+                    Button("Import \(count)") { save() }.bold()
+                        .disabled(count == 0)
                 }
             }
             .onChange(of: picks) { _, items in Task { await recognize(items) } }
@@ -107,7 +108,7 @@ struct CreatorImportView: View {
             let p = CreatorStore.parse(l)
             if let link = p.link {
                 let n = p.name ?? l.components(separatedBy: "http").first?.trimmingCharacters(in: .whitespaces) ?? ""
-                return Cand(name: n.isEmpty || n.count > 20 ? "未命名" : n, link: link, on: true)
+                return Cand(name: n.isEmpty || n.count > 20 ? String(localized: "Untitled") : n, link: link, on: true)
             }
             let parts = l.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "," || $0 == "，" }).map(String.init)
             guard let n = parts.first else { return nil }

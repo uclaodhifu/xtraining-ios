@@ -1,0 +1,125 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a heart-rate strap or a watch broadcasting heart rate to see live heart rate and know when to start your next set."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接开着“心率广播”的手环或心率带，训练时显示实时心率，心率降下来就提醒你开下一组。"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录一段做动作的视频分析阻力曲线（视频不会上传）；或拍一张健身房照片上传到打卡地球。"
+          }
+        }
+      }
+    },
+    "NSHealthShareUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "X Training reads your workouts, active energy, steps and heart rate to show your activity calendar and heart-rate recovery between sets."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取你在 Apple 健康里的运动、消耗的卡路里、步数和心率，显示在“我”的运动记录日历和心率档案里，并在组间休息时看心率恢复。"
+          }
+        }
+      }
+    },
+    "NSHealthUpdateUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "X Training saves your strength workouts (duration, heart rate, energy) to Apple Health."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "训练时用耳机或手表测心率，练完会把这次力量训练（时长、心率、消耗）存进 Apple 健康。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used to find gyms near you. Only the gym you pick is uploaded, never your own location."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用来找你附近的健身房、给新健身房定位。只上传你选中的健身房，不上传你的个人位置。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video recording captures sound by default. X Training does not use or upload it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录视频时系统会一起录声音，X Training 不会使用也不会上传。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从相册选一段做动作的视频分析阻力曲线（视频不会上传）；或选一张健身房照片上传到打卡地球。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

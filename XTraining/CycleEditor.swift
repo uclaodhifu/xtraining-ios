@@ -8,20 +8,20 @@ struct CycleEditor: View {
     @State private var days: [CycleDay] = []
     @State private var today = 0
 
-    static let presets: [(String, [[String]])] = [
-        ("推拉腿", [["胸", "肩", "手臂"], ["背", "手臂"], ["腿"], []]),
-        ("五分化", [["胸"], ["背"], ["腿"], ["肩"], ["手臂"], [], []]),
-        ("上下肢", [["胸", "背", "肩"], ["腿"], [], ["胸", "背", "手臂"], ["腿"], []]),
-        ("三分化", [["胸", "手臂"], ["背", "肩"], ["腿"], []]),
-    ]
+    static var presets: [(String, [[String]])] { [
+        (String(localized: "Push / Pull / Legs"), [["胸", "肩", "手臂"], ["背", "手臂"], ["腿"], []]),
+        (String(localized: "5-Day Split"), [["胸"], ["背"], ["腿"], ["肩"], ["手臂"], [], []]),
+        (String(localized: "Upper / Lower"), [["胸", "背", "肩"], ["腿"], [], ["胸", "背", "手臂"], ["腿"], []]),
+        (String(localized: "3-Day Split"), [["胸", "手臂"], ["背", "肩"], ["腿"], []]),
+    ] }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("开启周期计划", isOn: $c.on)
-                } footer: { Text("开了以后，首页会按今天是第几天自动选好部位。") }
-                Section("套用模板") {
+                    Toggle("Enable Training Cycle", isOn: $c.on)
+                } footer: { Text("When enabled, Home automatically selects today's muscles based on your cycle.") }
+                Section("Templates") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
                             ForEach(Self.presets, id: \.0) { name, steps in
@@ -35,10 +35,10 @@ struct CycleEditor: View {
                     let i = days.firstIndex { $0.id == d.id } ?? 0
                     Section {
                         PartChips(parts: Parts.all, selected: $d.parts)
-                        Toggle("今天是这一天", isOn: Binding(get: { today == i }, set: { if $0 { today = i } }))
+                        Toggle("Set as Today", isOn: Binding(get: { today == i }, set: { if $0 { today = i } }))
                     } header: {
                         HStack {
-                            Text("第 \(i + 1) 天 · \(Cycle.name(d.parts))")
+                            Text("Day \(i + 1) · \(Cycle.name(d.parts))")
                             Spacer()
                             if days.count > 1 {
                                 Button { remove(d.id) } label: { Image(systemName: "minus.circle") }
@@ -47,14 +47,14 @@ struct CycleEditor: View {
                     }
                 }
                 Section {
-                    Button { withAnimation { days.append(CycleDay(parts: [])) } } label: { Label("加一天", systemImage: "plus") }
-                } footer: { Text("不选部位就是休息日。") }
+                    Button { withAnimation { days.append(CycleDay(parts: [])) } } label: { Label("Add Day", systemImage: "plus") }
+                } footer: { Text("Leave all muscles unselected for a Rest Day.") }
             }
-            .navigationTitle("周期计划").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Training Cycle").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button("Save") {
                         c.steps = days.map { $0.parts }
                         c.start = Cycle.startFor(today)
                         store.cycle = c

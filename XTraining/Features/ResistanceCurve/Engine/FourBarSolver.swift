@@ -96,7 +96,7 @@ enum FourBarSolver {
     ) -> FourBarSolution {
         let o1 = g.handlePivot.cgPoint
         guard let firstHand = frames.compactMap(\.hand).first else {
-            return FourBarSolution(rawCurve: [], solvedRatio: 0, fallbackNote: "这台不像四连杆，已改用挂片升多少 ÷ 手走多远")
+            return FourBarSolution(rawCurve: [], solvedRatio: 0, fallbackNote: String(localized: "This doesn't look like a four-bar linkage; switched to plate lift ÷ hand travel"))
         }
         let h0Ang = atan2(Double(firstHand.y - o1.y), Double(firstHand.x - o1.x))
 
@@ -129,7 +129,7 @@ enum FourBarSolver {
             return FourBarSolution(
                 rawCurve: [],
                 solvedRatio: ratio,
-                fallbackNote: "这台不像四连杆，已改用挂片升多少 ÷ 手走多远"
+                fallbackNote: String(localized: "This doesn't look like a four-bar linkage; switched to plate lift ÷ hand travel")
             )
         }
 

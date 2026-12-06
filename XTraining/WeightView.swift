@@ -5,35 +5,38 @@ import Charts
 struct WeightView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
-    @State private var kg = ""
-    @State private var day = Date()
+    @State private var input = ""
+    @State private var day = Day.nowDate
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    DatePicker("日期", selection: $day, in: ...Date(), displayedComponents: .date)
+                    DatePicker("Date", selection: $day, in: ...max(Date(), Day.nowDate), displayedComponents: .date)
                     HStack {
-                        NumField(value: $kg, decimal: true, label: "体重", placeholder: "体重", font: .preferredFont(forTextStyle: .body), color: .label, align: .left)
-                        Text("kg").foregroundStyle(.secondary)
-                        Button("记下") {
-                            if let v = Double(kg.replacingOccurrences(of: ",", with: ".")), v > 0 {
-                                store.logWeight(v, on: Day.str(day)); kg = ""; Haptic.success(); hideKeyboard()
+                        NumField(value: $input, decimal: true, label: String(localized: "Body Weight"), placeholder: String(localized: "Body Weight"), font: .preferredFont(forTextStyle: .body), color: .label, align: .left)
+                        Text(WU.s).foregroundStyle(.secondary)
+                        Button("Log") {
+                            if let v = Double(input.replacingOccurrences(of: ",", with: ".")), v > 0 {
+                                store.logWeight(WU.toKg(v), on: Day.str(day)); input = ""; Haptic.success(); hideKeyboard()
                             }
                         }
-                        .bold().disabled(Double(kg) == nil)
+                        .bold().disabled(Double(input.replacingOccurrences(of: ",", with: ".")) == nil)
                     }
                 }
                 if store.weights.count > 1 {
-                    Section("最近变化") {
+                    Section("Recent Trend") {
                         let rows = Array(store.weights.suffix(60))
-                        let lo = (rows.map { $0.kg }.min() ?? 0) - 1
-                        let hi = (rows.map { $0.kg }.max() ?? 0) + 1
+                        let vals = rows.map { WU.display($0.kg) }
+                        let pad = WU.lb ? 2.0 : 1.0
+                        let lo = (vals.min() ?? 0) - pad
+                        let hi = (vals.max() ?? 0) + pad
                         Chart(rows) { r in
-                            LineMark(x: .value("日期", Day.date(r.date)), y: .value("kg", r.kg))
+                            let v = WU.display(r.kg)
+                            LineMark(x: .value("Date", Day.date(r.date)), y: .value(WU.s, v))
                                 .interpolationMethod(.catmullRom)
                                 .foregroundStyle(Brand.gradient)
-                            PointMark(x: .value("日期", Day.date(r.date)), y: .value("kg", r.kg))
+                            PointMark(x: .value("Date", Day.date(r.date)), y: .value(WU.s, v))
                                 .foregroundStyle(Brand.pink).symbolSize(20)
                         }
                         .chartYScale(domain: lo...hi)
@@ -41,13 +44,13 @@ struct WeightView: View {
                         .padding(.vertical, 8)
                     }
                 }
-                Section("记录") {
-                    if store.weights.isEmpty { Text("还没有记录").foregroundStyle(.secondary) }
+                Section("History") {
+                    if store.weights.isEmpty { Text("No records yet").foregroundStyle(.secondary) }
                     ForEach(Array(store.weights.reversed())) { r in
                         HStack {
                             Text(Day.label(r.date))
                             Spacer()
-                            Text("\(fmtNum(r.kg)) kg").monospacedDigit().bold()
+                            Text("\(WU.displayText(r.kg)) \(WU.s)").monospacedDigit().bold()
                         }
                     }
                     .onDelete { idx in
@@ -57,8 +60,8 @@ struct WeightView: View {
                     }
                 }
             }
-            .navigationTitle("体重").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .navigationTitle("Body Weight").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }

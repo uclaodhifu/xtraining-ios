@@ -40,14 +40,14 @@ enum TodayTraining {
         return out
     }
 
-    // 副标题：部位 · H:mm 开始（startMs：最早的 createdAt，毫秒）
+    // 副标题：部位 · 开始时间（startMs：最早的 createdAt，毫秒）
     // 时长：endSec 是最晚的 editedAt（秒），算不准返回 nil
     static func subtitle(parts: [String], startMs: Double) -> String {
         var out: [String] = []
-        if !parts.isEmpty { out.append(parts.joined(separator: " + ")) }
+        if !parts.isEmpty { out.append(DataVocab.partsJoined(parts)) }
         if startMs > 0 {
-            let f = DateFormatter(); f.dateFormat = "H:mm"
-            out.append(f.string(from: Date(timeIntervalSince1970: startMs / 1000)) + " 开始")
+            let t = Date(timeIntervalSince1970: startMs / 1000).formatted(date: .omitted, time: .shortened)
+            out.append(String(localized: "Started \(t)"))
         }
         return out.joined(separator: " · ")
     }
@@ -59,9 +59,10 @@ enum TodayTraining {
 
     // 一组的显示文字
     static func chip(_ s: SetRow, cardio: Bool) -> String {
-        if cardio { return "\(s.min.isEmpty ? "0" : s.min) 分钟" }
+        if cardio { return String(localized: "\(s.min.isEmpty ? "0" : s.min) min") }
         if s.w.isEmpty && s.r.isEmpty && (s.inkW != nil || s.inkR != nil) { return "✎" }
-        return "\(s.w.isEmpty ? "0" : s.w)×\(s.r.isEmpty ? "0" : s.r)"
+        let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w)
+        return "\(w)×\(s.r.isEmpty ? "0" : s.r)"
     }
 }
 
@@ -108,7 +109,7 @@ struct TodayTrainingCard: View {
                     Haptic.tap()
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
                 } label: {
-                    Text(expanded ? "收起" : "展开全部 \(all.count) 个动作")
+                    Text(expanded ? String(localized: "Collapse") : String(localized: "Show all \(all.count) exercises"))
                         .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity).padding(.top, 8).contentShape(Rectangle())
                 }
@@ -128,7 +129,7 @@ struct TodayTrainingCard: View {
         let parts = Parts.all.filter { set.contains($0) }
         return HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("今日训练").font(.headline)
+                Text(verbatim: AppLang.isChinese ? "今日训练" : "Today").font(.headline)
                 Text(TodayTraining.subtitle(parts: parts, startMs: times.start))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -141,7 +142,7 @@ struct TodayTrainingCard: View {
                     .frame(width: 32, height: 32).background(Circle().fill(Brand.pink))
             }
             .buttonStyle(PressScale())
-            .accessibilityLabel("继续记")
+            .accessibilityLabel("Continue Logging")
         }
     }
 
@@ -150,11 +151,11 @@ struct TodayTrainingCard: View {
         let sets = ws.reduce(0) { $0 + $1.setCount }
         let mins = TodayTraining.minutes(startMs: times.start, endSec: times.end)
         return HStack(spacing: 0) {
-            stat("\(exCount)", "动作")
+            stat("\(exCount)", String(localized: "Exercises"))
             Divider().frame(height: 40)
-            stat("\(sets)", "组")
+            stat("\(sets)", String(localized: "Sets"))
             Divider().frame(height: 40)
-            stat(mins.map(String.init) ?? "—", "分钟")
+            stat(mins.map(String.init) ?? "—", String(localized: "Min"))
         }
         .padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.tertiarySystemFill)))
@@ -165,19 +166,19 @@ struct TodayTrainingCard: View {
             Text(v).font(.system(size: 40, weight: .heavy)).monospacedDigit().tracking(-1.5)
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .contentTransition(.numericText())
-            Text(l).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            Text(l).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 8)
     }
 
     private var legend: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(TrendColor.up).frame(width: 8, height: 8); Text("比上次重") }
-            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(TrendColor.down).frame(width: 8, height: 8); Text("比上次轻") }
-            HStack(spacing: 4) { Text("PR").font(.system(size: 10, weight: .heavy)).foregroundStyle(TrendColor.up); Text("新纪录") }
+            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(TrendColor.up).frame(width: 8, height: 8); Text("Heavier") }
+            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(TrendColor.down).frame(width: 8, height: 8); Text("Lighter") }
+            HStack(spacing: 4) { Text("PR").font(.system(size: 10, weight: .heavy)).foregroundStyle(TrendColor.up); Text("New PR") }
         }
-        .font(.system(size: 10)).foregroundStyle(.secondary)
+        .font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.secondary)
     }
 
     private func row(_ it: Item) -> some View {
@@ -186,7 +187,7 @@ struct TodayTrainingCard: View {
                 RoundedRectangle(cornerRadius: 1.5).fill(Parts.color(Parts.of(it.ex.name) ?? "")).frame(width: 3)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(it.ex.name.isEmpty ? "未命名动作" : it.ex.name)
+                        Text(it.ex.name.isEmpty ? String(localized: "Untitled Exercise") : it.ex.displayName)
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                         Spacer(minLength: 8)
                         if let c = it.cmp { badge(c) }
@@ -218,16 +219,17 @@ struct TodayTrainingCard: View {
 
     @ViewBuilder private func badge(_ c: TodayCompare) -> some View {
         switch c {
-        case .up(let d): tag("↑ \(fmtNum(d))\(WU.s)", TrendColor.up)
-        case .down(let d): tag("↓ \(fmtNum(d))\(WU.s)", TrendColor.down)
-        case .moreSets(let n): tag("多 \(n) 组", TrendColor.up)
-        case .same: tag("持平", nil)
-        case .first: tag("第一次", nil)
+        case .up(let d): tag("↑ \(WU.deltaText(d))\(WU.s)", TrendColor.up)
+        case .down(let d): tag("↓ \(WU.deltaText(d))\(WU.s)", TrendColor.down)
+        case .moreSets(let n): tag(String(localized: "+\(n) sets"), TrendColor.up)
+        case .same: tag(String(localized: "Same"), nil)
+        case .first: tag(String(localized: "First"), nil)
         }
     }
 
     private func tag(_ t: String, _ c: Color?) -> some View {
         Text(t).font(.caption2.weight(.bold)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.75)
             .foregroundStyle(c ?? Color.secondary)
             .padding(.vertical, 2).padding(.horizontal, 6)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)

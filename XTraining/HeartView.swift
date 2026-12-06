@@ -72,7 +72,8 @@ struct DayHR {
         } else {
             let d0 = Calendar.current.startOfDay(for: Day.date(day))
             let spans = await Health.shared.workoutSpans(d0, d0.addingTimeInterval(86400))
-            let use = spans.filter { $0.2 == "力量训练" }.ifEmpty(spans)
+            let strength = Health.name(.traditionalStrengthTraining)
+            let use = spans.filter { $0.2 == strength }.ifEmpty(spans)
             guard let f = use.first, let l = use.last else {
                 let local = HRLog.points(day)
                 guard let f = local.first, let l = local.last, l.t - f.t > 300 else { return nil }
@@ -113,12 +114,12 @@ struct HeartRow: View {
         HStack(spacing: 12) {
             MeIcon(system: "heart.fill", colors: [Color(hex: 0xff5f6d), Color(hex: 0xe0245e)])
             VStack(alignment: .leading, spacing: 3) {
-                Text("组间心率").font(.body.bold())
-                Text("恢复能力 · 每周负荷 · 每组回放").font(.caption).foregroundStyle(.secondary)
+                Text("HR Recovery").font(.body.bold())
+                Text("Recovery · Weekly Load · Set Replay").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 6) {
-                    chip("恢复 " + (v(0) == "--" ? "--" : "−" + v(0)))
-                    chip("本周负荷 " + v(1))
-                    chip("静息 " + v(2))
+                    chip(String(localized: "Recovery \(v(0) == "--" ? "--" : "−" + v(0))"))
+                    chip(String(localized: "Load \(v(1))"))
+                    chip(String(localized: "Resting \(v(2))"))
                 }
                 .padding(.top, 2)
             }
@@ -199,14 +200,14 @@ struct HeartPage: View {
                 replayCard
                 sourceRow
                 if !health.connected && HRLog.restDays().isEmpty {
-                    Text("连接 Apple 健康，或者在记录页休息条上点 ♡ 连耳机/手环，练几次后这里会出现你的组间恢复能力、每周心率负荷和每组心率。")
+                    Text("Connect Apple Health, or tap ♡ on the Rest Timer while logging to pair earbuds or a band. After a few sessions you'll see your HR recovery, weekly load, and set-by-set replay.")
                         .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }
             }
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("组间心率")
+        .navigationTitle("HR Recovery")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -221,15 +222,15 @@ struct HeartPage: View {
     private var hero: some View {
         let last = weeks.last?.1
         return VStack(alignment: .leading, spacing: 6) {
-            Text("组间恢复能力 · 每组练完 1 分钟心率掉多少").font(.caption).opacity(0.88)
+            Text("HR Recovery · 1-min drop after each set").font(.caption).opacity(0.88)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(last.map { "−\(Int($0.rounded()))" } ?? "--")
                             .font(.system(size: 52, weight: .heavy, design: .rounded)).monospacedDigit()
-                        Text("次/分").font(.subheadline.bold()).opacity(0.9)
+                        Text("bpm").font(.subheadline.bold()).opacity(0.9)
                     }
-                    Text(badge ?? (loading ? "正在读取…" : "练的时候连上心率、用休息计时，几次后就有"))
+                    Text(badge ?? (loading ? String(localized: "Loading…") : String(localized: "Use HR + Rest Timer during workouts to unlock")))
                         .font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(.white.opacity(0.22)))
                 }
@@ -247,7 +248,9 @@ struct HeartPage: View {
     private var badge: String? {
         guard let f = weeks.first, let l = weeks.last, f.0 != l.0, f.1 > 0 else { return nil }
         let pct = Int(((l.1 - f.1) / f.1 * 100).rounded())
-        return pct >= 0 ? "比 \(f.0) 周前快 \(pct)%" : "比 \(f.0) 周前慢 \(-pct)%"
+        return pct >= 0
+            ? String(localized: "\(pct)% faster than \(f.0)w ago")
+            : String(localized: "\(-pct)% slower than \(f.0)w ago")
     }
 
     // 恢复能力每周的小折线
@@ -273,11 +276,12 @@ struct HeartPage: View {
         let pct = baseline > 0 && total > 0 ? Int(((total - baseline) / baseline * 100).rounded()) : nil
         let avgRest = resting.isEmpty ? nil : resting.map(\.1).reduce(0, +) / Double(resting.count)
         return HStack(spacing: 10) {
-            tile("本周负荷", total > 0 ? "\(Int(total))" : "--",
-                 pct.map { $0 >= 0 ? "比平时 +\($0)%" : "比平时 \($0)%" } ?? "按心率算", pct.map { $0 >= 20 ? Color.orange : Color.green } ?? Color.secondary)
-            tile("静息心率", resting.last.map { "\(Int($0.1.rounded()))" } ?? "--",
-                 avgRest.map { "平时 \(Int($0.rounded()))" } ?? "Apple 健康", .green)
-            Button { sheet = true } label: { tile("恢复线", "\(line)", "点这里改", .secondary) }
+            tile(String(localized: "Weekly Load"), total > 0 ? "\(Int(total))" : "--",
+                 pct.map { $0 >= 0 ? String(localized: "+\($0)% vs avg") : String(localized: "\($0)% vs avg") } ?? String(localized: "From HR"),
+                 pct.map { $0 >= 20 ? Color.orange : Color.green } ?? Color.secondary)
+            tile(String(localized: "Resting HR"), resting.last.map { "\(Int($0.1.rounded()))" } ?? "--",
+                 avgRest.map { String(localized: "Avg \(Int($0.rounded()))") } ?? String(localized: "Apple Health"), .green)
+            Button { sheet = true } label: { tile(String(localized: "Recovery Line"), "\(line)", String(localized: "Tap to Edit"), .secondary) }
                 .buttonStyle(.plain)
         }
     }
@@ -308,9 +312,9 @@ struct HeartPage: View {
     }
 
     private var loadCard: some View {
-        card("本周心率负荷", "按心率算每天练得多累") {
+        card(String(localized: "Weekly HR Load"), String(localized: "Daily strain from heart rate")) {
             if weekTotal == 0 {
-                empty(loading ? "正在读取…" : "这周还没有带心率的训练")
+                empty(loading ? String(localized: "Loading…") : String(localized: "No heart rate workouts this week yet"))
             } else {
                 let mx = max(1, weekLoad.map(\.1).max() ?? 1)
                 HStack(alignment: .bottom, spacing: 9) {
@@ -319,7 +323,7 @@ struct HeartPage: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(d.1 > 0 ? barColor(d.1 / mx) : Color(.tertiarySystemFill))
                                 .frame(height: max(4, 76 * d.1 / mx))
-                            Text(weekday(d.0)).font(.system(size: 10.5)).foregroundStyle(d.0 == Day.today ? Self.pink : .secondary)
+                            Text(weekday(d.0)).font(.system(size: 10.5)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(d.0 == Day.today ? Self.pink : .secondary)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -337,12 +341,12 @@ struct HeartPage: View {
     private var replayCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("每组心率回放").font(.headline)
+                Text("Set-by-Set HR Replay").font(.headline)
                 Spacer()
-                NavigationLink { HeartDays() } label: { Text("全部 ›").font(.caption) }
+                NavigationLink { HeartDays() } label: { Text("All ›").font(.caption) }
             }
             if recent.isEmpty {
-                empty(loading ? "正在读取…" : "练的时候戴手表 / AirPods Pro 3 或连手环，每组做完点一下休息计时")
+                empty(loading ? String(localized: "Loading…") : String(localized: "Wear a Watch, AirPods Pro 3, or HR band and tap Rest Timer after each set"))
             }
             ForEach(Array(recent.enumerated()), id: \.1.id) { i, r in
                 if i > 0 { Divider() }
@@ -356,21 +360,27 @@ struct HeartPage: View {
     }
 
     private func replayRow(_ r: DaySum) -> some View {
-        let p = r.day.split(separator: "-")
-        let md = p.count == 3 ? "\(Int(p[1]) ?? 0)/\(Int(p[2]) ?? 0)" : r.day
-        let title = store.workouts.filter { $0.date == r.day }.map(\.displayTitle).joined(separator: "、").ifEmpty("训练")
+        let md = slashDate(r.day)
+        let sep = AppLang.isChinese ? "、" : ", "
+        let title = store.workouts.filter { $0.date == r.day }.map(\.displayTitle).joined(separator: sep).ifEmpty(String(localized: "Workout"))
+        let sub: String = {
+            if r.sets <= 0 { return String(localized: "Avg \(r.avg)") }
+            return r.bad > 0
+                ? String(localized: "\(r.sets) sets · Avg \(r.avg) · \(r.bad) rushed")
+                : String(localized: "\(r.sets) sets · Avg \(r.avg) · All recovered")
+        }()
         return HStack(spacing: 10) {
             Text(md).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(Self.pink)
-                .frame(width: 44, height: 40)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: 46, height: 40)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Self.pink.opacity(0.1)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.bold()).lineLimit(1)
-                Text((r.sets > 0 ? "\(r.sets) 组 · " : "") + "平均 \(r.avg)" + (r.sets > 0 ? (r.bad > 0 ? " · \(r.bad) 组没歇够" : " · 都歇够了") : ""))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if r.sets > 0 {
-                Text(r.bad > 0 ? "\(r.bad) 组" : "歇够").font(.caption2.bold())
+                Text(r.bad > 0 ? String(localized: "\(r.bad) sets") : String(localized: "Recovered")).font(.caption2.bold())
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .foregroundStyle(r.bad > 0 ? Color.orange : Color.green)
                     .background(Capsule().fill((r.bad > 0 ? Color.orange : Color.green).opacity(0.13)))
@@ -381,14 +391,19 @@ struct HeartPage: View {
     }
 
     private var sourceRow: some View {
-        let on = sources.union(bleOn ? ["手环"] : []).union(sessionWanted ? ["耳机"] : [])
+        let on = sources.union(bleOn ? ["band"] : []).union(sessionWanted ? ["earbuds"] : [])
+        let items: [(id: String, title: String, icon: String)] = [
+            ("watch", String(localized: "Watch"), "applewatch"),
+            ("earbuds", String(localized: "Earbuds"), "airpodspro"),
+            ("band", String(localized: "Band"), "dot.radiowaves.left.and.right"),
+        ]
         return HStack(spacing: 8) {
-            ForEach([("手表", "applewatch"), ("耳机", "airpodspro"), ("手环", "dot.radiowaves.left.and.right")], id: \.0) { s in
+            ForEach(items, id: \.id) { s in
                 Button { sheet = true } label: {
-                    Label(s.0, systemImage: s.1).font(.caption.bold())
+                    Label(s.title, systemImage: s.icon).font(.caption.bold())
                         .frame(maxWidth: .infinity).padding(.vertical, 9)
-                        .foregroundStyle(on.contains(s.0) ? Self.pink : Color.secondary)
-                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(on.contains(s.0) ? Self.pink.opacity(0.1) : Color(.secondarySystemGroupedBackground)))
+                        .foregroundStyle(on.contains(s.id) ? Self.pink : Color.secondary)
+                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(on.contains(s.id) ? Self.pink.opacity(0.1) : Color(.secondarySystemGroupedBackground)))
                 }
                 .buttonStyle(.plain)
             }
@@ -402,9 +417,8 @@ struct HeartPage: View {
             .background(RoundedRectangle(cornerRadius: 12).fill(Color(.tertiarySystemFill)))
     }
     private func weekday(_ d: String) -> String {
-        if d == Day.today { return "今" }
-        let w = Calendar.current.component(.weekday, from: Day.date(d))
-        return ["日", "一", "二", "三", "四", "五", "六"][w - 1]
+        if d == Day.today { return String(localized: "Today") }
+        return Day.date(d).formatted(.dateTime.weekday(.abbreviated))
     }
     private func barColor(_ f: Double) -> Color {
         f > 0.85 ? Self.pink : f > 0.5 ? Color(hex: 0xff6b88) : Color(hex: 0xffb3c1)
@@ -418,15 +432,20 @@ struct HeartPage: View {
             let last3 = resting.suffix(3).map(\.1)
             if last3.allSatisfy({ $0 >= base + 3 }), let l = last3.last {
                 restHigh = true
-                parts.append("静息心率连续 3 天偏高（\(Int(l.rounded()))，平时 \(Int(base.rounded()))），可能还没恢复好，可以安排减量或多睡一会儿。")
+                parts.append(String(localized: "Resting HR has been elevated for 3 days (\(Int(l.rounded())) vs. \(Int(base.rounded())) avg). You may still be recovering — consider a deload or extra sleep."))
             }
         }
         if baseline > 0, total > 0 {
             let pct = Int(((total - baseline) / baseline * 100).rounded())
-            if pct >= 20 { parts.insert("本周比平时练得累 \(pct)%" + (restHigh ? "。" : "，静息心率也正常，状态不错。"), at: 0) }
-            else if pct <= -30 { parts.insert("本周比平时练得少 \(-pct)%。", at: 0) }
+            if pct >= 20 {
+                parts.insert(restHigh
+                             ? String(localized: "Weekly load is \(pct)% higher than usual.")
+                             : String(localized: "Weekly load is \(pct)% higher than usual, and resting HR looks normal — solid readiness."), at: 0)
+            } else if pct <= -30 {
+                parts.insert(String(localized: "Weekly load is \(-pct)% lower than usual."), at: 0)
+            }
         }
-        return parts.isEmpty ? nil : parts.joined()
+        return parts.isEmpty ? nil : parts.joined(separator: AppLang.isChinese ? "" : " ")
     }
 
     private func reload() async {
@@ -488,16 +507,17 @@ struct HeartDays: View {
         return s.filter { Day.between($0, Day.today) < 60 }.sorted(by: >)
     }
     var body: some View {
-        List(days, id: \.self) { d in
+        let sep = AppLang.isChinese ? "、" : ", "
+        return List(days, id: \.self) { d in
             NavigationLink { HeartReplay(day: d) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Day.label(d) + " · " + Day.ago(d)).font(.subheadline.bold())
-                    Text(store.workouts.filter { $0.date == d }.map(\.displayTitle).joined(separator: "、").ifEmpty("训练"))
+                    Text(store.workouts.filter { $0.date == d }.map(\.displayTitle).joined(separator: sep).ifEmpty(String(localized: "Workout")))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
-        .navigationTitle("组间心率回放")
+        .navigationTitle("HR Replay")
     }
 }
 
@@ -531,14 +551,14 @@ struct HeartReplay: View {
                     summary(d)
                     setsCard(d)
                 } else {
-                    Text("这天没有心率数据。\n练的时候戴手表、AirPods Pro 3，或连上开了心率广播的手环，再用休息计时，练完就能看每组心率。")
+                    Text("No heart rate data for this day.\nWear a Watch, AirPods Pro 3, or a Bluetooth HR band and use Rest Timer to see set-by-set HR.")
                         .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(30)
                 }
             }
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(Day.label(day) + " · " + store.workouts.filter { $0.date == day }.map(\.displayTitle).joined(separator: "、").ifEmpty("训练"))
+        .navigationTitle(Day.label(day) + " · " + store.workouts.filter { $0.date == day }.map(\.displayTitle).joined(separator: AppLang.isChinese ? "、" : ", ").ifEmpty(String(localized: "Workout")))
         .navigationBarTitleDisplayMode(.inline)
         .task { data = await DayHR.load(day); loading = false }
     }
@@ -566,23 +586,23 @@ struct HeartReplay: View {
         let zs = HRMath.zones(d.pts)
         return card {
             HStack(spacing: 8) {
-                kpi("\(avg)", "平均心率")
-                kpi("\(vs.max() ?? 0)", "最高")
-                kpi("\(Int(HRMath.load(d.pts)))", "心率负荷")
+                kpi("\(avg)", String(localized: "Avg HR"))
+                kpi("\(vs.max() ?? 0)", String(localized: "Peak"))
+                kpi("\(Int(HRMath.load(d.pts)))", String(localized: "HR Load"))
             }
             Chart {
                 ForEach(sets(d)) { s in
-                    RectangleMark(xStart: .value("开始", Date(timeIntervalSince1970: s.t - 40)), xEnd: .value("结束", Date(timeIntervalSince1970: s.t)))
+                    RectangleMark(xStart: .value("Start", Date(timeIntervalSince1970: s.t - 40)), xEnd: .value("End", Date(timeIntervalSince1970: s.t)))
                         .foregroundStyle(Color.purple.opacity(0.12))
                 }
                 ForEach(d.pts, id: \.t) { p in
-                    LineMark(x: .value("时间", Date(timeIntervalSince1970: p.t)), y: .value("心率", p.v))
+                    LineMark(x: .value("Time", Date(timeIntervalSince1970: p.t)), y: .value("Heart Rate", p.v))
                         .foregroundStyle(Brand.pink).interpolationMethod(.catmullRom)
                 }
                 if hr.alertOn {
-                    RuleMark(y: .value("恢复线", hr.line))
+                    RuleMark(y: .value("Recovery Line", hr.line))
                         .foregroundStyle(.green).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .annotation(position: .top, alignment: .leading) { Text("\(hr.line) 恢复线").font(.caption2).foregroundStyle(.green) }
+                        .annotation(position: .top, alignment: .leading) { Text("\(hr.line) recovery").font(.caption2).foregroundStyle(.green) }
                 }
             }
             .chartYScale(domain: max(40, (vs.min() ?? 60) - 10)...((vs.max() ?? 160) + 10))
@@ -594,9 +614,16 @@ struct HeartReplay: View {
                 }
             }
             .frame(height: 10).clipShape(Capsule())
+            let zoneNames = [
+                String(localized: "Warm-up"),
+                String(localized: "Fat Burn"),
+                String(localized: "Cardio"),
+                String(localized: "Anaerobic"),
+                String(localized: "Max"),
+            ]
             HStack {
-                ForEach(Array(["热身", "燃脂", "有氧", "无氧", "极限"].enumerated()), id: \.0) { i, z in
-                    Text("\(z) \(Int((zs[i] * 100).rounded()))%").font(.system(size: 10)).foregroundStyle(.secondary)
+                ForEach(Array(zoneNames.enumerated()), id: \.0) { i, z in
+                    Text("\(z) \(Int((zs[i] * 100).rounded()))%").font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary)
                     if i < 4 { Spacer(minLength: 0) }
                 }
             }
@@ -607,12 +634,12 @@ struct HeartReplay: View {
         let ss = sets(d)
         return card {
             HStack {
-                Text("每组心率").font(.headline)
+                Text("Heart Rate by Set").font(.headline)
                 Spacer()
-                Text("最高 → 歇完回到").font(.caption).foregroundStyle(.secondary)
+                Text("Peak → End of Rest").font(.caption).foregroundStyle(.secondary)
             }
             if ss.isEmpty {
-                Text("这天没用休息计时，分不出每组。下次练的时候每组做完点一下休息计时就行。").font(.caption).foregroundStyle(.secondary)
+                Text("Rest Timer wasn't used on this day, so individual sets can't be split. Tap Rest Timer after each set next time.").font(.caption).foregroundStyle(.secondary)
             }
             ForEach(ss) { s in
                 HStack(spacing: 8) {
@@ -621,7 +648,7 @@ struct HeartReplay: View {
                     Text("\(s.peak.map(String.init) ?? "--") → \(s.back.map(String.init) ?? "--")").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     if let b = s.back {
                         let ok = b <= hr.line
-                        Text(ok ? "歇够" : "没歇够").font(.caption2.bold())
+                        Text(ok ? String(localized: "Recovered") : String(localized: "Rushed")).font(.caption2.bold())
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .foregroundStyle(ok ? Color.green : Color.red)
                             .background(Capsule().fill((ok ? Color.green : .red).opacity(0.12)))
@@ -644,12 +671,18 @@ struct HeartReplay: View {
         return d.rests.map { r in
             let n = count[r.ex, default: 0]
             count[r.ex] = n + 1
-            var label = r.ex.isEmpty ? "第 \(n + 1) 组" : "\(r.ex) 第 \(n + 1) 组"
+            let exDisp = DataVocab.exercise(r.ex)
+            var label = r.ex.isEmpty ? String(localized: "Set \(n + 1)") : String(localized: "\(exDisp) Set \(n + 1)")
             var reps = 0.0
             if let e = exs.first(where: { $0.name == r.ex }), n < e.sets.count {
                 let s = e.sets[n]
                 reps = s.reps
-                if !s.w.isEmpty || !s.r.isEmpty { label = "\(r.ex) \(s.w)\(WU.s) × \(s.r)" }
+                let wDisp = WU.displayString(fromStoredKg: s.w)
+                if !wDisp.isEmpty || !s.r.isEmpty {
+                    if !wDisp.isEmpty && !s.r.isEmpty { label = "\(exDisp) \(wDisp)\(WU.s) × \(s.r)" }
+                    else if !wDisp.isEmpty { label = "\(exDisp) \(wDisp)\(WU.s)" }
+                    else { label = String(localized: "\(exDisp) \(s.r) reps") }
+                }
             }
             let end = r.end ?? r.t + 90
             return SetHR(t: r.t, label: label, ex: r.ex, n: n, reps: reps,
@@ -666,10 +699,10 @@ struct HeartReplay: View {
             guard let b = s.back, b > line,
                   let next = ss.first(where: { $0.ex == s.ex && $0.n == s.n + 1 }),
                   next.reps > 0, s.reps > 0, next.reps < s.reps else { continue }
-            return "\(s.ex) 第 \(s.n + 2) 组次数掉了，开始时心率还在 \(b)，是没歇够，不是力量退步。下次可以等心率降到 \(line) 再开始。"
+            return String(localized: "Reps dropped on \(DataVocab.exercise(s.ex)) set \(s.n + 2) — your HR was still \(b) at start. That's short rest, not strength loss. Try waiting until HR drops to \(line).")
         }
         let bad = ss.filter { ($0.back ?? 0) > line }.count
-        if bad > 0 { return "有 \(bad) 组开始时心率还没降到 \(line)，想冲重量的组可以多歇一会儿。" }
-        return ss.contains(where: { $0.back != nil }) ? "每组都歇够了 👍" : nil
+        if bad > 0 { return String(localized: "\(bad) sets started before HR dropped to \(line). Rest a bit longer before heavy sets.") }
+        return ss.contains(where: { $0.back != nil }) ? String(localized: "Well recovered before every set 👍") : nil
     }
 }

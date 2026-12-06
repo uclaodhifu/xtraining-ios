@@ -4,144 +4,372 @@ import SwiftUI
 struct LibEx: Identifiable, Hashable {
     var id: String { name }
     let name: String
+    let enName: String
     let part: String
     let assist: [String]     // 辅助发力的部位
     let equip: String
+    let enEquip: String
     let steps: [String]
+    let enSteps: [String]
     let tips: [String]
+    let enTips: [String]
+
+    var displayName: String { AppLang.isChinese ? name : enName }
+    var displayEquip: String { AppLang.isChinese ? equip : enEquip }
+    var displaySteps: [String] { AppLang.isChinese ? steps : enSteps }
+    var displayTips: [String] { AppLang.isChinese ? tips : enTips }
 }
 
 enum ExerciseLib {
     static func find(_ name: String) -> LibEx? {
-        all.first { $0.name == name } ?? all.first { name.contains($0.name) || $0.name.contains(name) }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+        if let zh = DataVocab.englishToChineseExercise[lower],
+           let exact = all.first(where: { $0.name == zh }) {
+            return exact
+        }
+        if let exact = all.first(where: { $0.name == trimmed || $0.enName.lowercased() == lower }) {
+            return exact
+        }
+        return all.first {
+            trimmed.contains($0.name) || $0.name.contains(trimmed)
+                || lower.contains($0.enName.lowercased()) || $0.enName.lowercased().contains(lower)
+        }
     }
+
     static let all: [LibEx] = [
-        // 胸
-        LibEx(name: "卧推", part: "胸", assist: ["肩", "手臂"], equip: "杠铃 · 平凳",
-              steps: ["躺平，眼睛在杠下方，双脚踩实地面", "握距比肩宽一拳，肩胛骨往后下收紧，胸挺起", "吸气，杠慢慢落到乳头下沿，小臂保持垂直", "脚蹬地，呼气把杠推回起点"],
-              tips: ["手肘和身体大约 45°，别完全打开", "臀部不要离开凳子"]),
-        LibEx(name: "上斜卧推", part: "胸", assist: ["肩", "手臂"], equip: "杠铃/哑铃 · 上斜凳 30°",
-              steps: ["凳子调到 30° 左右", "肩胛收紧，杠落在锁骨下方", "向上推到手臂接近伸直"],
-              tips: ["角度太高会变成练肩", "下放控制 2 秒"]),
-        LibEx(name: "哑铃卧推", part: "胸", assist: ["肩", "手臂"], equip: "哑铃 · 平凳",
-              steps: ["哑铃放大腿上，躺下时顺势送到胸前", "掌心朝前，下放到胸两侧有拉伸感", "向上推并稍微向内合拢"],
-              tips: ["比杠铃行程更大，重量先轻一点"]),
-        LibEx(name: "蝴蝶机夹胸", part: "胸", assist: ["肩"], equip: "蝴蝶机",
-              steps: ["座椅调到把手与胸同高", "手肘微屈固定，像抱大树一样向内合拢", "顶峰停 1 秒，慢慢打开"],
-              tips: ["打开时别超过身体平面太多，保护肩"]),
-        LibEx(name: "双杠臂屈伸", part: "胸", assist: ["手臂", "肩"], equip: "双杠",
-              steps: ["撑起身体，手臂伸直", "身体略前倾，屈肘下放到大臂与地面平行", "推回起点"],
-              tips: ["身体越前倾越练胸，越直越练三头", "肩不舒服就别放太深"]),
-        LibEx(name: "绳索夹胸", part: "胸", assist: ["肩"], equip: "龙门架",
-              steps: ["滑轮调到高位，一手一个把手，向前一步", "手肘微屈，向前下方合拢到腹前", "慢慢回到胸部打开"],
-              tips: ["上身稳定，别靠身体前后晃"]),
-        LibEx(name: "俯卧撑", part: "胸", assist: ["手臂", "肩"], equip: "徒手",
-              steps: ["双手略宽于肩，身体从头到脚一条直线", "屈肘下放到胸接近地面", "推回起点"],
-              tips: ["收紧腹部和臀部，别塌腰"]),
-        // 肩
-        LibEx(name: "推举", part: "肩", assist: ["手臂"], equip: "杠铃",
-              steps: ["站立，杠放在锁骨前，握距略宽于肩", "收紧腹部和臀部", "把杠垂直推过头顶，头从两臂间穿出", "控制着放回锁骨"],
-              tips: ["别后仰借力"]),
-        LibEx(name: "哑铃推举", part: "肩", assist: ["手臂"], equip: "哑铃 · 凳子",
-              steps: ["坐直，哑铃举到耳朵两侧", "向上推到手臂接近伸直", "慢慢放回耳侧"],
-              tips: ["背靠稳，腰不要过度反弓"]),
-        LibEx(name: "侧平举", part: "肩", assist: [], equip: "哑铃",
-              steps: ["站立，哑铃垂在身体两侧，手肘微屈", "向两侧抬起到与肩同高", "顶峰停一下，慢慢放下"],
-              tips: ["想象用手肘带动，不是用手", "重量轻一点，别耸肩"]),
-        LibEx(name: "面拉", part: "肩", assist: ["背"], equip: "绳索",
-              steps: ["滑轮调到脸的高度，双手反握绳子", "向脸部拉，手肘高于手腕，向两边分开", "顶峰时肩胛收紧，再慢慢回放"],
-              tips: ["练后束和肩袖，对肩健康很好"]),
-        LibEx(name: "反向飞鸟", part: "肩", assist: ["背"], equip: "哑铃/蝴蝶机",
-              steps: ["俯身或坐在蝴蝶机上面朝机器", "手肘微屈，向两侧打开到与身体平齐", "慢慢回到起点"],
-              tips: ["别用背去夹，感受肩后侧"]),
-        LibEx(name: "前平举", part: "肩", assist: [], equip: "哑铃/杠铃片",
-              steps: ["站立，重量放在大腿前", "手臂微屈向前抬到与肩同高", "慢慢放下"],
-              tips: ["推类动作多的话，这个可以少练"]),
-        // 背
-        LibEx(name: "引体向上", part: "背", assist: ["手臂"], equip: "单杠",
-              steps: ["握距比肩宽，悬挂时肩胛先往下沉", "用背把身体拉起，下巴过杠", "控制着下放到手臂伸直"],
-              tips: ["拉不起来先用助力带或助力器械", "别荡身体"]),
-        LibEx(name: "高位下拉", part: "背", assist: ["手臂"], equip: "下拉器械",
-              steps: ["坐好压住大腿，握距比肩宽", "胸挺起，把杆拉到锁骨附近", "慢慢放回，感受背部拉长"],
-              tips: ["手只是钩子，用手肘往下往后带"]),
-        LibEx(name: "杠铃划船", part: "背", assist: ["手臂"], equip: "杠铃",
-              steps: ["俯身约 45°，背挺直，膝盖微屈", "把杠拉向肚脐方向", "顶峰挤压背部，再慢慢放下"],
-              tips: ["腰要保持中立，别弓背"]),
-        LibEx(name: "坐姿划船", part: "背", assist: ["手臂"], equip: "划船器械",
-              steps: ["坐直，双脚踩稳，抓住把手", "把把手拉向腹部，肩胛向后夹", "慢慢伸直手臂回去"],
-              tips: ["上身别前后摇"]),
-        LibEx(name: "硬拉", part: "背", assist: ["腿"], equip: "杠铃",
-              steps: ["双脚与髋同宽，杠贴着小腿", "屈髋屈膝抓杠，背挺直，胸挺起", "脚蹬地，杠贴着腿往上拉到站直", "屈髋把杠沿着腿放回地面"],
-              tips: ["全程背部中立，宁可轻一点", "不要在顶端后仰"]),
-        LibEx(name: "单臂哑铃划船", part: "背", assist: ["手臂"], equip: "哑铃 · 平凳",
-              steps: ["一手一膝撑在凳上，背平", "另一只手把哑铃拉向髋部", "慢慢放下到手臂伸直"],
-              tips: ["往髋的方向拉，比往胸拉更练背阔"]),
-        LibEx(name: "单臂下拉", part: "背", assist: ["手臂"], equip: "绳索",
-              steps: ["单手握把手，身体侧对或面对器械", "手肘往下往身体侧边拉", "慢慢放回，背部充分拉伸"],
-              tips: ["适合找背阔发力的感觉"]),
-        LibEx(name: "T杠划船", part: "背", assist: ["手臂"], equip: "T 杠",
-              steps: ["跨在杠两侧，俯身背挺直", "把杠拉向胸腹之间", "慢慢放下"],
-              tips: ["窄握偏中背，宽握偏上背"]),
-        // 腿
-        LibEx(name: "深蹲", part: "腿", assist: ["背"], equip: "杠铃 · 深蹲架",
-              steps: ["杠放在斜方肌上，双脚略宽于肩，脚尖微向外", "吸气收紧腹部，屈髋屈膝往下坐", "蹲到大腿至少与地面平行", "脚掌发力站起来"],
-              tips: ["膝盖跟脚尖同一方向", "全程脚跟不离地"]),
-        LibEx(name: "腿举", part: "腿", assist: [], equip: "腿举机",
-              steps: ["背和臀贴紧靠垫，脚放在踏板中间", "放下到膝盖接近 90°", "蹬回去，膝盖别锁死"],
-              tips: ["脚放高偏臀腿后侧，放低偏股四头"]),
-        LibEx(name: "罗马尼亚硬拉", part: "腿", assist: ["背"], equip: "杠铃/哑铃",
-              steps: ["站立持杠，膝盖微屈", "屈髋把臀往后送，杠沿着腿下滑", "大腿后侧有明显拉伸时，夹臀站起"],
-              tips: ["练的是腘绳肌和臀，不是腰"]),
-        LibEx(name: "臀推", part: "腿", assist: [], equip: "杠铃 · 平凳",
-              steps: ["上背靠在凳边，杠放在髋部（垫个垫子）", "脚踩实，用臀把髋推起到身体成一条直线", "顶峰夹臀 1 秒，慢慢放下"],
-              tips: ["下巴微收，别过度挺腰"]),
-        LibEx(name: "腿弯举", part: "腿", assist: [], equip: "腿弯举机",
-              steps: ["趴或坐在器械上，垫子压在脚踝上方", "屈膝把垫子勾向臀部", "慢慢放回"],
-              tips: ["放回时控制速度"]),
-        LibEx(name: "腿屈伸", part: "腿", assist: [], equip: "腿屈伸机",
-              steps: ["坐好，垫子在脚踝前侧", "伸膝把腿抬直", "顶峰停 1 秒，慢慢放下"],
-              tips: ["膝盖不舒服就减重、减小幅度"]),
-        LibEx(name: "保加利亚分腿蹲", part: "腿", assist: [], equip: "哑铃 · 凳子",
-              steps: ["后脚脚背放在凳子上，前脚向前一大步", "身体下沉到前腿大腿接近水平", "前脚发力站起"],
-              tips: ["身体前倾多练臀，直立多练股四头"]),
-        LibEx(name: "提踵", part: "腿", assist: [], equip: "器械/台阶",
-              steps: ["前脚掌站在台阶边缘", "脚跟尽量往下放", "踮到最高，停 1 秒"],
-              tips: ["小腿要全程幅度才有效"]),
-        // 手臂
-        LibEx(name: "二头弯举", part: "手臂", assist: [], equip: "杠铃/哑铃",
-              steps: ["站立，掌心向前，大臂贴紧身体", "屈肘把重量举到肩前", "慢慢放下到手臂伸直"],
-              tips: ["别甩身体，大臂别往前跑"]),
-        LibEx(name: "锤式弯举", part: "手臂", assist: [], equip: "哑铃",
-              steps: ["掌心相对握哑铃", "屈肘举到肩前", "慢慢放下"],
-              tips: ["顺便练到小臂和肱肌，手臂看起来更粗"]),
-        LibEx(name: "三头下压", part: "手臂", assist: [], equip: "绳索",
-              steps: ["面对龙门架，大臂贴紧身体", "伸肘把把手压到大腿前", "慢慢回到小臂与地面平行"],
-              tips: ["只动小臂，大臂不动"]),
-        LibEx(name: "窄距卧推", part: "手臂", assist: ["胸"], equip: "杠铃 · 平凳",
-              steps: ["握距与肩同宽", "杠落到胸下方，手肘贴近身体", "推起"],
-              tips: ["握得太窄会伤手腕"]),
-        LibEx(name: "过头臂屈伸", part: "手臂", assist: [], equip: "哑铃/绳索",
-              steps: ["双手握哑铃举过头顶", "屈肘把哑铃放到脑后", "伸肘推回头顶"],
-              tips: ["拉伸位练三头长头，效果好"]),
-        // 腹肌
-        LibEx(name: "卷腹", part: "腹肌", assist: [], equip: "徒手 · 垫子",
-              steps: ["仰卧屈膝，双手放耳侧", "腹部发力把肩胛抬离地面", "停 1 秒，慢慢放下"],
-              tips: ["别用手拉脖子，下巴和胸口留一拳"]),
-        LibEx(name: "悬垂举腿", part: "腹肌", assist: [], equip: "单杠",
-              steps: ["双手抓杠悬垂", "收腹把腿举到水平或更高", "慢慢放下，别晃"],
-              tips: ["骨盆往上卷才练到下腹，只抬腿主要是髂腰肌"]),
-        LibEx(name: "平板支撑", part: "腹肌", assist: ["肩"], equip: "徒手 · 垫子",
-              steps: ["小臂撑地，肘在肩正下方", "身体从头到脚一条直线", "收紧腹部和臀部，保持"],
-              tips: ["塌腰或撅屁股就停，质量比时间重要"]),
-        LibEx(name: "健腹轮", part: "腹肌", assist: ["背", "肩"], equip: "健腹轮",
-              steps: ["跪姿双手握轮", "腹部收紧慢慢往前推", "推到能控制的最远处，再收回来"],
-              tips: ["腰不要塌，刚开始推短一点"]),
-        LibEx(name: "绳索卷腹", part: "腹肌", assist: [], equip: "绳索",
-              steps: ["跪在龙门架前，双手握绳放头两侧", "卷腹把手肘往大腿方向带", "慢慢回到起始"],
-              tips: ["是脊柱往下卷，不是屁股往后坐"]),
-        LibEx(name: "俄罗斯转体", part: "腹肌", assist: [], equip: "徒手/哑铃",
-              steps: ["坐姿，身体稍后仰，双脚离地或踩地", "上身左右转动，手跟着到身体两侧", "左右算一次"],
-              tips: ["转的是胸口，不只是甩手"]),
+        // 胸 Chest
+        LibEx(
+            name: "卧推", enName: "Bench Press", part: "胸", assist: ["肩", "手臂"],
+            equip: "杠铃 · 平凳", enEquip: "Barbell · Flat Bench",
+            steps: ["躺平，眼睛在杠下方，双脚踩实地面", "握距比肩宽一拳，肩胛骨往后下收紧，胸挺起", "吸气，杠慢慢落到乳头下沿，小臂保持垂直", "脚蹬地，呼气把杠推回起点"],
+            enSteps: ["Lie flat with eyes under the bar and feet planted firmly on the floor.", "Grip slightly wider than shoulders, retract and depress shoulder blades, and lift your chest.", "Inhale and lower the bar under control to your lower chest while keeping forearms vertical.", "Drive through your feet and exhale as you press the bar back up."],
+            tips: ["手肘和身体大约 45°，别完全打开", "臀部不要离开凳子"],
+            enTips: ["Keep elbows tucked at roughly 45° rather than flared straight out.", "Keep your glutes on the bench throughout the press."]
+        ),
+        LibEx(
+            name: "上斜卧推", enName: "Incline Bench Press", part: "胸", assist: ["肩", "手臂"],
+            equip: "杠铃/哑铃 · 上斜凳 30°", enEquip: "Barbell / Dumbbells · 30° Incline Bench",
+            steps: ["凳子调到 30° 左右", "肩胛收紧，杠落在锁骨下方", "向上推到手臂接近伸直"],
+            enSteps: ["Set the bench to about a 30° incline.", "Retract your shoulder blades and lower the weight just below your collarbone.", "Press upward until your arms are nearly locked out."],
+            tips: ["角度太高会变成练肩", "下放控制 2 秒"],
+            enTips: ["A steeper angle shifts the load onto your front delts.", "Control the lowering phase for about 2 seconds."]
+        ),
+        LibEx(
+            name: "哑铃卧推", enName: "Dumbbell Bench Press", part: "胸", assist: ["肩", "手臂"],
+            equip: "哑铃 · 平凳", enEquip: "Dumbbells · Flat Bench",
+            steps: ["哑铃放大腿上，躺下时顺势送到胸前", "掌心朝前，下放到胸两侧有拉伸感", "向上推并稍微向内合拢"],
+            enSteps: ["Rest the dumbbells on your thighs and kick them up as you lie back.", "Lower the weights beside your chest until you feel a deep stretch.", "Press upward and slightly inward without banging the dumbbells together."],
+            tips: ["比杠铃行程更大，重量先轻一点"],
+            enTips: ["Range of motion is greater than a barbell—start with a lighter weight."]
+        ),
+        LibEx(
+            name: "蝴蝶机夹胸", enName: "Pec Deck Fly", part: "胸", assist: ["肩"],
+            equip: "蝴蝶机", enEquip: "Pec Deck Machine",
+            steps: ["座椅调到把手与胸同高", "手肘微屈固定，像抱大树一样向内合拢", "顶峰停 1 秒，慢慢打开"],
+            enSteps: ["Adjust the seat so the handles align with mid-chest.", "Keep a slight fixed bend in your elbows and bring the handles together in an arc.", "Squeeze for 1 second at the center, then open back under control."],
+            tips: ["打开时别超过身体平面太多，保护肩"],
+            enTips: ["Don't let your arms drift too far behind your torso to protect your shoulders."]
+        ),
+        LibEx(
+            name: "双杠臂屈伸", enName: "Chest Dip", part: "胸", assist: ["手臂", "肩"],
+            equip: "双杠", enEquip: "Dip Bars",
+            steps: ["撑起身体，手臂伸直", "身体略前倾，屈肘下放到大臂与地面平行", "推回起点"],
+            enSteps: ["Support yourself on the parallel bars with arms extended.", "Lean your torso slightly forward and lower until your upper arms are parallel to the floor.", "Press back up to the starting position."],
+            tips: ["身体越前倾越练胸，越直越练三头", "肩不舒服就别放太深"],
+            enTips: ["More forward lean targets chest; staying upright emphasizes triceps.", "Stop short of any front-shoulder discomfort."]
+        ),
+        LibEx(
+            name: "绳索夹胸", enName: "Cable Crossover", part: "胸", assist: ["肩"],
+            equip: "龙门架", enEquip: "Cable Machine",
+            steps: ["滑轮调到高位，一手一个把手，向前一步", "手肘微屈，向前下方合拢到腹前", "慢慢回到胸部打开"],
+            enSteps: ["Set both pulleys high, grab a handle in each hand, and step forward.", "With a slight bend in your elbows, sweep your hands forward and down to meet in front of your torso.", "Return slowly until your chest is stretched open."],
+            tips: ["上身稳定，别靠身体前后晃"],
+            enTips: ["Keep your torso steady instead of swinging with momentum."]
+        ),
+        LibEx(
+            name: "俯卧撑", enName: "Push-Up", part: "胸", assist: ["手臂", "肩"],
+            equip: "徒手", enEquip: "Bodyweight",
+            steps: ["双手略宽于肩，身体从头到脚一条直线", "屈肘下放到胸接近地面", "推回起点"],
+            enSteps: ["Place hands slightly wider than shoulder-width with a straight line from head to heels.", "Lower under control until your chest nearly touches the floor.", "Press back up to full extension."],
+            tips: ["收紧腹部和臀部，别塌腰"],
+            enTips: ["Brace your core and glutes so your hips don't sag."]
+        ),
+
+        // 肩 Shoulders
+        LibEx(
+            name: "推举", enName: "Overhead Press", part: "肩", assist: ["手臂"],
+            equip: "杠铃", enEquip: "Barbell",
+            steps: ["站立，杠放在锁骨前，握距略宽于肩", "收紧腹部和臀部", "把杠垂直推过头顶，头从两臂间穿出", "控制着放回锁骨"],
+            enSteps: ["Stand with the bar resting across your upper chest, grip just outside shoulder-width.", "Brace your abs and squeeze your glutes tightly.", "Press the bar straight overhead, pushing your head slightly through at the top.", "Lower back to your collarbone under control."],
+            tips: ["别后仰借力"],
+            enTips: ["Avoid leaning back excessively to turn it into an incline press."]
+        ),
+        LibEx(
+            name: "哑铃推举", enName: "Dumbbell Shoulder Press", part: "肩", assist: ["手臂"],
+            equip: "哑铃 · 凳子", enEquip: "Dumbbells · Bench",
+            steps: ["坐直，哑铃举到耳朵两侧", "向上推到手臂接近伸直", "慢慢放回耳侧"],
+            enSteps: ["Sit upright on a bench and hold the dumbbells at ear level.", "Press upward until your arms are nearly straight overhead.", "Lower slowly back to ear level."],
+            tips: ["背靠稳，腰不要过度反弓"],
+            enTips: ["Keep your back braced against the pad without arching your lower back."]
+        ),
+        LibEx(
+            name: "侧平举", enName: "Lateral Raise", part: "肩", assist: [],
+            equip: "哑铃", enEquip: "Dumbbells",
+            steps: ["站立，哑铃垂在身体两侧，手肘微屈", "向两侧抬起到与肩同高", "顶峰停一下，慢慢放下"],
+            enSteps: ["Stand with dumbbells at your sides and a soft bend in your elbows.", "Raise your arms out to the sides until parallel with your shoulders.", "Pause briefly at the top, then lower slowly."],
+            tips: ["想象用手肘带动，不是用手", "重量轻一点，别耸肩"],
+            enTips: ["Lead with your elbows rather than your hands.", "Use a lighter weight and keep your traps relaxed."]
+        ),
+        LibEx(
+            name: "面拉", enName: "Face Pull", part: "肩", assist: ["背"],
+            equip: "绳索", enEquip: "Cable Rope",
+            steps: ["滑轮调到脸的高度，双手反握绳子", "向脸部拉，手肘高于手腕，向两边分开", "顶峰时肩胛收紧，再慢慢回放"],
+            enSteps: ["Set a rope attachment at face height and grip it with thumbs pointing back.", "Pull the rope toward your face while flaring elbows high and separating your hands.", "Squeeze your rear delts and upper back at the peak, then return slowly."],
+            tips: ["练后束和肩袖，对肩健康很好"],
+            enTips: ["Great for rear delts and rotator cuff health—focus on control over heavy load."]
+        ),
+        LibEx(
+            name: "反向飞鸟", enName: "Reverse Fly", part: "肩", assist: ["背"],
+            equip: "哑铃/蝴蝶机", enEquip: "Dumbbells / Reverse Pec Deck",
+            steps: ["俯身或坐在蝴蝶机上面朝机器", "手肘微屈，向两侧打开到与身体平齐", "慢慢回到起点"],
+            enSteps: ["Hinge forward with dumbbells or sit facing a reverse pec deck machine.", "With elbows slightly bent, sweep your arms out to the sides in line with your shoulders.", "Control the return back to the start."],
+            tips: ["别用背去夹，感受肩后侧"],
+            enTips: ["Push outward rather than pinching your shoulder blades to keep tension on rear delts."]
+        ),
+        LibEx(
+            name: "前平举", enName: "Front Raise", part: "肩", assist: [],
+            equip: "哑铃/杠铃片", enEquip: "Dumbbells / Weight Plate",
+            steps: ["站立，重量放在大腿前", "手臂微屈向前抬到与肩同高", "慢慢放下"],
+            enSteps: ["Stand holding dumbbells or a plate in front of your thighs.", "With a slight elbow bend, raise the weight straight forward to shoulder height.", "Lower slowly without swinging."],
+            tips: ["推类动作多的话，这个可以少练"],
+            enTips: ["If you already do plenty of pressing, keep volume light on front raises."]
+        ),
+
+        // 背 Back
+        LibEx(
+            name: "引体向上", enName: "Pull-Up", part: "背", assist: ["手臂"],
+            equip: "单杠", enEquip: "Pull-Up Bar",
+            steps: ["握距比肩宽，悬挂时肩胛先往下沉", "用背把身体拉起，下巴过杠", "控制着下放到手臂伸直"],
+            enSteps: ["Grip slightly wider than shoulder-width and depress your shoulder blades from a dead hang.", "Pull your chest toward the bar until your chin clears it.", "Lower smoothly back to a full stretch."],
+            tips: ["拉不起来先用助力带或助力器械", "别荡身体"],
+            enTips: ["Use an assisted machine or resistance band if needed to keep clean reps.", "Avoid kipping or swinging your legs."]
+        ),
+        LibEx(
+            name: "高位下拉", enName: "Lat Pulldown", part: "背", assist: ["手臂"],
+            equip: "下拉器械", enEquip: "Lat Pulldown Machine",
+            steps: ["坐好压住大腿，握距比肩宽", "胸挺起，把杆拉到锁骨附近", "慢慢放回，感受背部拉长"],
+            enSteps: ["Lock your thighs under the pad and grip the bar slightly wider than shoulders.", "Lift your chest and pull the bar down to your upper chest.", "Extend your arms back up slowly to get a full lat stretch."],
+            tips: ["手只是钩子，用手肘往下往后带"],
+            enTips: ["Think of your hands as hooks and drive your elbows down toward your hips."]
+        ),
+        LibEx(
+            name: "杠铃划船", enName: "Barbell Row", part: "背", assist: ["手臂"],
+            equip: "杠铃", enEquip: "Barbell",
+            steps: ["俯身约 45°，背挺直，膝盖微屈", "把杠拉向肚脐方向", "顶峰挤压背部，再慢慢放下"],
+            enSteps: ["Hinge forward about 45° with a flat back and soft knees.", "Row the barbell toward your lower ribs or navel.", "Squeeze your back at the top, then lower under control."],
+            tips: ["腰要保持中立，别弓背"],
+            enTips: ["Keep your spine neutral and avoid rounding your lower back."]
+        ),
+        LibEx(
+            name: "坐姿划船", enName: "Seated Cable Row", part: "背", assist: ["手臂"],
+            equip: "划船器械", enEquip: "Seated Cable Row",
+            steps: ["坐直，双脚踩稳，抓住把手", "把把手拉向腹部，肩胛向后夹", "慢慢伸直手臂回去"],
+            enSteps: ["Sit tall with feet braced on the footplates and grab the handle.", "Pull the handle toward your midsection while squeezing your shoulder blades together.", "Extend your arms back slowly for a controlled stretch."],
+            tips: ["上身别前后摇"],
+            enTips: ["Keep your torso steady instead of rocking back and forth."]
+        ),
+        LibEx(
+            name: "硬拉", enName: "Deadlift", part: "背", assist: ["腿"],
+            equip: "杠铃", enEquip: "Barbell",
+            steps: ["双脚与髋同宽，杠贴着小腿", "屈髋屈膝抓杠，背挺直，胸挺起", "脚蹬地，杠贴着腿往上拉到站直", "屈髋把杠沿着腿放回地面"],
+            enSteps: ["Stand hip-width with the bar over mid-foot and close to your shins.", "Hinge and bend knees to grip the bar, brace your core, and flatten your back.", "Push the floor away and keep the bar close to your legs until standing tall.", "Hinge at the hips to lower the bar back down along your legs."],
+            tips: ["全程背部中立，宁可轻一点", "不要在顶端后仰"],
+            enTips: ["Maintain a neutral spine throughout—drop the weight if your back rounds.", "Lock out by squeezing your glutes, not leaning backward."]
+        ),
+        LibEx(
+            name: "单臂哑铃划船", enName: "Single-Arm Dumbbell Row", part: "背", assist: ["手臂"],
+            equip: "哑铃 · 平凳", enEquip: "Dumbbell · Flat Bench",
+            steps: ["一手一膝撑在凳上，背平", "另一只手把哑铃拉向髋部", "慢慢放下到手臂伸直"],
+            enSteps: ["Brace one hand and knee on a bench with a flat back.", "Row the dumbbell back toward your hip in a slight arc.", "Lower slowly until your arm and lat are fully stretched."],
+            tips: ["往髋的方向拉，比往胸拉更练背阔"],
+            enTips: ["Pulling toward your hip targets the lats much better than pulling straight up to your chest."]
+        ),
+        LibEx(
+            name: "单臂下拉", enName: "Single-Arm Lat Pulldown", part: "背", assist: ["手臂"],
+            equip: "绳索", enEquip: "Cable Machine",
+            steps: ["单手握把手，身体侧对或面对器械", "手肘往下往身体侧边拉", "慢慢放回，背部充分拉伸"],
+            enSteps: ["Grip a single handle with one hand, seated or kneeling facing the stack.", "Drive your elbow down and tight toward your side.", "Control the handle back up for a deep lat stretch."],
+            tips: ["适合找背阔发力的感觉"],
+            enTips: ["Ideal for building a strong mind-muscle connection with each lat independently."]
+        ),
+        LibEx(
+            name: "T杠划船", enName: "T-Bar Row", part: "背", assist: ["手臂"],
+            equip: "T 杠", enEquip: "T-Bar / Landmine",
+            steps: ["跨在杠两侧，俯身背挺直", "把杠拉向胸腹之间", "慢慢放下"],
+            enSteps: ["Straddle the bar, hinge at the hips, and keep your back flat.", "Pull the handle toward your lower chest or upper abs.", "Lower slowly under control."],
+            tips: ["窄握偏中背，宽握偏上背"],
+            enTips: ["A narrow neutral grip hits mid-back and lats; a wider grip emphasizes upper back."]
+        ),
+
+        // 腿 Legs
+        LibEx(
+            name: "深蹲", enName: "Squat", part: "腿", assist: ["背"],
+            equip: "杠铃 · 深蹲架", enEquip: "Barbell · Squat Rack",
+            steps: ["杠放在斜方肌上，双脚略宽于肩，脚尖微向外", "吸气收紧腹部，屈髋屈膝往下坐", "蹲到大腿至少与地面平行", "脚掌发力站起来"],
+            enSteps: ["Rest the bar across your upper back, stand slightly wider than shoulder-width with toes turned slightly out.", "Inhale, brace your core, and sit down by breaking at hips and knees together.", "Descend until your thighs are at least parallel to the floor.", "Drive evenly through your feet to stand back up."],
+            tips: ["膝盖跟脚尖同一方向", "全程脚跟不离地"],
+            enTips: ["Track your knees in line with your toes.", "Keep your whole foot—especially your heels—planted flat."]
+        ),
+        LibEx(
+            name: "腿举", enName: "Leg Press", part: "腿", assist: [],
+            equip: "腿举机", enEquip: "Leg Press Machine",
+            steps: ["背和臀贴紧靠垫，脚放在踏板中间", "放下到膝盖接近 90°", "蹬回去，膝盖别锁死"],
+            enSteps: ["Press your back and glutes firmly into the pad with feet centered on the sled.", "Lower the sled until your knees reach roughly 90° (or as deep as your lower back stays flat).", "Press back up without hyperextending your knees."],
+            tips: ["脚放高偏臀腿后侧，放低偏股四头"],
+            enTips: ["Higher foot placement targets glutes and hamstrings; lower placement emphasizes quads."]
+        ),
+        LibEx(
+            name: "罗马尼亚硬拉", enName: "Romanian Deadlift", part: "腿", assist: ["背"],
+            equip: "杠铃/哑铃", enEquip: "Barbell / Dumbbells",
+            steps: ["站立持杠，膝盖微屈", "屈髋把臀往后送，杠沿着腿下滑", "大腿后侧有明显拉伸时，夹臀站起"],
+            enSteps: ["Stand holding the weight with a slight, soft bend in your knees.", "Push your hips straight back as the weight glides close down your thighs.", "Once you feel a strong hamstring stretch, drive your hips forward to stand tall."],
+            tips: ["练的是腘绳肌和臀，不是腰"],
+            enTips: ["Focus on pushing your hips back rather than bending forward from your lower back."]
+        ),
+        LibEx(
+            name: "臀推", enName: "Hip Thrust", part: "腿", assist: [],
+            equip: "杠铃 · 平凳", enEquip: "Barbell · Flat Bench",
+            steps: ["上背靠在凳边，杠放在髋部（垫个垫子）", "脚踩实，用臀把髋推起到身体成一条直线", "顶峰夹臀 1 秒，慢慢放下"],
+            enSteps: ["Rest your upper back against a bench with a padded barbell across your hips.", "Plant your feet so shins are vertical at the top, and drive your hips up until torso is level.", "Squeeze your glutes hard for 1 second, then lower under control."],
+            tips: ["下巴微收，别过度挺腰"],
+            enTips: ["Keep your chin tucked and ribs down to avoid hyperextending your lower back."]
+        ),
+        LibEx(
+            name: "腿弯举", enName: "Leg Curl", part: "腿", assist: [],
+            equip: "腿弯举机", enEquip: "Leg Curl Machine",
+            steps: ["趴或坐在器械上，垫子压在脚踝上方", "屈膝把垫子勾向臀部", "慢慢放回"],
+            enSteps: ["Adjust the pad just above your heels on a lying or seated leg curl machine.", "Curl your legs smoothly through a full range of motion.", "Return the weight slowly without letting the stack slam."],
+            tips: ["放回时控制速度"],
+            enTips: ["Control the eccentric phase and keep your hips pressed into the pad."]
+        ),
+        LibEx(
+            name: "腿屈伸", enName: "Leg Extension", part: "腿", assist: [],
+            equip: "腿屈伸机", enEquip: "Leg Extension Machine",
+            steps: ["坐好，垫子在脚踝前侧", "伸膝把腿抬直", "顶峰停 1 秒，慢慢放下"],
+            enSteps: ["Sit with your knees aligned with the machine pivot and the pad over your lower shins.", "Extend your knees smoothly until your legs are straight.", "Pause for 1 second at the top, then lower under control."],
+            tips: ["膝盖不舒服就减重、减小幅度"],
+            enTips: ["If you feel knee discomfort, lower the load and adjust the range of motion."]
+        ),
+        LibEx(
+            name: "保加利亚分腿蹲", enName: "Bulgarian Split Squat", part: "腿", assist: [],
+            equip: "哑铃 · 凳子", enEquip: "Dumbbells · Bench",
+            steps: ["后脚脚背放在凳子上，前脚向前一大步", "身体下沉到前腿大腿接近水平", "前脚发力站起"],
+            enSteps: ["Place the top of your back foot on a bench and take a long stance forward.", "Lower straight down until your front thigh is roughly parallel to the floor.", "Drive through your front foot to stand back up."],
+            tips: ["身体前倾多练臀，直立多练股四头"],
+            enTips: ["A slight forward torso lean shifts focus to glutes; staying upright hits quads harder."]
+        ),
+        LibEx(
+            name: "提踵", enName: "Calf Raise", part: "腿", assist: [],
+            equip: "器械/台阶", enEquip: "Machine / Step",
+            steps: ["前脚掌站在台阶边缘", "脚跟尽量往下放", "踮到最高，停 1 秒"],
+            enSteps: ["Stand with the balls of your feet on the edge of a step or calf block.", "Lower your heels all the way down into a full stretch.", "Press up onto your toes as high as possible and pause for 1 second."],
+            tips: ["小腿要全程幅度才有效"],
+            enTips: ["Avoid bouncing—pause briefly at the bottom stretch for better calf growth."]
+        ),
+
+        // 手臂 Arms
+        LibEx(
+            name: "二头弯举", enName: "Bicep Curl", part: "手臂", assist: [],
+            equip: "杠铃/哑铃", enEquip: "Barbell / Dumbbells",
+            steps: ["站立，掌心向前，大臂贴紧身体", "屈肘把重量举到肩前", "慢慢放下到手臂伸直"],
+            enSteps: ["Stand tall with palms facing forward and upper arms tucked by your sides.", "Curl the weight up toward your shoulders by bending only at the elbows.", "Lower slowly all the way back to full extension."],
+            tips: ["别甩身体，大臂别往前跑"],
+            enTips: ["Don't swing your torso or let your elbows drift forward."]
+        ),
+        LibEx(
+            name: "锤式弯举", enName: "Hammer Curl", part: "手臂", assist: [],
+            equip: "哑铃", enEquip: "Dumbbells",
+            steps: ["掌心相对握哑铃", "屈肘举到肩前", "慢慢放下"],
+            enSteps: ["Hold dumbbells at your sides with palms facing each other (neutral grip).", "Curl the weights up while keeping your elbows steady.", "Lower slowly back to full extension."],
+            tips: ["顺便练到小臂和肱肌，手臂看起来更粗"],
+            enTips: ["Targets the brachialis and forearms, adding thickness to your arms."]
+        ),
+        LibEx(
+            name: "三头下压", enName: "Triceps Pushdown", part: "手臂", assist: [],
+            equip: "绳索", enEquip: "Cable Machine",
+            steps: ["面对龙门架，大臂贴紧身体", "伸肘把把手压到大腿前", "慢慢回到小臂与地面平行"],
+            enSteps: ["Face the cable stack and pin your upper arms against your sides.", "Extend your elbows to press the handle down until your arms are straight.", "Return slowly under control until forearms are slightly above parallel."],
+            tips: ["只动小臂，大臂不动"],
+            enTips: ["Keep your elbows locked in place—only your forearms should move."]
+        ),
+        LibEx(
+            name: "窄距卧推", enName: "Close-Grip Bench Press", part: "手臂", assist: ["胸"],
+            equip: "杠铃 · 平凳", enEquip: "Barbell · Flat Bench",
+            steps: ["握距与肩同宽", "杠落到胸下方，手肘贴近身体", "推起"],
+            enSteps: ["Grip the barbell about shoulder-width apart.", "Lower the bar to your lower chest while keeping elbows tucked close to your ribs.", "Press straight back up, locking out through the triceps."],
+            tips: ["握得太窄会伤手腕"],
+            enTips: ["Avoid gripping narrower than shoulder-width to prevent unnecessary wrist strain."]
+        ),
+        LibEx(
+            name: "过头臂屈伸", enName: "Overhead Triceps Extension", part: "手臂", assist: [],
+            equip: "哑铃/绳索", enEquip: "Dumbbell / Cable",
+            steps: ["双手握哑铃举过头顶", "屈肘把哑铃放到脑后", "伸肘推回头顶"],
+            enSteps: ["Hold a dumbbell or cable overhead with arms extended.", "Bend your elbows to lower the weight behind your head into a deep stretch.", "Extend your elbows to press the weight back up."],
+            tips: ["拉伸位练三头长头，效果好"],
+            enTips: ["The overhead position stretches the long head of the triceps for great hypertrophy."]
+        ),
+
+        // 腹肌 Abs
+        LibEx(
+            name: "卷腹", enName: "Crunch", part: "腹肌", assist: [],
+            equip: "徒手 · 垫子", enEquip: "Bodyweight · Mat",
+            steps: ["仰卧屈膝，双手放耳侧", "腹部发力把肩胛抬离地面", "停 1 秒，慢慢放下"],
+            enSteps: ["Lie on your back with knees bent and fingertips lightly by your ears.", "Curl your ribs toward your pelvis to lift your shoulder blades off the mat.", "Hold for 1 second at the top, then lower slowly."],
+            tips: ["别用手拉脖子，下巴和胸口留一拳"],
+            enTips: ["Don't pull on your neck—keep a fist-sized gap between chin and chest."]
+        ),
+        LibEx(
+            name: "悬垂举腿", enName: "Hanging Leg Raise", part: "腹肌", assist: [],
+            equip: "单杠", enEquip: "Pull-Up Bar",
+            steps: ["双手抓杠悬垂", "收腹把腿举到水平或更高", "慢慢放下，别晃"],
+            enSteps: ["Hang from a pull-up bar with straight arms and engaged shoulders.", "Curl your pelvis up as you raise your legs to parallel or higher.", "Lower smoothly without swinging."],
+            tips: ["骨盆往上卷才练到下腹，只抬腿主要是髂腰肌"],
+            enTips: ["Tuck your pelvis at the top to hit your abs rather than just your hip flexors."]
+        ),
+        LibEx(
+            name: "平板支撑", enName: "Plank", part: "腹肌", assist: ["肩"],
+            equip: "徒手 · 垫子", enEquip: "Bodyweight · Mat",
+            steps: ["小臂撑地，肘在肩正下方", "身体从头到脚一条直线", "收紧腹部和臀部，保持"],
+            enSteps: ["Rest on your forearms with elbows directly beneath your shoulders.", "Form a straight line from head to heels.", "Brace your abs and squeeze your glutes while breathing steadily."],
+            tips: ["塌腰或撅屁股就停，质量比时间重要"],
+            enTips: ["Stop as soon as your lower back sags or hips pike up—form beats duration."]
+        ),
+        LibEx(
+            name: "健腹轮", enName: "Ab Wheel Rollout", part: "腹肌", assist: ["背", "肩"],
+            equip: "健腹轮", enEquip: "Ab Wheel",
+            steps: ["跪姿双手握轮", "腹部收紧慢慢往前推", "推到能控制的最远处，再收回来"],
+            enSteps: ["Kneel on a mat gripping the ab wheel directly below your shoulders.", "Tuck your pelvis, brace your core, and roll forward slowly.", "Go only as far as you can without arching your lower back, then pull back in."],
+            tips: ["腰不要塌，刚开始推短一点"],
+            enTips: ["Never let your lower back collapse—start with shorter rollouts."]
+        ),
+        LibEx(
+            name: "绳索卷腹", enName: "Cable Crunch", part: "腹肌", assist: [],
+            equip: "绳索", enEquip: "Cable Rope",
+            steps: ["跪在龙门架前，双手握绳放头两侧", "卷腹把手肘往大腿方向带", "慢慢回到起始"],
+            enSteps: ["Kneel in front of a high cable with the rope held beside your temples.", "Round your spine to crunch your elbows down toward your thighs.", "Return slowly while keeping tension on your abs."],
+            tips: ["是脊柱往下卷，不是屁股往后坐"],
+            enTips: ["Keep your hips still—flex your spine rather than hinging at the hips."]
+        ),
+        LibEx(
+            name: "俄罗斯转体", enName: "Russian Twist", part: "腹肌", assist: [],
+            equip: "徒手/哑铃", enEquip: "Bodyweight / Dumbbell",
+            steps: ["坐姿，身体稍后仰，双脚离地或踩地", "上身左右转动，手跟着到身体两侧", "左右算一次"],
+            enSteps: ["Sit with knees bent, lean back slightly, and keep heels planted or lifted.", "Rotate your ribcage smoothly from side to side.", "Count one rep after rotating both left and right."],
+            tips: ["转的是胸口，不只是甩手"],
+            enTips: ["Rotate your torso and shoulders—don't just wave your arms side to side."]
+        ),
     ]
 }
 
@@ -151,7 +379,9 @@ struct ExerciseLibView: View {
     var body: some View {
         List {
             ForEach(Parts.strength, id: \.self) { p in
-                let xs = ExerciseLib.all.filter { $0.part == p && (q.isEmpty || $0.name.contains(q)) }
+                let xs = ExerciseLib.all.filter {
+                    $0.part == p && (q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || $0.enName.localizedCaseInsensitiveContains(q))
+                }
                 if !xs.isEmpty {
                     Section {
                         ForEach(xs) { x in
@@ -159,18 +389,18 @@ struct ExerciseLibView: View {
                                 HStack(spacing: 10) {
                                     Circle().fill(Parts.color(p)).frame(width: 8, height: 8)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(x.name).font(.subheadline.bold())
-                                        Text(x.equip).font(.caption).foregroundStyle(.secondary)
+                                        Text(x.displayName).font(.subheadline.bold())
+                                        Text(x.displayEquip).font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                             }
                         }
-                    } header: { Text(p) }
+                    } header: { Text(Parts.display(p)) }
                 }
             }
         }
-        .searchable(text: $q, prompt: "搜动作")
-        .navigationTitle("动作库")
+        .searchable(text: $q, prompt: "Search exercises")
+        .navigationTitle("Exercise Library")
     }
 }
 
@@ -181,7 +411,13 @@ struct ExerciseDetail: View {
     let ex: LibEx
 
     private var mine: [(String, Exercise)] {
-        store.sorted.compactMap { w in w.exercises.first { $0.name == ex.name }.map { (w.date, $0) } }
+        store.sorted.compactMap { w in
+            w.exercises.first {
+                $0.name == ex.name
+                    || $0.name.lowercased() == ex.enName.lowercased()
+                    || DataVocab.englishToChineseExercise[$0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()] == ex.name
+            }.map { (w.date, $0) }
+        }
     }
 
     var body: some View {
@@ -190,28 +426,30 @@ struct ExerciseDetail: View {
             VStack(alignment: .leading, spacing: 14) {
                 // 肌肉图
                 HStack(spacing: 18) {
-                    VStack(spacing: 4) { BodyFigure(back: false, level: lv).frame(width: 100, height: 200); Text("正面").font(.caption2).foregroundStyle(.secondary) }
-                    VStack(spacing: 4) { BodyFigure(back: true, level: lv).frame(width: 100, height: 200); Text("背面").font(.caption2).foregroundStyle(.secondary) }
+                    VStack(spacing: 4) { BodyFigure(back: false, level: lv).frame(width: 100, height: 200); Text("Front").font(.caption2).foregroundStyle(.secondary) }
+                    VStack(spacing: 4) { BodyFigure(back: true, level: lv).frame(width: 100, height: 200); Text("Rear").font(.caption2).foregroundStyle(.secondary) }
                     VStack(alignment: .leading, spacing: 10) {
-                        tag("主练", ex.part, Parts.color(ex.part))
-                        if !ex.assist.isEmpty { tag("辅助", ex.assist.joined(separator: "、"), .secondary) }
-                        tag("器械", ex.equip, .secondary)
+                        tag(String(localized: "Primary"), Parts.display(ex.part), Parts.color(ex.part))
+                        if !ex.assist.isEmpty {
+                            tag(String(localized: "Secondary"), DataVocab.partsJoined(ex.assist, separator: AppLang.isChinese ? "、" : ", "), .secondary)
+                        }
+                        tag(String(localized: "Equipment"), ex.displayEquip, .secondary)
                     }
                 }
                 .frame(maxWidth: .infinity).card()
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("动作要领").font(.title3.bold())
-                    ForEach(Array(ex.steps.enumerated()), id: \.offset) { i, s in
+                    Text("How to Perform").font(.title3.bold())
+                    ForEach(Array(ex.displaySteps.enumerated()), id: \.offset) { i, s in
                         HStack(alignment: .top, spacing: 10) {
                             Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white)
                                 .frame(width: 22, height: 22).background(Circle().fill(Parts.color(ex.part)))
                             Text(s).font(.subheadline)
                         }
                     }
-                    if !ex.tips.isEmpty {
+                    if !ex.displayTips.isEmpty {
                         Divider()
-                        ForEach(ex.tips, id: \.self) { t in
+                        ForEach(ex.displayTips, id: \.self) { t in
                             Label(t, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
                                 .symbolRenderingMode(.multicolor)
                         }
@@ -220,19 +458,19 @@ struct ExerciseDetail: View {
                 .card()
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("我的记录").font(.title3.bold())
+                    Text("My History").font(.title3.bold())
                     if mine.isEmpty {
-                        Text("还没练过这个动作").font(.subheadline).foregroundStyle(.secondary)
+                        Text("You haven't logged this exercise yet").font(.subheadline).foregroundStyle(.secondary)
                     } else {
                         let best = mine.map { $0.1.best }.max() ?? 0
                         HStack {
-                            StatTile(value: fmtNum(best) + WU.s, label: "最好成绩")
-                            StatTile(value: "\(mine.count)", label: "练过次数")
-                            StatTile(value: slashDate(mine[0].0), label: "上次")
+                            StatTile(value: WU.displayText(best) + WU.s, label: String(localized: "Best Lift"))
+                            StatTile(value: "\(mine.count)", label: String(localized: "Sessions"))
+                            StatTile(value: Day.shortDate(mine[0].0), label: String(localized: "Last"))
                         }
                         ForEach(mine.prefix(3), id: \.0) { d, x in
                             HStack {
-                                Text(slashDate(d)).font(.subheadline.bold()).monospacedDigit().frame(width: 56, alignment: .leading)
+                                Text(Day.shortDate(d)).font(.subheadline.bold()).monospacedDigit().frame(width: 56, alignment: .leading)
                                 Text(setsText(x)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
@@ -241,13 +479,26 @@ struct ExerciseDetail: View {
                 .card()
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("看视频").font(.title3.bold())
-                    Text("跳到抖音或 B 站搜这个动作的教学视频").font(.caption).foregroundStyle(.secondary)
-                    HStack(spacing: 10) {
-                        videoButton("抖音", "play.rectangle.fill", .black,
-                                    app: "snssdk1128://search?keyword=", web: "https://www.douyin.com/search/")
-                        videoButton("B 站", "tv.fill", Color(hex: 0xfb7299),
-                                    app: "bilibili://search?keyword=", web: "https://search.bilibili.com/all?keyword=")
+                    Text("Form Videos").font(.title3.bold())
+                    if AppLang.isChinese {
+                        Text(verbatim: "跳到抖音或 B 站搜这个动作的教学视频").font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            videoButton("抖音", "play.rectangle.fill", .black,
+                                        app: "snssdk1128://search?keyword=", web: "https://www.douyin.com/search/")
+                            videoButton("B 站", "tv.fill", Color(hex: 0xfb7299),
+                                        app: "bilibili://search?keyword=", web: "https://search.bilibili.com/all?keyword=")
+                        }
+                    } else {
+                        Text("Search YouTube for form guides on this exercise").font(.caption).foregroundStyle(.secondary)
+                        if let yt = DataVocab.youtubeSearchURL(for: ex.name) {
+                            Button { openURL(yt) } label: {
+                                Label("Search on YouTube", systemImage: "play.rectangle.fill")
+                                    .font(.subheadline.bold()).foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 40)
+                                    .background(Capsule().fill(Color(hex: 0xff0000)))
+                            }
+                            .buttonStyle(PressScale())
+                        }
                     }
                 }
                 .card()
@@ -256,7 +507,7 @@ struct ExerciseDetail: View {
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(ex.name)
+        .navigationTitle(ex.displayName)
     }
 
     private func tag(_ k: String, _ v: String, _ c: Color) -> some View {
@@ -273,7 +524,7 @@ struct ExerciseDetail: View {
                 openURL(u) { ok in if !ok, let w = URL(string: web + q) { openURL(w) } }
             }
         } label: {
-            Label(t, systemImage: icon).font(.subheadline.bold()).foregroundStyle(.white)
+            Label(String(t), systemImage: icon).font(.subheadline.bold()).foregroundStyle(.white)
                 .frame(maxWidth: .infinity, minHeight: 40).background(Capsule().fill(c))
         }
         .buttonStyle(PressScale())
@@ -287,7 +538,7 @@ struct ExerciseInfoSheet: View {
     var body: some View {
         NavigationStack {
             ExerciseDetail(ex: ex)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("好") { dismiss() }.bold() } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.bold() } }
         }
     }
 }

@@ -26,24 +26,24 @@ struct RootView: View {
         let tv = TabView(selection: $tab) {
             if FeatureFlags.hotTab {
                 HomeView()
-                    .tabItem { Label("首页", systemImage: "house.fill") }.tag(0)
+                    .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                 RacesView()
-                    .tabItem { Label("赛事", systemImage: "trophy.fill") }.tag(1)
+                    .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
                 DouyinRankPage()
-                    .tabItem { Label("热门", systemImage: "flame.fill") }.tag(2)
+                    .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(2)
                 ProgressPage()
-                    .tabItem { Label("进步", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
+                    .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
                 MeView()
-                    .tabItem { Label("我", systemImage: "person.crop.circle") }.tag(4)
+                    .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(4)
             } else {
                 HomeView()
-                    .tabItem { Label("首页", systemImage: "house.fill") }.tag(0)
+                    .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                 RacesView()
-                    .tabItem { Label("赛事", systemImage: "trophy.fill") }.tag(1)
+                    .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
                 ProgressPage()
-                    .tabItem { Label("进步", systemImage: "chart.line.uptrend.xyaxis") }.tag(2)
+                    .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(2)
                 MeView()
-                    .tabItem { Label("我", systemImage: "person.crop.circle") }.tag(3)
+                    .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(3)
             }
         }
         .sensoryFeedback(.selection, trigger: tab)
@@ -56,7 +56,7 @@ struct RootView: View {
             ResistanceCurveFlow(
                 names: store.allExerciseNames,
                 demoResult: DemoData.sampleResistanceResult(),
-                demoMachineName: "挂片上斜推胸"
+                demoMachineName: DataVocab.exercise("挂片上斜推胸")
             )
         }
         // 每次打开/回到 App 都拉一下最新比赛清单
@@ -85,15 +85,15 @@ struct RootView: View {
         }
     }
     private func logTab(_ t: Int) {
-        let names: [String] = FeatureFlags.hotTab ? ["首页", "赛事", "热门", "进步", "我"] : ["首页", "赛事", "进步", "我"]
-        BugLog.add("页面 " + names[max(0, min(t, names.count - 1))])
+        let names: [String] = FeatureFlags.hotTab ? ["Home", "Races", "Trending", "Progress", "Me"] : ["Home", "Races", "Progress", "Me"]
+        BugLog.add("Tab " + names[max(0, min(t, names.count - 1))])
     }
     private func logPhase(_ p: ScenePhase) {
         let s: String
         switch p {
-        case .active: s = "回到 App"
-        case .background: s = "切到后台"
-        default: s = "App 不在前台"
+        case .active: s = "App active"
+        case .background: s = "App background"
+        default: s = "App inactive"
         }
         BugLog.add(s)
     }

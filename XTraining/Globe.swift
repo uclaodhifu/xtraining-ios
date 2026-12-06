@@ -53,12 +53,12 @@ enum GlobeCities {
     ]
     // 健身房名字下面显示的城市：优先用表里的城市名，没有就去掉“市/自治州”等后缀
     static func short(_ g: GymInfo) -> String {
-        if let c = all.first(where: { !g.city.isEmpty && g.city.hasPrefix($0.name) }) { return c.name }
+        if let c = all.first(where: { !g.city.isEmpty && g.city.hasPrefix($0.name) }) { return DataVocab.city(c.name) }
         if let c = all.min(by: { hypot($0.lon - g.lon, $0.lat - g.lat) < hypot($1.lon - g.lon, $1.lat - g.lat) }),
-           hypot(c.lon - g.lon, c.lat - g.lat) < 0.6 { return c.name }
+           hypot(c.lon - g.lon, c.lat - g.lat) < 0.6 { return DataVocab.city(c.name) }
         var s = g.city
         for suf in ["白族自治州", "自治州", "地区", "盟", "市"] where s.hasSuffix(suf) && s.count > suf.count + 1 { s = String(s.dropLast(suf.count)); break }
-        return s
+        return DataVocab.city(s)
     }
 }
 
@@ -135,20 +135,22 @@ struct GlobeCityLabels: View {
                 let dep = proj.depth(c.lon, c.lat)
                 if dep < 0.2 { continue }
                 let pt = proj.p(c.lon, c.lat).0
+                let label = DataVocab.city(c.name)
                 let fs: CGFloat = c.tier == 1 ? 11 : 10
-                let box = CGRect(x: pt.x - 2, y: pt.y - fs / 2 - 2, width: CGFloat(c.name.count) * fs + 10, height: fs + 4)
+                let charW: CGFloat = AppLang.isChinese ? fs : fs * 0.62
+                let box = CGRect(x: pt.x - 2, y: pt.y - fs / 2 - 2, width: CGFloat(label.count) * charW + 10, height: fs + 4)
                 if used.contains(where: { $0.intersects(box) }) { continue }
                 used.append(box)
                 var l = ctx
                 l.opacity = min(1, (dep - 0.2) * 3)
                 l.fill(Path(ellipseIn: CGRect(x: pt.x - 1.8, y: pt.y - 1.8, width: 3.6, height: 3.6)), with: .color(Color(hex: 0xe8ebff)))
-                let txt = Text(c.name).font(.system(size: fs, weight: .semibold)).foregroundColor(Color(hex: 0xdfe3ff).opacity(0.85))
+                let txt = Text(label).font(.system(size: fs, weight: .semibold)).foregroundColor(Color(hex: 0xdfe3ff).opacity(0.85))
                 var sh = l
                 sh.addFilter(.shadow(color: Color(hex: 0x0b0f33).opacity(0.9), radius: 1.5))
                 sh.draw(txt, at: CGPoint(x: pt.x + 5, y: pt.y), anchor: .leading)
             }
-            // 放大到城市：标出各个区
-            guard zoom > GlobeScreen.districtZoom else { return }
+            // 放大到城市：标出各个区（仅中文界面显示国内区县名）
+            guard AppLang.isChinese, zoom > GlobeScreen.districtZoom else { return }
             for d in GlobeDistricts.all {
                 let dep = proj.depth(d.lon, d.lat)
                 if dep < 0.5 { continue }
@@ -251,7 +253,14 @@ enum LiftKind { case squat, flex, jack, wave, jump, run
     }
     static let all: [LiftKind] = [.squat, .flex, .jack, .wave, .jump, .run]
     var name: String {
-        switch self { case .squat: return "深蹲"; case .flex: return "秀肌肉"; case .jack: return "开合跳"; case .wave: return "挥手"; case .jump: return "跳一下"; case .run: return "跑步" }
+        switch self {
+        case .squat: return String(localized: "Squat")
+        case .flex: return String(localized: "Flex")
+        case .jack: return String(localized: "Jumping Jack")
+        case .wave: return String(localized: "Wave")
+        case .jump: return String(localized: "Jump")
+        case .run: return String(localized: "Run")
+        }
     }
 }
 
@@ -259,8 +268,30 @@ enum LifterChar: String, CaseIterable, Identifiable {
     case boy, girl, bald, cap, panda, robot, blogger, photo
     var id: String { rawValue }
     private var i: Int { Self.allCases.firstIndex(of: self)! }
-    var name: String { ["阿强", "小美", "大壮", "帽子哥", "滚滚", "铁甲", "博主", "我自己"][i] }
-    var desc: String { ["短发小哥", "马尾女生", "光头壮汉", "反戴棒球帽", "健身熊猫", "健身机器人", "健身博主", "用我的照片"][i] }
+    var name: String {
+        switch self {
+        case .boy: return String(localized: "Ace")
+        case .girl: return String(localized: "Maya")
+        case .bald: return String(localized: "Titan")
+        case .cap: return String(localized: "Cap")
+        case .panda: return String(localized: "Panda")
+        case .robot: return String(localized: "Bot")
+        case .blogger: return String(localized: "Creator")
+        case .photo: return String(localized: "Me")
+        }
+    }
+    var desc: String {
+        switch self {
+        case .boy: return String(localized: "Short Hair")
+        case .girl: return String(localized: "Ponytail")
+        case .bald: return String(localized: "Big Lifter")
+        case .cap: return String(localized: "Backward Cap")
+        case .panda: return String(localized: "Gym Panda")
+        case .robot: return String(localized: "Gym Bot")
+        case .blogger: return String(localized: "Fitness Creator")
+        case .photo: return String(localized: "My Photo")
+        }
+    }
     var shirt: Color { [Color(hex: 0xff7a00), Color(hex: 0xe64980), Color(hex: 0x2f9e44), Color(hex: 0xfab005), Color(hex: 0x222222), Color(hex: 0x868e96), Color(hex: 0x111111), Color(hex: 0xdd2a7b)][i] }
     var pants: Color { [Color(hex: 0x2b2d42), Color(hex: 0x343a40), Color(hex: 0x212529), Color(hex: 0x1864ab), Color(hex: 0x222222), Color(hex: 0x495057), Color(hex: 0x3a3a3c), Color(hex: 0x2b2d42)][i] }
     var arm: Color {
@@ -301,7 +332,7 @@ struct LifterPicker: View {
                 .frame(maxWidth: .infinity).frame(height: 84)
                 .background(RoundedRectangle(cornerRadius: 12).fill(RadialGradient(colors: [Color(hex: 0xeef0ff).opacity(0.8), .clear], center: .bottom, startRadius: 0, endRadius: 70)))
             Text(c.name).font(.headline).foregroundStyle(.primary)
-            Text(c == .photo && av.mine == nil ? "点这里传照片" : c.desc).font(.caption2).foregroundStyle(.secondary)
+            Text(c == .photo && av.mine == nil ? String(localized: "Tap to upload") : c.desc).font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.vertical, 10).padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
@@ -313,7 +344,7 @@ struct LifterPicker: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("在地球上，你打卡的健身房会站着你选的小人").font(.subheadline).foregroundStyle(.secondary)
+                Text("Your chosen avatar stands at the gyms you check in to on Gym Globe.").font(.subheadline).foregroundStyle(.secondary)
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: Motion.calm)) { tl in
                     let t = tl.date.timeIntervalSinceReferenceDate
                     VStack(spacing: 14) {
@@ -336,14 +367,14 @@ struct LifterPicker: View {
                         }
                         if av.mine != nil {
                             AvatarPickCell(onDone: { mine = .photo }) {
-                                Label("换一张照片", systemImage: "photo.on.rectangle").font(.subheadline.weight(.semibold)).foregroundStyle(Brand.pink)
+                                Label("Change Photo", systemImage: "photo.on.rectangle").font(.subheadline.weight(.semibold)).foregroundStyle(Brand.pink)
                                     .frame(maxWidth: .infinity).padding(.vertical, 10)
                                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
                             }
-                            Text("照片只用作小人的头，审核通过后别人才看得到").font(.caption).foregroundStyle(.secondary)
+                            Text("Your photo is only used as the avatar head and becomes visible to others after review.").font(.caption).foregroundStyle(.secondary)
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("\(mine.name)在地球上会根据你这次练的部位做动作").font(.footnote).foregroundStyle(Color(hex: 0xa5a8c2))
+                            Text("\(mine.name) performs moves on Gym Globe based on the muscles you trained").font(.footnote).foregroundStyle(Color(hex: 0xa5a8c2))
                             HStack {
                                 ForEach(LiftKind.all, id: \.self) { k in
                                     VStack(spacing: 2) {
@@ -362,7 +393,7 @@ struct LifterPicker: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("我的打卡小人")
+        .navigationTitle("My Avatar")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -453,8 +484,10 @@ struct GlobeScreen: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var gs = GymStore.shared
     @ObservedObject private var av = AvatarCache.shared
-    // 一打开就是整个中国铺满屏幕（用户 11-28 要求）
-    static let home = (lon: 106.0, lat: 33.0, zoom: 2.2)
+    // 中文界面默认对准中国；英文界面默认展示全球视角
+    static var home: (lon: Double, lat: Double, zoom: Double) {
+        AppLang.isChinese ? (lon: 106.0, lat: 33.0, zoom: 2.2) : (lon: 40.0, lat: 32.0, zoom: 1.05)
+    }
     @State private var lon0 = GlobeScreen.home.lon
     @State private var lat0 = GlobeScreen.home.lat
     @State private var zoom = GlobeScreen.home.zoom
@@ -571,7 +604,7 @@ struct GlobeScreen: View {
             .overlay(alignment: .bottomLeading) {
                 if zoom > Self.home.zoom * 1.6 || zoom < Self.home.zoom * 0.6 || abs(lon0 - Self.home.lon) > 25 || abs(lat0 - Self.home.lat) > 18 {
                     Button { Haptic.tap(); flyTo(lon: Self.home.lon, lat: Self.home.lat, zoom: Self.home.zoom); focus = nil } label: {
-                        Label("回到中国", systemImage: "arrow.counterclockwise").font(.footnote.bold()).foregroundStyle(.white)
+                        Label("Reset View", systemImage: "arrow.counterclockwise").font(.footnote.bold()).foregroundStyle(.white)
                             .padding(.horizontal, 14).padding(.vertical, 9).background(.ultraThinMaterial, in: Capsule())
                     }
                     .padding(.leading, 18).padding(.bottom, person != nil ? 330 : selected != nil || stack != nil ? 110 : 24)
@@ -641,10 +674,12 @@ struct GlobeScreen: View {
         var best: (name: String, lon: Double, lat: Double, d: CGFloat)? = nil
         for c in GlobeCities.all where (c.tier == 1 || z > 1.8) && proj.depth(c.lon, c.lat) > 0.2 {
             let pt = proj.p(c.lon, c.lat).0
-            let box = CGRect(x: pt.x - 14, y: pt.y - 16, width: CGFloat(c.name.count) * 11 + 28, height: 32)
+            let label = DataVocab.city(c.name)
+            let charW: CGFloat = AppLang.isChinese ? 11 : 7
+            let box = CGRect(x: pt.x - 14, y: pt.y - 16, width: CGFloat(label.count) * charW + 28, height: 32)
             guard box.contains(loc) else { continue }
             let d = hypot(loc.x - pt.x, loc.y - pt.y)
-            if best == nil || d < best!.d { best = (c.name, c.lon, c.lat, d) }
+            if best == nil || d < best!.d { best = (label, c.lon, c.lat, d) }
         }
         if let b = best {
             Haptic.tap()
@@ -678,7 +713,7 @@ struct GlobeScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("打卡地球").font(.system(size: 30, weight: .heavy))
+                    Text("Gym Globe").font(.system(size: 30, weight: .heavy))
                     Text(sub).font(.footnote).foregroundStyle(Color(hex: 0xa5a8c2))
                 }
                 Spacer()
@@ -687,23 +722,25 @@ struct GlobeScreen: View {
                         .frame(width: 36, height: 36).background(.ultraThinMaterial, in: Circle())
                 }
             }
-            Picker("", selection: $range) { Text("本周").tag(0); Text("本月").tag(1); Text("全部").tag(2) }
+            Picker("", selection: $range) { Text("This Week").tag(0); Text("This Month").tag(1); Text("All Time").tag(2) }
                 .pickerStyle(.segmented)
         }
         .padding(.horizontal, 20).padding(.top, 8)
     }
 
     private var sub: String {
-        guard let w = gs.world else { return gs.failed ? "连不上服务器，稍后再试" : "正在加载…" }
-        if w.gyms.isEmpty { return "还没有人打卡，练完去训练页选健身房吧" }
+        guard let w = gs.world else { return gs.failed ? String(localized: "Unable to connect. Try again later.") : String(localized: "Loading...") }
+        if w.gyms.isEmpty { return String(localized: "No check-ins yet. Pick a gym when logging a workout.") }
         if let f = focus, zoom > Self.home.zoom * 1.2 {
             let n = w.gyms.filter { hypot($0.lon - f.lon, $0.lat - f.lat) < 0.8 }.count
-            return n > 0 ? "\(f.name) · \(n) 家健身房" : "\(f.name) · 还没有健身房"
+            return n > 0 ? String(localized: "\(f.name) · \(n) gyms") : String(localized: "\(f.name) · No gyms yet")
         }
         switch range {
-        case 0: return "本周 \(w.weekPeople) 人在 \(w.weekGyms) 家健身房练过"
-        case 1: return "本月 \(w.monthPeople) 人在 \(w.monthGyms) 家健身房练过"
-        default: return "一共 \(w.allPeople) 人在 \(w.gyms.filter { $0.checkins > 0 }.count) 家健身房打过卡"
+        case 0: return String(localized: "\(w.weekPeople) lifters at \(w.weekGyms) gyms this week")
+        case 1: return String(localized: "\(w.monthPeople) lifters at \(w.monthGyms) gyms this month")
+        default:
+            let activeGyms = w.gyms.filter { $0.checkins > 0 }.count
+            return String(localized: "\(w.allPeople) lifters checked in at \(activeGyms) gyms")
         }
     }
 
@@ -762,10 +799,11 @@ struct GlobeScreen: View {
                     .background(Capsule().fill(Color(hex: 0xdd2a7b))).overlay(Capsule().strokeBorder(.white, lineWidth: 1.5))
                     .offset(x: 6, y: -4)
             }
-            Text("\(c.gyms.count) 家 · \(ppl) 人练过").font(.system(size: 10, weight: .bold)).lineLimit(1)
+            Text("\(c.gyms.count) gyms · \(ppl) lifters").font(.system(size: 10, weight: .bold)).lineLimit(1)
                 .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(.black.opacity(0.55)))
             if !cities.isEmpty && zoom < Self.districtZoom {
-                Text(cities.count > 2 ? cities.prefix(2).joined(separator: "·") + " 等" : cities.joined(separator: "·"))
+                let cityHead = cities.prefix(2).joined(separator: "·")
+                Text(cities.count > 2 ? String(localized: "\(cityHead) & more") : cities.joined(separator: "·"))
                     .font(.system(size: 12, weight: .heavy)).foregroundStyle(Color(hex: 0xffd1e6)).lineLimit(1)
                     .shadow(color: Color(hex: 0x0b0f33).opacity(0.9), radius: 1.5)
             }
@@ -781,11 +819,11 @@ struct GlobeScreen: View {
                 GymAvatar(url: g.cover, seed: g.id, size: 50, ring: true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(g.name).font(.headline).lineLimit(1)
-                    Text([g.city, "本周 \(g.week) 人练过", g.top.first.map { "最多练\($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([DataVocab.city(g.city), String(localized: "\(g.week) this week"), g.top.first.map { String(localized: "Most trained: \(Parts.display($0))") }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(Color(hex: 0xa5a8c2)).lineLimit(1)
                 }
                 Spacer()
-                Text("看看").font(.subheadline.bold()).padding(.horizontal, 12).padding(.vertical, 7)
+                Text("View").font(.subheadline.bold()).padding(.horizontal, 12).padding(.vertical, 7)
                     .background(Capsule().fill(LinearGradient(colors: [Color(hex: 0xf58529), Color(hex: 0xdd2a7b)], startPoint: .leading, endPoint: .trailing)))
             }
             .foregroundStyle(.white)
@@ -799,7 +837,7 @@ struct GlobeScreen: View {
     // 同一个位置的几家健身房：列出来点
     private func stackCard(_ list: [GymInfo]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("这里有 \(list.count) 家健身房").font(.subheadline.bold()).foregroundStyle(Color(hex: 0xa5a8c2)).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            Text("\(list.count) gyms here").font(.subheadline.bold()).foregroundStyle(Color(hex: 0xa5a8c2)).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(list) { g in
@@ -808,7 +846,7 @@ struct GlobeScreen: View {
                                 GymAvatar(url: g.cover, seed: g.id, size: 36, ring: true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(g.name).font(.subheadline.bold()).lineLimit(1)
-                                    Text("\(["本周", "本月", "一共"][range]) \(g.count(range)) 人练过").font(.caption).foregroundStyle(Color(hex: 0xa5a8c2))
+                                    Text(range == 0 ? String(localized: "\(g.count(range)) this week") : range == 1 ? String(localized: "\(g.count(range)) this month") : String(localized: "\(g.count(range)) total")).font(.caption).foregroundStyle(Color(hex: 0xa5a8c2))
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
@@ -848,9 +886,9 @@ struct GlobeHomeCard: View {
     @State private var show = false
 
     static func subtitle(world: GymWorld?, hasLastGym: Bool, myGymWeek: Int) -> String {
-        guard let world else { return "看看大家在哪练" }
-        guard hasLastGym else { return "本周 \(world.weekPeople) 人打卡 · 去看看谁在练" }
-        return "本周 \(world.weekPeople) 人打卡 · 我的健身房 \(myGymWeek) 人"
+        guard let world else { return String(localized: "See where others train") }
+        guard hasLastGym else { return String(localized: "\(world.weekPeople) checked in this week · Explore") }
+        return String(localized: "\(world.weekPeople) checked in this week · \(myGymWeek) at my gym")
     }
 
     var body: some View {
@@ -878,7 +916,7 @@ struct GlobeHomeCard: View {
                 .frame(width: 56, height: 56)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("打卡地球").font(.headline).foregroundStyle(.primary)
+                    Text("Gym Globe").font(.headline).foregroundStyle(.primary)
                     Text(Self.subtitle(world: gs.world, hasLastGym: gs.lastGym != nil, myGymWeek: gs.myGymWeek))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -892,7 +930,7 @@ struct GlobeHomeCard: View {
             .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
         }
         .buttonStyle(PressScale())
-        .accessibilityLabel("打卡地球")
+        .accessibilityLabel("Gym Globe")
         .fullScreenCover(isPresented: $show) { GlobeScreen() }
         .task { await gs.refresh() }
     }
@@ -919,7 +957,7 @@ struct GlobeButton: View {
             }
         }
         .buttonStyle(PressScale())
-        .accessibilityLabel("打卡地球")
+        .accessibilityLabel("Gym Globe")
         .fullScreenCover(isPresented: $show) { GlobeScreen() }
         .task { await gs.refresh() }
     }
@@ -934,7 +972,7 @@ struct MeLifterRow: View {
             LifterPicker().onDisappear { tick += 1 }
         } label: {
             HStack {
-                Label("我的打卡小人", systemImage: "figure.strengthtraining.traditional")
+                Label("My Avatar", systemImage: "figure.strengthtraining.traditional")
                 Spacer()
                 Lifter(kind: .wave, char: LifterChar.mine, t: 0, size: 24, photo: AvatarCache.shared.mine).id(tick)
                 Text(LifterChar.mine.name).foregroundStyle(.secondary)
@@ -945,9 +983,9 @@ struct MeLifterRow: View {
             TrainingShareView()
         } label: {
             HStack {
-                Label("训练公开设置", systemImage: "globe.asia.australia.fill")
+                Label("Workout Sharing", systemImage: "globe.asia.australia.fill")
                 Spacer()
-                Text(gs.isPublic ? ["", "只公开部位", "公开动作", "公开动作和重量"][min(3, max(1, gs.shareLevel))] : "不公开").foregroundStyle(.secondary)
+                Text(gs.isPublic ? ["", String(localized: "Muscles Only"), String(localized: "Exercises"), String(localized: "Exercises & Weights")][min(3, max(1, gs.shareLevel))] : String(localized: "Private")).foregroundStyle(.secondary)
             }
         }
     }

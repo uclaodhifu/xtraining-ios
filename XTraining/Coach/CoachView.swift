@@ -29,7 +29,10 @@ final class CoachChat: ObservableObject {
         let cfg = CoachConfig.load()
         task = Task {
             // 检索时把正在练的动作名也带上，命中更准
-            let extra = context?.items.first(where: { $0.0.hasPrefix("这次训练") || $0.0 == "今天已练" })?.1 ?? ""
+            let extra = context?.items.first(where: {
+                $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
+                    || $0.0 == String(localized: "Current Workout") || $0.0 == String(localized: "Today's Workout")
+            })?.1 ?? ""
             let hits = await Task.detached { CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5) }.value
             let sys = CoachClient.systemPrompt(mode: mode, profile: context?.items ?? [], hits: hits)
             if idx < self.msgs.count { self.msgs[idx].hits = hits }
@@ -75,18 +78,20 @@ struct CoachView: View {
     private var ctx: CoachContext { CoachContext.build(store: store, current: current) }
     private var chatPetState: PetState { bus.state == .lying ? .idle : bus.state }
 
-    private let quick = [
-        "帮我审查这周每个部位的有效组数，够不够、哪里多了",
-        "我做这个动作关节有点痛，帮我排查一下原因",
-        "按我最近的重量，下次怎么安排顶组 + 减负组",
-    ]
+    private var quick: [String] {
+        [
+            String(localized: "Review my weekly effective sets per muscle—am I doing too little or too much?"),
+            String(localized: "My joint hurts on this exercise—help me troubleshoot why"),
+            String(localized: "Based on my recent weights, how should I set up top + back-off sets next?"),
+        ]
+    }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 16) {
-                        Text("大队长是 AI 虚拟教练，回答仅供参考，不是医疗建议；有疼痛请就医")
+                        Text("Coach is a virtual AI assistant. Advice is for reference only and not medical advice; consult a doctor for pain.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -106,21 +111,21 @@ struct CoachView: View {
             }
             .safeAreaInset(edge: .bottom) { inputBar }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("大队长")
+            .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .principal) {
-                    Picker("模式", selection: $modeRaw) {
+                    Picker("Mode", selection: $modeRaw) {
                         ForEach(CoachMode.allCases) { Text($0.name).tag($0.rawValue) }
                     }
                     .pickerStyle(.segmented).frame(width: 190)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button { showSettings = true } label: { Label("设置我的 API Key", systemImage: "key.fill") }
+                        Button { showSettings = true } label: { Label("Set Up My API Key", systemImage: "key.fill") }
                         if !chat.msgs.isEmpty {
-                            Button(role: .destructive) { chat.clear() } label: { Label("清空对话", systemImage: "trash") }
+                            Button(role: .destructive) { chat.clear() } label: { Label("Clear Chat", systemImage: "trash") }
                         }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
@@ -138,8 +143,8 @@ struct CoachView: View {
                 Image(systemName: "key.fill").font(.title3).foregroundStyle(Brand.pink)
                     .frame(width: 40, height: 40).background(Circle().fill(Brand.pink.opacity(0.12)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("设置我的 API Key").font(.subheadline.bold()).foregroundStyle(.primary)
-                    Text("用你自己的 Gemini / DeepSeek 等 Key，只存在这台手机").font(.caption).foregroundStyle(.secondary)
+                    Text("Set Up My API Key").font(.subheadline.bold()).foregroundStyle(.primary)
+                    Text("Use your own Gemini, DeepSeek, or OpenAI key—stored only on this device").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color(.tertiaryLabel))
@@ -154,8 +159,8 @@ struct CoachView: View {
         VStack(spacing: 16) {
             PixelPet(state: chatPetState, size: 104).frame(width: 120, height: 120)
             VStack(spacing: 4) {
-                Text("我是大队长").font(.title2.bold())
-                Text("运动科学教练。问我动作、痛感、计划，\n我会看着你在 X Training 里的真实记录回答。")
+                Text("I'm Coach").font(.title2.bold())
+                Text("Your sports-science coach. Ask about form, pain, or programming—\nI'll answer using your real logs in X Training.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             VStack(spacing: 8) {
@@ -183,7 +188,7 @@ struct CoachView: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Text("大队长").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("Coach").font(.caption.bold()).foregroundStyle(.secondary)
                 if m.content.isEmpty {
                     ProgressView().padding(.vertical, 6)
                 } else {
@@ -201,7 +206,7 @@ struct CoachView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                     } label: {
-                        Text("参考了 \(m.hits.count) 条研究和指南").font(.caption).foregroundStyle(.secondary)
+                        Text("Referenced \(m.hits.count) studies & guidelines").font(.caption).foregroundStyle(.secondary)
                     }
                     .tint(.secondary)
                 }
@@ -221,7 +226,7 @@ struct CoachView: View {
                 }
                 Button { showData = true } label: {
                     HStack(spacing: 4) {
-                        Text(useData ? "带上我的训练数据：" + ctx.summary : "不带训练数据")
+                        Text(useData ? String(localized: "Include training data: \(ctx.summary)") : String(localized: "Training data excluded"))
                             .lineLimit(1)
                         if useData { Image(systemName: "chevron.right").font(.caption2.bold()) }
                     }
@@ -233,7 +238,7 @@ struct CoachView: View {
             .buttonStyle(.plain)
             HStack(alignment: .bottom, spacing: 8) {
                 PixelPet(state: chatPetState, size: 44).frame(width: 44, height: 44)
-                TextField("问大队长…", text: $text, axis: .vertical)
+                TextField("Ask Coach...", text: $text, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($focused)
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -282,12 +287,12 @@ struct CoachDataSheet: View {
                         .padding(.vertical, 2)
                     }
                 } footer: {
-                    Text("这些内容只在你提问时，连同问题一起直接发给你选的服务商，X Training 不保存也不上传到自己的服务器。伤病备注在「我 → 大队长」里改。")
+                    Text("This data is sent directly to your chosen provider only when you ask a question. X Training never stores or uploads it. Edit injury notes in Me → Coach.")
                 }
             }
-            .navigationTitle("带上的训练数据")
+            .navigationTitle("Included Training Data")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("好") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -307,39 +312,39 @@ struct CoachSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("服务商", selection: Binding(get: { cfg.provider }, set: { p in cfg = CoachConfig.load(p) })) {
+                    Picker("Provider", selection: Binding(get: { cfg.provider }, set: { p in cfg = CoachConfig.load(p) })) {
                         ForEach(CoachProvider.allCases) { Text($0.name).tag($0) }
                     }
                     if let u = cfg.provider.helpURL {
-                        Link(destination: u) { Label("去申请 \(cfg.provider.short) 的 API Key", systemImage: "arrow.up.right.square") }
+                        Link(destination: u) { Label("Get a \(cfg.provider.short) API Key", systemImage: "arrow.up.right.square") }
                     }
-                } header: { Text("用谁的模型") } footer: {
-                    Text("谁用谁填自己的 Key，费用直接算在你自己的账户上。国内网络推荐 DeepSeek 或硅基流动；Gemini 有免费额度但需要能访问 Google。")
+                } header: { Text("Model Provider") } footer: {
+                    Text("Bring your own API key—usage is billed directly to your account. Gemini offers a free tier; DeepSeek and OpenAI are also supported.")
                 }
                 Section {
-                    SecureField("粘贴 API Key", text: $cfg.apiKey)
+                    SecureField("Paste API Key", text: $cfg.apiKey)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 } header: { Text("API Key") } footer: {
-                    Text("只存在这台 iPhone 的钥匙串里，不同步、不上传。提问时 App 直接连服务商，不经过任何服务器。")
+                    Text("Stored only in this iPhone's Keychain—never synced or uploaded. Requests go directly from the app to your provider.")
                 }
-                Section("高级") {
-                    LabeledContent("接口地址") {
+                Section("Advanced") {
+                    LabeledContent("Base URL") {
                         TextField(cfg.provider.baseURL.isEmpty ? "https://…/v1" : cfg.provider.baseURL, text: $cfg.baseURL)
                             .multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     }
-                    LabeledContent("模型") {
+                    LabeledContent("Model") {
                         TextField(cfg.provider.model, text: $cfg.model)
                             .multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 }
                 Section {
-                    TextField("比如：右肩前侧做推举时有点痛；左膝半月板做过手术", text: $injury, axis: .vertical)
+                    TextField("e.g. Front right shoulder pain on presses; past left knee meniscus surgery", text: $injury, axis: .vertical)
                         .lineLimit(2...6)
-                } header: { Text("伤病 / 身体备注") } footer: {
-                    Text("问大队长时会一起带上，排查痛感、选动作会更准。")
+                } header: { Text("Injury / Body Notes") } footer: {
+                    Text("Included when you ask Coach for more accurate troubleshooting and exercise selection.")
                 }
                 Section {
-                    Toggle("训练页显示像素大队长", isOn: $petOn)
+                    Toggle("Show Pixel Coach on Workout Screen", isOn: $petOn)
                     if petOn {
                         Button {
                             petPos = ""
@@ -347,24 +352,24 @@ struct CoachSettingsView: View {
                             Haptic.success()
                         } label: {
                             HStack {
-                                Label("重置小人位置", systemImage: "arrow.counterclockwise")
+                                Label("Reset Coach Position", systemImage: "arrow.counterclockwise")
                                 Spacer()
                                 if posReset {
-                                    Text("已回到右下角").font(.caption).foregroundStyle(.secondary)
+                                    Text("Reset to bottom right").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
                     }
                 } footer: {
-                    Text("可以按住拖动到屏幕两侧，点一下随机做动作，没事时会趴着休息；记完一组或破纪录时会站起来加油。")
+                    Text("Drag to either side of the screen, tap for a random move, and watch Coach rest when idle or cheer after sets and PRs.")
                 }
             }
-            .navigationTitle("大队长设置")
+            .navigationTitle("Coach Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { cfg.save(); Haptic.success(); dismiss() }.bold()
+                    Button("Save") { cfg.save(); Haptic.success(); dismiss() }.bold()
                 }
             }
         }
@@ -382,7 +387,7 @@ struct CoachHomeCard: View {
             HStack(spacing: 12) {
                 PixelPet(state: bus.state == .lying ? .idle : bus.state, size: 52).frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("问大队长").font(.headline).foregroundStyle(.primary)
+                    Text("Ask Coach").font(.headline).foregroundStyle(.primary)
                     Text(bus.bubble ?? CoachContext.build(store: store, current: nil).summary)
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -407,7 +412,7 @@ struct MeCoachRow: View {
         Button { open = true } label: {
             HStack {
                 MeLinkLabel(system: "figure.strengthtraining.traditional", colors: [Color(hex: 0xbf5af2), Color(hex: 0x8e44ad)],
-                            title: "大队长", sub: CoachConfig.hasKey ? "已填 API Key · 伤病备注 · 像素陪练" : "填自己的 API Key 就能问")
+                            title: String(localized: "Coach"), sub: CoachConfig.hasKey ? String(localized: "API Key set · Injury notes · Pixel coach") : String(localized: "Add your own API Key to start"))
                     .foregroundStyle(Color.primary)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color(.tertiaryLabel))

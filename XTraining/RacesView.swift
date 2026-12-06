@@ -28,13 +28,61 @@ struct Race: Codable, Identifiable, Hashable {
     var resNote: String?
 
     var isWorld: Bool { region == "world" }
+    var displayName: String {
+        if AppLang.isChinese { return name }
+        if let en = en?.trimmingCharacters(in: .whitespacesAndNewlines), !en.isEmpty { return en }
+        if org == "奥赛" || name.contains("奥林匹亚") {
+            let yr = name.prefix(4).allSatisfy(\.isNumber) ? String(name.prefix(4)) + " " : ""
+            return yr + "Olympia"
+        }
+        if let c = city, !c.isEmpty {
+            let enCity = DataVocab.city(c)
+            if enCity != c { return "\(name) · \(enCity)" }
+        }
+        return name
+    }
+    var displayCity: String { city.map { DataVocab.city($0) } ?? "" }
+    var displayCountry: String { country.map { DataVocab.country($0) } ?? "" }
+    var displayLevel: String { DataVocab.raceLevel(level) }
+    var displayDivs: String { divs.map { DataVocab.raceDivisions($0) } ?? "" }
+    var displayOrg: String {
+        if AppLang.isChinese { return org }
+        switch org {
+        case "寰际": return "Huanji"
+        case "环球": return "Global"
+        case "奥赛": return "Olympia"
+        case "阿诺德": return "Arnold"
+        default: return org
+        }
+    }
+    var displayDesc: String {
+        if AppLang.isChinese { return desc ?? "" }
+        let loc = displayCity.isEmpty ? displayCountry : displayCity
+        var parts: [String] = [loc.isEmpty ? displayLevel : "\(displayLevel) in \(loc)"]
+        if !displayDivs.isEmpty { parts.append(displayDivs) }
+        return parts.joined(separator: " · ")
+    }
+    var displayResNote: String? {
+        guard let n = resNote, !n.isEmpty else { return nil }
+        if AppLang.isChinese { return n }
+        if n.contains("大师组") { return "Official site only published Masters 40+ results." }
+        if n.contains("还没整理完") { return "Other divisions pending on the official site." }
+        return n.allSatisfy(\.isASCII) ? n : nil
+    }
     // 赛事方抖音主页：先看这场自己写的，再按主办方找
     static let orgDouyin: [String: String] = [
         "寰际": "https://v.douyin.com/scMabjewGuw/",
     ]
     var douyinHome: String? { dyHome ?? Race.orgDouyin[org] ?? Race.orgDouyin.first { name.contains($0.key) }?.value }
-    // 「赛事主页」：国内赛有赛事方抖音主页就跳主页，没有用官网；全球赛用官网
-    var pageURL: String? { isWorld ? url : (douyinHome ?? url) }
+    // 「赛事主页」：国内赛（中文界面）优先赛事方抖音主页，其余用官网
+    var pageURL: String? { (isWorld || !AppLang.isChinese) ? url : (douyinHome ?? url) }
+    // YouTube 搜索链接（英文界面替代抖音观看）
+    static func youtubeSearchURL(for e: Race) -> URL? {
+        let q = (e.displayName + " bodybuilding")
+            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
+            .replacingOccurrences(of: "%20", with: "+") ?? ""
+        return URL(string: "https://www.youtube.com/results?search_query=\(q)")
+    }
     // 抖音观看：有赛事方主页直接打开主页（装了抖音会跳 App），没有就去抖音搜比赛名
     static func openDouyin(_ e: Race, _ open: OpenURLAction) {
         if let h = e.douyinHome, let u = URL(string: h) { open(u); return }
@@ -65,12 +113,18 @@ struct Race: Codable, Identifiable, Hashable {
     }
     var hasTime: Bool { time != nil || lt != nil }
     var timeText: String {
-        guard let t = startAt else { return "日期待公布" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN")
-        f.timeZone = TimeZone(identifier: "Asia/Shanghai"); f.dateFormat = "M/d HH:mm"
-        var s = "北京 " + f.string(from: t)
-        if let lt { s += " · 当地 \(lt)" }
-        if est == true { s += " 预计" }
+        guard let t = startAt else { return String(localized: "Date TBD") }
+        if AppLang.isChinese {
+            let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN")
+            f.timeZone = TimeZone(identifier: "Asia/Shanghai"); f.dateFormat = "M/d HH:mm"
+            var s = "北京 " + f.string(from: t)
+            if let lt { s += " · 当地 \(lt)" }
+            if est == true { s += " 预计" }
+            return s
+        }
+        var s = t.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        if let lt { s += " · " + String(localized: "Local \(lt)") }
+        if est == true { s += " " + String(localized: "(Est.)") }
         return s
     }
     var poster: (Color, Color, String) {
@@ -108,8 +162,14 @@ struct Race: Codable, Identifiable, Hashable {
     var isLive: Bool { !isPast && liveInfo?.s == "live" }
     var isEnded: Bool { isPast || liveInfo?.s == "ended" }
     var liveNote: String? { liveInfo?.note.flatMap { $0.isEmpty ? nil : $0 } }
-    // 直播间 / 回放链接：后台填的优先，没填就用赛事方抖音主页
-    var liveURL: String? { liveInfo?.url.flatMap { $0.isEmpty ? nil : $0 } ?? (isWorld ? url : douyinHome) }
+    // 直播间 / 回放链接：后台填的优先，没填就用赛事方主页
+    var liveURL: String? {
+        if let u = liveInfo?.url, !u.isEmpty {
+            if !AppLang.isChinese && u.contains("douyin.com") { return url }
+            return u
+        }
+        return (isWorld || !AppLang.isChinese) ? url : douyinHome
+    }
     var replayURL: String? { liveInfo?.url.flatMap { $0.isEmpty ? nil : $0 } }
     // 已经比完的，最近的排前面
     static func past() -> [Race] {
@@ -186,26 +246,30 @@ enum Reminders {
         c.requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
             guard ok else { return }
             var items: [(String, Date, String)] = e.hasTime
-                ? [("0", t.addingTimeInterval(-1800), "30 分钟后开赛"), ("1", t, "开赛了")]
-                : [("1", t, "今天比赛")]
+                ? [("0", t.addingTimeInterval(-1800), String(localized: "Starts in 30 min")), ("1", t, String(localized: "Starting now"))]
+                : [("1", t, String(localized: "Race today"))]
             // 前一天晚上 8 点再提醒一次
             if let eve = Calendar.current.date(bySettingHour: 20, minute: 0, second: 0, of: t.addingTimeInterval(-86400)) {
-                items.insert(("d", eve, "明天比赛"), at: 0)
+                items.insert(("d", eve, String(localized: "Race tomorrow")), at: 0)
             }
             let future = items.filter { $0.1 > Date() }
+            let cityText = e.displayCity
             for (k, when, body) in future {
                 let n = UNMutableNotificationContent()
-                n.title = e.name; n.body = "\(body) · \(e.city ?? "")"; n.sound = .default
+                n.title = e.displayName
+                n.body = cityText.isEmpty ? body : "\(body) · \(cityText)"
+                n.sound = .default
                 let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: when)
                 c.add(UNNotificationRequest(identifier: "race-\(e.id)-\(k)", content: n,
                                             trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
             }
             // 点“追赛”时马上来一条确认通知，告诉你会在什么时候提醒
             if confirm, !future.isEmpty {
-                let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 HH:mm"
+                let sep = AppLang.isChinese ? "、" : ", "
+                let times = future.map { $0.1.formatted(.dateTime.month(.abbreviated).day().hour().minute()) }.joined(separator: sep)
                 let n = UNMutableNotificationContent()
-                n.title = "已追：\(e.name)"
-                n.body = "会在 " + future.map { f.string(from: $0.1) }.joined(separator: "、") + " 提醒你"
+                n.title = String(localized: "Following: \(e.displayName)")
+                n.body = String(localized: "Reminders scheduled for \(times)")
                 n.sound = .default
                 c.add(UNNotificationRequest(identifier: "race-\(e.id)-ok", content: n,
                                             trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)))
@@ -219,8 +283,10 @@ enum Reminders {
 
 // MARK: 赛事页：国内 / 全球职业赛 / 我追的 / 已结束，左右滑动切换
 struct RacesView: View {
-    @State private var tab = 0
-    private let tabs = ["国内", "全球", "我追的", "已结束"]
+    @State private var tab = AppLang.isChinese ? 0 : 1
+    private var tabs: [String] {
+        [String(localized: "China"), String(localized: "Global"), String(localized: "My Races"), String(localized: "Past")]
+    }
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -239,7 +305,7 @@ struct RacesView: View {
                 .tabViewStyle(.page(indexDisplayMode: .never))
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("赛事")
+            .navigationTitle("Races")
             .task {
                 // 停在赛事页时每分钟看一次直播状态
                 while !Task.isCancelled {
@@ -273,9 +339,9 @@ struct RaceList: View {
                     VStack(spacing: 10) {
                         Image(systemName: "trophy").font(.system(size: 40)).foregroundStyle(Brand.gradient)
                             .symbolEffect(.bounce, value: onlyFollowed)
-                        Text(onlyFollowed ? "还没追比赛" : past ? "还没有结束的比赛" : "最近没有比赛").font(.headline)
+                        Text(onlyFollowed ? String(localized: "No followed races") : past ? String(localized: "No past races yet") : String(localized: "No upcoming races")).font(.headline)
                         if onlyFollowed {
-                            Text("在“国内”或“全球职业赛”里点「追赛」，比赛前一天、开赛前 30 分钟都会提醒你").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Text("Tap Follow in China or Global to get reminders the day before and 30 min before start.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         }
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 60).padding(.horizontal, 30)
@@ -287,7 +353,7 @@ struct RaceList: View {
                     VStack(alignment: .leading, spacing: 10) {
                         if let top { RaceFlipCard(e: top) }
                         if items.count > (top == nil ? 0 : 1) {
-                            Text("接下来").font(.subheadline.bold()).foregroundStyle(.secondary).padding(.top, 8).padding(.leading, 4)
+                            Text("Up Next").font(.subheadline.bold()).foregroundStyle(.secondary).padding(.top, 8).padding(.leading, 4)
                         }
                         ForEach(items.filter { $0.id != top?.id }.sorted { ($0.isLive ? 0 : $0.isEnded ? 2 : 1) < ($1.isLive ? 0 : $1.isEnded ? 2 : 1) }) { e in
                             Group {
@@ -302,14 +368,14 @@ struct RaceList: View {
                                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { open = open == e.id ? nil : e.id }
                             }
                             .contextMenu {
-                                Button(store.follow.contains(e.id) ? "取消追赛" : "追赛", systemImage: "bell") { store.toggleFollow(e) }
+                                Button(store.follow.contains(e.id) ? String(localized: "Unfollow") : String(localized: "Follow"), systemImage: "bell") { store.toggleFollow(e) }
                             }
                         }
                     }
                     .padding(.horizontal, 16).padding(.top, 4)
                     .frame(maxWidth: 720).frame(maxWidth: .infinity)
                     if !feed.updated.isEmpty {
-                        Text("赛程更新于 \(feed.updated) · 下拉刷新").font(.caption2).foregroundStyle(.tertiary)
+                        Text("Schedule updated \(feed.updated) · Pull to refresh").font(.caption2).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity).padding(.top, 14)
                     }
                     Color.clear.frame(height: 30)
@@ -354,7 +420,7 @@ struct RaceList: View {
                     .padding(.horizontal, 16)
                     .frame(maxWidth: 720).frame(maxWidth: .infinity)
                     if !feed.updated.isEmpty {
-                        Text("赛程更新于 \(feed.updated) · 下拉刷新").font(.caption2).foregroundStyle(.tertiary)
+                        Text("Schedule updated \(feed.updated) · Pull to refresh").font(.caption2).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity).padding(.top, 14)
                     }
                     Color.clear.frame(height: 30)
@@ -379,21 +445,22 @@ struct RaceList: View {
         return out
     }
     private func weekday(_ d: String) -> String {
-        ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][Calendar.current.component(.weekday, from: Day.date(d)) - 1]
+        Day.weekday(d)
     }
     private func md(_ d: String) -> String {
-        let p = d.split(separator: "-"); return p.count == 3 ? "\(Int(p[1]) ?? 0)/\(Int(p[2]) ?? 0)" : d
+        Day.shortDate(d)
     }
     private func head(_ k: String) -> String {
-        if k == "tbd" { return "日期待公布" }
+        if k == "tbd" { return String(localized: "Date TBD") }
         let n = Day.between(Day.today, k)
-        return (n == 0 ? "今天 · " : n == 1 ? "明天 · " : "") + "\(weekday(k)) \(md(k))"
+        let prefix = n == 0 ? String(localized: "Today") + " · " : n == 1 ? String(localized: "Tomorrow") + " · " : ""
+        return prefix + "\(weekday(k)) \(Day.label(k))"
     }
     private func left(_ k: String) -> String {
         if k == "tbd" { return "" }
         let n = Day.between(Day.today, k)
-        if past { return "\(-n) 天前" }
-        return n <= 0 ? "进行中" : "还有 \(n) 天"
+        if past { return String(localized: "\(-n)d ago") }
+        return n <= 0 ? String(localized: "Ongoing") : String(localized: "In \(n)d")
     }
 }
 
@@ -422,17 +489,17 @@ struct RaceCard: View {
                 .overlay(alignment: .topTrailing) {
                     if e.isPast, let d = e.end ?? e.date {
                         let n = Day.between(d, Day.today)
-                        EndedPill(text: n <= 1 ? "已结束 · 昨天" : "已结束 · \(n) 天前").padding(10)
+                        EndedPill(text: n <= 1 ? String(localized: "Ended · Yesterday") : String(localized: "Ended · \(n)d ago")).padding(10)
                     }
                 }
             VStack(alignment: .leading, spacing: 4) {
-                Text(e.name).font(.headline).lineLimit(2).foregroundStyle(e.isPast ? Color.secondary : Color.primary)
-                Text([e.city, e.level].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                if let d = e.divs { Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                Text(e.displayName).font(.headline).lineLimit(2).foregroundStyle(e.isPast ? Color.secondary : Color.primary)
+                Text([e.displayCity, e.displayLevel].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                if !e.displayDivs.isEmpty { Text(e.displayDivs).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 Text(e.timeText).font(.caption2.bold()).foregroundStyle(Brand.pink)
             }
-            if open, let d = e.desc {
-                Text(d).font(.subheadline).foregroundStyle(.secondary)
+            if open, !e.displayDesc.isEmpty {
+                Text(e.displayDesc).font(.subheadline).foregroundStyle(.secondary)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if e.isPast { PodiumView(e: e, open: open) }
@@ -443,7 +510,7 @@ struct RaceCard: View {
                     Haptic.tap(.medium)
                     if !followed { checkPermission() }
                 } label: {
-                    Label(followed ? "已追" : "追赛", systemImage: followed ? "bell.fill" : "bell")
+                    Label(followed ? String(localized: "Following") : String(localized: "Follow"), systemImage: followed ? "bell.fill" : "bell")
                         .symbolEffect(.bounce, value: followed)
                         .font(.subheadline.bold())
                         .frame(maxWidth: .infinity, minHeight: 36)
@@ -454,30 +521,46 @@ struct RaceCard: View {
                 }
                 .buttonStyle(.plain)
                 }
-                if e.isWorld {
-                    if let u = e.url, let url = URL(string: u) {
-                        Button { openURL(url) } label: {
-                            Label("官网", systemImage: "globe").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
-                                .foregroundStyle(.white).background(Capsule().fill(Color.blue))
+                if AppLang.isChinese {
+                    if e.isWorld {
+                        if let u = e.url, let url = URL(string: u) {
+                            Button { openURL(url) } label: {
+                                Label("Official Site", systemImage: "globe").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
+                                    .foregroundStyle(.white).background(Capsule().fill(Color.blue))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } else {
+                        Button { douyin() } label: {
+                            Label(String("抖音看"), systemImage: "play.rectangle.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
+                                .foregroundStyle(.white).background(Capsule().fill(Color.black))
                         }
                         .buttonStyle(.plain)
                     }
                 } else {
-                    Button { douyin() } label: {
-                        Label("抖音看", systemImage: "play.rectangle.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
-                            .foregroundStyle(.white).background(Capsule().fill(Color.black))
+                    if e.isWorld, let u = e.url, let url = URL(string: u) {
+                        Button { openURL(url) } label: {
+                            Label("Official Site", systemImage: "globe").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
+                                .foregroundStyle(.white).background(Capsule().fill(Color.blue))
+                        }
+                        .buttonStyle(.plain)
+                    } else if let yt = Race.youtubeSearchURL(for: e) {
+                        Button { openURL(yt) } label: {
+                            Label("YouTube", systemImage: "play.rectangle.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
+                                .foregroundStyle(.white).background(Capsule().fill(Color(hex: 0xff0000)))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
         .card()
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
-        .alert("通知被关掉了", isPresented: $denied) {
-            Button("去设置") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
-            Button("先不用", role: .cancel) {}
-        } message: { Text("打开 X Training 的通知，追的比赛才能按时提醒你。") }
+        .alert("Notifications Disabled", isPresented: $denied) {
+            Button("Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
+            Button("Not Now", role: .cancel) {}
+        } message: { Text("Enable notifications for X Training to get timely reminders for followed races.") }
     }
 
     private func douyin() { Race.openDouyin(e, openURL) }
@@ -498,7 +581,7 @@ struct RaceAlert: View {
                 Image(systemName: "bell.badge.fill").foregroundStyle(Brand.gradient)
                     .symbolEffect(.bounce, options: .repeat(3), value: e.id)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(e.name).font(.subheadline.bold())
+                    Text(e.displayName).font(.subheadline.bold())
                     Text(e.timeText).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -519,11 +602,11 @@ struct PodiumView: View {
         let res = e.res ?? []
         VStack(alignment: .leading, spacing: 8) {
             if res.isEmpty {
-                Label(e.resNote ?? "成绩还没公布", systemImage: "hourglass").font(.caption).foregroundStyle(.secondary)
+                Label(e.displayResNote ?? String(localized: "Results pending"), systemImage: "hourglass").font(.caption).foregroundStyle(.secondary)
             } else {
                 ForEach(open ? res : Array(res.prefix(2)), id: \.d) { p in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(p.d).font(.caption.bold()).foregroundStyle(Brand.pink)
+                        Text(DataVocab.raceDivisions(p.d)).font(.caption.bold()).foregroundStyle(Brand.pink)
                         ForEach(Array(p.t.prefix(3).enumerated()), id: \.offset) { i, n in
                             HStack(spacing: 6) {
                                 Text(medals[i]).font(.caption)
@@ -535,9 +618,9 @@ struct PodiumView: View {
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 if !open && res.count > 2 {
-                    Text("点开看全部 \(res.count) 个组别").font(.caption2).foregroundStyle(.secondary)
+                    Text("Tap to view all \(res.count) divisions").font(.caption2).foregroundStyle(.secondary)
                 }
-                if let n = e.resNote { Text(n).font(.caption2).foregroundStyle(.secondary) }
+                if let n = e.displayResNote { Text(n).font(.caption2).foregroundStyle(.secondary) }
             }
         }
     }

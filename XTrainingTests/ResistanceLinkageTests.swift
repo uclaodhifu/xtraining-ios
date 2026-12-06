@@ -134,8 +134,8 @@ final class ResistanceLinkageTests: XCTestCase {
         let fit = try XCTUnwrap(ResistanceFitEvaluator.evaluate(r, muscleTitle: "背阔肌 / 中背"))
         XCTAssertEqual(fit.reasons.count, 3)
         XCTAssertEqual(fit.reasons[2].mark, .pass)
-        XCTAssertEqual(fit.reasons[2].title, "幅度用满了")
-        XCTAssertNotEqual(fit.reasons[2].title, "按型号典型曲线")
+        XCTAssertEqual(fit.reasons[2].title, String(localized: "Full range of motion"))
+        XCTAssertNotEqual(fit.reasons[2].title, String(localized: "Typical model curve"))
     }
 
     // 8. 旧 JSON（无多连杆新字段）解码正常
@@ -179,7 +179,11 @@ final class ResistanceLinkageTests: XCTestCase {
         fastIn.shoulderToWristRef = 0.45
         let rFast = try E.analyze(fastIn)
         XCTAssertNotNil(rFast.speedWarning)
-        XCTAssertTrue(rFast.speedWarning?.contains("动作有点快") == true)
+        XCTAssertTrue(
+            rFast.speedWarning?.contains("动作有点快") == true
+                || rFast.speedWarning?.lowercased().contains("fast") == true,
+            rFast.speedWarning ?? ""
+        )
 
         // framesPerRep = 90 @ 30fps → 发力 1.5 秒
         let (slowFrames, _) = makeLinkageFrames(L: L, reps: 3, framesPerRep: 90, fps: 30) { s in 0.6 * s }
@@ -271,7 +275,11 @@ final class ResistanceLinkageTests: XCTestCase {
         let rom = (0..<20).map { Double($0) / 19 * 100 }
         let sol = FourBarSolver.solve(geometry: geom, frames: frames, concentricIndices: Array(0..<20), romPerFrame: rom)
         XCTAssertNotNil(sol.fallbackNote)
-        XCTAssertTrue(sol.fallbackNote?.contains("不像四连杆") == true)
+        XCTAssertTrue(
+            sol.fallbackNote?.contains("不像四连杆") == true
+                || sol.fallbackNote?.lowercased().contains("four-bar") == true,
+            sol.fallbackNote ?? ""
+        )
     }
 
     // 14. 行李秤校准：视频曲线恒为 1，读数 0%→10kg、100%→5kg → 校准后节点 0 ≈ 10、节点 20 ≈ 5，标签「已用行李秤校准」
@@ -290,7 +298,7 @@ final class ResistanceLinkageTests: XCTestCase {
         input.shoulderToWristRef = 0.45
         input.scaleReadings = readings
         let r = try E.analyze(input)
-        XCTAssertEqual(r.algorithmLabel, "已用行李秤校准")
+        XCTAssertEqual(r.algorithmLabel, String(localized: "Calibrated with luggage scale"))
         XCTAssertEqual(r.startResistancePct ?? 0, 100, accuracy: 1)
         XCTAssertEqual(r.endResistancePct ?? 0, 50, accuracy: 2)
     }

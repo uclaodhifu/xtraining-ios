@@ -97,7 +97,7 @@ struct HandPad: View {
     @Binding var value: String
     let title: String
     var textMode = false
-    var nextLabel = "下一格  →"
+    var nextLabel = String(localized: "Next  →")
     var plus = false          // 次数格：多一个「＋」键，写 10+5（组内暂停）
     var padHeight: CGFloat = 230   // 横屏时矮一点
     var onInk: ((PKDrawing) -> Void)? = nil
@@ -123,9 +123,9 @@ struct HandPad: View {
                 } else {
                     // 认出来的数字：用来算涨跌和进步；认错了点一下直接改
                     HStack(spacing: 4) {
-                        Text("认成").font(.caption2).foregroundStyle(Paper.pencil)
+                        Text("Read").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(Paper.pencil)
                         // UIKit 输入框：键盘弹出之前就标记「正在改」，手写板不会被键盘关掉
-                        NumField(value: $value, decimal: true, label: "认成(\(title))", placeholder: "?",
+                        NumField(value: $value, decimal: true, label: "Read(\(title))", placeholder: "?",
                                  font: .monospacedDigitSystemFont(ofSize: 18, weight: .bold),
                                  color: value.isEmpty ? UIColor(Tone.down) : UIColor(Paper.ink), allowPlus: plus) { f in
                             if f { job?.cancel(); job = nil }   // 正在改：后台识别别再把改好的数字盖掉
@@ -146,7 +146,7 @@ struct HandPad: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(scheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.75))
                 Rectangle().fill(Paper.rule).frame(height: 1.5).offset(y: 60)
                 if empty {
-                    Text(textMode ? "在这里写动作名，比如 杠铃卧推" : "在这里用手指写数字")
+                    Text(textMode ? String(localized: "Write exercise name here, e.g. Bench Press") : String(localized: "Write numbers with your finger here"))
                         .font(.subheadline).foregroundStyle(Paper.pencil.opacity(0.7)).allowsHitTesting(false)
                 }
                 InkCanvas(canvas: canvas, dark: scheme == .dark) {
@@ -159,8 +159,8 @@ struct HandPad: View {
             .frame(height: padHeight)
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Paper.ink.opacity(0.15)))
             HStack(spacing: 8) {
-                key("清除", wide: false) { clear() }
-                if plus { key("＋", wide: false, tint: .orange) { addPlus() } }
+                key(String(localized: "Clear"), wide: false) { clear() }
+                if plus { key("+", wide: false, tint: .orange) { addPlus() } }
                 key(nextLabel, wide: true, strong: true) { flush(); onNext() }
             }
         }
@@ -173,7 +173,7 @@ struct HandPad: View {
 
     private func key(_ t: String, wide: Bool, strong: Bool = false, tint: Color? = nil, _ a: @escaping () -> Void) -> some View {
         Button { Haptic.tap(); a() } label: {
-            Text(t).font(.headline).frame(maxWidth: wide ? .infinity : 64, minHeight: 44)
+            Text(t).font(.headline).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: wide ? .infinity : 64, minHeight: 44)
                 .foregroundStyle(strong ? Color.white : (tint ?? Paper.ink))
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(strong ? Paper.ink : (tint ?? Paper.ink).opacity(tint == nil ? 0.08 : 0.15)))
         }
@@ -354,7 +354,9 @@ struct HandPad: View {
     }
     static func recognize(_ cg: CGImage, text: Bool) -> String {
         let tries: [([String], Bool, VNRequestTextRecognitionLevel)] = text
-            ? [(["zh-Hans", "en-US"], true, .accurate), (["zh-Hans"], false, .accurate)]
+            ? (AppLang.isChinese
+                ? [(["zh-Hans", "en-US"], true, .accurate), (["zh-Hans"], false, .accurate)]
+                : [(["en-US", "zh-Hans"], true, .accurate), (["en-US"], false, .accurate)])
             : [(["en-US"], false, .accurate), (["zh-Hans", "en-US"], false, .accurate), (["en-US"], true, .accurate), (["en-US"], false, .fast)]
         for (langs, correct, level) in tries {
             let req = VNRecognizeTextRequest()
@@ -437,7 +439,7 @@ struct SetInkLabel: View {
     }
     private func ink(_ h: CGFloat) -> some View {
         HStack(spacing: 1) {
-            part(s.inkW, s.platesText.map { "\($0)片" } ?? s.w, h)
+            part(s.inkW, s.platesText.map { String(localized: "\($0) pl") } ?? WU.displayString(fromStoredKg: s.w), h)
             Text("×").font(font)
             part(s.inkR, s.r, h)
         }

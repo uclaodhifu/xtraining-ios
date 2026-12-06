@@ -18,15 +18,23 @@ struct RestLiveActivity: Widget {
                 Image(systemName: "timer").font(.title2.bold()).foregroundStyle(accent)
                     .frame(width: 44, height: 44).background(accent.opacity(0.18), in: Circle())
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(s.exercise.isEmpty ? "组间休息" : "组间休息 · \(s.exercise)")
-                        .font(.subheadline.bold()).foregroundStyle(.white).lineLimit(1)
+                    Group {
+                        if s.exercise.isEmpty {
+                            Text("Rest Timer")
+                        } else {
+                            Text("Rest Timer · \(s.exercise)")
+                        }
+                    }
+                    .font(.subheadline.bold()).foregroundStyle(.white).lineLimit(1)
                     ProgressView(timerInterval: s.start...s.end, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
                         .tint(accent)
                     if let b = s.bpm {
                         HStack(spacing: 4) {
                             Image(systemName: "heart.fill").foregroundStyle(.red)
                             Text("\(b)").font(.subheadline.bold()).monospacedDigit().foregroundStyle(.white)
-                            if let l = s.line { Text("降到 \(l) 就响").font(.caption).foregroundStyle(.white.opacity(0.6)) }
+                            if let l = s.line {
+                                Text("Alerts at \(l) bpm").font(.caption).foregroundStyle(.white.opacity(0.6))
+                            }
                         }
                     }
                 }
@@ -41,7 +49,7 @@ struct RestLiveActivity: Widget {
             let s = ctx.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("休息", systemImage: "timer").font(.headline).foregroundStyle(accent).padding(.leading, 4)
+                    Label("Rest", systemImage: "timer").font(.headline).foregroundStyle(accent).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(timerInterval: s.start...s.end, countsDown: true)
@@ -51,7 +59,9 @@ struct RestLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            if !s.exercise.isEmpty { Text("下一组：\(s.exercise)").font(.caption).foregroundStyle(.secondary) }
+                            if !s.exercise.isEmpty {
+                                Text("Next: \(s.exercise)").font(.caption).foregroundStyle(.secondary)
+                            }
                             Spacer()
                             if let b = s.bpm {
                                 Label("\(b)" + (s.line.map { " → \($0)" } ?? ""), systemImage: "heart.fill")

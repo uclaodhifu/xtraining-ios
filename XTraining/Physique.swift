@@ -13,6 +13,15 @@ struct BodyPhoto: Codable, Identifiable, Hashable {
 final class PhotoStore: ObservableObject {
     static let shared = PhotoStore()
     static let poses = ["正面", "侧面", "背面", "规定动作"]
+    static func poseName(_ raw: String) -> String {
+        switch raw {
+        case "正面": return String(localized: "Front")
+        case "侧面": return String(localized: "Side")
+        case "背面": return String(localized: "Rear")
+        case "规定动作": return String(localized: "Mandatory")
+        default: return raw
+        }
+    }
     @Published var list: [BodyPhoto] = UserDefaults.standard.data(forKey: "xt.bodyPhotos")
         .flatMap { try? JSONDecoder().decode([BodyPhoto].self, from: $0) } ?? [] {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(list), forKey: "xt.bodyPhotos") }
@@ -81,36 +90,36 @@ struct PhysiqueView: View {
                 // 加照片
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        DatePicker("拍摄日期", selection: $addDate, in: ...Date(), displayedComponents: .date)
+                        DatePicker("Photo Date", selection: $addDate, in: ...Date(), displayedComponents: .date)
                     }
-                    Picker("姿势", selection: $addPose) { ForEach(PhotoStore.poses, id: \.self) { Text($0).tag($0) } }
+                    Picker("Pose", selection: $addPose) { ForEach(PhotoStore.poses, id: \.self) { Text(PhotoStore.poseName($0)).tag($0) } }
                         .pickerStyle(.segmented)
                     PhotosPicker(selection: $picks, maxSelectionCount: 6, matching: .images) {
-                        Label("从相册加照片", systemImage: "photo.badge.plus").font(.subheadline.bold())
+                        Label("Add from Photos", systemImage: "photo.badge.plus").font(.subheadline.bold())
                             .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(.white)
                             .background(RoundedRectangle(cornerRadius: 12).fill(TT.red))
                     }
-                    Text("照片只存在这台手机上，不会上传。").font(.caption2).foregroundStyle(.secondary)
+                    Text("Photos stay on this device and are never uploaded.").font(.caption2).foregroundStyle(.secondary)
                 }
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(TT.card))
 
                 // 筛选
-                Picker("姿势", selection: $pose) {
-                    Text("全部").tag("全部")
-                    ForEach(PhotoStore.poses, id: \.self) { Text($0).tag($0) }
+                Picker("Pose", selection: $pose) {
+                    Text("All").tag("全部")
+                    ForEach(PhotoStore.poses, id: \.self) { Text(PhotoStore.poseName($0)).tag($0) }
                 }
                 .pickerStyle(.segmented)
 
                 if st.list.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "figure.arms.open").font(.largeTitle).foregroundStyle(.white).modifier(Glitch())
-                        Text("每周同一时间、同样光线拍一组，备赛进度一眼看清").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text("Take photos weekly at the same time and lighting to clearly track your prep progress.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 30)
                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(TT.card))
                 } else {
-                    Text(selected.count == 2 ? "已选两张，点下面「对比」" : "点两张照片选中，就可以对比").font(.caption).foregroundStyle(.secondary)
+                    Text(selected.count == 2 ? String(localized: "2 photos selected — tap Compare below") : String(localized: "Tap 2 photos to compare")).font(.caption).foregroundStyle(.secondary)
                 }
 
                 ForEach(groups, id: \.0) { d, ps in
@@ -131,11 +140,11 @@ struct PhysiqueView: View {
         .background(TT.bg)
         .tint(TT.red)
         .preferredColorScheme(.dark)
-        .navigationTitle("体态对比")
+        .navigationTitle("Physique Compare")
         .safeAreaInset(edge: .bottom) {
             if selected.count == 2 {
                 Button { comparing = true } label: {
-                    Label("对比这两张", systemImage: "rectangle.split.2x1").font(.headline)
+                    Label("Compare Selected", systemImage: "rectangle.split.2x1").font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52).foregroundStyle(.white)
                         .background(RoundedRectangle(cornerRadius: 14).fill(TT.red))
                         .shadow(color: TT.red.opacity(0.5), radius: 12, y: 4)
@@ -165,7 +174,7 @@ struct PhysiqueView: View {
     private func contestLeft(_ d: String) -> String? {
         guard !ps.plan.contest.isEmpty else { return nil }
         let n = Day.between(d, ps.plan.contest)
-        return n > 0 ? "赛前 \(n) 天" : n == 0 ? "比赛当天" : nil
+        return n > 0 ? String(localized: "\(n)d out") : n == 0 ? String(localized: "Show Day") : nil
     }
 
     private func thumb(_ p: BodyPhoto) -> some View {
@@ -181,7 +190,7 @@ struct PhysiqueView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
-                    Text(p.pose).font(.caption2.bold()).foregroundStyle(.white)
+                    Text(PhotoStore.poseName(p.pose)).font(.caption2.bold()).foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 3).background(Capsule().fill(.black.opacity(0.45))).padding(6)
                 }
                 .overlay(alignment: .topTrailing) {
@@ -193,9 +202,9 @@ struct PhysiqueView: View {
         }
         .buttonStyle(PressScale())
         .contextMenu {
-            Button("查看大图") { viewing = p }
-            Menu("改姿势") { ForEach(PhotoStore.poses, id: \.self) { o in Button(o) { if let i = st.list.firstIndex(where: { $0.id == p.id }) { st.list[i].pose = o } } } }
-            Button("删除", role: .destructive) { selected.removeAll { $0 == p.id }; st.delete(p) }
+            Button("View Full Size") { viewing = p }
+            Menu("Change Pose") { ForEach(PhotoStore.poses, id: \.self) { o in Button(PhotoStore.poseName(o)) { if let i = st.list.firstIndex(where: { $0.id == p.id }) { st.list[i].pose = o } } } }
+            Button("Delete", role: .destructive) { selected.removeAll { $0 == p.id }; st.delete(p) }
         }
     }
 }
@@ -211,9 +220,9 @@ struct PhotoCompare: View {
         let ia = PhotoStore.shared.image(a), ib = PhotoStore.shared.image(b)
         NavigationStack {
             VStack(spacing: 14) {
-                Picker("方式", selection: $sideBySide) {
-                    Text("拖动对比").tag(false)
-                    Text("并排").tag(true)
+                Picker("Mode", selection: $sideBySide) {
+                    Text("Slider").tag(false)
+                    Text("Side by Side").tag(true)
                 }
                 .pickerStyle(.segmented).padding(.horizontal)
                 if sideBySide {
@@ -244,15 +253,15 @@ struct PhotoCompare: View {
                     }
                     .padding(.horizontal, 12)
                 }
-                Text("相隔 \(Day.between(a.date, b.date)) 天").font(.title2.weight(.heavy)).foregroundStyle(.white)
+                Text("\(Day.between(a.date, b.date)) days apart").font(.title2.weight(.heavy)).foregroundStyle(.white)
                     .modifier(Glitch())
                     .padding(.bottom, 8)
             }
             .background(TT.bg)
             .preferredColorScheme(.dark)
             .tint(TT.red)
-            .navigationTitle("体态对比").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .navigationTitle("Physique Compare").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 
@@ -266,7 +275,7 @@ struct PhotoCompare: View {
             .overlay(alignment: .topLeading) { tag(p) }
     }
     private func tag(_ p: BodyPhoto) -> some View {
-        Text("\(slashDate(p.date)) \(p.pose)").font(.caption.bold()).foregroundStyle(.white)
+        Text("\(slashDate(p.date)) \(PhotoStore.poseName(p.pose))").font(.caption.bold()).foregroundStyle(.white)
             .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(.black.opacity(0.5))).padding(10)
     }
 }

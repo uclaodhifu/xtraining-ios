@@ -11,6 +11,7 @@ final class ScreenshotTests: XCTestCase {
         let lang = env["DEMO_LANG"]
         let locale = env["DEMO_LOCALE"]
         let theme = env["DEMO_THEME"]
+        let doubleLength = env["DEMO_DOUBLE_LENGTH"] == "YES"
         let rawScreens = env["DEMO_SCREENS"] ?? "home,log,progress,races,globe,resistance"
         let screens = rawScreens
             .split(separator: ",")
@@ -46,6 +47,9 @@ final class ScreenshotTests: XCTestCase {
             }
             if let locale, !locale.isEmpty {
                 args += ["-AppleLocale", locale]
+            }
+            if doubleLength {
+                args += ["-NSDoubleLocalizedStrings", "YES"]
             }
             app.launchArguments = args
             app.launch()

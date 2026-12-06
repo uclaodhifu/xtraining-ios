@@ -37,6 +37,7 @@ final class ResistanceFlowModel: ObservableObject {
     @Published var error: String?
 
     @Published var name = ""
+    @Published var selectedOriginalName: String? = nil
     @Published var seat = ""
     @Published var saved = false
 
@@ -109,8 +110,33 @@ final class ResistanceFlowModel: ObservableObject {
         }
     }
 
+    func selectName(display: String, original: String) {
+        name = display
+        selectedOriginalName = original
+    }
+
+    func setMachineNameIfEmpty(_ profile: MachineProfile) {
+        if name.isEmpty {
+            selectName(display: profile.displayName, original: profile.name)
+        }
+    }
+
+    var resolvedStorageName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return "" }
+        if let orig = selectedOriginalName {
+            if trimmed == orig || trimmed == DataVocab.exercise(orig) || trimmed == machine?.displayName {
+                return orig
+            }
+        }
+        if !AppLang.isChinese, let mapped = DataVocab.englishToChineseExercise[trimmed.lowercased()] {
+            return mapped
+        }
+        return trimmed
+    }
+
     func recognize() {
-        guard let img = firstFrame else { error = "先录一段或从相册选一段视频"; return }
+        guard let img = firstFrame else { error = String(localized: "Record or pick a video first"); return }
         recognizing = true
         Task {
             let outcome = await classifier.recognize(img)
@@ -119,7 +145,7 @@ final class ResistanceFlowModel: ObservableObject {
             if case .confident(let p, _) = outcome {
                 machine = p
                 modality = p.modality
-                if name.isEmpty { name = p.name }
+                setMachineNameIfEmpty(p)
             }
         }
     }
@@ -135,7 +161,7 @@ final class ResistanceFlowModel: ObservableObject {
             result = ResistancePhysicsEngine.analyze(profile: m, confidence: conf)
             lastInput = nil
             converter = nil
-            if name.isEmpty { name = m.name }
+            setMachineNameIfEmpty(m)
             saved = false
             step = .result
             return
@@ -168,7 +194,11 @@ final class ResistanceFlowModel: ObservableObject {
         let machineId = machine?.id
         let useFB = self.useFourBar
         let fbVision = self.fourBarPoints
-        let savedCal = name.isEmpty ? nil : ResistanceCalibrationStore.shared.load(machineName: name)
+        let storageKey = resolvedStorageName
+        let savedCal = storageKey.isEmpty
+            ? nil
+            : (ResistanceCalibrationStore.shared.load(machineName: storageKey)
+               ?? ResistanceCalibrationStore.shared.load(machineName: name))
         let emptyCurve = self.emptyBarCurve ?? savedCal?.emptyCurve
         let emptyKg = self.emptyBarKg > 0 ? self.emptyBarKg : (savedCal?.emptyBarKg ?? 0)
         let scale = !self.scaleReadings.isEmpty ? self.scaleReadings : (savedCal?.scaleReadings ?? [])
@@ -203,10 +233,14 @@ final class ResistanceFlowModel: ObservableObject {
                 var r = try ResistancePhysicsEngine.analyze(input)
                 r.matchedMachineId = machineId
                 if usedAILinkage {
-                    let base = r.algorithmLabel ?? (modality == .plateLoadedLever ? "按力臂算" : "按挂片升多少 ÷ 手走多远算")
-                    r.algorithmLabel = "\(base) · AI 识别"
+                    let base = r.algorithmLabel ?? (modality == .plateLoadedLever
+                        ? String(localized: "Moment-arm analysis")
+                        : String(localized: "Plate lift ÷ hand travel"))
+                    r.algorithmLabel = String(localized: "\(base) · AI")
                 }
-                if modality == .freeWeight, name.isEmpty { name = exercise.title }
+                if modality == .freeWeight, name.isEmpty {
+                    selectName(display: exercise.title, original: exercise.storageName)
+                }
                 converter = conv
                 videoDuration = min(geom?.duration ?? (out.frames.last?.time ?? 0), setup.maxSeconds)
                 lastInput = input
@@ -258,9 +292,10 @@ final class ResistanceFlowModel: ObservableObject {
             result = updated
             saved = false
         }
-        if !name.trimmingCharacters(in: .whitespaces).isEmpty {
+        let storageKey = resolvedStorageName
+        if !storageKey.isEmpty {
             ResistanceCalibrationStore.shared.save(MachineCalibration(
-                machineName: name,
+                machineName: storageKey,
                 emptyCurve: emptyBarCurve,
                 emptyBarKg: emptyBarKg,
                 scaleReadings: readings
@@ -275,7 +310,7 @@ final class ResistanceFlowModel: ObservableObject {
 
     func runAILinkageDetection() {
         guard let url = videoURL else {
-            error = "先录一段或从相册选一段视频"
+            error = String(localized: "Record or pick a video first")
             return
         }
         error = nil
@@ -374,7 +409,7 @@ final class ResistanceFlowModel: ObservableObject {
     /// 存进“你录过的”，进步页的拉长位 / 中段 / 缩短位按这个算
     func save() {
         guard let r = result else { return }
-        let n = name.trimmingCharacters(in: .whitespaces)
+        let n = resolvedStorageName
         guard !n.isEmpty else { return }
         let method: CurveMethod = modality == .freeWeight ? .inHand : .plate
         var c = SavedCurve(name: n, values: r.points.map { $0.resistancePct / 100 }, method: method)
@@ -423,12 +458,12 @@ struct ResistanceCurveFlow: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(model.step == .entry ? "关闭" : "返回") {
+                    Button(model.step == .entry ? String(localized: "Close") : String(localized: "Return")) {
                         if model.step == .entry { dismiss() } else { model.back() }
                     }
                 }
                 if model.step == .result {
-                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
             }
         }
@@ -436,12 +471,12 @@ struct ResistanceCurveFlow: View {
 
     private var title: String {
         switch model.step {
-        case .entry: return "深究自身阻力曲线"
-        case .anchors: return "在第一帧上标点"
-        case .aiDetecting: return "AI 连杆识别"
-        case .aiResult: return "AI 连杆识别结果"
-        case .analyzing: return "正在分析"
-        case .result: return "分析结果"
+        case .entry: return String(localized: "Resistance Curve")
+        case .anchors: return String(localized: "Mark First Frame")
+        case .aiDetecting: return String(localized: "AI Linkage Detection")
+        case .aiResult: return String(localized: "AI Linkage Result")
+        case .analyzing: return String(localized: "Analyzing")
+        case .result: return String(localized: "Analysis Result")
         }
     }
 
@@ -451,15 +486,15 @@ struct ResistanceCurveFlow: View {
             ProgressView(value: model.aiProgress)
                 .tint(resistanceAccent)
                 .frame(maxWidth: 260)
-            Text("正在看哪些部分在一起动… \(Int(model.aiProgress * 100))%")
+            Text("Finding parts moving together… \(Int(model.aiProgress * 100))%")
                 .font(.headline)
                 .monospacedDigit()
-            Text("自动扣掉背景晃动和人影，找出每根会动的杆和转轴")
+            Text("Removing camera shake and body motion to find moving links and pivots")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
-            Button("取消") { model.cancelAIDetection() }
+            Button("Cancel") { model.cancelAIDetection() }
                 .padding(.top, 8)
             Spacer()
         }
@@ -471,10 +506,12 @@ struct ResistanceCurveFlow: View {
         VStack(spacing: 18) {
             Spacer()
             ProgressView(value: model.progress).tint(resistanceAccent).frame(maxWidth: 260)
-            Text("正在一帧一帧看 \(Int(model.progress * 100))%").font(.headline)
-            Text(model.modality == .plateLoadedLever ? "追踪挂片的位置，按力臂算阻力" : "认人体关节，按力臂算阻力")
+            Text("Analyzing frame by frame… \(Int(model.progress * 100))%").font(.headline)
+            Text(model.modality == .plateLoadedLever ? String(localized: "Tracking weight plates to compute moment arm") : String(localized: "Tracking body joints to compute moment arm"))
                 .font(.subheadline).foregroundStyle(.secondary)
-            Button("取消") { model.cancelAnalysis() }.padding(.top, 8)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+            Button("Cancel") { model.cancelAnalysis() }.padding(.top, 8)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -493,24 +530,31 @@ struct ResistanceAnalysisEntryView: View {
     @State private var camera = false
     @State private var showMachines = false
 
+    private var emptyBarDisplayBinding: Binding<Double> {
+        Binding(
+            get: { model.emptyBarKg > 0 ? WU.display(model.emptyBarKg) : 0 },
+            set: { model.emptyBarKg = $0 > 0 ? WU.toKg($0) : 0 }
+        )
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("录一段你在这台机器上的动作，看看你和它合不合适")
+                Text("Record a clip on this machine to see how well it fits you")
                     .font(.subheadline).foregroundStyle(.secondary)
                 videoSection
                 if model.videoURL == nil {
                     whatItTellsCard
                     LevelIndicator(level: level)
                 }
-                Text("这是什么器械？").font(.headline).padding(.top, 4)
+                Text("What type of equipment?").font(.headline).padding(.top, 4)
                 ForEach(EquipmentModality.allCases) { m in modeRow(m) }
                 Button {
                     model.runAILinkageDetection()
                 } label: {
                     HStack(spacing: 5) {
                         Text("✦")
-                        Text("不知道是哪种？用 AI 连杆识别")
+                        Text("Not sure? Try AI Linkage Detection")
                     }
                     .font(.caption.bold())
                     .foregroundStyle(model.videoURL == nil ? .secondary : resistanceAccent)
@@ -525,16 +569,20 @@ struct ResistanceAnalysisEntryView: View {
                     Text(e).font(.footnote).foregroundStyle(.red)
                 }
                 Button { model.next() } label: {
-                    Text(model.modality.requiredAnchors.isEmpty ? (model.modality == .selectorizedCam ? "查看曲线" : "开始分析") : "下一步：标点")
-                        .font(.headline).frame(maxWidth: .infinity).frame(height: 50)
+                    Text(model.modality.requiredAnchors.isEmpty ? (model.modality == .selectorizedCam ? String(localized: "View Curve") : String(localized: "Analyze")) : String(localized: "Next: Mark Points"))
+                        .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity).frame(height: 50)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(model.canContinue ? Color.primary : Color(.systemGray4)))
                         .foregroundStyle(Color(.systemBackground))
                 }
                 .buttonStyle(.plain)
                 .disabled(!model.canContinue)
-                Text("第一帧 = 动作开始。手机放稳，从侧面拍，录完整的 2~3 次。")
+                Text("First frame = rep start. Keep the phone steady from the side and film 2–3 full reps.")
                     .font(.caption).foregroundStyle(.tertiary)
-                Text("全部在手机上算，视频不上传")
+                Text("Processed on-device · Videos are never uploaded")
                     .font(.caption).foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
@@ -549,7 +597,7 @@ struct ResistanceAnalysisEntryView: View {
             guard let item else { return }
             Task {
                 if let m = try? await item.loadTransferable(type: PickedMovie.self) { await model.load(m.url, roll: 0) }
-                else { model.error = "视频读不出来，换一段试试" }
+                else { model.error = String(localized: "Unable to read this video. Try another clip.") }
                 pick = nil
             }
         }
@@ -581,12 +629,17 @@ struct ResistanceAnalysisEntryView: View {
                 Image(decorative: img, scale: 1).resizable().scaledToFill()
                     .frame(width: 72, height: 96).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("视频已选好").font(.subheadline.bold())
-                    Text(model.gravityRoll != 0 ? "录的时候歪了 \(Int(abs(model.gravityRoll * 180 / .pi).rounded()))°，会自动校正" : "第一帧会作为动作开始")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text("Video ready").font(.subheadline.bold())
+                    if model.gravityRoll != 0 {
+                        Text("Tilted \(Int(abs(model.gravityRoll * 180 / .pi).rounded()))° during recording — auto-corrected")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("First frame will be used as rep start")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     HStack(spacing: 14) {
-                        Button("重录") { camera = true }
-                        PhotosPicker("换一段", selection: $pick, matching: .videos)
+                        Button("Retake") { camera = true }
+                        PhotosPicker("Replace", selection: $pick, matching: .videos)
                     }
                     .font(.caption.bold()).tint(resistanceAccent)
                 }
@@ -597,14 +650,20 @@ struct ResistanceAnalysisEntryView: View {
         } else {
             HStack(spacing: 10) {
                 Button { camera = true } label: {
-                    Label("录一段", systemImage: "video.fill").font(.headline).frame(maxWidth: .infinity).frame(height: 50)
+                    Label("Record", systemImage: "video.fill").font(.headline)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity).frame(height: 50)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary))
                         .foregroundStyle(Color(.systemBackground))
                 }
                 .buttonStyle(.plain)
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 PhotosPicker(selection: $pick, matching: .videos) {
-                    Label("从相册选", systemImage: "photo.on.rectangle").font(.headline).frame(maxWidth: .infinity).frame(height: 50)
+                    Label("Library", systemImage: "photo.on.rectangle").font(.headline)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity).frame(height: 50)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
                         .foregroundStyle(Color.primary)
                 }
@@ -614,12 +673,12 @@ struct ResistanceAnalysisEntryView: View {
 
     private var whatItTellsCard: some View {
         let items = [
-            "这台机器哪里最重，和你哪里最有力对不对得上",
-            "你的动作幅度有没有用满",
-            "座椅、站位怎么调更合适"
+            String(localized: "Where the machine is heaviest and whether it matches your strength"),
+            String(localized: "Whether you're using your full range of motion"),
+            String(localized: "How to tweak seat height or stance for a better fit")
         ]
         return VStack(alignment: .leading, spacing: 8) {
-            Text("会告诉你")
+            Text("What you'll learn")
                 .font(.footnote.bold())
                 .foregroundStyle(.secondary)
             ForEach(Array(items.enumerated()), id: \.offset) { idx, text in
@@ -663,7 +722,7 @@ struct ResistanceAnalysisEntryView: View {
                     HStack(spacing: 6) {
                         Text(m.title).font(.subheadline.bold()).foregroundStyle(.primary)
                         if m == .plateLinkage {
-                            Text("新")
+                            Text("NEW")
                                 .font(.caption2.weight(.heavy))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
@@ -686,8 +745,8 @@ struct ResistanceAnalysisEntryView: View {
     // 自动识别
     @ViewBuilder private var recognizeRow: some View {
         HStack(spacing: 6) {
-            Text("不确定？").font(.caption).foregroundStyle(.secondary)
-            Button(model.recognizing ? "正在认…" : "用第一帧自动认") { model.recognize() }
+            Text("Not sure?").font(.caption).foregroundStyle(.secondary)
+            Button(model.recognizing ? String(localized: "Detecting…") : String(localized: "Auto-detect from 1st frame")) { model.recognize() }
                 .font(.caption.bold()).tint(resistanceAccent)
                 .disabled(model.firstFrame == nil || model.recognizing)
         }
@@ -695,17 +754,17 @@ struct ResistanceAnalysisEntryView: View {
         if let r = model.recognition {
             switch r {
             case .confident(let p, let c):
-                note("认出来是「\(p.name)」（\(Int(c * 100))% 把握），已经帮你选好了")
+                note(String(localized: "Detected \"\(p.displayName)\" (\(Int(c * 100))% conf.) — selected for you"))
             case .needsManualPick(let cands):
                 VStack(alignment: .leading, spacing: 6) {
-                    note(cands.isEmpty ? "没认出来，请手动选器械类型" : "不太确定，是下面哪个？")
-                    chips(cands.compactMap(\.profile), title: { p in p.name }, selected: model.machine) { p in
+                    note(cands.isEmpty ? String(localized: "Couldn't recognize it — please choose the equipment type manually") : String(localized: "Not sure — which one is it?"))
+                    chips(cands.compactMap(\.profile), title: { p in p.displayName }, selected: model.machine) { p in
                         model.machine = p; model.modality = p.modality
-                        if model.name.isEmpty { model.name = p.name }
+                        model.setMachineNameIfEmpty(p)
                     }
                 }
             case .unavailable:
-                note("器械识别模型还没装进 App，先手动选上面的类型。挂片和绳索器械点几下就能算")
+                note(String(localized: "No equipment classifier model bundled yet — select a type above. Plate and cable machines only take a few taps."))
             }
         }
     }
@@ -720,12 +779,12 @@ struct ResistanceAnalysisEntryView: View {
     @ViewBuilder private var options: some View {
         switch model.modality {
         case .freeWeight:
-            section("做的什么动作") {
+            section(String(localized: "Exercise")) {
                 chips(FreeWeightExercise.allCases, title: { $0.title }, selected: model.exercise) { model.exercise = $0 }
             }
-            Text("按\(model.exercise.pivotJoint.title)和手腕自动认，不用点").font(.caption).foregroundStyle(.secondary)
+            Text("Auto-tracks your \(model.exercise.pivotJoint.title) and wrist — no tapping needed").font(.caption).foregroundStyle(.secondary)
         case .cablePulley:
-            section("绕哪个关节转") {
+            section(String(localized: "Pivot joint")) {
                 chips([BodyJoint.shoulder, .elbow, .hip, .knee], title: { $0.title }, selected: model.cableJoint) { model.cableJoint = $0 }
             }
             muscleSection
@@ -737,10 +796,10 @@ struct ResistanceAnalysisEntryView: View {
             emptyBarSection
             muscleSection
         case .selectorizedCam:
-            section("哪台器械") {
+            section(String(localized: "Which machine")) {
                 Button { showMachines = true } label: {
                     HStack {
-                        Text(model.machine?.name ?? "选一台器械").font(.subheadline.bold())
+                        Text(model.machine?.displayName ?? String(localized: "Select a machine")).font(.subheadline.bold())
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
                     }
@@ -749,21 +808,21 @@ struct ResistanceAnalysisEntryView: View {
                 }
                 .buttonStyle(.plain)
             }
-            Text("插片器械不用视频，按型号查本地曲线库").font(.caption).foregroundStyle(.secondary)
+            Text("No video needed — looks up the typical curve from the local library").font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private var howToFilmCard: some View {
         let tips = [
-            "从正侧面拍，别斜着拍",
-            "挂片和你的手都要在画面里",
-            "第一帧就是动作开始",
-            "手机放稳（架子或靠墙），别手持",
-            "在挂片中心贴一块亮色胶布，追踪更稳",
-            "发力 2 秒左右，做 3 次以上",
+            String(localized: "Film from a pure side angle, not diagonally"),
+            String(localized: "Keep both the weight plates and your hands in frame"),
+            String(localized: "Start recording at the start of the rep"),
+            String(localized: "Keep the phone steady (tripod or propped up), not handheld"),
+            String(localized: "Put a piece of bright tape on the plate center for steadier tracking"),
+            String(localized: "Lift at a steady ~2s tempo for 3+ reps"),
         ]
         return VStack(alignment: .leading, spacing: 6) {
-            Text("怎么拍更准")
+            Text("Filming tips for accuracy")
                 .font(.footnote.bold())
                 .foregroundStyle(.secondary)
             ForEach(Array(tips.enumerated()), id: \.offset) { idx, text in
@@ -787,20 +846,24 @@ struct ResistanceAnalysisEntryView: View {
     private var emptyBarSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("空杆自重校准（可选）")
+                Text("Empty bar calibration (optional)")
                     .font(.footnote.bold())
                     .foregroundStyle(.secondary)
                 Spacer()
                 if model.emptyBarCurve != nil, model.emptyBarKg > 0 {
-                    Text("已算进空杆 \(Int(model.emptyBarKg.rounded())) 公斤")
+                    Text("Includes \(WU.displayText(model.emptyBarKg)) \(WU.s) empty bar")
                         .font(.caption2.bold())
                         .foregroundStyle(Color(hex: 0x2f9e44))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
             }
             HStack(spacing: 8) {
                 PhotosPicker(selection: $pickEmpty, matching: .videos) {
-                    Label(model.emptyBarCurve == nil ? "先录空杆（更准，可跳过）" : "换一段空杆视频", systemImage: "scalemass")
+                    Label(model.emptyBarCurve == nil ? String(localized: "Add empty-bar clip (optional)") : String(localized: "Replace empty-bar clip"), systemImage: "scalemass")
                         .font(.caption.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.tertiarySystemFill)))
@@ -808,11 +871,11 @@ struct ResistanceAnalysisEntryView: View {
                 }
                 if model.emptyBarCurve != nil {
                     HStack(spacing: 4) {
-                        TextField("空杆kg", value: $model.emptyBarKg, format: .number)
+                        TextField("Bar wt", value: emptyBarDisplayBinding, format: .number)
                             .keyboardType(.decimalPad)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 64)
-                        Text("kg").font(.caption).foregroundStyle(.secondary)
+                        Text(WU.s).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -823,7 +886,7 @@ struct ResistanceAnalysisEntryView: View {
     }
 
     private var muscleSection: some View {
-        section("主要练哪块肌肉（选了会画出肌肉发力曲线）") {
+        section(String(localized: "Target muscle (adds strength curve)")) {
             chips(MuscleProfileKind.allCases, title: { $0.title }, selected: model.muscle) { k in
                 model.muscle = model.muscle == k ? nil : k
             }
@@ -859,12 +922,12 @@ struct ResistanceAnalysisEntryView: View {
             List(model.library.profiles) { p in
                 Button {
                     model.machine = p
-                    if model.name.isEmpty { model.name = p.name }
+                    model.setMachineNameIfEmpty(p)
                     showMachines = false
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name).font(.body.bold()).foregroundStyle(.primary)
+                            Text(p.displayName).font(.body.bold()).foregroundStyle(.primary)
                             Text(p.modality.title + " · " + p.muscleProfile.title).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -872,9 +935,9 @@ struct ResistanceAnalysisEntryView: View {
                     }
                 }
             }
-            .navigationTitle("选器械")
+            .navigationTitle("Select Machine")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showMachines = false } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showMachines = false } } }
         }
     }
 }

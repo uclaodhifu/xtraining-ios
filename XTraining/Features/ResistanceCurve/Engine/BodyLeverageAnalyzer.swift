@@ -9,9 +9,9 @@ enum BodyLeverageAnalyzer {
 
         var title: String {
             switch self {
-            case .shoulder: return "肩"
-            case .elbow: return "肘"
-            case .knee: return "膝"
+            case .shoulder: return String(localized: "Shoulder")
+            case .elbow: return String(localized: "Elbow")
+            case .knee: return String(localized: "Knee")
             }
         }
 
@@ -43,13 +43,13 @@ enum BodyLeverageAnalyzer {
     /// 肢体比例标签：上肢小臂/大臂参考 0.80~0.85；下肢小腿/大腿参考 0.95~1.00，偏离超 8% 标「偏长/偏短」
     static func limbRatioLabel(ratio: Double, isLowerBody: Bool) -> String {
         if isLowerBody {
-            if ratio < 0.95 * 0.92 { return "小腿偏短" }
-            if ratio > 1.00 * 1.08 { return "小腿偏长" }
-            return "小腿正常"
+            if ratio < 0.95 * 0.92 { return String(localized: "Shorter shins") }
+            if ratio > 1.00 * 1.08 { return String(localized: "Longer shins") }
+            return String(localized: "Average shins")
         } else {
-            if ratio < 0.80 * 0.92 { return "小臂偏短" }
-            if ratio > 0.85 * 1.08 { return "小臂偏长" }
-            return "小臂正常"
+            if ratio < 0.80 * 0.92 { return String(localized: "Shorter forearms") }
+            if ratio > 0.85 * 1.08 { return String(localized: "Longer forearms") }
+            return String(localized: "Average forearms")
         }
     }
 
@@ -221,13 +221,13 @@ enum BodyLeverageAnalyzer {
 
         let conclusion: String
         if armEndPct < 60 {
-            conclusion = "结束时\(pj.title)的力臂只剩一半左右，机器在顶端其实不难，顶峰收缩可以停 1 秒"
+            conclusion = String(localized: "At the end, your \(pj.title) moment arm is down to about half — the machine isn't actually hard at the top, so you can pause 1s at peak contraction")
         } else if armEndPct > 140 {
-            conclusion = "结束时\(pj.title)的力臂变长了，顶端会特别吃力，快到顶时放慢"
+            conclusion = String(localized: "At the end, your \(pj.title) moment arm gets longer, making the top very demanding — slow down near lockout")
         } else if abs(torquePeakROM - strengthPeakROM) <= 15 {
-            conclusion = "你关节最吃力的地方正好是你最有力的地方"
+            conclusion = String(localized: "Peak load on your joint lines up right where you're strongest")
         } else {
-            conclusion = "你关节最吃力的地方在\(romZone(torquePeakROM))，但你最有力在\(romZone(strengthPeakROM))，可以调座椅让两者靠近"
+            conclusion = String(localized: "Peak load on your joint is at the \(romZone(torquePeakROM)), while you're strongest at the \(romZone(strengthPeakROM)) — adjust the seat to bring them closer")
         }
 
         let snapStart = BodyPoseSnapshot(
@@ -344,8 +344,8 @@ enum BodyLeverageAnalyzer {
     }
 
     private static func romZone(_ rom: Double) -> String {
-        if rom <= 30 { return "开始" }
-        if rom >= 70 { return "结束" }
-        return "中段"
+        if rom <= 30 { return String(localized: "start") }
+        if rom >= 70 { return String(localized: "end") }
+        return String(localized: "mid-range")
     }
 }

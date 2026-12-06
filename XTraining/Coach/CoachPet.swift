@@ -315,7 +315,17 @@ final class PetBus: ObservableObject {
         }
     }
 
-    static let setLines = ["这组漂亮！", "稳住，控制离心", "组间喝口水", "动作质量优先", "呼吸别憋太久", "无痛训练第一要位！", "感觉对了还要看渐进超负荷"]
+    static var setLines: [String] {
+        [
+            String(localized: "Nice set!"),
+            String(localized: "Control the eccentric"),
+            String(localized: "Grab some water between sets"),
+            String(localized: "Form comes first"),
+            String(localized: "Don't hold your breath too long"),
+            String(localized: "Pain-free training comes first!"),
+            String(localized: "Good feel matters, progressive overload too"),
+        ]
+    }
 }
 
 // 像素小人本体
@@ -478,7 +488,7 @@ struct FloatingPet: View {
                         .frame(width: Self.petSize.width, height: Self.petSize.height)
                         .contentShape(Rectangle())
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("大队长，点一下做动作，可以拖动")
+                        .accessibilityLabel("Coach, tap for an action or drag to move")
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { bus.tap() }
                         .gesture(

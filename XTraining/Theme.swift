@@ -6,12 +6,12 @@ enum Skin: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var name: String {
         switch self {
-        case .ins: return "霓虹"
-        case .x: return "黑白"
-        case .tiktok: return "电光"
-        case .sunset: return "落日"
-        case .mint: return "薄荷"
-        case .ocean: return "深海"
+        case .ins: return String(localized: "Neon")
+        case .x: return String(localized: "Mono")
+        case .tiktok: return String(localized: "Electric")
+        case .sunset: return String(localized: "Sunset")
+        case .mint: return String(localized: "Mint")
+        case .ocean: return String(localized: "Ocean")
         }
     }
     var colors: [Color] {
@@ -63,22 +63,22 @@ struct BadgeDef: Identifiable {
 }
 
 enum Badges {
-    static let all: [BadgeDef] = [
-        BadgeDef(id: "fire", label: "燃", symbol: "flame.fill", color: .orange, fx: .bounce),
-        BadgeDef(id: "bolt", label: "闪电", symbol: "bolt.fill", color: .yellow, fx: .pulse),
-        BadgeDef(id: "bell", label: "举铁", symbol: "dumbbell.fill", color: Color(hex: 0x8e8e93), fx: .shake),
-        BadgeDef(id: "heart", label: "心跳", symbol: "heart.fill", color: .red, fx: .beat),
-        BadgeDef(id: "star", label: "星星", symbol: "star.fill", color: .yellow, fx: .spin),
-        BadgeDef(id: "crown", label: "王冠", symbol: "crown.fill", color: Color(hex: 0xffcc00), fx: .float),
-        BadgeDef(id: "cup", label: "奖杯", symbol: "trophy.fill", color: Color(hex: 0xffb340), fx: .bounce),
-        BadgeDef(id: "drop", label: "汗水", symbol: "drop.fill", color: .cyan, fx: .float),
-        BadgeDef(id: "run", label: "冲刺", symbol: "figure.run", color: .green, fx: .shake),
-        BadgeDef(id: "muscle", label: "力量", symbol: "figure.strengthtraining.traditional", color: .purple, fx: .bounce),
-        BadgeDef(id: "spark", label: "闪耀", symbol: "sparkles", color: .pink, fx: .pulse),
-        BadgeDef(id: "gem", label: "钻石", symbol: "diamond.fill", color: .teal, fx: .spin),
-        BadgeDef(id: "wave", label: "节奏", symbol: "waveform", color: .indigo, fx: .wave),
-        BadgeDef(id: "zz", label: "休息", symbol: "moon.zzz.fill", color: .indigo, fx: .float),
-    ]
+    static var all: [BadgeDef] { [
+        BadgeDef(id: "fire", label: String(localized: "Fire"), symbol: "flame.fill", color: .orange, fx: .bounce),
+        BadgeDef(id: "bolt", label: String(localized: "Bolt"), symbol: "bolt.fill", color: .yellow, fx: .pulse),
+        BadgeDef(id: "bell", label: String(localized: "Iron"), symbol: "dumbbell.fill", color: Color(hex: 0x8e8e93), fx: .shake),
+        BadgeDef(id: "heart", label: String(localized: "Pulse"), symbol: "heart.fill", color: .red, fx: .beat),
+        BadgeDef(id: "star", label: String(localized: "Star"), symbol: "star.fill", color: .yellow, fx: .spin),
+        BadgeDef(id: "crown", label: String(localized: "Crown"), symbol: "crown.fill", color: Color(hex: 0xffcc00), fx: .float),
+        BadgeDef(id: "cup", label: String(localized: "Trophy"), symbol: "trophy.fill", color: Color(hex: 0xffb340), fx: .bounce),
+        BadgeDef(id: "drop", label: String(localized: "Sweat"), symbol: "drop.fill", color: .cyan, fx: .float),
+        BadgeDef(id: "run", label: String(localized: "Sprint"), symbol: "figure.run", color: .green, fx: .shake),
+        BadgeDef(id: "muscle", label: String(localized: "Power"), symbol: "figure.strengthtraining.traditional", color: .purple, fx: .bounce),
+        BadgeDef(id: "spark", label: String(localized: "Spark"), symbol: "sparkles", color: .pink, fx: .pulse),
+        BadgeDef(id: "gem", label: String(localized: "Gem"), symbol: "diamond.fill", color: .teal, fx: .spin),
+        BadgeDef(id: "wave", label: String(localized: "Rhythm"), symbol: "waveform", color: .indigo, fx: .wave),
+        BadgeDef(id: "zz", label: String(localized: "Rest"), symbol: "moon.zzz.fill", color: .indigo, fx: .float),
+    ] }
     static func find(_ id: String) -> BadgeDef? { all.first { $0.id == id } }
 }
 

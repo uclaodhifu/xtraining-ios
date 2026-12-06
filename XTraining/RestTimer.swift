@@ -84,9 +84,10 @@ final class RestTimer: ObservableObject {
         let c = UNUserNotificationCenter.current()
         c.removePendingNotificationRequests(withIdentifiers: ["rest-end"])
         if UIApplication.shared.applicationState != .active {
+            let exDisp = DataVocab.exercise(exercise)
             let n = UNMutableNotificationContent()
-            n.title = "心率回到 \(b) 了"
-            n.body = exercise.isEmpty ? "可以开始下一组 💪" : "可以开始下一组：\(exercise) 💪"
+            n.title = String(localized: "HR Recovered to \(b) bpm")
+            n.body = exDisp.isEmpty ? String(localized: "Time for your next set 💪") : String(localized: "Time for your next set: \(exDisp) 💪")
             n.sound = .default
             n.interruptionLevel = .timeSensitive
             c.add(UNNotificationRequest(identifier: "rest-hr", content: n, trigger: nil))
@@ -100,9 +101,10 @@ final class RestTimer: ObservableObject {
         let c = UNUserNotificationCenter.current()
         c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         c.removePendingNotificationRequests(withIdentifiers: ["rest-end"])
+        let exDisp = DataVocab.exercise(exercise)
         let n = UNMutableNotificationContent()
-        n.title = "休息结束"
-        n.body = exercise.isEmpty ? "开始下一组 💪" : "开始下一组：\(exercise) 💪"
+        n.title = String(localized: "Rest Finished")
+        n.body = exDisp.isEmpty ? String(localized: "Time for your next set 💪") : String(localized: "Time for your next set: \(exDisp) 💪")
         n.sound = .default
         n.interruptionLevel = .timeSensitive
         let t = UNTimeIntervalNotificationTrigger(timeInterval: max(1, e.timeIntervalSinceNow), repeats: false)
@@ -112,7 +114,7 @@ final class RestTimer: ObservableObject {
     private func live() async {
         guard let s = start, let e = end, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let hr = HeartLive.shared
-        let st = RestAttributes.ContentState(start: s, end: e, exercise: exercise, bpm: hr.fresh, line: hr.fresh != nil && hr.alertOn ? hr.line : nil)
+        let st = RestAttributes.ContentState(start: s, end: e, exercise: DataVocab.exercise(exercise), bpm: hr.fresh, line: hr.fresh != nil && hr.alertOn ? hr.line : nil)
         let content = ActivityContent(state: st, staleDate: e)
         if let a = activity {
             await a.update(content)
@@ -175,7 +177,7 @@ struct RestBar: View {
                         .frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 6) {
-                                Text(urgent ? "准备下一组" : "休息中").font(.caption2.bold()).opacity(0.85)
+                                Text(urgent ? String(localized: "Get Ready") : String(localized: "Resting")).font(.caption2.bold()).opacity(0.85)
                                 if let b = hr.fresh {
                                     Button { heartSheet = true } label: {
                                         HStack(spacing: 2) {
@@ -204,6 +206,7 @@ struct RestBar: View {
                             Image(systemName: "xmark").font(.footnote.bold()).frame(width: 34, height: 34)
                                 .background(Color.white.opacity(0.22), in: Circle())
                         }
+                        .accessibilityLabel("Stop Rest Timer")
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -245,12 +248,13 @@ struct RestBar: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("HR Recovery")
                     // 手指在这排上左右滑：只换选中的时长，不开始；点一下才开始计时
                     HStack(spacing: 6) {
                         ForEach(presets, id: \.self) { p in
                             Button { start(p) } label: {
-                                Text(p % 60 == 0 ? "\(p / 60)分" : "\(p / 60):\(String(format: "%02d", p % 60))")
-                                    .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                                Text(p % 60 == 0 ? String(localized: "\(p / 60)m") : "\(p / 60):\(String(format: "%02d", p % 60))")
+                                    .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                                     .foregroundStyle(p == t.preset ? Color(hex: 0x1d3a6e) : .white)
                                     .background(p == t.preset ? Color.white : Color.white.opacity(0.22), in: Capsule())

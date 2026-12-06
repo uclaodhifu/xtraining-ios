@@ -36,20 +36,34 @@ enum Parts {
     }
     static func of(_ name: String) -> String? {
         if let p = custom[name] { return p }
-        for p in all where library[p]?.contains(name) == true { return p }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        if let mappedZh = DataVocab.englishToChineseExercise[lower] {
+            for p in all where library[p]?.contains(mappedZh) == true { return p }
+        }
+        for p in all where library[p]?.contains(trimmed) == true { return p }
         let words: [(String, [String])] = [
-            ("有氧", ["跑", "单车", "骑行", "椭圆", "爬坡", "爬楼", "游泳", "跳绳", "划船机", "有氧", "快走"]),
-            ("腹肌", ["腹", "卷腹", "举腿", "平板支撑", "健腹轮", "俄罗斯转体", "仰卧起坐", "核心"]),
-            ("手臂", ["弯举", "二头", "三头", "臂屈伸", "下压", "手臂", "锤式"]),
-            ("肩", ["反向飞鸟", "后束", "肩", "推举", "侧平举", "前平举", "面拉", "耸肩"]),
-            ("胸", ["胸", "卧推", "夹胸", "飞鸟", "俯卧撑", "双杠", "蝴蝶机", "平推"]),
-            ("背", ["背", "引体", "下拉", "划船", "硬拉", "山羊挺身", "直臂", "T杠", "大剪刀"]),
-            ("腿", ["腿", "蹲", "臀", "箭步", "弓步", "提踵"]),
+            ("有氧", ["跑", "单车", "骑行", "椭圆", "爬坡", "爬楼", "游泳", "跳绳", "划船机", "有氧", "快走",
+                     "run", "jog", "walk", "bike", "cycl", "elliptical", "stair", "swim", "jump rope", "cardio", "treadmill", "rowing machine"]),
+            ("腹肌", ["腹", "卷腹", "举腿", "平板支撑", "健腹轮", "俄罗斯转体", "仰卧起坐", "核心",
+                     "abs", "ab ", "crunch", "plank", "leg raise", "sit-up", "situp", "core", "russian twist"]),
+            ("手臂", ["弯举", "二头", "三头", "臂屈伸", "下压", "手臂", "锤式",
+                     "curl", "bicep", "tricep", "pushdown", "skullcrusher", "arm", "close-grip", "close grip", "preacher"]),
+            ("肩", ["反向飞鸟", "后束", "肩", "推举", "侧平举", "前平举", "面拉", "耸肩",
+                    "shoulder", "overhead press", "ohp", "military press", "lateral raise", "front raise", "face pull", "rear delt", "reverse fly", "shrug", "arnold"]),
+            ("胸", ["胸", "卧推", "夹胸", "飞鸟", "俯卧撑", "双杠", "蝴蝶机", "平推",
+                    "chest", "bench", "pec", "fly", "push-up", "pushup", "dip", "crossover", "incline press"]),
+            ("背", ["背", "引体", "下拉", "划船", "硬拉", "山羊挺身", "直臂", "T杠", "大剪刀",
+                    "back", "pull-up", "pullup", "chin-up", "pulldown", "lat ", "row", "deadlift", "t-bar", "pullover"]),
+            ("腿", ["腿", "蹲", "臀", "箭步", "弓步", "提踵",
+                    "leg", "squat", "rdl", "romanian", "hip thrust", "glute", "lunge", "calf", "calves", "quad", "hamstring"]),
         ]
-        for (p, ws) in words where ws.contains(where: { name.contains($0) }) { return p }
+        for (p, ws) in words where ws.contains(where: { trimmed.contains($0) || lower.contains($0) }) { return p }
         return nil
     }
-    static let moods = ["很累", "一般", "还行", "不错", "爆发"]
+    static func display(_ p: String) -> String { DataVocab.part(p) }
+    static func englishName(_ p: String) -> String { DataVocab.partEnglish(p) }
+    static var moods: [String] { (0..<5).map { DataVocab.mood($0) } }
 }
 
 // 跟着当前配色主题走
@@ -78,6 +92,7 @@ enum Day {
     static func str(_ d: Date = Date()) -> String { fmt.string(from: d) }
     static func date(_ s: String) -> Date { fmt.date(from: s) ?? Date() }
     static var today: String { DemoMode.active ? DemoMode.fixedToday : str() }
+    static var nowDate: Date { DemoMode.active ? date(DemoMode.fixedToday) : Date() }
     static func add(_ s: String, _ n: Int) -> String {
         str(Calendar.current.date(byAdding: .day, value: n, to: date(s)) ?? Date())
     }
@@ -85,13 +100,26 @@ enum Day {
         Calendar.current.dateComponents([.day], from: date(a), to: date(b)).day ?? 0
     }
     static func label(_ s: String) -> String {
-        let p = s.split(separator: "-")
-        guard p.count == 3, let m = Int(p[1]), let d = Int(p[2]) else { return s }
-        return "\(m)月\(d)日"
+        guard let d = fmt.date(from: s) else { return s }
+        return d.formatted(.dateTime.month(.abbreviated).day())
+    }
+    static func fullDate(_ s: String) -> String {
+        guard let d = fmt.date(from: s) else { return s }
+        return d.formatted(.dateTime.year().month(.abbreviated).day())
+    }
+    static func shortDate(_ s: String) -> String {
+        guard let d = fmt.date(from: s) else { return s }
+        return d.formatted(.dateTime.month(.defaultDigits).day(.defaultDigits))
+    }
+    static func weekday(_ s: String) -> String {
+        guard let d = fmt.date(from: s) else { return "" }
+        return d.formatted(.dateTime.weekday(.abbreviated))
     }
     static func ago(_ s: String) -> String {
         let n = between(s, today)
-        return n == 0 ? "今天" : n == 1 ? "昨天" : "\(n)天前"
+        if n == 0 { return String(localized: "Today") }
+        if n == 1 { return String(localized: "Yesterday") }
+        return String(localized: "\(n)d ago")
     }
 }
 
@@ -162,6 +190,7 @@ struct Exercise: Codable, Identifiable, Hashable {
         if let setup, !setup.isEmpty { try c.encode(setup, forKey: .setup) }
     }
     var isCardio: Bool { Parts.of(name) == "有氧" }
+    var displayName: String { DataVocab.exercise(name) }
     var isRP: Bool { sets.contains(where: \.isRP) }   // 有一组用了 10+5，名字后面标（组内暂停）
     var best: Double { sets.map(\.weight).max() ?? 0 }
 }
@@ -195,7 +224,7 @@ struct Workout: Codable, Identifiable, Hashable {
     // 有氧不算组数
     var setCount: Int { exercises.filter { !$0.isCardio }.reduce(0) { $0 + $1.sets.count } }
     var cardioMin: Double { exercises.filter(\.isCardio).flatMap(\.sets).reduce(0) { $0 + (Double($1.min) ?? 0) } }
-    var displayTitle: String { !title.isEmpty ? title : parts.isEmpty ? "力量训练" : parts.joined(separator: " + ") }
+    var displayTitle: String { !title.isEmpty ? title : parts.isEmpty ? String(localized: "Strength Workout") : DataVocab.partsJoined(parts) }
     var volume: Double { exercises.flatMap(\.sets).reduce(0) { $0 + $1.weight * $1.reps } }
     // 某个部位的动作（动作名认不出部位时算到这次训练的第一个部位）
     func exercises(of part: String) -> [Exercise] {
@@ -233,7 +262,7 @@ struct Cycle: Codable, Hashable {
         return (k + n) % n
     }
     static func startFor(_ i: Int) -> String { Day.add(Day.today, -i) }
-    static func name(_ s: [String]) -> String { s.isEmpty ? "休息" : s.joined(separator: "+") }
+    static func name(_ s: [String]) -> String { s.isEmpty ? String(localized: "Rest Day") : DataVocab.partsJoined(s, separator: "+") }
 }
 
 // 网页版“导出备份”的文件格式
@@ -251,9 +280,9 @@ struct PlateCfg: Codable, Hashable {
     func total(_ p: [Int]) -> Double { base + Double(p.reduce(0, +)) * kg }
     var labels: [String] {
         switch pegs {
-        case 1: return ["片"]
-        case 2: return ["上", "下"]
-        case 3: return ["上", "中", "下"]
+        case 1: return [String(localized: "Plate")]
+        case 2: return [String(localized: "Top"), String(localized: "Bottom")]
+        case 3: return [String(localized: "Top"), String(localized: "Mid"), String(localized: "Bottom")]
         default: return (1...pegs).map { "\($0)" }
         }
     }

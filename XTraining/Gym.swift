@@ -311,7 +311,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     func ensureID(_ g: GymRef) async -> GymRef? {
         if !g.id.isEmpty { return g }
         guard NickFilter.isValidGymName(g.name) else { return nil }
-        let safeNick = NickFilter.isValidNickname(Store.nick) ? Store.nick : "健身人"
+        let safeNick = NickFilter.isValidNickname(Store.nick) ? Store.nick : String(localized: "Lifter")
         guard let id = await GymAPI.create(g, by: safeNick, uid: uid) else { return nil }
         var r = g; r.id = id; return r
     }
@@ -354,9 +354,10 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
             if level >= 3 && !done.isEmpty {
                 if x.isCardio {
                     let m = done.reduce(0) { $0 + (Double($1.min) ?? 0) }
-                    if m > 0 { top = "\(Int(m)) 分钟" }
+                    if m > 0 { let ms = "\(Int(m))"; top = String(localized: "\(ms) min") }
                 } else if let b = done.max(by: { $0.weight < $1.weight }) {
-                    top = b.weight > 0 ? "\(b.w)kg × \(b.r)" : "\(b.r) 次"
+                    let wDisp = WU.displayString(fromStoredKg: b.w)
+                    top = b.weight > 0 ? "\(wDisp)\(WU.s) × \(b.r)" : String(localized: "\(b.r) reps")
                 }
             }
             return TodayEx(n: x.name, plan: x.isCardio ? 1 : max(x.sets.count, done.count), done: x.isCardio ? (done.isEmpty ? 0 : 1) : done.count, top: top)
@@ -374,7 +375,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
             guard let g = await ensureID(ref) else { return }
             if lastGym?.name == g.name && (lastGym?.id ?? "").isEmpty { lastGym = g }
             let parts = (item["parts"] ?? "").split(separator: ",").map(String.init)
-            let safeNick = NickFilter.isValidNickname(Store.nick) ? Store.nick : "健身人"
+            let safeNick = NickFilter.isValidNickname(Store.nick) ? Store.nick : String(localized: "Lifter")
             guard await GymAPI.checkin(gym: g.id, uid: uid, nick: safeNick, parts: parts) else { return }
             queue = queue.filter { $0 != item }
             sent.insert(item["key"] ?? "")
@@ -397,7 +398,7 @@ extension Store {
     // 打卡用的昵称（没起名就叫“健身人”）
     static var nick: String {
         let n = UserDefaults.standard.string(forKey: "xt.nickname") ?? ""
-        return n.trimmingCharacters(in: .whitespaces).isEmpty ? "健身人" : n
+        return n.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Lifter") : n
     }
 }
 

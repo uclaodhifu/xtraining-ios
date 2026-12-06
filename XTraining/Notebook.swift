@@ -44,26 +44,26 @@ enum Tone {
     }
 }
 
-// 和上次比差多少：重量不同写 ±kg，重量一样写 ±次，都一样写“持平”
+// 和上次比差多少：重量不同写 ±kg/lb，重量一样写 ±reps，都一样写“持平”
 func deltaText(_ a: Exercise, _ b: Exercise?) -> String {
-    guard let b else { return "首次" }
+    guard let b else { return String(localized: "First") }
     let d = a.best - b.best
-    if abs(d) > 0.001 { return (d > 0 ? "+" : "−") + fmtNum(abs(d)) + WU.s }
+    if abs(d) > 0.001 { return (d > 0 ? "+" : "−") + WU.deltaText(d) + WU.s }
     let ar = a.sets.filter { $0.weight == a.best }.map(\.reps).max() ?? 0
     let br = b.sets.filter { $0.weight == b.best }.map(\.reps).max() ?? 0
     let r = ar - br
-    if abs(r) > 0.001 { return (r > 0 ? "+" : "−") + fmtNum(abs(r)) + "次" }
-    return "持平"
+    if abs(r) > 0.001 { return (r > 0 ? "+" : "−") + String(localized: "\(fmtNum(abs(r))) reps") }
+    return String(localized: "Same")
 }
 
 // 一组和上次同一组比
 func setDelta(_ cur: SetRow, _ prev: SetRow?) -> (String, Trend)? {
     guard let w = Double(cur.w), let r = SetRow.total(cur.r) else { return nil }
-    guard let p = prev, let pw = Double(p.w) else { return ("首次", .up) }
+    guard let p = prev, let pw = Double(p.w) else { return (String(localized: "First"), .up) }
     let pr = SetRow.total(p.r) ?? 0
-    if abs(w - pw) > 0.001 { return ((w > pw ? "+" : "−") + fmtNum(abs(w - pw)) + WU.s, w > pw ? .up : .down) }
-    if abs(r - pr) > 0.001 { return ((r > pr ? "+" : "−") + fmtNum(abs(r - pr)) + "次", r > pr ? .up : .down) }
-    return ("持平", .same)
+    if abs(w - pw) > 0.001 { return ((w > pw ? "+" : "−") + WU.deltaText(w - pw) + WU.s, w > pw ? .up : .down) }
+    if abs(r - pr) > 0.001 { return ((r > pr ? "+" : "−") + String(localized: "\(fmtNum(abs(r - pr))) reps"), r > pr ? .up : .down) }
+    return (String(localized: "Same"), .same)
 }
 
 struct DeltaTag: View {
@@ -71,11 +71,12 @@ struct DeltaTag: View {
     let t: Trend
     var pr = false
     var body: some View {
-        Text(pr ? "★ 新纪录" : (t == .same ? "= " + text : text))
-            .font(.system(size: 11, weight: .heavy, design: .rounded)).lineLimit(1).fixedSize()
-            .foregroundStyle(text == "首次" && !pr ? Tone.first : Tone.text(t, pr: pr))
+        let isFirst = text == String(localized: "First")
+        Text(pr ? String(localized: "★ PR") : (t == .same ? "= " + text : text))
+            .font(.system(size: 11, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+            .foregroundStyle(isFirst && !pr ? Tone.first : Tone.text(t, pr: pr))
             .padding(.horizontal, 6).padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(pr ? Tone.gold.opacity(0.25) : text == "首次" ? Tone.first.opacity(0.14) : (t == .same ? Color.primary.opacity(0.07) : Tone.fill(t))))
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(pr ? Tone.gold.opacity(0.25) : isFirst ? Tone.first.opacity(0.14) : (t == .same ? Color.primary.opacity(0.07) : Tone.fill(t))))
     }
 }
 

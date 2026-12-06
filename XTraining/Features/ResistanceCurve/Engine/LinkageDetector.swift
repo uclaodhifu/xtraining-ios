@@ -13,10 +13,10 @@ enum LinkageRole: String, Codable, Hashable {
 
     var title: String {
         switch self {
-        case .handleArm: return "手柄杆"
-        case .plateArm: return "挂片杆"
-        case .coupler: return "连杆"
-        case .other: return "其他杆"
+        case .handleArm: return String(localized: "Handle Arm")
+        case .plateArm: return String(localized: "Plate Arm")
+        case .coupler: return String(localized: "Coupler Link")
+        case .other: return String(localized: "Other Link")
         }
     }
 }
@@ -30,10 +30,10 @@ enum DetectedLinkageKind: String, Codable, Hashable {
 
     var title: String {
         switch self {
-        case .singlePivot: return "单转轴"
-        case .fourBar: return "四连杆"
-        case .complex: return "复杂连杆（六连杆等）"
-        case .unrecognized: return "未识别"
+        case .singlePivot: return String(localized: "Single Pivot")
+        case .fourBar: return String(localized: "Four-Bar Linkage")
+        case .complex: return String(localized: "Complex Linkage (6-bar, etc.)")
+        case .unrecognized: return String(localized: "Unrecognized")
         }
     }
 }
@@ -171,9 +171,9 @@ enum LinkageDetectionError: Error, LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .cameraTooShaky: return "手机晃得太厉害，放稳再录"
-        case .tooFewMovingPoints: return "这段视频没认出来，试试正侧面、手机放稳再录，或者点一下挂片"
-        case .cannotReadVideo: return "视频读不出来，换一段试试"
+        case .cameraTooShaky: return String(localized: "Phone moved too much. Keep it steady and record again.")
+        case .tooFewMovingPoints: return String(localized: "Couldn't recognize this video. Try filming steadily from a pure side angle, or tap the plate manually.")
+        case .cannotReadVideo: return String(localized: "Unable to read this video. Try another clip.")
         }
     }
 }
@@ -181,9 +181,15 @@ enum LinkageDetectionError: Error, LocalizedError, Equatable {
 /// 纯函数 + Vision 流水线：开始/结束大位移有限转动 RANSAC + 单应去晃 + 录屏裁剪遮罩 + 种子约束
 enum LinkageDetector {
 
-    static let defaultUnrecognizedMessage = "这段视频没认出来，试试正侧面、手机放稳再录，或者点一下挂片"
-    static let shakyWarningMessage = "手机有点晃，放稳再录会更准"
-    static let screenRecordingWarningMessage = "这是录屏，最好直接用原视频，会更准"
+    static var defaultUnrecognizedMessage: String {
+        String(localized: "Couldn't recognize this video. Try filming steadily from a pure side angle, or tap the plate manually.")
+    }
+    static var shakyWarningMessage: String {
+        String(localized: "Camera was a bit shaky. Holding the phone steady gives more accurate results.")
+    }
+    static var screenRecordingWarningMessage: String {
+        String(localized: "This looks like a screen recording. Using the original video gives more accurate results.")
+    }
 
     // MARK: - 1. 瞬时 2D 旋转求解（保留供兼容与单测）
 

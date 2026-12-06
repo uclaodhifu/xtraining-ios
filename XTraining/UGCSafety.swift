@@ -5,10 +5,14 @@ import SafariServices
 
 enum LegalLinks {
     static var privacyURL: URL {
-        URL(string: "https://xtraining-events.vercel.app/privacy.html")!
+        URL(string: AppLang.isChinese
+            ? "https://xtraining-events.vercel.app/privacy-zh.html"
+            : "https://xtraining-events.vercel.app/privacy.html")!
     }
     static var supportURL: URL {
-        URL(string: "https://xtraining-events.vercel.app/support.html")!
+        URL(string: AppLang.isChinese
+            ? "https://xtraining-events.vercel.app/support-zh.html"
+            : "https://xtraining-events.vercel.app/support.html")!
     }
 }
 
@@ -114,20 +118,20 @@ struct CommunityGuidelinesSheet: View {
                         .frame(width: 52, height: 52)
                         .background(Circle().fill(Brand.pink.opacity(0.14)))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("社区规则").font(.title2.bold())
-                        Text("打卡地球公开内容说明").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Community Guidelines").font(.title2.bold())
+                        Text("Public content on Gym Globe").font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.top, 8)
 
-                Text("打卡地球上的昵称、照片和健身房信息对所有人可见。禁止色情、暴力、骚扰、广告、侵犯他人肖像或版权的内容。违规内容会被删除，账号会被停用。你可以随时举报或屏蔽其他用户。")
+                Text("Your nickname, photos, and gym details on Gym Globe are visible to everyone. Explicit, violent, harassing, spam, or copyright-infringing content is not allowed. Violating content will be removed and accounts suspended. You can report or block any user at any time.")
                     .font(.body)
                     .foregroundStyle(.primary)
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Button { showPrivacy = true } label: {
-                    Label("查看隐私政策", systemImage: "hand.raised.fill")
+                    Label("View Privacy Policy", systemImage: "hand.raised.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Brand.pink)
                 }
@@ -142,7 +146,7 @@ struct CommunityGuidelinesSheet: View {
                         dismiss()
                         onAgree()
                     } label: {
-                        Text("同意并继续")
+                        Text("Agree & Continue")
                             .font(.headline)
                             .foregroundStyle(Brand.ink)
                             .frame(maxWidth: .infinity)
@@ -155,7 +159,7 @@ struct CommunityGuidelinesSheet: View {
                         dismiss()
                         onCancel()
                     } label: {
-                        Text("取消")
+                        Text("Cancel")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity)
@@ -166,7 +170,7 @@ struct CommunityGuidelinesSheet: View {
             }
             .padding(20)
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            .navigationTitle("社区规则")
+            .navigationTitle("Community Guidelines")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showPrivacy) { SafariSheet(url: LegalLinks.privacyURL) }
         }
@@ -184,12 +188,21 @@ struct UGCReportTarget: Identifiable, Equatable {
 }
 
 enum ReportReason: String, CaseIterable, Identifiable {
-    case porn = "色情低俗"
-    case harassment = "骚扰辱骂"
-    case spam = "广告"
-    case copyright = "侵权"
-    case other = "其他"
+    case porn = "Sexual or Explicit"
+    case harassment = "Harassment or Abuse"
+    case spam = "Spam or Ads"
+    case copyright = "Copyright or Portrait Violation"
+    case other = "Other"
     var id: String { rawValue }
+    var localizedTitle: String {
+        switch self {
+        case .porn: return String(localized: "Sexual or Explicit")
+        case .harassment: return String(localized: "Harassment or Abuse")
+        case .spam: return String(localized: "Spam or Ads")
+        case .copyright: return String(localized: "Copyright or Portrait Violation")
+        case .other: return String(localized: "Other")
+        }
+    }
 }
 
 struct ReportSheet: View {
@@ -203,17 +216,17 @@ struct ReportSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("举报对象") {
+                Section("Reporting") {
                     Text(target.label).font(.subheadline).foregroundStyle(.secondary)
                 }
-                Section("请选择举报原因") {
+                Section("Reason") {
                     ForEach(ReportReason.allCases) { r in
                         Button {
                             Haptic.tap()
                             selected = r
                         } label: {
                             HStack {
-                                Text(r.rawValue).foregroundStyle(.primary)
+                                Text(r.localizedTitle).foregroundStyle(.primary)
                                 Spacer()
                                 Image(systemName: selected == r ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(selected == r ? Brand.pink : Color(.tertiaryLabel))
@@ -225,7 +238,7 @@ struct ReportSheet: View {
                 }
                 if failed {
                     Section {
-                        Text("提交失败，请检查网络后再试一次。").font(.footnote).foregroundStyle(.red)
+                        Text("Submission failed. Please check your connection and try again.").font(.footnote).foregroundStyle(.red)
                     }
                 }
                 Section {
@@ -234,17 +247,17 @@ struct ReportSheet: View {
                     } label: {
                         HStack {
                             Spacer()
-                            if sending { ProgressView() } else { Text("提交举报").bold() }
+                            if sending { ProgressView() } else { Text("Submit Report").bold() }
                             Spacer()
                         }
                     }
                     .disabled(sending)
                 }
             }
-            .navigationTitle("举报")
+            .navigationTitle("Report")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])
@@ -257,7 +270,7 @@ struct ReportSheet: View {
         if ok {
             Haptic.success()
             dismiss()
-            onSubmitted("已收到，我们会在 24 小时内处理")
+            onSubmitted(String(localized: "Report received. We will review it within 24 hours."))
         } else {
             failed = true
         }
@@ -271,14 +284,14 @@ struct BlockedUsersView: View {
 
     private var rows: [(uid: String, nick: String)] {
         gs.blockedUIDs.sorted().map { uid in
-            (uid, gs.blockedNames[uid] ?? "已屏蔽用户")
+            (uid, gs.blockedNames[uid] ?? String(localized: "Blocked User"))
         }
     }
 
     var body: some View {
         List {
             if rows.isEmpty {
-                Text("没有已屏蔽的用户")
+                Text("No blocked users")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -292,7 +305,7 @@ struct BlockedUsersView: View {
                             Text(String(row.uid.prefix(12))).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("解除屏蔽") {
+                        Button("Unblock") {
                             Haptic.tap()
                             gs.unblockUser(row.uid)
                         }
@@ -302,7 +315,7 @@ struct BlockedUsersView: View {
                 }
             }
         }
-        .navigationTitle("已屏蔽的用户")
+        .navigationTitle("Blocked Users")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -319,10 +332,10 @@ struct PrivacyDataSection: View {
     @State private var alertMsg: String? = nil
 
     var body: some View {
-        MeGroup(header: "隐私与数据", footer: "健康数据仅用于本机展示，不会同步到 iCloud，也不会上传到服务器。") {
+        MeGroup(header: String(localized: "Privacy & Data"), footer: String(localized: "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server.")) {
             Button { safariURL = LegalLinks.privacyURL } label: {
                 HStack {
-                    Label("隐私政策", systemImage: "hand.raised.fill").foregroundStyle(.primary)
+                    Label("Privacy Policy", systemImage: "hand.raised.fill").foregroundStyle(.primary)
                     Spacer()
                     Image(systemName: "arrow.up.right").font(.footnote.bold()).foregroundStyle(Color(.tertiaryLabel))
                 }
@@ -332,7 +345,7 @@ struct PrivacyDataSection: View {
             MeDivider()
             Button { safariURL = LegalLinks.supportURL } label: {
                 HStack {
-                    Label("技术支持", systemImage: "questionmark.circle").foregroundStyle(.primary)
+                    Label("Support", systemImage: "questionmark.circle").foregroundStyle(.primary)
                     Spacer()
                     Image(systemName: "arrow.up.right").font(.footnote.bold()).foregroundStyle(Color(.tertiaryLabel))
                 }
@@ -342,7 +355,7 @@ struct PrivacyDataSection: View {
             MeDivider()
             MeNav { BlockedUsersView() } label: {
                 HStack {
-                    Label("已屏蔽的用户", systemImage: "person.slash")
+                    Label("Blocked Users", systemImage: "person.slash")
                     Spacer()
                     if !gs.blockedUIDs.isEmpty {
                         Text("\(gs.blockedUIDs.count)").foregroundStyle(.secondary)
@@ -352,7 +365,7 @@ struct PrivacyDataSection: View {
             MeDivider()
             Button(role: .destructive) { confirmDeleteGlobe = true } label: {
                 HStack {
-                    Label("删除我在打卡地球上的数据", systemImage: "globe.badge.chevron.backward")
+                    Label("Delete My Gym Globe Data", systemImage: "globe.badge.chevron.backward")
                         .foregroundStyle(.red)
                     Spacer()
                     if busy { ProgressView() }
@@ -364,7 +377,7 @@ struct PrivacyDataSection: View {
             .meRow()
             MeDivider()
             Button(role: .destructive) { confirmEraseLocal = true } label: {
-                Label("清空本机所有数据", systemImage: "trash.fill")
+                Label("Erase All Data on This Device", systemImage: "trash.fill")
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -374,20 +387,20 @@ struct PrivacyDataSection: View {
         .sheet(item: Binding(get: { safariURL.map { IdentURL(url: $0) } }, set: { if $0 == nil { safariURL = nil } })) { item in
             SafariSheet(url: item.url)
         }
-        .alert("删除我在打卡地球上的数据？", isPresented: $confirmDeleteGlobe) {
-            Button("删除", role: .destructive) { Task { await deleteGlobeData() } }
-            Button("取消", role: .cancel) {}
+        .alert("Delete My Gym Globe Data?", isPresented: $confirmDeleteGlobe) {
+            Button("Delete", role: .destructive) { Task { await deleteGlobeData() } }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("服务器会删除你的昵称、头像、打卡记录和上传的照片（含待审核），之后地球和健身房页上将不再显示你。本机训练记录不受影响。")
+            Text("This removes your nickname, avatar, check-ins, and uploaded photos (including pending ones) from Gym Globe servers. Your local workout logs are not affected.")
         }
-        .alert("清空本机所有数据？", isPresented: $confirmEraseLocal) {
-            Button("清空", role: .destructive) { eraseAllLocal() }
-            Button("取消", role: .cancel) {}
+        .alert("Erase All Data on This Device?", isPresented: $confirmEraseLocal) {
+            Button("Erase", role: .destructive) { eraseAllLocal() }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("会清空这台手机上的所有训练记录、体重、饮食、头像、设置，以及 iCloud 中的同步数据，且无法撤销。")
+            Text("This permanently deletes all workouts, body weight, meals, avatar, settings, and iCloud synced data. This action cannot be undone.")
         }
         .alert(alertMsg ?? "", isPresented: Binding(get: { alertMsg != nil }, set: { if !$0 { alertMsg = nil } })) {
-            Button("好") { alertMsg = nil }
+            Button("OK") { alertMsg = nil }
         }
     }
 
@@ -398,10 +411,10 @@ struct PrivacyDataSection: View {
         if ok {
             gs.resetIdentityAfterDelete()
             Haptic.success()
-            alertMsg = "已删除你在打卡地球上的数据"
+            alertMsg = String(localized: "Your Gym Globe data has been deleted.")
             await gs.refresh()
         } else {
-            alertMsg = "删除失败，请检查网络后再试一次"
+            alertMsg = String(localized: "Deletion failed. Please check your connection and try again.")
         }
     }
 
@@ -409,7 +422,7 @@ struct PrivacyDataSection: View {
         store.eraseAllLocalData()
         gs.resetIdentityAfterDelete()
         Haptic.success()
-        alertMsg = "已清空本机所有数据"
+        alertMsg = String(localized: "All data on this device has been erased.")
     }
 }
 

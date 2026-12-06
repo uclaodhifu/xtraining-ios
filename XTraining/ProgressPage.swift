@@ -16,8 +16,8 @@ struct ProgressPage: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("部位", selection: $part.animation(.snappy)) {
-                    ForEach(Parts.strength, id: \.self) { Text($0).tag($0) }
+                Picker("Muscle Group", selection: $part.animation(.snappy)) {
+                    ForEach(Parts.strength, id: \.self) { Text(Parts.display($0)).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 16).padding(.bottom, 8)
@@ -37,7 +37,7 @@ struct ProgressPage: View {
                 }
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("进步")
+            .navigationTitle("Progress")
         }
     }
 }
@@ -60,8 +60,8 @@ struct PartProgress: View {
                 if ss.isEmpty {
                     VStack(spacing: 8) {
                         Text("📈").font(.system(size: 44))
-                        Text("还没练过\(part)").font(.headline)
-                        Text("记几次训练，这里就会出现进步分析").font(.subheadline).foregroundStyle(.secondary)
+                        Text("No \(Parts.display(part)) workouts yet").font(.headline)
+                        Text("Log a few workouts to see your progress analysis here").font(.subheadline).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 50).card()
                     MuscleMapCard()
@@ -111,18 +111,19 @@ struct PartProgress: View {
                     HStack {
                         Text("\(Day.label(w.date)) · \(Day.ago(w.date))").font(.headline)
                         Spacer()
-                        Button("修改") { editing = w }.font(.subheadline)
+                        Button("Edit") { editing = w }.font(.subheadline)
                     }
                     ForEach(w.exercises(of: part)) { x in
                         HStack(alignment: .firstTextBaseline) {
-                            Text(x.name).font(.subheadline)
+                            Text(x.displayName).font(.subheadline)
                             Spacer()
                             Text(setsText(x)).font(.caption.bold()).foregroundStyle(Parts.color(part)).lineLimit(1)
                         }
                     }
                     let others = w.exercises.filter { (Parts.of($0.name) ?? w.parts.first ?? "") != part }
                     if !others.isEmpty {
-                        Text("同一天还练了：" + others.map(\.name).joined(separator: "、")).font(.caption).foregroundStyle(.secondary)
+                        let sep = AppLang.isChinese ? "、" : ", "
+                        Text("Also trained: \(others.map(\.displayName).joined(separator: sep))").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .card()
@@ -148,9 +149,9 @@ struct PartProgress: View {
         let sets = m.reduce(0) { $0 + $1.exercises(of: part).reduce(0) { $0 + $1.sets.count } }
         let last = ss.last.map { Day.ago($0.date) } ?? "—"
         return HStack {
-            StatTile(value: "\(m.count)", label: "本月次数")
-            StatTile(value: "\(sets)", label: "本月组数")
-            StatTile(value: last, label: "上次")
+            StatTile(value: "\(m.count)", label: String(localized: "Monthly Sessions"))
+            StatTile(value: "\(sets)", label: String(localized: "Monthly Sets"))
+            StatTile(value: last, label: String(localized: "Last"))
         }
         .card()
     }
@@ -176,7 +177,7 @@ struct PartProgress: View {
     // 每个动作：第一次 → 最近一次的最佳重量
     private func exerciseList(_ sessions: [Workout], _ names: [String]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("每个动作的进步").font(.title3.bold())
+            Text("Exercise Progress").font(.title3.bold())
             ForEach(showAll ? names : Array(names.prefix(3)), id: \.self) { n in
                 let hist = sessions.compactMap { w in w.exercises(of: part).first { $0.name == n }.map { (w.date, $0.best) } }.filter { $0.1 > 0 }
                 if let first = hist.first, let last = hist.last {
@@ -184,11 +185,11 @@ struct PartProgress: View {
                     let pr = hist.map { $0.1 }.max() ?? 0
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(n).font(.subheadline.bold())
-                            Text("\(hist.count) 次 · 最佳 \(fmtNum(pr))\(WU.s)").font(.caption).foregroundStyle(.secondary)
+                            Text(DataVocab.exercise(n)).font(.subheadline.bold())
+                            Text("\(hist.count) sessions · Best \(WU.displayText(pr))\(WU.s)").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text("\(fmtNum(first.1)) → \(fmtNum(last.1))\(WU.s)").font(.caption).monospacedDigit()
+                        Text("\(WU.displayText(first.1)) → \(WU.displayText(last.1))\(WU.s)").font(.caption).monospacedDigit()
                         Text(pct >= 0 ? "+\(Int(pct.rounded()))%" : "\(Int(pct.rounded()))%")
                             .font(.caption.bold())
                             .foregroundStyle(pct > 0 ? Color.green : pct < 0 ? Color.orange : Color.secondary)
@@ -202,7 +203,7 @@ struct PartProgress: View {
                     withAnimation(.snappy) { showAll.toggle() }
                 } label: {
                     HStack {
-                        Text(showAll ? "收起" : "查看全部 \(names.count) 个动作")
+                        Text(showAll ? String(localized: "Show Less") : String(localized: "View All \(names.count) Exercises"))
                         Spacer()
                         Image(systemName: "chevron.right").rotationEffect(.degrees(showAll ? 90 : 0))
                     }
@@ -217,18 +218,19 @@ struct PartProgress: View {
 }
 
 func weekdayCN(_ d: String) -> String {
-    ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][Calendar.current.component(.weekday, from: Day.date(d)) - 1]
+    Day.weekday(d)
 }
 func slashDate(_ d: String) -> String {
-    let p = d.split(separator: "-"); return p.count == 3 ? "\(Int(p[1]) ?? 0)/\(Int(p[2]) ?? 0)" : d
+    Day.shortDate(d)
 }
 func monthCN(_ d: String) -> String {
-    let p = d.split(separator: "-"); return p.count == 3 ? "\(Int(p[1]) ?? 0)月" : ""
+    guard let date = Day.fmt.date(from: d) else { return "" }
+    return date.formatted(.dateTime.month(.abbreviated))
 }
 
 func monthLabel(_ ym: String) -> String {
-    let p = ym.split(separator: "-")
-    return p.count == 2 ? "\(Int(p[1]) ?? 0)月" : ym
+    guard let date = Day.fmt.date(from: ym + "-01") else { return ym }
+    return date.formatted(.dateTime.month(.abbreviated))
 }
 
 // 目标重量图：给动作自己定一个目标重量，每次训练的最重一组都跟它比
@@ -263,35 +265,36 @@ struct LiftChart: View {
         let shown = Array(pts.suffix(8))
         let target = targets[ex]
         let accent = Color(hex: 0x0a84ff), good = Color(hex: 0x2f9e44)
-        let hit = target.map { t in shown.filter { $0.best >= t }.count } ?? 0
+        let hit = target.map { t in shown.filter { WU.display($0.best) >= WU.display(t) }.count } ?? 0
         let bestEver = pts.map(\.best).max() ?? 0
+        let exDisplay = DataVocab.exercise(ex)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("目标重量").font(.title3.bold())
+                Text("Target Weight").font(.title3.bold())
                 Spacer()
                 Menu {
-                    ForEach(options, id: \.self) { n in Button(n) { set(n) } }
-                    if index > 0 { Divider(); Button("删掉这张图", role: .destructive) { remove() } }
+                    ForEach(options, id: \.self) { n in Button(DataVocab.exercise(n)) { set(n) } }
+                    if index > 0 { Divider(); Button("Remove Chart", role: .destructive) { remove() } }
                 } label: {
-                    HStack(spacing: 4) { Text(ex.isEmpty ? "选动作" : ex); Image(systemName: "chevron.down") }.font(.subheadline.bold())
+                    HStack(spacing: 4) { Text(ex.isEmpty ? String(localized: "Select Exercise") : exDisplay); Image(systemName: "chevron.down") }.font(.subheadline.bold())
                 }
             }
             if let latest = shown.last {
                 let cur = sel.flatMap { $0 < shown.count ? shown[$0] : nil } ?? latest
-                Text(verdict(cur.best, target, sel == nil ? "最近一次" : slashDate(cur.date))).font(.subheadline.bold())
+                Text(verdict(cur.best, target, sel == nil ? String(localized: "Latest") : slashDate(cur.date))).font(.subheadline.bold())
                 Divider()
                 HStack(alignment: .top, spacing: 28) {
-                    Button { input = target.map(fmtNum) ?? ""; editing = true } label: {
+                    Button { input = target.map { WU.displayText($0) } ?? ""; editing = true } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            HStack(spacing: 3) { Text("目标").font(.caption); Image(systemName: "pencil").font(.caption2) }.foregroundStyle(.orange)
-                            if let target { kg(target).foregroundStyle(.orange) } else { Text("点这里设").font(.title3.bold()).foregroundStyle(.orange).padding(.vertical, 4) }
+                            HStack(spacing: 3) { Text("Target").font(.caption); Image(systemName: "pencil").font(.caption2) }.foregroundStyle(.orange)
+                            if let target { kg(target).foregroundStyle(.orange) } else { Text("Tap to Set").font(.title3.bold()).foregroundStyle(.orange).padding(.vertical, 4) }
                         }
                     }
                     .buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(sel != nil ? slashDate(cur.date) : (latest.date == Day.today ? "今天" : "最近一次")).font(.caption).foregroundStyle(accent)
-                        kg(cur.best).foregroundStyle(target.map { cur.best >= $0 } == true ? good : accent)
+                        Text(sel != nil ? slashDate(cur.date) : (latest.date == Day.today ? String(localized: "Today") : String(localized: "Latest"))).font(.caption).foregroundStyle(accent)
+                        kg(cur.best).foregroundStyle(target.map { WU.display(cur.best) >= WU.display($0) } == true ? good : accent)
                     }
                     Spacer()
                 }
@@ -299,20 +302,22 @@ struct LiftChart: View {
                 let hi = sel ?? (shown.count - 1)
                 Chart {
                     ForEach(Array(shown.enumerated()), id: \.offset) { i, p in
-                        let ok = target.map { p.best >= $0 } == true
+                        let ok = target.map { WU.display(p.best) >= WU.display($0) } == true
                         let base = ok ? good : accent
-                        BarMark(x: .value("次", "\(i + pad)"), y: .value("最重", p.best), width: .ratio(0.45))
+                        let disp = WU.display(p.best)
+                        BarMark(x: .value("Session", "\(i + pad)"), y: .value("Heaviest", disp), width: .ratio(0.45))
                             .foregroundStyle(i == hi ? base : base.opacity(sel == nil ? 0.5 : 0.25))
                             .cornerRadius(6)
                             .annotation(position: .top) {
-                                Text(fmtNum(p.best)).font(.caption2.weight(i == hi ? .bold : .regular)).foregroundStyle(i == hi ? base : .secondary)
+                                Text(WU.displayText(p.best)).font(.caption2.weight(i == hi ? .bold : .regular)).foregroundStyle(i == hi ? base : .secondary)
                             }
                     }
                     if let target {
-                        RuleMark(y: .value("目标", target))
+                        let dispTarget = WU.display(target)
+                        RuleMark(y: .value("Target", dispTarget))
                             .foregroundStyle(Color.orange)
                             .lineStyle(StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                            .annotation(position: .top, alignment: .leading) { Text("目标 \(fmtNum(target))").font(.caption2.bold()).foregroundStyle(.orange) }
+                            .annotation(position: .top, alignment: .leading) { Text("Target \(WU.displayText(target))").font(.caption2.bold()).foregroundStyle(.orange) }
                     }
                 }
                 .chartXScale(domain: (0..<8).map { "\($0)" })
@@ -326,7 +331,7 @@ struct LiftChart: View {
                     }
                 }
                 .chartYAxis(.hidden)
-                .chartYScale(domain: 0...(max(bestEver, target ?? 0) * 1.15 + 1))
+                .chartYScale(domain: 0...(max(WU.display(bestEver), target.map { WU.display($0) } ?? 0) * 1.15 + 1))
                 .chartOverlay { proxy in
                     GeometryReader { g in
                         Rectangle().fill(.clear).contentShape(Rectangle())
@@ -343,33 +348,41 @@ struct LiftChart: View {
                 .frame(height: 190)
                 Divider()
                 HStack {
-                    StatTile(value: target == nil ? "—" : "\(hit)/\(shown.count)", label: "最近达标")
-                    StatTile(value: fmtNum(bestEver) + WU.s, label: "最好一次")
-                    StatTile(value: target.map { t in latest.best >= t ? "已达标" : "差" + fmtNum(t - latest.best) + WU.s } ?? "—", label: "离目标")
+                    StatTile(value: target == nil ? "—" : "\(hit)/\(shown.count)", label: String(localized: "Hit Rate"))
+                    StatTile(value: WU.displayText(bestEver) + WU.s, label: String(localized: "Best Ever"))
+                    StatTile(value: target.map { t in
+                        let gap = WU.display(t) - WU.display(latest.best)
+                        return gap <= 0 ? String(localized: "Reached") : String(localized: "\(fmtNum(gap))\(WU.s) to go")
+                    } ?? "—", label: String(localized: "To Target"))
                 }
             } else {
-                Text("还没有“\(ex)”的重量记录").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 20)
+                Text("No weight records for \"\(exDisplay)\" yet").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 20)
             }
         }
         .card()
-        .alert("\(ex) 的目标重量", isPresented: $editing) {
-            TextField("比如 60", text: $input).keyboardType(.decimalPad)
-            Button("保存") { if let v = Double(input.replacingOccurrences(of: ",", with: ".")), v > 0 { setTarget(v) } }
-            if target != nil { Button("清除目标", role: .destructive) { setTarget(nil) } }
-            Button("取消", role: .cancel) {}
-        } message: { Text("每次训练的最重一组都会跟这个重量比") }
+        .alert(String(localized: "Target Weight for \(exDisplay)"), isPresented: $editing) {
+            TextField(WU.lb ? String(localized: "e.g. 135") : String(localized: "e.g. 60"), text: $input).keyboardType(.decimalPad)
+            Button("Save") { if let v = Double(input.replacingOccurrences(of: ",", with: ".")), v > 0 { setTarget((WU.toKg(v) * 100).rounded() / 100) } }
+            if target != nil { Button("Clear Target", role: .destructive) { setTarget(nil) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Your heaviest set each session is compared against this weight.") }
     }
 
     private func kg(_ v: Double) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 1) {
-            Text(fmtNum(v)).font(.system(size: 30, weight: .bold, design: .rounded))
+            Text(WU.displayText(v)).font(.system(size: 30, weight: .bold, design: .rounded))
             Text(WU.s).font(.subheadline.bold())
         }
     }
     private func verdict(_ v: Double, _ target: Double?, _ who: String) -> String {
-        guard let target else { return "\(who) \(fmtNum(v))\(WU.s) · 设个目标重量，每次都跟它比" }
-        if v >= target { return v > target ? "\(who)超过目标 \(fmtNum(v - target))\(WU.s)，可以加目标了 💪" : "\(who)刚好达到目标 ✓" }
-        return "\(who)离目标还差 \(fmtNum(target - v))\(WU.s)"
+        guard let target else { return String(localized: "\(who) \(WU.displayText(v))\(WU.s) · Set a target weight to track every session") }
+        let dv = WU.display(v), dt = WU.display(target)
+        if dv >= dt {
+            return dv > dt
+                ? String(localized: "\(who) beat target by \(fmtNum(dv - dt))\(WU.s) — time to raise it 💪")
+                : String(localized: "\(who) hit target ✓")
+        }
+        return String(localized: "\(who) is \(fmtNum(dt - dv))\(WU.s) shy of target")
     }
     private func current() -> [String] {
         if let c = store.liftCharts[part], !c.isEmpty { return c }
@@ -392,11 +405,11 @@ struct SetsChart: View {
     var body: some View {
         let blue = Color(hex: 0x0a84ff)
         VStack(alignment: .leading, spacing: 8) {
-            Text("平均组数").font(.title3.bold())
-            Text("每次练\(part)平均几组，按月").font(.caption).foregroundStyle(.secondary)
+            Text("Average Sets").font(.title3.bold())
+            Text("Avg sets per \(Parts.display(part)) session by month").font(.caption).foregroundStyle(.secondary)
             Chart(rows) { r in
                 let on = r.id == (sel ?? rows.last?.id)
-                BarMark(x: .value("月", monthLabel(r.id)), y: .value("组", r.v), width: .ratio(0.45))
+                BarMark(x: .value("Month", monthLabel(r.id)), y: .value("Sets", r.v), width: .ratio(0.45))
                     .foregroundStyle(on ? blue : (sel == nil ? blue.opacity(0.45) : Color.gray.opacity(0.35)))
                     .cornerRadius(6)
                     .annotation(position: .top) {

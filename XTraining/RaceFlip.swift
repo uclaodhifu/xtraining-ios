@@ -26,28 +26,28 @@ struct RaceFlipCard: View {
                     .foregroundStyle(Color(hex: 0xff5b5b))
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0xe03131).opacity(0.18)))
-                Text(e.level + (followed ? " · 已追" : "")).font(.caption).foregroundStyle(.white.opacity(0.6))
+                Text(e.displayLevel + (followed ? " · " + String(localized: "Following") : "")).font(.caption).foregroundStyle(.white.opacity(0.6))
                 Spacer()
                 if live { LivePill() } else if ended { EndedPill() }
             }
-            Text(e.name).font(.system(size: compact ? 16 : 19, weight: .heavy)).foregroundStyle(ended ? Color(hex: 0x8e8e93) : .white)
+            Text(e.displayName).font(.system(size: compact ? 16 : 19, weight: .heavy)).foregroundStyle(ended ? Color(hex: 0x8e8e93) : .white)
                 .lineLimit(2).padding(.top, 8)
             Text(dateLine).font(.footnote).foregroundStyle(.white.opacity(ended ? 0.45 : 0.7)).padding(.top, 4)
-            if let dv = e.divs { Text(dv).font(.footnote).foregroundStyle(.white.opacity(ended ? 0.45 : 0.85)).lineLimit(1).padding(.top, 4) }
+            if !e.displayDivs.isEmpty { Text(e.displayDivs).font(.footnote).foregroundStyle(.white.opacity(ended ? 0.45 : 0.85)).lineLimit(1).padding(.top, 4) }
             if !ended { Text(e.timeText).font(.caption).foregroundStyle(.white.opacity(0.5)).padding(.top, 3) }
 
             if live {
                 VStack(spacing: 8) {
                     HStack(spacing: 10) {
                         LiveDot(size: 14)
-                        Text("正在直播").font(.system(size: compact ? 24 : 30, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                        Text("Live Now").font(.system(size: compact ? 24 : 30, weight: .heavy, design: .rounded)).foregroundStyle(.white)
                     }
                     if let note = e.liveNote { Text(note).font(.footnote).foregroundStyle(Color(hex: 0xff8a80)).lineLimit(1) }
                 }
                 .frame(maxWidth: .infinity).padding(.top, 16).padding(.bottom, 4)
                 if let u = e.liveURL, let url = URL(string: u) {
                     Button { Haptic.tap(.medium); openURL(url) } label: {
-                        Label("进入直播间", systemImage: "play.fill").font(.system(size: 16, weight: .heavy))
+                        Label("Watch Live", systemImage: "play.fill").font(.system(size: 16, weight: .heavy))
                             .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 46)
                             .background(Capsule().fill(Color(hex: 0xff3b30)))
                     }
@@ -55,24 +55,24 @@ struct RaceFlipCard: View {
                 }
             } else if ended {
                 VStack(spacing: 6) {
-                    Label("比赛已结束", systemImage: "flag.checkered").font(.system(size: compact ? 22 : 28, weight: .heavy, design: .rounded))
+                    Label("Event Ended", systemImage: "flag.checkered").font(.system(size: compact ? 22 : 28, weight: .heavy, design: .rounded))
                         .foregroundStyle(Color(hex: 0x8e8e93))
                     if let note = e.liveNote {
                         Text(note).font(.caption).foregroundStyle(Color(hex: 0x8e8e93))
                     } else if !e.isPast {
-                        Text("明天会移到「已结束」").font(.caption).foregroundStyle(Color(hex: 0x636366))
+                        Text("Moves to Past tomorrow").font(.caption).foregroundStyle(Color(hex: 0x636366))
                     }
                 }
                 .frame(maxWidth: .infinity).padding(.top, 16).padding(.bottom, 4)
             } else if n == 0 {
-                Text(e.isPast ? "已结束" : "今天开赛")
+                Text(e.isPast ? String(localized: "Ended") : String(localized: "Starts Today"))
                     .font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).padding(.vertical, 18)
             } else {
                 HStack(spacing: compact ? 10 : 14) {
-                    FlipDigits(value: m, label: "月", small: compact)
-                    FlipDigits(value: w, label: "周", small: compact)
-                    FlipDigits(value: d, label: "天", small: compact)
+                    FlipDigits(value: m, label: String(localized: "MO"), small: compact)
+                    FlipDigits(value: w, label: String(localized: "WK"), small: compact)
+                    FlipDigits(value: d, label: String(localized: "DAY"), small: compact)
                 }
                 .padding(.horizontal, compact ? 30 : 14).padding(.top, compact ? 10 : 14)
             }
@@ -81,21 +81,25 @@ struct RaceFlipCard: View {
             HStack(spacing: 0) {
                 if ended {
                     if let u = e.replayURL, let url = URL(string: u) {
-                        action("看回放", "play.fill") { openURL(url) }
+                        action(String(localized: "Replay"), "play.fill") { openURL(url) }
                     }
                     if let u = e.pageURL, let url = URL(string: u) {
-                        action("赛事主页", "link") { openURL(url) }
+                        action(String(localized: "Official Site"), "link") { openURL(url) }
                     }
                 } else {
-                    action(followed ? "已追" : "追赛", followed ? "bell.fill" : "bell", on: followed) {
+                    action(followed ? String(localized: "Following") : String(localized: "Follow"), followed ? "bell.fill" : "bell", on: followed) {
                         store.toggleFollow(e); Haptic.tap(.medium)
                     }
-                    action("加日历", "calendar.badge.plus") { addCal = true }
+                    action(String(localized: "Calendar"), "calendar.badge.plus") { addCal = true }
                     if let u = e.pageURL, let url = URL(string: u) {
-                        action("赛事主页", "link") { openURL(url) }
+                        action(String(localized: "Official Site"), "link") { openURL(url) }
                     }
-                    if !e.isWorld && !live {
-                        action("抖音观看", "play.rectangle.fill") { douyin() }
+                    if AppLang.isChinese {
+                        if !e.isWorld && !live {
+                            action("抖音观看", "play.rectangle.fill") { douyin() }
+                        }
+                    } else if !live, let yt = Race.youtubeSearchURL(for: e) {
+                        action("YouTube", "play.rectangle.fill") { openURL(yt) }
                     }
                 }
             }
@@ -120,10 +124,12 @@ struct RaceFlipCard: View {
     }
 
     private var dateLine: String {
-        func md(_ s: String) -> String { let p = s.split(separator: "-"); return p.count == 3 ? "\(p[1]).\(p[2])" : s }
-        var s = e.date.map(md) ?? "日期待公布"
-        if let end = e.end, end != e.date { s += " – " + md(end) }
-        let place = [e.country, e.city].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        var s = e.date.map { Day.label($0) } ?? String(localized: "Date TBD")
+        if let end = e.end, end != e.date { s += " – " + Day.label(end) }
+        var loc: [String] = []
+        if !e.displayCountry.isEmpty { loc.append(e.displayCountry) }
+        if !e.displayCity.isEmpty && e.displayCity != e.displayCountry { loc.append(e.displayCity) }
+        let place = loc.joined(separator: " · ")
         return place.isEmpty ? s : s + " · " + place
     }
 
@@ -185,16 +191,17 @@ struct RaceMiniRow: View {
             Group {
                 if live {
                     VStack(spacing: 1) {
-                        Text("LIVE").font(.system(size: 15, weight: .black, design: .rounded))
-                        Text("直播中").font(.system(size: 9, weight: .heavy))
+                        Text(verbatim: "LIVE").font(.system(size: 15, weight: .black, design: .rounded))
+                        Text("Live").font(.system(size: 9, weight: .heavy))
                     }
                     .foregroundStyle(.white)
                     .frame(width: 52, height: 48)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: 0xff3b30)))
                 } else {
                     VStack(spacing: 0) {
-                        Text(ended ? "已结束" : e.date == nil ? "—" : n <= 0 ? "今天" : "\(n)")
-                            .font(.system(size: ended || n <= 0 ? 15 : 20, weight: .black, design: .rounded)).monospacedDigit()
+                        Text(ended ? String(localized: "Ended") : e.date == nil ? "—" : n <= 0 ? String(localized: "Today") : "\(n)")
+                            .font(.system(size: ended || n <= 0 ? 13 : 20, weight: .black, design: .rounded)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(ended ? Color.secondary : Color.primary)
                         Text(ended ? "ENDED" : n <= 0 ? "TODAY" : "DAYS").font(.system(size: 9, weight: .heavy)).tracking(1.5).foregroundStyle(.secondary)
                     }
@@ -204,19 +211,19 @@ struct RaceMiniRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text(e.name).font(.subheadline.bold()).lineLimit(1).foregroundStyle(ended ? Color.secondary : Color.primary)
+                    Text(e.displayName).font(.subheadline.bold()).lineLimit(1).foregroundStyle(ended ? Color.secondary : Color.primary)
                     if store.follow.contains(e.id) { Image(systemName: "bell.fill").font(.caption2).foregroundStyle(Brand.pink) }
                 }
-                Text([e.date.map { d in let p = d.split(separator: "-"); return p.count == 3 ? "\(p[1]).\(p[2])" : d }, e.city].compactMap { $0 }.joined(separator: " · "))
+                Text([e.date.map { Day.label($0) }, e.displayCity.isEmpty ? nil : e.displayCity].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if live {
-                Text("● 直播").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
+                Text("● Live").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0xff3b30)))
             } else {
-                Text(e.level).font(.system(size: 11, weight: .heavy)).foregroundStyle(ended ? Color(hex: 0x8e8e93) : Color(hex: 0xe03131))
+                Text(e.displayLevel).font(.system(size: 11, weight: .heavy)).foregroundStyle(ended ? Color(hex: 0x8e8e93) : Color(hex: 0xe03131))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill((ended ? Color(hex: 0x8e8e93) : Color(hex: 0xe03131)).opacity(0.12)))
                     .lineLimit(1)
@@ -237,8 +244,8 @@ struct CalendarAdd: UIViewControllerRepresentable {
         let vc = EKEventEditViewController()
         vc.eventStore = store
         let ev = EKEvent(eventStore: store)
-        ev.title = e.name
-        ev.location = [e.country, e.city].compactMap { $0 }.joined(separator: " ")
+        ev.title = e.displayName
+        ev.location = [e.displayCountry, e.displayCity].filter { !$0.isEmpty }.joined(separator: " ")
         let start = e.startAt ?? Date()
         ev.startDate = start
         if let end = e.end, end != e.date {
@@ -247,7 +254,7 @@ struct CalendarAdd: UIViewControllerRepresentable {
         } else {
             ev.endDate = start.addingTimeInterval(8 * 3600)
         }
-        ev.notes = [e.divs, e.desc].compactMap { $0 }.joined(separator: "\n")
+        ev.notes = [e.displayDivs, e.displayDesc].filter { !$0.isEmpty }.joined(separator: "\n")
         if let u = e.url { ev.url = URL(string: u) }
         ev.addAlarm(EKAlarm(relativeOffset: -86400))
         vc.event = ev
@@ -285,25 +292,25 @@ struct RaceOpenCard: View {
                     .foregroundStyle(.white.opacity(0.12)).lineLimit(1).minimumScaleFactor(0.3)
                     .offset(x: -4, y: -10)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(p.2 + " · " + e.level).font(.system(size: 11, weight: .heavy)).tracking(1).foregroundStyle(.white)
+                    Text(p.2 + " · " + e.displayLevel).font(.system(size: 11, weight: .heavy)).tracking(1).foregroundStyle(.white)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(RoundedRectangle(cornerRadius: 5).fill(.black.opacity(0.2)))
                     Spacer(minLength: 8)
                     if e.isLive {
                         HStack(spacing: 8) {
                             LiveDot(size: 12)
-                            Text("正在直播").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                            Text("Live Now").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(.white)
                         }
                         .frame(maxWidth: .infinity)
                     } else if e.isEnded {
-                        Label("比赛已结束", systemImage: "flag.checkered").font(.system(size: 26, weight: .heavy, design: .rounded))
+                        Label("Event Ended", systemImage: "flag.checkered").font(.system(size: 26, weight: .heavy, design: .rounded))
                             .foregroundStyle(.white).frame(maxWidth: .infinity)
                     } else if n == 0 {
-                        Text("今天开赛").font(.system(size: 28, weight: .heavy, design: .rounded))
+                        Text("Starts Today").font(.system(size: 28, weight: .heavy, design: .rounded))
                             .foregroundStyle(.white).frame(maxWidth: .infinity)
                     } else {
                         HStack(spacing: 10) {
-                            digit(n / 30, "月"); digit((n % 30) / 7, "周"); digit((n % 30) % 7, "天")
+                            digit(n / 30, String(localized: "MO")); digit((n % 30) / 7, String(localized: "WK")); digit((n % 30) % 7, String(localized: "DAY"))
                         }
                     }
                 }
@@ -317,9 +324,9 @@ struct RaceOpenCard: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(e.name).font(.headline).lineLimit(2).foregroundStyle(e.isEnded ? Color.secondary : Color.primary)
-                Text([e.city, e.level].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                if let d = e.divs { Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                Text(e.displayName).font(.headline).lineLimit(2).foregroundStyle(e.isEnded ? Color.secondary : Color.primary)
+                Text([e.displayCity, e.displayLevel].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                if !e.displayDivs.isEmpty { Text(e.displayDivs).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 if e.isLive, let note = e.liveNote {
                     Text(note).font(.caption2.bold()).foregroundStyle(Color(hex: 0xff3b30))
                 } else if !e.isEnded {
@@ -330,7 +337,7 @@ struct RaceOpenCard: View {
 
             if e.isLive, let u = e.liveURL, let url = URL(string: u) {
                 Button { Haptic.tap(.medium); openURL(url) } label: {
-                    Label("进入直播间", systemImage: "play.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 40)
+                    Label("Watch Live", systemImage: "play.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 40)
                         .foregroundStyle(.white).background(Capsule().fill(Color(hex: 0xff3b30)))
                 }
                 .buttonStyle(.plain)
@@ -338,10 +345,10 @@ struct RaceOpenCard: View {
             if e.isEnded {
                 HStack(spacing: 8) {
                     if let u = e.replayURL, let url = URL(string: u) {
-                        small("看回放", "play.fill") { openURL(url) }
+                        small(String(localized: "Replay"), "play.fill") { openURL(url) }
                     }
                     if let u = e.pageURL, let url = URL(string: u) {
-                        small("赛事主页", "link") { openURL(url) }
+                        small(String(localized: "Official Site"), "link") { openURL(url) }
                     }
                 }
             } else {
@@ -350,43 +357,65 @@ struct RaceOpenCard: View {
                     store.toggleFollow(e); Haptic.tap(.medium)
                     if !followed { checkPermission() }
                 } label: {
-                    Label(followed ? "已追" : "追赛", systemImage: followed ? "bell.fill" : "bell")
+                    Label(followed ? String(localized: "Following") : String(localized: "Follow"), systemImage: followed ? "bell.fill" : "bell")
                         .symbolEffect(.bounce, value: followed)
                         .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
                         .foregroundStyle(followed ? Brand.ink : Color.primary)
                         .background { if followed { Capsule().fill(Brand.gradient) } else { Capsule().fill(Color(.tertiarySystemFill)) } }
                 }
                 .buttonStyle(.plain)
-                if e.isWorld {
-                    if let u = e.url, let url = URL(string: u) {
-                        Button { openURL(url) } label: {
-                            Label("官网", systemImage: "globe").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
-                                .foregroundStyle(.white).background(Capsule().fill(Color.blue))
+                if AppLang.isChinese {
+                    if e.isWorld {
+                        if let u = e.url, let url = URL(string: u) {
+                            Button { openURL(url) } label: {
+                                Label("Official Site", systemImage: "globe").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
+                                    .foregroundStyle(.white).background(Capsule().fill(Color.blue))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } else if !e.isLive {
+                        Button { douyin() } label: {
+                            Label(String("抖音看"), systemImage: "play.rectangle.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
+                                .foregroundStyle(.white).background(Capsule().fill(Color.black))
                         }
                         .buttonStyle(.plain)
                     }
-                } else if !e.isLive {
-                    Button { douyin() } label: {
-                        Label("抖音看", systemImage: "play.rectangle.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
-                            .foregroundStyle(.white).background(Capsule().fill(Color.black))
+                } else {
+                    if e.isWorld, let u = e.url, let url = URL(string: u) {
+                        Button { openURL(url) } label: {
+                            Label("Official Site", systemImage: "globe").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
+                                .foregroundStyle(.white).background(Capsule().fill(Color.blue))
+                        }
+                        .buttonStyle(.plain)
+                    } else if !e.isLive, let yt = Race.youtubeSearchURL(for: e) {
+                        Button { openURL(yt) } label: {
+                            Label("YouTube", systemImage: "play.rectangle.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 36)
+                                .foregroundStyle(.white).background(Capsule().fill(Color(hex: 0xff0000)))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
             HStack(spacing: 8) {
-                small("加日历", "calendar.badge.plus") { addCal = true }
-                if !e.isWorld, let u = e.pageURL, let url = URL(string: u) {
-                    small("赛事主页", "link") { openURL(url) }
+                small(String(localized: "Add to Calendar"), "calendar.badge.plus") { addCal = true }
+                if AppLang.isChinese {
+                    if !e.isWorld, let u = e.pageURL, let url = URL(string: u) {
+                        small(String(localized: "Official Site"), "link") { openURL(url) }
+                    }
+                } else if e.isWorld, !e.isLive, let yt = Race.youtubeSearchURL(for: e) {
+                    small("YouTube", "play.rectangle.fill") { openURL(yt) }
+                } else if !e.isWorld, let u = e.url, let url = URL(string: u) {
+                    small(String(localized: "Official Site"), "link") { openURL(url) }
                 }
             }
             }
         }
         .card()
         .sheet(isPresented: $addCal) { CalendarAdd(e: e).ignoresSafeArea() }
-        .alert("通知被关掉了", isPresented: $denied) {
-            Button("去设置") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
-            Button("先不用", role: .cancel) {}
-        } message: { Text("打开 X Training 的通知，追的比赛才能按时提醒你。") }
+        .alert("Notifications Disabled", isPresented: $denied) {
+            Button("Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
+            Button("Not Now", role: .cancel) {}
+        } message: { Text("Enable notifications for X Training to get timely reminders for followed races.") }
     }
 
     private func digit(_ v: Int, _ label: String) -> some View {
@@ -437,7 +466,7 @@ struct LivePill: View {
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(.white).frame(width: 7, height: 7).opacity(on ? 0.35 : 1)
-            Text("直播中").font(.system(size: 11, weight: .heavy))
+            Text("Live").font(.system(size: 11, weight: .heavy))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -447,7 +476,7 @@ struct LivePill: View {
 }
 
 struct EndedPill: View {
-    var text = "已结束"
+    var text: String = String(localized: "Ended")
     var body: some View {
         Text(text).font(.system(size: 11, weight: .heavy)).foregroundStyle(Color(hex: 0xbbbbbb))
             .padding(.horizontal, 8).padding(.vertical, 3)

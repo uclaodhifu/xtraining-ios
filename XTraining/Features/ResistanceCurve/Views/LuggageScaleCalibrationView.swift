@@ -35,7 +35,7 @@ struct LuggageScaleCalibrationView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("行李秤勾住手柄，顺着动作方向拉，在开始、中段、结束停一下读数")
+                    Text("Hook a luggage scale to the handle, pull along the motion path, and read the load at start, mid, and end.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
@@ -43,13 +43,13 @@ struct LuggageScaleCalibrationView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("实测读数（3~5 个点）").font(.headline)
+                            Text("Scale Readings (3–5 points)").font(.headline)
                             Spacer()
                             if rows.count < 5 {
                                 Button {
                                     rows.append(ScaleReading(romPercent: 25, loadKg: 10))
                                 } label: {
-                                    Label("加一点", systemImage: "plus.circle.fill")
+                                    Label("Add Point", systemImage: "plus.circle.fill")
                                         .font(.caption.bold())
                                         .foregroundStyle(resistanceAccent)
                                 }
@@ -60,17 +60,17 @@ struct LuggageScaleCalibrationView: View {
                         ForEach($rows) { $row in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text("位置 \(Int(row.romPercent.rounded()))%")
+                                    Text("Position \(Int(row.romPercent.rounded()))%")
                                         .font(.caption.bold())
                                         .monospacedDigit()
                                         .foregroundStyle(.secondary)
                                     Spacer()
                                     HStack(spacing: 4) {
-                                        TextField("公斤", value: $row.loadKg, format: .number)
+                                        TextField("Load", value: loadDisplayBinding(for: $row), format: .number)
                                             .keyboardType(.decimalPad)
                                             .textFieldStyle(.roundedBorder)
                                             .frame(width: 76)
-                                        Text("kg").font(.caption).foregroundStyle(.secondary)
+                                        Text(WU.s).font(.caption).foregroundStyle(.secondary)
                                     }
                                     if rows.count > 3 {
                                         Button {
@@ -96,8 +96,11 @@ struct LuggageScaleCalibrationView: View {
                         model.applyScaleCalibration(validRows)
                         dismiss()
                     } label: {
-                        Text("应用行李秤校准")
+                        Text("Apply Scale Calibration")
                             .font(.headline)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .padding(.horizontal, 12)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
                             .background(
@@ -112,11 +115,11 @@ struct LuggageScaleCalibrationView: View {
                 .padding(16)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("用行李秤校准")
+            .navigationTitle("Luggage Scale Calibration")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
             }
             .onAppear {
@@ -129,25 +132,35 @@ struct LuggageScaleCalibrationView: View {
         }
     }
 
+    private func loadDisplayBinding(for row: Binding<ScaleReading>) -> Binding<Double> {
+        Binding(
+            get: { row.wrappedValue.loadKg > 0 ? WU.display(row.wrappedValue.loadKg) : 0 },
+            set: { row.wrappedValue.loadKg = $0 > 0 ? WU.toKg($0) : 0 }
+        )
+    }
+
     private var chartCard: some View {
         let maxKg = max(validRows.map(\.loadKg).max() ?? 1, 1e-6)
+        let videoLabel = String(localized: "Video est.")
+        let calibratedLabel = String(localized: "Calibrated")
+        let measuredLabel = String(localized: "Measured")
         return VStack(alignment: .leading, spacing: 8) {
-            Text("视频曲线 vs 实测曲线").font(.headline)
+            Text("Video Curve vs. Measured Curve").font(.headline)
             Chart {
                 ForEach(videoPoints) { p in
                     LineMark(
-                        x: .value("进度", p.romPercent),
-                        y: .value("阻力", p.resistancePct),
-                        series: .value("曲线", "视频估算")
+                        x: .value("Progress", p.romPercent),
+                        y: .value("Resistance", p.resistancePct),
+                        series: .value("Curve", videoLabel)
                     )
                     .foregroundStyle(Color(.systemGray))
                     .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
                 }
                 ForEach(calibratedPreview) { p in
                     LineMark(
-                        x: .value("进度", p.romPercent),
-                        y: .value("阻力", p.resistancePct),
-                        series: .value("曲线", "校准后")
+                        x: .value("Progress", p.romPercent),
+                        y: .value("Resistance", p.resistancePct),
+                        series: .value("Curve", calibratedLabel)
                     )
                     .foregroundStyle(resistanceAccent)
                     .lineStyle(StrokeStyle(lineWidth: 3))
@@ -155,15 +168,15 @@ struct LuggageScaleCalibrationView: View {
                 ForEach(validRows) { r in
                     let pct = r.loadKg / maxKg * 100
                     LineMark(
-                        x: .value("进度", r.romPercent),
-                        y: .value("阻力", pct),
-                        series: .value("曲线", "实测曲线")
+                        x: .value("Progress", r.romPercent),
+                        y: .value("Resistance", pct),
+                        series: .value("Curve", measuredLabel)
                     )
                     .foregroundStyle(Color(hex: 0x2f9e44))
                     .lineStyle(StrokeStyle(lineWidth: 2.5))
                     PointMark(
-                        x: .value("进度", r.romPercent),
-                        y: .value("阻力", pct)
+                        x: .value("Progress", r.romPercent),
+                        y: .value("Resistance", pct)
                     )
                     .foregroundStyle(Color(hex: 0x2f9e44))
                     .symbolSize(50)
@@ -174,9 +187,9 @@ struct LuggageScaleCalibrationView: View {
             .frame(height: 170)
 
             HStack(spacing: 14) {
-                legendDot(Color(.systemGray), "视频估算")
-                legendDot(Color(hex: 0x2f9e44), "实测曲线")
-                legendDot(resistanceAccent, "校准后")
+                legendDot(Color(.systemGray), videoLabel)
+                legendDot(Color(hex: 0x2f9e44), measuredLabel)
+                legendDot(resistanceAccent, calibratedLabel)
             }
             .font(.caption)
         }
@@ -187,7 +200,7 @@ struct LuggageScaleCalibrationView: View {
     private func legendDot(_ c: Color, _ label: String) -> some View {
         HStack(spacing: 4) {
             Circle().fill(c).frame(width: 8, height: 8)
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
         }
     }
 }

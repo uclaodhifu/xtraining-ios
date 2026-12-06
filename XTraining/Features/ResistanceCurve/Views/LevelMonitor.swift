@@ -80,14 +80,14 @@ struct LevelIndicator: View {
             .frame(width: 42, height: 42)
             VStack(alignment: .leading, spacing: 2) {
                 if level.isFlat {
-                    Text("手机竖起来再录").font(.subheadline.bold())
-                    Text("放稳、对着器械侧面，人和器械都在画面里").font(.caption).foregroundStyle(.secondary)
+                    Text("Hold the phone upright to record").font(.subheadline.bold())
+                    Text("Keep it steady from the side with you and the machine in frame").font(.caption).foregroundStyle(.secondary)
                 } else if tilted {
-                    Text("手机歪了 \(Int(abs(level.tiltDegrees).rounded()))°").font(.subheadline.bold()).foregroundStyle(color)
-                    Text("录的时候摆正，阻力方向才算得准").font(.caption).foregroundStyle(.secondary)
+                    Text("Phone tilted \(Int(abs(level.tiltDegrees).rounded()))°").font(.subheadline.bold()).foregroundStyle(color)
+                    Text("Keep it level while filming so gravity direction is accurate").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("手机是正的").font(.subheadline.bold()).foregroundStyle(color)
-                    Text("放稳、对着器械侧面，人和器械都在画面里").font(.caption).foregroundStyle(.secondary)
+                    Text("Phone is level").font(.subheadline.bold()).foregroundStyle(color)
+                    Text("Keep it steady from the side with you and the machine in frame").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
