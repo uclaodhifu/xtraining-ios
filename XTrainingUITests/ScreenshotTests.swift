@@ -2,7 +2,7 @@ import XCTest
 
 final class ScreenshotTests: XCTestCase {
     override func setUpWithError() throws {
-        continueAfterFailure = false
+        continueAfterFailure = true
     }
 
     private struct Batch {
@@ -109,8 +109,6 @@ final class ScreenshotTests: XCTestCase {
                     let dst = targetDir.appendingPathComponent("\(fileBase).png")
                     try? shot.pngRepresentation.write(to: dst, options: .atomic)
                 }
-
-                app.terminate()
             }
         }
     }
