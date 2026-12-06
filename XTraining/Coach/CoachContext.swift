@@ -32,7 +32,7 @@ struct CoachContext {
                 plan = String(localized: "Cycle day \(i + 1)/\(store.cycle.steps.count): \(Cycle.name(store.cycle.steps[i]))")
             }
         }
-        let parts = Array(Set(live.flatMap(\.parts))).sorted { (Parts.all.firstIndex(of: $0) ?? 9) < (Parts.all.firstIndex(of: $0) ?? 9) }
+        let parts = Array(Set(live.flatMap(\.parts))).sorted { (Parts.all.firstIndex(of: $0) ?? 9) < (Parts.all.firstIndex(of: $1) ?? 9) }
         if !parts.isEmpty {
             let partsText = DataVocab.partsJoined(parts, separator: "+")
             let trained = String(localized: "Training today: \(partsText)")
