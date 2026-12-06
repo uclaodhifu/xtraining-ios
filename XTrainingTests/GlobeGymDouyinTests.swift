@@ -72,11 +72,11 @@ final class GlobeGymDouyinTests: XCTestCase {
         // 1. 还没拉到 world
         XCTAssertEqual(
             GlobeHomeCard.subtitle(world: nil, hasLastGym: false, myGymWeek: 0),
-            String(localized: "See where lifters are training")
+            String(localized: "See where others train")
         )
         XCTAssertEqual(
             GlobeHomeCard.subtitle(world: nil, hasLastGym: true, myGymWeek: 5),
-            String(localized: "See where lifters are training")
+            String(localized: "See where others train")
         )
 
         let world = GymWorld(t: 1, weekPeople: 23, weekGyms: 6, monthPeople: 40, monthGyms: 9, allPeople: 100, gyms: [])
@@ -84,7 +84,7 @@ final class GlobeGymDouyinTests: XCTestCase {
         // 2. 没选过健身房
         XCTAssertEqual(
             GlobeHomeCard.subtitle(world: world, hasLastGym: false, myGymWeek: 0),
-            String(localized: "\(23) checked in this week · See who's lifting")
+            String(localized: "\(23) checked in this week · Explore")
         )
 
         // 3. 有数据且有常去健身房
