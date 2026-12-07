@@ -14,12 +14,33 @@ final class ScreenshotTests: XCTestCase {
         let doubleLength: Bool
     }
 
+    private struct ShotConfigFile: Decodable {
+        let outDir: String?
+        let batches: String?
+    }
+
+    private func loadConfigFile() -> ShotConfigFile? {
+        let candidates: [URL?] = [
+            URL(fileURLWithPath: "/tmp/xtraining-shot-config.json"),
+            Bundle(for: ScreenshotTests.self).url(forResource: "shot-config", withExtension: "json"),
+        ]
+        for url in candidates.compactMap({ $0 }) {
+            if let data = try? Data(contentsOf: url),
+               let cfg = try? JSONDecoder().decode(ShotConfigFile.self, from: data) {
+                return cfg
+            }
+        }
+        return nil
+    }
+
     func testCaptureAppStoreScreenshots() throws {
         let env = ProcessInfo.processInfo.environment
-        let outRoot = env["SCREENSHOT_OUT_DIR"]
+        let fileCfg = loadConfigFile()
+        let outRoot = (env["SCREENSHOT_OUT_DIR"].flatMap { $0.isEmpty ? nil : $0 }) ?? fileCfg?.outDir
+        let rawBatches = (env["DEMO_BATCHES"].flatMap { $0.isEmpty ? nil : $0 }) ?? fileCfg?.batches
 
         let batches: [Batch]
-        if let rawBatches = env["DEMO_BATCHES"], !rawBatches.isEmpty {
+        if let rawBatches, !rawBatches.isEmpty {
             batches = rawBatches.split(separator: ";").compactMap { entry in
                 let cols = entry.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
                 guard cols.count >= 6 else { return nil }
@@ -64,6 +85,8 @@ final class ScreenshotTests: XCTestCase {
             "me": "07-me",
             "privacy": "08-privacy",
         ]
+
+        print("ScreenshotTests: outRoot=\(outRoot ?? "nil") batches=\(batches.count)")
 
         for batch in batches {
             let targetDir: URL? = outRoot.flatMap { root in
