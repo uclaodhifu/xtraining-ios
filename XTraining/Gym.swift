@@ -50,6 +50,7 @@ struct GymInfo: Codable, Hashable, Identifiable {
     var recent: [GymPerson]
     var dy: String? = nil
     var dyu: String? = nil
+    var dyuid: String? = nil
     var dyn: String? = nil
     var dya: String? = nil
     var dyf: Int? = nil

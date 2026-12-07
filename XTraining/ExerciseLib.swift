@@ -483,8 +483,16 @@ struct ExerciseDetail: View {
                     if AppLang.isChinese {
                         Text(verbatim: "跳到抖音或 B 站搜这个动作的教学视频").font(.caption).foregroundStyle(.secondary)
                         HStack(spacing: 10) {
-                            videoButton("抖音", "play.rectangle.fill", .black,
-                                        app: "snssdk1128://search?keyword=", web: "https://www.douyin.com/search/")
+                            Button {
+                                Haptic.tap()
+                                DouyinLink.open(raw: nil, name: "\(ex.name) 动作教学")
+                            } label: {
+                                Label(String(verbatim: "抖音"), systemImage: "play.rectangle.fill")
+                                    .font(.subheadline.bold()).foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 40)
+                                    .background(Capsule().fill(Color.black))
+                            }
+                            .buttonStyle(PressScale())
                             videoButton("B 站", "tv.fill", Color(hex: 0xfb7299),
                                         app: "bilibili://search?keyword=", web: "https://search.bilibili.com/all?keyword=")
                         }

@@ -30,8 +30,16 @@ struct BrandXGraphic: Shape {
     }
 }
 
+private struct HomeScrollTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 100
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var colorScheme
     var onSelectProgressTab: (() -> Void)? = nil
 
     @AppStorage("brandTitle") private var brandTitle = ""
@@ -47,6 +55,7 @@ struct HomeView: View {
     @ObservedObject private var prep = PrepStore.shared
     @ObservedObject private var gs = GymStore.shared
     @State private var showWeight = false
+    @State private var isScrolled = false
 
     private var cycleOn: Bool { store.cycle.on && !store.cycle.start.isEmpty }
     private var cycleIndex: Int { store.cycle.index() }
@@ -69,44 +78,39 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 20) {
-                        header
-                            .id("homeTop")
-                        heroCard
-                        if !store.todays.isEmpty {
-                            TodayTrainingCard { w in editing = w }
-                        }
-                        if FeatureFlags.coachChat {
-                            CoachHomeCard()
-                        }
-                        RaceAlert()
-                        DataWall(
-                            onWeight: { showWeight = true },
-                            onProgress: onSelectProgressTab
-                        )
-                        .id("bodyStatsSection")
-                        GlobeHomeCard()
-                        HomeLog { w in editing = w }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 24)
-                    .frame(maxWidth: 720)
-                    .frame(maxWidth: .infinity)
+            GeometryReader { outerGeo in
+                let safeTop = outerGeo.safeAreaInsets.top
+                ScrollViewReader { proxy in
+                    homeScrollView(proxy: proxy, safeTop: safeTop)
                 }
-                .onAppear {
-                    hasDraft = EntryDraft.load() != nil
-                    if DemoMode.screen == "home-scroll" {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                            proxy.scrollTo("bodyStatsSection", anchor: .top)
+                .overlay {
+                    if isScrolled && safeTop > 0 {
+                        VStack(spacing: 0) {
+                            ZStack {
+                                Rectangle()
+                                    .fill(.ultraThinMaterial)
+                                Theme.bg(colorScheme)
+                                    .opacity(0.88)
+                            }
+                            .frame(height: safeTop + 18)
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .black, location: 0.0),
+                                        .init(color: .black, location: 0.78),
+                                        .init(color: .clear, location: 1.0),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            Spacer(minLength: 0)
                         }
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                     }
                 }
-            }
-            .safeAreaInset(edge: .bottom) {
-                primaryActionBar
             }
             .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
@@ -137,6 +141,67 @@ struct HomeView: View {
             .sheet(isPresented: $showWeight) { WeightView() }
             .fullScreenCover(isPresented: $showGlobe) { GlobeScreen() }
             .task { await gs.refresh() }
+        }
+    }
+
+    @ViewBuilder
+    private func homeScrollView(proxy: ScrollViewProxy, safeTop: CGFloat) -> some View {
+        let scroll = ScrollView {
+            VStack(spacing: 20) {
+                header
+                    .id("homeTop")
+                    .background(
+                        GeometryReader { g in
+                            Color.clear.preference(
+                                key: HomeScrollTopKey.self,
+                                value: g.frame(in: .global).minY
+                            )
+                        }
+                    )
+                heroCard
+                if !store.todays.isEmpty {
+                    TodayTrainingCard { w in editing = w }
+                }
+                if FeatureFlags.coachChat {
+                    CoachHomeCard()
+                }
+                RaceAlert()
+                DataWall(
+                    onWeight: { showWeight = true },
+                    onProgress: onSelectProgressTab,
+                    initialShowEditor: DemoMode.screen == "datawall-edit"
+                )
+                .id("bodyStatsSection")
+                GlobeHomeCard()
+                HomeLog { w in editing = w }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 20)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .onPreferenceChange(HomeScrollTopKey.self) { minY in
+            let next = minY < safeTop - 4
+            if next != isScrolled {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    isScrolled = next
+                }
+            }
+        }
+        .onAppear {
+            hasDraft = EntryDraft.load() != nil
+            if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" {
+                isScrolled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                    proxy.scrollTo("bodyStatsSection", anchor: .top)
+                }
+            }
+        }
+        if #available(iOS 26.0, *) {
+            scroll.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            scroll
         }
     }
 
@@ -212,18 +277,18 @@ struct HomeView: View {
         .accessibilityLabel("Gym Globe")
     }
 
-    // MARK: - 渐变 X 品牌大卡（内嵌底部圆角 22 玻璃统计条）
+    // MARK: - 渐变 X 品牌大卡（内嵌「继续/开始训练」白色胶囊按钮 + 底部圆角 22 玻璃统计条）
     private var heroCard: some View {
         let ws = store.todays
         let exCount = ws.reduce(0) { $0 + $1.exercises.count }
         let setCount = ws.reduce(0) { $0 + $1.setCount }
         let streakCount = store.streak
 
-        return Button {
-            Haptic.tap()
-            showPlanPicker = true
-        } label: {
-            VStack(alignment: .leading, spacing: 18) {
+        return VStack(alignment: .leading, spacing: 16) {
+            Button {
+                Haptic.tap()
+                showPlanPicker = true
+            } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(heroTag)
                         .font(.system(size: 13, weight: .medium))
@@ -239,10 +304,21 @@ struct HomeView: View {
                         .foregroundStyle(.white.opacity(0.65))
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
 
-                // 内嵌在大卡底部 8pt 处的圆角 22 液态玻璃条
+            heroStartButton
+                .padding(.horizontal, 20)
+
+            // 内嵌在大卡底部 8pt 处的圆角 22 液态玻璃条
+            Button {
+                Haptic.tap()
+                showPlanPicker = true
+            } label: {
                 HStack(spacing: 0) {
                     heroStatItem(value: "\(exCount)", label: String(localized: "Exercises"))
                     heroStatItem(value: "\(setCount)", label: String(localized: "Sets"))
@@ -265,23 +341,65 @@ struct HomeView: View {
                             )
                         )
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                ZStack {
-                    Color(hex: 0x121216)
-                    BrandXGraphic()
-                        .fill(Theme.heroXGradient)
-                }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                Color(hex: 0x121216)
+                BrandXGraphic()
+                    .fill(Theme.heroXGradient)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-            )
-            .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                Haptic.tap()
+                showPlanPicker = true
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+    }
+
+    private var heroStartButton: some View {
+        let trained = !store.todays.isEmpty
+        let isRestOnly = store.restDays.contains(Day.today) && !trained && picked == nil
+        let title: String = {
+            if hasDraft || trained {
+                return String(localized: "Continue Workout")
+            }
+            if isRestOnly || chosen.wrappedValue.isEmpty {
+                return String(localized: "Start Workout")
+            }
+            return String(localized: "Start · \(DataVocab.partsJoined(chosen.wrappedValue))")
+        }()
+        return Button {
+            Haptic.tap(.medium)
+            if store.restDays.contains(Day.today) && !trained {
+                store.setRest(false)
+            }
+            editing = hasDraft
+                ? newWorkout(chosen.wrappedValue)
+                : (store.todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(chosen.wrappedValue))
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 13, weight: .bold))
+                Text(title)
+                    .font(.system(size: 17, weight: .bold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Color.black)
+            .padding(.horizontal, 20)
+            .frame(height: 48)
+            .background(Capsule().fill(Color.white))
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
         }
         .buttonStyle(PressScale())
     }
@@ -373,29 +491,6 @@ struct HomeView: View {
         if top.1 == nil { return String(localized: "\(partName) hasn't been trained yet") }
         if top.1 == 0 { return String(localized: "Everything trained today — time to recover") }
         return String(localized: "\(partName) last trained \(top.1!)d ago")
-    }
-
-    // MARK: - 浮在底栏上方的主操作胶囊（强调色，高 56）
-    private var primaryActionBar: some View {
-        let trained = !store.todays.isEmpty
-        let title: String = {
-            if hasDraft || trained {
-                return String(localized: "Continue Workout")
-            }
-            return String(localized: "Start Workout")
-        }()
-        return AccentCapsuleButton(title: title, height: 56) {
-            Haptic.tap(.medium)
-            if store.restDays.contains(Day.today) && !trained {
-                store.setRest(false)
-            }
-            editing = hasDraft
-                ? newWorkout(chosen.wrappedValue)
-                : (store.todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(chosen.wrappedValue))
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
     }
 
     private func newWorkout(_ parts: [String]) -> Workout {

@@ -341,11 +341,14 @@ enum DemoData {
         if FeatureFlags.healthLab {
             seedSupplements(store: store, today: today)
             seedLabReports(store: store, today: today)
+            store.homeTiles = ["weight", "volume", "pr", "supplements"]
+            UserDefaults.standard.set(true, forKey: "xt.homeTilesAutoSuppDone")
         } else {
             store.supplements = []
             store.intakeLogs = []
             store.labReports = []
             store.improvementPlan = nil
+            store.homeTiles = DataWallConfig.defaults
         }
     }
 

@@ -45,8 +45,8 @@ struct RaceFlipCard: View {
                     if let note = e.liveNote { Text(note).font(.footnote).foregroundStyle(Color(hex: 0xff8a80)).lineLimit(1) }
                 }
                 .frame(maxWidth: .infinity).padding(.top, 16).padding(.bottom, 4)
-                if let u = e.liveURL, let url = URL(string: u) {
-                    Button { Haptic.tap(.medium); openURL(url) } label: {
+                if let u = e.liveURL, URL(string: u) != nil {
+                    Button { Haptic.tap(.medium); Race.openRaceURL(u, race: e, openURL) } label: {
                         Label("Watch Live", systemImage: "play.fill").font(.system(size: 16, weight: .heavy))
                             .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 46)
                             .background(Capsule().fill(Color(hex: 0xff3b30)))
@@ -80,19 +80,19 @@ struct RaceFlipCard: View {
             Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.vertical, compact ? 10 : 12)
             HStack(spacing: 0) {
                 if ended {
-                    if let u = e.replayURL, let url = URL(string: u) {
-                        action(String(localized: "Replay"), "play.fill") { openURL(url) }
+                    if let u = e.replayURL, URL(string: u) != nil {
+                        action(String(localized: "Replay"), "play.fill") { Race.openRaceURL(u, race: e, openURL) }
                     }
-                    if let u = e.pageURL, let url = URL(string: u) {
-                        action(String(localized: "Official Site"), "link") { openURL(url) }
+                    if let u = e.pageURL, URL(string: u) != nil {
+                        action(String(localized: "Official Site"), "link") { Race.openRaceURL(u, race: e, openURL) }
                     }
                 } else {
                     action(followed ? String(localized: "Following") : String(localized: "Follow"), followed ? "bell.fill" : "bell", on: followed) {
                         store.toggleFollow(e); Haptic.tap(.medium)
                     }
                     action(String(localized: "Calendar"), "calendar.badge.plus") { addCal = true }
-                    if let u = e.pageURL, let url = URL(string: u) {
-                        action(String(localized: "Official Site"), "link") { openURL(url) }
+                    if let u = e.pageURL, URL(string: u) != nil {
+                        action(String(localized: "Official Site"), "link") { Race.openRaceURL(u, race: e, openURL) }
                     }
                     if AppLang.isChinese {
                         if !e.isWorld && !live {
@@ -335,8 +335,8 @@ struct RaceOpenCard: View {
             }
             .padding(.horizontal, 4)
 
-            if e.isLive, let u = e.liveURL, let url = URL(string: u) {
-                Button { Haptic.tap(.medium); openURL(url) } label: {
+            if e.isLive, let u = e.liveURL, URL(string: u) != nil {
+                Button { Haptic.tap(.medium); Race.openRaceURL(u, race: e, openURL) } label: {
                     Label("Watch Live", systemImage: "play.fill").font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 40)
                         .foregroundStyle(.white).background(Capsule().fill(Color(hex: 0xff3b30)))
                 }
@@ -344,11 +344,11 @@ struct RaceOpenCard: View {
             }
             if e.isEnded {
                 HStack(spacing: 8) {
-                    if let u = e.replayURL, let url = URL(string: u) {
-                        small(String(localized: "Replay"), "play.fill") { openURL(url) }
+                    if let u = e.replayURL, URL(string: u) != nil {
+                        small(String(localized: "Replay"), "play.fill") { Race.openRaceURL(u, race: e, openURL) }
                     }
-                    if let u = e.pageURL, let url = URL(string: u) {
-                        small(String(localized: "Official Site"), "link") { openURL(url) }
+                    if let u = e.pageURL, URL(string: u) != nil {
+                        small(String(localized: "Official Site"), "link") { Race.openRaceURL(u, race: e, openURL) }
                     }
                 }
             } else {
@@ -399,8 +399,8 @@ struct RaceOpenCard: View {
             HStack(spacing: 8) {
                 small(String(localized: "Add to Calendar"), "calendar.badge.plus") { addCal = true }
                 if AppLang.isChinese {
-                    if !e.isWorld, let u = e.pageURL, let url = URL(string: u) {
-                        small(String(localized: "Official Site"), "link") { openURL(url) }
+                    if !e.isWorld, let u = e.pageURL, URL(string: u) != nil {
+                        small(String(localized: "Official Site"), "link") { Race.openRaceURL(u, race: e, openURL) }
                     }
                 } else if e.isWorld, !e.isLive, let yt = Race.youtubeSearchURL(for: e) {
                     small("YouTube", "play.rectangle.fill") { openURL(yt) }

@@ -73,7 +73,19 @@ struct Race: Codable, Identifiable, Hashable {
     static let orgDouyin: [String: String] = [
         "寰际": "https://v.douyin.com/scMabjewGuw/",
     ]
+    static let orgDouyinUID: [String: String] = [
+        "寰际": "1275896809130923",
+    ]
     var douyinHome: String? { dyHome ?? Race.orgDouyin[org] ?? Race.orgDouyin.first { name.contains($0.key) }?.value }
+    var douyinUID: String? {
+        if dyHome != nil { return nil }
+        return Race.orgDouyinUID[org] ?? Race.orgDouyinUID.first { name.contains($0.key) }?.value
+    }
+    var douyinSearchName: String {
+        if let d = dy?.trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty { return d }
+        if !org.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return org }
+        return name
+    }
     // 「赛事主页」：国内赛（中文界面）优先赛事方抖音主页，其余用官网
     var pageURL: String? { (isWorld || !AppLang.isChinese) ? url : (douyinHome ?? url) }
     // YouTube 搜索链接（英文界面替代抖音观看）
@@ -83,14 +95,19 @@ struct Race: Codable, Identifiable, Hashable {
             .replacingOccurrences(of: "%20", with: "+") ?? ""
         return URL(string: "https://www.youtube.com/results?search_query=\(q)")
     }
-    // 抖音观看：有赛事方主页直接打开主页（装了抖音会跳 App），没有就去抖音搜比赛名
-    static func openDouyin(_ e: Race, _ open: OpenURLAction) {
-        if let h = e.douyinHome, let u = URL(string: h) { open(u); return }
-        let q = (e.dy ?? e.name).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        if let app = URL(string: "snssdk1128://search?keyword=\(q)"), UIApplication.shared.canOpenURL(app) {
-            open(app)
-        } else if let web = URL(string: "https://www.douyin.com/search/\(q)") {
-            open(web)
+    // 抖音观看：统一走 DouyinLink（优先跳抖音 App 用户主页 / 直播间 / 搜索，未装抖音才开网页）
+    static func openDouyin(_ e: Race, _ open: OpenURLAction? = nil) {
+        let _ = open
+        DouyinLink.open(raw: e.douyinHome, uid: e.douyinUID, name: e.douyinSearchName)
+    }
+    // 打开赛事链接（直播 / 回放 / 主页）：若是抖音链接一律走 DouyinLink，其它官网链接走系统浏览器
+    static func openRaceURL(_ raw: String?, race e: Race, _ open: OpenURLAction) {
+        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return }
+        if DouyinLink.isDouyinURL(s) {
+            let uid = (s == e.douyinHome) ? e.douyinUID : nil
+            DouyinLink.open(raw: s, uid: uid, name: e.douyinSearchName)
+        } else if let u = URL(string: s) {
+            open(u)
         }
     }
     // 开赛时刻：国内按北京时间；国外按当地时间 + 时区

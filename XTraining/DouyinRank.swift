@@ -266,31 +266,14 @@ enum DouyinLinkResolver {
 
 @MainActor
 private func openDouyinVideo(_ v: DouyinVideo, _ openURL: OpenURLAction) async {
+    let _ = openURL
     let rawURL = v.url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    var vid = v.videoId?.trimmingCharacters(in: .whitespacesAndNewlines)
-    if (vid == nil || vid!.isEmpty), rawURL.hasPrefix("http") {
-        vid = await DouyinLinkResolver.resolveVideoID(from: rawURL)
-    }
-    if let vid, !vid.isEmpty {
-        if let app = URL(string: "snssdk1128://aweme/detail/\(vid)"), UIApplication.shared.canOpenURL(app) {
-            openURL(app)
-            return
-        }
-        if let web = URL(string: "https://www.douyin.com/video/\(vid)") {
-            openURL(web)
-            return
-        }
-    }
-    if rawURL.hasPrefix("http"), let u = URL(string: rawURL) {
-        openURL(u)
-        return
-    }
-    let query = "\(v.creator) \(v.title)"
-    let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-    if let app = URL(string: "snssdk1128://search?keyword=\(q)"), UIApplication.shared.canOpenURL(app) {
-        openURL(app)
-    } else if let web = URL(string: "https://www.douyin.com/search/\(q)") {
-        openURL(web)
+    let vid = v.videoId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let query = "\(v.creator) \(v.title)".trimmingCharacters(in: .whitespacesAndNewlines)
+    if !vid.isEmpty, vid.allSatisfy({ $0.isASCII && $0.isNumber }) {
+        DouyinLink.open(raw: "https://www.douyin.com/video/\(vid)", name: query)
+    } else {
+        DouyinLink.open(raw: rawURL.isEmpty ? nil : rawURL, name: query)
     }
 }
 
@@ -357,7 +340,7 @@ struct DouyinRankView: View {
                                 },
                                 onOpenCreator: {
                                     Haptic.tap()
-                                    openCreator(video.creatorLink ?? video.creator, openURL)
+                                    openCreator(video.creatorLink ?? video.creator, name: video.creator, openURL)
                                 },
                                 onFollowCreator: {
                                     follow(video)

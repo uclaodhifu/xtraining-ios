@@ -17,6 +17,7 @@ final class Store: ObservableObject {
     @Published var nickname: String = "" { didSet { ud.set(nickname, forKey: "xt.nickname") } }
     @Published var plateCfg: [String: PlateCfg] = [:] { didSet { save(plateCfg, "plateCfg") } }
     @Published var hero: [HeroItem] = HeroItem.defaults { didSet { save(hero, "hero") } }
+    @Published var homeTiles: [String] = DataWallConfig.defaults { didSet { save(homeTiles, "homeTiles") } }
     @Published var supplements: [Supplement] = [] { didSet { save(supplements, "supplements") } }
     @Published var intakeLogs: [IntakeLog] = [] { didSet { save(intakeLogs, "intakeLogs") } }
     @Published var supplementReminders = SupplementReminderConfig() { didSet { save(supplementReminders, "supplementReminders") } }
@@ -39,6 +40,7 @@ final class Store: ObservableObject {
         nickname = ud.string(forKey: "xt.nickname") ?? ""
         plateCfg = load("plateCfg") ?? [:]
         hero = load("hero") ?? HeroItem.defaults
+        homeTiles = DataWallConfig.sanitize(load("homeTiles"))
         supplements = load("supplements") ?? []
         intakeLogs = load("intakeLogs") ?? []
         supplementReminders = load("supplementReminders") ?? SupplementReminderConfig()
@@ -215,16 +217,46 @@ final class Store: ObservableObject {
         else { follow.append(e.id); Reminders.schedule(e, confirm: true) }
     }
 
+    // MARK: 首页身体数据卡片配置
+    var visibleHomeTiles: [String] {
+        DataWallConfig.sanitize(homeTiles)
+    }
+
+    func setHomeTiles(_ ids: [String]) {
+        homeTiles = DataWallConfig.sanitize(ids)
+    }
+
+    func toggleHomeTile(_ id: String) {
+        homeTiles = DataWallConfig.toggle(id: id, in: visibleHomeTiles)
+    }
+
     // MARK: 补剂柜与打卡（PR 2）
     var activeSupplements: [Supplement] {
         supplements.filter(\.active)
     }
 
     func upsertSupplement(_ s: Supplement) {
+        let isNew = !supplements.contains(where: { $0.id == s.id })
         if let i = supplements.firstIndex(where: { $0.id == s.id }) {
             supplements[i] = s
         } else {
             supplements.append(s)
+        }
+        // 第一次添加补剂时，若「补剂」不在首页卡片列表里，自动加到第 4 位替换「坚持」（仅执行一次，后续以用户选择为准）
+        if isNew && FeatureFlags.healthLab && !ud.bool(forKey: "xt.homeTilesAutoSuppDone") {
+            ud.set(true, forKey: "xt.homeTilesAutoSuppDone")
+            var cur = visibleHomeTiles
+            if !cur.contains("supplements") {
+                if let idx = cur.firstIndex(of: "streak") {
+                    cur[idx] = "supplements"
+                } else if cur.count >= 4 {
+                    cur.insert("supplements", at: 3)
+                    cur = Array(cur.prefix(DataWallConfig.maxCount))
+                } else {
+                    cur.append("supplements")
+                }
+                homeTiles = DataWallConfig.sanitize(cur)
+            }
         }
         if !DemoMode.active {
             SupplementNotifier.rescheduleAll(store: self)
@@ -466,6 +498,7 @@ final class Store: ObservableObject {
         nickname = ""
         plateCfg = [:]
         hero = HeroItem.defaults
+        homeTiles = DataWallConfig.defaults
         supplements = []
         intakeLogs = []
         supplementReminders = SupplementReminderConfig()

@@ -2795,6 +2795,22 @@
         }
       }
     },
+    "Add Supplements": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Supplements"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加补剂"
+          }
+        }
+      }
+    },
     "Add a Day": {
       "extractionState": "manual",
       "localizations": {
@@ -6115,6 +6131,22 @@
         }
       }
     },
+    "Choose at least 2 cards. Drag handles on the right to reorder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose at least 2 cards. Drag handles on the right to reorder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少选择 2 张卡片，按住右侧手柄拖动可调整顺序。"
+          }
+        }
+      }
+    },
     "Choose from Photos": {
       "localizations": {
         "en": {
@@ -7024,6 +7056,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没认出手。手机放稳，让整个人和手都在画面里再录一次"
+          }
+        }
+      }
+    },
+    "Couldn't open right now. Please try again later.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open right now. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时打不开，稍后再试"
           }
         }
       }
@@ -8465,6 +8513,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑"
+          }
+        }
+      }
+    },
+    "Edit Body Stats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Body Stats"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑身体数据"
           }
         }
       }
@@ -21510,6 +21574,22 @@
         }
       }
     },
+    "Retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
     "Return": {
       "extractionState": "manual",
       "localizations": {
@@ -21960,6 +22040,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍一下补剂瓶自动认出成分和含量，按时段提醒"
+          }
+        }
+      }
+    },
+    "Scan bottle to add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan bottle to add"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍瓶子自动识别"
           }
         }
       }

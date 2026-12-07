@@ -16,6 +16,7 @@ struct GymPage: View {
     @State private var askConsentFor: PendingAction? = nil
     @State private var reportTarget: UGCReportTarget? = nil
     @State private var actionPerson: GymPerson? = nil
+    @State private var loadTried = false
 
     private enum PendingAction { case checkin, photo }
 
@@ -118,13 +119,41 @@ struct GymPage: View {
                 }
                 .padding(.horizontal, 18).padding(.bottom, 30)
                 .frame(maxWidth: 720).frame(maxWidth: .infinity)
-            } else {
+            } else if gs.loading || (!loadTried && !DemoMode.active) {
                 ProgressView().padding(.top, 120)
+                    .frame(maxWidth: .infinity)
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text("Couldn't open right now. Please try again later.")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    GlassCapsuleButton(String(localized: "Retry"), tint: Theme.accent, weight: .semibold, height: 38) {
+                        Task {
+                            loadTried = false
+                            await gs.refresh()
+                            loadTried = true
+                        }
+                    }
+                }
+                .padding(.top, 120)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
             }
         }
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .preferredColorScheme(nil)
+        .task(id: gymID) {
+            if gs.gym(gymID) == nil {
+                await gs.refresh()
+            }
+            loadTried = true
+        }
         .toolbar {
             if let g {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -335,22 +364,13 @@ struct GymDouyinCard: View {
         }
     }
 
-    // 抖音主页地址：有 sec_uid 用官方网页主页（装了抖音会被通用链接直接拉起 App），否则用分享短链
-    static func profileURL(dy: String, dyu: String?) -> URL? {
-        if let u = dyu?.trimmingCharacters(in: .whitespacesAndNewlines), u.hasPrefix("MS4w"),
-           let enc = u.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) {
-            return URL(string: "https://www.douyin.com/user/\(enc)")
-        }
-        return URL(string: dy.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-
     private func openDouyin() {
         Haptic.tap()
-        guard let url = Self.profileURL(dy: dy, dyu: g.dyu) else { return }
-        let web = URL(string: dy.trimmingCharacters(in: .whitespacesAndNewlines))
-        UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { ok in
-            if !ok, let web { UIApplication.shared.open(web) }
-        }
+        let fallbackName: String? = {
+            let cleanDyn = (g.dyn ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return cleanDyn.isEmpty ? g.name : cleanDyn
+        }()
+        DouyinLink.open(raw: dy, uid: g.dyuid, name: fallbackName)
     }
 }
 
