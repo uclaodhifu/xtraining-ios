@@ -74,7 +74,7 @@ jobs:
             -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}" \
             DEVELOPMENT_TEAM="$TEAM_ID" APP_BUNDLE_ID="$APP_BUNDLE_ID" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            "${EXTRA[@]}"
+            ${EXTRA[@]+"${EXTRA[@]}"}
 
       - name: 检查包内容（送审版不能有史蒂夫内容）
         env:
