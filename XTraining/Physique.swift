@@ -99,7 +99,7 @@ struct PhysiqueView: View {
                             .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(.white)
                             .background(RoundedRectangle(cornerRadius: 12).fill(TT.red))
                     }
-                    Text("Photos stay on this device and are never uploaded.").font(.caption2).foregroundStyle(.secondary)
+                    Text("Photos stay on this device and are never uploaded.").font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(TT.card))
@@ -190,7 +190,7 @@ struct PhysiqueView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
-                    Text(PhotoStore.poseName(p.pose)).font(.caption2.bold()).foregroundStyle(.white)
+                    Text(PhotoStore.poseName(p.pose)).font(.caption.bold()).foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 3).background(Capsule().fill(.black.opacity(0.45))).padding(6)
                 }
                 .overlay(alignment: .topTrailing) {

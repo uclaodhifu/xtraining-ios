@@ -34,7 +34,7 @@ struct BodyLeverageCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text("Based on your body")
-                    .font(.caption2.weight(.heavy))
+                    .font(.caption.weight(.heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .foregroundStyle(strengthGreen)
@@ -78,14 +78,14 @@ struct BodyLeverageCard: View {
             // 两格：肢体比例 + 关节力臂
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(limbTitle).font(.caption2).foregroundStyle(.secondary)
+                    Text(limbTitle).font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Text(limbValue)
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Text(bodyLeverage.limbRatioLabel)
-                        .font(.caption2.bold())
+                        .font(.caption.bold())
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .foregroundStyle(isDeviated ? resistanceAccent : strengthGreen)
                 }
@@ -94,14 +94,14 @@ struct BodyLeverageCard: View {
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.tertiarySystemFill)))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(bodyLeverage.joint) moment arm").font(.caption2).foregroundStyle(.secondary)
+                    Text("\(bodyLeverage.joint) moment arm").font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Text("End \(Int(bodyLeverage.armEndPct.rounded()))%")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Text("Start 100%")
-                        .font(.caption2)
+                        .font(.caption)
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .foregroundStyle(.secondary)
                 }
@@ -206,7 +206,7 @@ struct BodyLeverageCard: View {
                 .position(dV)
 
             Text(bodyLeverage.joint)
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Capsule().fill(.black.opacity(0.62)))
@@ -277,7 +277,7 @@ struct BodyLeverageCard: View {
                     legend(strengthGreen, dashed: false, text: strengthLabel)
                 }
             }
-            .font(.caption2)
+            .font(.caption)
         }
     }
 

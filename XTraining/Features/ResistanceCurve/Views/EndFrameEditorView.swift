@@ -376,7 +376,7 @@ struct EndFrameEditorView: View {
 
     private func tag(_ text: String, _ color: Color) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(size: 12, weight: .bold))
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

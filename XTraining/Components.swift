@@ -1,20 +1,13 @@
 import SwiftUI
 
-// 卡片：iOS 26 以上用液态玻璃，以下用毛玻璃
+// 卡片：iOS 26 以上用液态玻璃（.glassEffect），以下用毛玻璃 + 0.5pt 描边 + 顶部 1pt 高光，统一圆角 28
 struct CardStyle: ViewModifier {
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let base = content
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-        if #available(iOS 26.0, *) {
-            base.glassEffect(.regular, in: shape)
-        } else {
-            base
-                .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                .shadow(color: .black.opacity(0.06), radius: 12, y: 6)
-        }
+            .glassSurface(in: shape)
     }
 }
 
@@ -24,20 +17,12 @@ enum Motion {
     static var reduce: Bool { UIAccessibility.isReduceMotionEnabled }
 }
 
-// 出现时从下面浮上来，按顺序一个个出现
+// 轻量弹簧过渡（无装饰性模糊漂移）
 struct Rise: ViewModifier {
     let index: Int
-    @State private var shown = false
     func body(content: Content) -> some View {
+        let _ = index
         content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown || Motion.reduce ? 0 : 18)
-            .blur(radius: shown || Motion.reduce ? 0 : 6)
-            .scaleEffect(shown || Motion.reduce ? 1 : 0.97, anchor: .top)
-            .onAppear {
-                if Motion.reduce { withAnimation(.easeOut(duration: 0.2)) { shown = true }; return }
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.82).delay(Double(index) * 0.06)) { shown = true }
-            }
     }
 }
 
@@ -46,7 +31,7 @@ extension View {
     func rise(_ i: Int) -> some View { modifier(Rise(index: i)) }
 }
 
-// 部位按钮（可多选）
+// 部位按钮（可多选）：选中项统一使用 Theme.accent，其余使用玻璃/浅灰填充
 struct PartChips: View {
     let parts: [String]
     @Binding var selected: [String]
@@ -58,23 +43,27 @@ struct PartChips: View {
                 Button {
                     if on { selected.removeAll { $0 == p } } else { selected = parts.filter { $0 == p || selected.contains($0) } }
                 } label: {
-                    Text(Parts.display(p)).font(.subheadline.bold())
-                        .lineLimit(1).minimumScaleFactor(0.75)
-                        .padding(.horizontal, 6)
+                    Text(Parts.display(p))
+                        .font(.system(size: 15, weight: on ? .semibold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .foregroundStyle(on ? Color.white : Color.primary)
-                        .background(on ? Parts.color(p) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .scaleEffect(on ? 1.04 : 1)
+                        .foregroundStyle(on ? (Skin.current == .x ? Color(.systemBackground) : Color.white) : Color.primary)
+                        .background(
+                            on ? Theme.accent : Color(.tertiarySystemFill),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        )
                 }
                 .buttonStyle(.plain)
-                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: on)
+                .animation(.spring(response: 0.28, dampingFraction: 0.78), value: on)
             }
         }
         .sensoryFeedback(.selection, trigger: selected)
     }
 }
 
-// 6 部位分段栏：中文保持系统等宽分段，英文按内容自适应宽度避免 Shoulders 截断
+// 6 部位分段栏：液态玻璃胶囊分段，英文自适应宽度避免 Shoulders 截断
 struct PartSegmentPicker: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
@@ -93,34 +82,26 @@ struct PartSegmentPicker: View {
     }
 
     var body: some View {
-        if AppLang.isChinese {
-            Picker("Muscle Group", selection: $selection.animation(.snappy)) {
-                ForEach(Parts.strength, id: \.self) { Text(Parts.display($0)).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .overlay(alignment: .bottom) { if showTodayDots { TodayPartDots() } }
-        } else {
-            let done = doneToday
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) {
-                    ForEach(Parts.strength, id: \.self) { p in
-                        segmentButton(p, done: done.contains(p), expand: true)
-                    }
+        let done = doneToday
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                ForEach(Parts.strength, id: \.self) { p in
+                    segmentButton(p, done: done.contains(p), expand: true)
                 }
-                .padding(3)
-                .background(Capsule().fill(Color(.tertiarySystemFill)))
+            }
+            .padding(4)
+            .glassSurface(in: Capsule())
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 2) {
-                        ForEach(Parts.strength, id: \.self) { p in
-                            segmentButton(p, done: done.contains(p), expand: false)
-                        }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(Parts.strength, id: \.self) { p in
+                        segmentButton(p, done: done.contains(p), expand: false)
                     }
-                    .padding(3)
                 }
-                .background(Capsule().fill(Color(.tertiarySystemFill)))
-                .clipShape(Capsule())
+                .padding(4)
             }
+            .glassSurface(in: Capsule())
+            .clipShape(Capsule())
         }
     }
 
@@ -128,29 +109,28 @@ struct PartSegmentPicker: View {
     private func segmentButton(_ p: String, done: Bool, expand: Bool) -> some View {
         let active = selection == p
         Button {
-            withAnimation(.snappy(duration: 0.25)) { selection = p }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { selection = p }
         } label: {
             VStack(spacing: 2) {
                 Text(Parts.display(p))
-                    .font(.footnote.weight(active ? .semibold : .medium))
+                    .font(.system(size: 13, weight: active ? .semibold : .medium))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 if showTodayDots {
                     Circle()
-                        .fill(Color(hex: 0xff3b30))
+                        .fill(Theme.accent)
                         .frame(width: 4, height: 4)
                         .opacity(done ? 1 : 0)
                 }
             }
-            .foregroundStyle(active ? Color.primary : Color.secondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, showTodayDots ? 4 : 6)
+            .foregroundStyle(active ? (Skin.current == .x ? Color(.systemBackground) : .white) : Color.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, showTodayDots ? 5 : 7)
             .frame(maxWidth: expand ? .infinity : nil)
             .background {
                 if active {
                     Capsule()
-                        .fill(scheme == .dark ? Color(.secondarySystemFill) : Color(.systemBackground))
-                        .shadow(color: .black.opacity(scheme == .dark ? 0.22 : 0.08), radius: 2, y: 1)
+                        .fill(Theme.accent)
                         .matchedGeometryEffect(id: "partSegPill", in: pillNS)
                 }
             }
@@ -160,41 +140,21 @@ struct PartSegmentPicker: View {
     }
 }
 
-// 大按钮：渐变 + 一道光慢慢扫过，按下去会缩一下
+// 大按钮：主操作用强调色胶囊，次操作用玻璃胶囊
 struct BigButton: View {
     let title: String
     var gradient = true
     let action: () -> Void
-    @State private var sweep = false
     var body: some View {
-        Button(action: action) {
-            Text(title).font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .foregroundStyle(gradient ? Brand.ink : Color.primary)
-                .background {
-                    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    if gradient {
-                        shape.fill(Brand.gradient)
-                            .overlay {
-                                GeometryReader { g in
-                                    LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
-                                        .frame(width: g.size.width * 0.35)
-                                        .rotationEffect(.degrees(18))
-                                        .offset(x: sweep ? g.size.width * 1.2 : -g.size.width * 0.5)
-                                }
-                                .clipShape(shape)
-                                .allowsHitTesting(false)
-                            }
-                            .shadow(color: Brand.pink.opacity(0.3), radius: 10, y: 5)
-                    } else {
-                        shape.fill(Color(.tertiarySystemFill))
-                    }
-                }
-        }
-        .buttonStyle(PressScale())
-        .onAppear {
-            guard gradient, !Motion.calm else { return }
-            withAnimation(.easeInOut(duration: 2.2).delay(0.6).repeatForever(autoreverses: false)) { sweep = true }
+        if gradient {
+            AccentCapsuleButton(title: title, height: 54, action: action)
+        } else {
+            GlassCapsuleButton(height: 50, action: action) {
+                Text(title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 }
@@ -203,38 +163,43 @@ struct StatTile: View {
     let value: String
     let label: String
     var body: some View {
-        VStack(spacing: 2) {
-            Text(value).font(.system(size: 24, weight: .heavy, design: .rounded)).monospacedDigit()
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.system(size: 24, weight: .semibold))
+                .monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(.snappy, value: value)
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
     }
 }
 
-// 一次训练的卡片（首页列表用）
+// 一次训练的卡片
 struct WorkoutCard: View {
     let w: Workout
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                ForEach(w.parts, id: \.self) { p in
-                    Circle().fill(Parts.color(p)).frame(width: 8, height: 8)
-                }
-                Text(w.displayTitle).font(.headline)
+                Text(w.displayTitle).font(.system(size: 17, weight: .semibold))
                 Spacer()
-                Text(Day.label(w.date)).font(.caption).foregroundStyle(.secondary)
+                Text(Day.label(w.date)).font(.system(size: 13)).foregroundStyle(.secondary)
             }
             ForEach(w.exercises.prefix(6)) { x in
                 HStack(alignment: .firstTextBaseline) {
-                    Text(x.displayName).font(.subheadline)
+                    Text(x.displayName).font(.system(size: 15))
                     Spacer()
-                    Text(setsText(x)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(setsText(x)).font(.system(size: 13)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            if w.exercises.count > 6 { Text("+\(w.exercises.count - 6) more exercises").font(.caption).foregroundStyle(.secondary) }
-            if !w.note.isEmpty { Text(w.note).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            if w.exercises.count > 6 {
+                Text("+\(w.exercises.count - 6) more exercises").font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+            if !w.note.isEmpty {
+                Text(w.note).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)
+            }
         }
         .card()
     }
@@ -306,17 +271,14 @@ enum WU {
     static var plates: [Double] { lb ? [45, 35, 25, 10, 5, 2.5] : [20, 15, 10, 5, 2.5] }
     static var platesKg: [Double] { [20, 15, 10, 5, 2.5] }
 
-    /// 显示单位值 → 内部存储值（kg）
     static func toKg(_ value: Double, fromLb: Bool = lb) -> Double {
         fromLb ? value * kgPerLb : value
     }
 
-    /// 内部存储值（kg）→ 目标显示单位精确值
     static func fromKg(_ kg: Double, toLb: Bool = lb) -> Double {
         toLb ? kg / kgPerLb : kg
     }
 
-    /// 内部 kg → 显示用数值（lb 保留 0.5 精度；kg 保留原精度/0.5 对齐）
     static func display(_ kg: Double, inLb: Bool = lb) -> Double {
         if inLb {
             return ((kg / kgPerLb) * 2).rounded() / 2
@@ -324,22 +286,18 @@ enum WU {
         return (kg * 100).rounded() / 100
     }
 
-    /// 内部 kg → 格式化显示数字（不含单位）
     static func displayText(_ kg: Double, inLb: Bool = lb) -> String {
         fmtNum(display(kg, inLb: inLb))
     }
 
-    /// 内部 kg 差值 → 格式化显示差值（不含符号和单位）
     static func deltaText(_ deltaKg: Double, inLb: Bool = lb) -> String {
         fmtNum(display(abs(deltaKg), inLb: inLb))
     }
 
-    /// 内部容量（kg）→ 显示单位容量
     static func displayVolume(_ kgVol: Double, inLb: Bool = lb) -> Double {
         inLb ? ((kgVol / kgPerLb) * 2).rounded() / 2 : (kgVol * 10).rounded() / 10
     }
 
-    /// 内部 kg 存储字符串（最多 2 位小数，去掉多余 0；例如 135 lb → "61.23"）
     static func storeKgString(_ kg: Double) -> String {
         let r = (kg * 100).rounded() / 100
         if r == r.rounded() { return String(Int(r)) }
@@ -347,14 +305,12 @@ enum WU {
         return s.hasSuffix("0") ? String(s.dropLast()) : s
     }
 
-    /// 内部存储字符串（kg）→ 显示字符串（当前单位，保留空串）
     static func displayString(fromStoredKg raw: String, inLb: Bool = lb) -> String {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, let kg = Double(t) else { return raw }
         return displayText(kg, inLb: inLb)
     }
 
-    /// 用户输入字符串（当前单位）→ 内部存储字符串（kg）
     static func storedKgString(fromInput raw: String, fromLb: Bool = lb) -> String {
         let cleaned = raw.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return "" }
@@ -362,7 +318,6 @@ enum WU {
         return storeKgString(toKg(v, fromLb: fromLb))
     }
 
-    // 兼容旧换算辅助
     static func conv(_ v: Double, toLb: Bool) -> Double {
         toLb ? display(v, inLb: true) : (toKg(v, fromLb: true) * 100).rounded() / 100
     }

@@ -334,7 +334,7 @@ struct AnchorSelectionView: View {
                     }
                     .buttonStyle(.plain)
                     Text("Auto-detects pivots, links, and plates from your video (~10s)")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.white.opacity(0.65))
                 }
             }

@@ -250,7 +250,7 @@ struct CreatorStrip: View {
                         VStack(spacing: 4) {
                             CreatorAvatar(c: c, size: 50)
                                 .overlay(Circle().strokeBorder(Brand.gradient, lineWidth: 2).padding(-3))
-                            Text(c.name).font(.caption2).lineLimit(1).frame(width: 56)
+                            Text(c.name).font(.caption).lineLimit(1).frame(width: 56)
                         }
                     }
                     .buttonStyle(PressScale())
@@ -261,7 +261,7 @@ struct CreatorStrip: View {
                     VStack(spacing: 4) {
                         Image(systemName: "ellipsis").font(.headline)
                             .frame(width: 50, height: 50).background(Color.primary.opacity(0.08), in: Circle())
-                        Text(cs.list.count > 5 ? String(localized: "All \(cs.list.count)") : String(localized: "Manage")).font(.caption2)
+                        Text(cs.list.count > 5 ? String(localized: "All \(cs.list.count)") : String(localized: "Manage")).font(.caption)
                     }
                 }
                 .foregroundStyle(.primary)
@@ -310,7 +310,7 @@ struct CreatorEditor: View {
                                         .font(name.isEmpty ? .caption.bold() : .title3.bold()).foregroundStyle(.white)
                                         .frame(width: 52, height: 52).background(Brand.gradient, in: Circle())
                                 }
-                                Image(systemName: "camera.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                Image(systemName: "camera.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
                                     .frame(width: 20, height: 20).background(Circle().fill(Color.black.opacity(0.75)))
                                     .overlay(Circle().strokeBorder(Color(.secondarySystemGroupedBackground), lineWidth: 2))
                             }

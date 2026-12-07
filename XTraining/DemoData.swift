@@ -352,15 +352,25 @@ enum DemoData {
         ]
     }
 
-    /// 用于“正在录入一组”演示截图的训练草稿
+    /// 用于“记录训练”演示截图的训练草稿（2 个动作含正负涨跌对比）
     static func activeLogWorkout(from storeWorkouts: [Workout]) -> Workout {
-        if var w = storeWorkouts.last(where: { $0.date == DemoMode.fixedToday }) {
-            if !w.exercises.isEmpty {
-                w.exercises[0].sets.append(SetRow(w: "92.5", r: ""))
-            }
-            return w
-        }
-        return buildWorkouts().last ?? Workout()
+        var w = Workout()
+        w.id = "demo-active-log"
+        w.date = DemoMode.fixedToday
+        w.parts = ["胸", "肩"]
+        w.createdAt = Day.date(DemoMode.fixedToday).timeIntervalSince1970 * 1000
+        w.exercises = [
+            Exercise(name: "蝴蝶机夹胸", sets: [
+                SetRow(w: "65", r: "12"),
+                SetRow(w: "62.5", r: "11"),
+            ]),
+            Exercise(name: "三头下压", sets: [
+                SetRow(w: "35", r: "14"),
+                SetRow(w: "", r: ""),
+            ]),
+        ]
+        let _ = storeWorkouts
+        return w
     }
 
     private static func fmt(_ v: Double) -> String {

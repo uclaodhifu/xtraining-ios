@@ -111,51 +111,54 @@ struct HeartRow: View {
     var body: some View {
         let p = summary.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         let v = { (i: Int) -> String in i < p.count && !p[i].isEmpty ? p[i] : "--" }
+        let line: String = {
+            if v(0) == "--" && v(1) == "--" && v(2) == "--" {
+                return String(localized: "Recovery · Weekly Load · Set Replay")
+            }
+            let r0 = String(localized: "Recovery \(v(0) == "--" ? "--" : "−" + v(0))")
+            let r1 = String(localized: "Load \(v(1))")
+            let r2 = String(localized: "Resting \(v(2))")
+            return "\(r0) · \(r1) · \(r2)"
+        }()
         HStack(spacing: 12) {
-            MeIcon(system: "heart.fill", colors: [Color(hex: 0xff5f6d), Color(hex: 0xe0245e)])
-            VStack(alignment: .leading, spacing: 3) {
-                Text("HR Recovery").font(.body.bold())
-                Text("Recovery · Weekly Load · Set Replay").font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 6) {
-                    chip(String(localized: "Recovery \(v(0) == "--" ? "--" : "−" + v(0))"))
-                    chip(String(localized: "Load \(v(1))"))
-                    chip(String(localized: "Resting \(v(2))"))
-                }
-                .padding(.top, 2)
+            MeIcon(system: "heart")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("HR Recovery").font(.system(size: 17))
+                Text(line)
+                    .font(.system(size: 13))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
-        .padding(.vertical, 4)
-    }
-    private func chip(_ t: String) -> some View {
-        Text(t).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-            .foregroundStyle(Color(hex: 0xe0284f))
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: 0xe0284f).opacity(0.1)))
+        .padding(.vertical, 2)
     }
 }
 
-// 「我」页列表前面的彩色小图标
+// 「我」页列表前面的单色 SF Symbol 图标（按 ui-rules.md 去掉彩色渐变方块）
 struct MeIcon: View {
     var system: String
-    var colors: [Color]
+    var colors: [Color] = []
     var body: some View {
-        Image(systemName: system).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-            .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)))
+        let _ = colors
+        Image(systemName: system)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 24, height: 24)
     }
 }
 
 struct MeLinkLabel: View {
     var system: String
-    var colors: [Color]
+    var colors: [Color] = []
     var title: String
     var sub: String
     var body: some View {
         HStack(spacing: 12) {
             MeIcon(system: system, colors: colors)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(sub).font(.caption).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 17))
+                Text(sub).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .padding(.vertical, 2)
@@ -189,7 +192,7 @@ struct HeartPage: View {
         var bad: Int
     }
 
-    private static let pink = Color(hex: 0xe0245e)
+    private static var pink: Color { Theme.accent }
 
     var body: some View {
         ScrollView {
@@ -200,13 +203,13 @@ struct HeartPage: View {
                 replayCard
                 sourceRow
                 if !health.connected && HRLog.restDays().isEmpty {
-                    Text("Connect Apple Health, or tap ♡ on the Rest Timer while logging to pair earbuds or a band. After a few sessions you'll see your HR recovery, weekly load, and set-by-set replay.")
+                    Text("Connect Apple Health, or tap the heart icon on the Rest Timer while logging to pair earbuds or a band. After a few sessions you'll see your HR recovery, weekly load, and set-by-set replay.")
                         .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(PageBackground())
         .navigationTitle("HR Recovery")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -218,31 +221,27 @@ struct HeartPage: View {
         .task(id: health.connected) { await reload() }
     }
 
-    // 顶部：组间恢复能力
+    // 顶部：组间恢复能力（液态玻璃卡，无多彩渐变背景）
     private var hero: some View {
         let last = weeks.last?.1
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("HR Recovery · 1-min drop after each set").font(.caption).opacity(0.88)
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(last.map { "−\(Int($0.rounded()))" } ?? "--")
-                            .font(.system(size: 52, weight: .heavy, design: .rounded)).monospacedDigit()
-                        Text("bpm").font(.subheadline.bold()).opacity(0.9)
+        return GlassCard(cornerRadius: 28, padding: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("HR Recovery · 1-min drop after each set").font(.caption).foregroundStyle(.secondary)
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(last.map { "−\(Int($0.rounded()))" } ?? "--")
+                                .font(.system(size: 34, weight: .semibold)).monospacedDigit()
+                            Text("bpm").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Text(badge ?? (loading ? String(localized: "Loading…") : String(localized: "Use HR + Rest Timer during workouts to unlock")))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text(badge ?? (loading ? String(localized: "Loading…") : String(localized: "Use HR + Rest Timer during workouts to unlock")))
-                        .font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(.white.opacity(0.22)))
+                    Spacer(minLength: 8)
+                    spark.frame(width: 130, height: 64)
                 }
-                Spacer(minLength: 8)
-                spark.frame(width: 130, height: 64)
             }
         }
-        .foregroundStyle(.white)
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous)
-            .fill(LinearGradient(colors: [Color(hex: 0xff5f6d), Self.pink, Color(hex: 0x9b1fb5)], startPoint: .topLeading, endPoint: .bottomTrailing)))
     }
 
     private var badge: String? {
@@ -263,8 +262,8 @@ struct HeartPage: View {
                             y: g.size.height - 6 - (g.size.height - 12) * CGFloat(hi > lo ? (v - lo) / (hi - lo) : 0.5))
                 }
                 Path { p in p.addLines(pts) }
-                    .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                if let e = pts.last { Circle().fill(.white).frame(width: 10, height: 10).position(e) }
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                if let e = pts.last { Circle().fill(Theme.accent).frame(width: 8, height: 8).position(e) }
             }
         }
     }
@@ -287,28 +286,26 @@ struct HeartPage: View {
     }
 
     private func tile(_ t: String, _ v: String, _ note: String, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(t).font(.caption2).foregroundStyle(.secondary)
-            Text(v).font(.system(size: 22, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(.primary)
-            Text(note).font(.system(size: 11, weight: .bold)).foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.8)
+        GlassCard(cornerRadius: 22, padding: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(t).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(v).font(.system(size: 24, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
+                Text(note).font(.system(size: 12, weight: .medium)).foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.8)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12).padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
     }
 
     private func card<C: View>(_ title: String, _ note: String, @ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.headline)
-                Spacer()
-                Text(note).font(.caption).foregroundStyle(.secondary)
+        GlassCard(cornerRadius: 28, padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.headline)
+                    Spacer()
+                    Text(note).font(.caption).foregroundStyle(.secondary)
+                }
+                c()
             }
-            c()
         }
-        .padding(15)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
     }
 
     private var loadCard: some View {
@@ -323,7 +320,7 @@ struct HeartPage: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(d.1 > 0 ? barColor(d.1 / mx) : Color(.tertiarySystemFill))
                                 .frame(height: max(4, 76 * d.1 / mx))
-                            Text(weekday(d.0)).font(.system(size: 10.5)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(d.0 == Day.today ? Self.pink : .secondary)
+                            Text(weekday(d.0)).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(d.0 == Day.today ? Self.pink : .secondary)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -380,10 +377,9 @@ struct HeartPage: View {
             }
             Spacer(minLength: 4)
             if r.sets > 0 {
-                Text(r.bad > 0 ? String(localized: "\(r.bad) sets") : String(localized: "Recovered")).font(.caption2.bold())
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .foregroundStyle(r.bad > 0 ? Color.orange : Color.green)
-                    .background(Capsule().fill((r.bad > 0 ? Color.orange : Color.green).opacity(0.13)))
+                Text(r.bad > 0 ? String(localized: "\(r.bad) sets") : String(localized: "Recovered"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(r.bad > 0 ? TrendColor.down : TrendColor.up)
             }
             Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
         }
@@ -571,8 +567,8 @@ struct HeartReplay: View {
 
     private func kpi(_ v: String, _ l: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(v).font(.title3.bold()).monospacedDigit()
-            Text(l).font(.caption2).foregroundStyle(.secondary)
+            Text(v).font(.system(size: 20, weight: .semibold)).monospacedDigit()
+            Text(l).font(.system(size: 12)).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(.tertiarySystemFill)))
@@ -602,7 +598,7 @@ struct HeartReplay: View {
                 if hr.alertOn {
                     RuleMark(y: .value("Recovery Line", hr.line))
                         .foregroundStyle(.green).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .annotation(position: .top, alignment: .leading) { Text("\(hr.line) recovery").font(.caption2).foregroundStyle(.green) }
+                        .annotation(position: .top, alignment: .leading) { Text("\(hr.line) recovery").font(.system(size: 12)).foregroundStyle(.green) }
                 }
             }
             .chartYScale(domain: max(40, (vs.min() ?? 60) - 10)...((vs.max() ?? 160) + 10))
@@ -623,7 +619,7 @@ struct HeartReplay: View {
             ]
             HStack {
                 ForEach(Array(zoneNames.enumerated()), id: \.0) { i, z in
-                    Text("\(z) \(Int((zs[i] * 100).rounded()))%").font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary)
+                    Text("\(z) \(Int((zs[i] * 100).rounded()))%").font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
                     if i < 4 { Spacer(minLength: 0) }
                 }
             }
@@ -648,10 +644,9 @@ struct HeartReplay: View {
                     Text("\(s.peak.map(String.init) ?? "--") → \(s.back.map(String.init) ?? "--")").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     if let b = s.back {
                         let ok = b <= hr.line
-                        Text(ok ? String(localized: "Recovered") : String(localized: "Rushed")).font(.caption2.bold())
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .foregroundStyle(ok ? Color.green : Color.red)
-                            .background(Capsule().fill((ok ? Color.green : .red).opacity(0.12)))
+                        Text(ok ? String(localized: "Recovered") : String(localized: "Rushed"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(ok ? TrendColor.up : TrendColor.down)
                     }
                 }
                 Divider()
@@ -703,6 +698,6 @@ struct HeartReplay: View {
         }
         let bad = ss.filter { ($0.back ?? 0) > line }.count
         if bad > 0 { return String(localized: "\(bad) sets started before HR dropped to \(line). Rest a bit longer before heavy sets.") }
-        return ss.contains(where: { $0.back != nil }) ? String(localized: "Well recovered before every set 👍") : nil
+        return ss.contains(where: { $0.back != nil }) ? String(localized: "Well recovered before every set") : nil
     }
 }

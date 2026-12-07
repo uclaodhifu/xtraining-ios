@@ -26,7 +26,7 @@ struct RootView: View {
     var body: some View {
         let tv = TabView(selection: $tab) {
             if FeatureFlags.hotTab {
-                HomeView()
+                HomeView(onSelectProgressTab: { tab = 3 })
                     .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                 RacesView()
                     .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
@@ -37,7 +37,7 @@ struct RootView: View {
                 MeView()
                     .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(4)
             } else {
-                HomeView()
+                HomeView(onSelectProgressTab: { tab = 2 })
                     .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                 RacesView()
                     .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
@@ -79,6 +79,7 @@ struct RootView: View {
         demoOpened = true
         switch screen {
         case "log":
+            RestTimer.shared.seedDemo(remaining: 84, preset: 120)
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
         case "globe":
             demoGlobe = true

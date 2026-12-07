@@ -23,7 +23,7 @@ on:
 
 jobs:
   capture:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 35
     strategy:
       fail-fast: false

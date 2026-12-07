@@ -136,7 +136,7 @@ struct GlobeCityLabels: View {
                 if dep < 0.2 { continue }
                 let pt = proj.p(c.lon, c.lat).0
                 let label = DataVocab.city(c.name)
-                let fs: CGFloat = c.tier == 1 ? 11 : 10
+                let fs: CGFloat = 12
                 let charW: CGFloat = AppLang.isChinese ? fs : fs * 0.62
                 let box = CGRect(x: pt.x - 2, y: pt.y - fs / 2 - 2, width: CGFloat(label.count) * charW + 10, height: fs + 4)
                 if used.contains(where: { $0.intersects(box) }) { continue }
@@ -332,7 +332,7 @@ struct LifterPicker: View {
                 .frame(maxWidth: .infinity).frame(height: 84)
                 .background(RoundedRectangle(cornerRadius: 12).fill(RadialGradient(colors: [Color(hex: 0xeef0ff).opacity(0.8), .clear], center: .bottom, startRadius: 0, endRadius: 70)))
             Text(c.name).font(.headline).foregroundStyle(.primary)
-            Text(c == .photo && av.mine == nil ? String(localized: "Tap to upload") : c.desc).font(.caption2).foregroundStyle(.secondary)
+            Text(c == .photo && av.mine == nil ? String(localized: "Tap to upload") : c.desc).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 10).padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
@@ -379,7 +379,7 @@ struct LifterPicker: View {
                                 ForEach(LiftKind.all, id: \.self) { k in
                                     VStack(spacing: 2) {
                                         Lifter(kind: k, char: mine, t: t, size: 44, photo: mine == .photo ? av.mine : nil)
-                                        Text(k.name).font(.system(size: 10)).foregroundStyle(Color(hex: 0xc9cbe0))
+                                        Text(k.name).font(.system(size: 12)).foregroundStyle(Color(hex: 0xc9cbe0))
                                     }
                                     .frame(maxWidth: .infinity)
                                 }
@@ -747,7 +747,7 @@ struct GlobeScreen: View {
     private func pin(_ g: GymInfo, figure: Bool, t: Double) -> some View {
         VStack(spacing: 1) {
             if figure {
-                Text("\(g.count(range))").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color(hex: 0xffd1e6))
+                Text("\(g.count(range))").font(.system(size: 12, weight: .heavy)).foregroundStyle(Color(hex: 0xffd1e6))
                 // 站的是最近在这打卡的人自己选的小人，人多的地方站 2~3 个（过滤已屏蔽用户）
                 let visible = g.recent.filter { !gs.isBlocked($0.uid) }
                 let people = Array(visible.prefix(g.count(range) >= 6 ? 3 : g.count(range) >= 3 ? 2 : 1))
@@ -761,7 +761,7 @@ struct GlobeScreen: View {
                 }
             }
             GymAvatar(url: g.cover, seed: g.id, size: 30, ring: true)
-            Text(g.name).font(.system(size: 10, weight: .bold)).lineLimit(1).frame(maxWidth: 90)
+            Text(g.name).font(.system(size: 12, weight: .bold)).lineLimit(1).frame(maxWidth: 90)
                 .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(.black.opacity(0.55)))
             let city = GlobeCities.short(g)
             if !city.isEmpty && zoom < Self.districtZoom {
@@ -787,7 +787,7 @@ struct GlobeScreen: View {
                         Lifter(kind: .of(x.1.parts.first ?? x.0.top.first), char: x.1.uid == gs.uid ? .mine : .from(x.1.a), t: t + Double(i) * 0.7, size: 30, photo: av.face(x.1, me: gs.uid))
                     }
                     if ppl > people.count {
-                        Text("+\(ppl - people.count)").font(.system(size: 11, weight: .heavy)).foregroundStyle(Color(hex: 0xffd1e6)).padding(.leading, 10).padding(.bottom, 14)
+                        Text("+\(ppl - people.count)").font(.system(size: 12, weight: .heavy)).foregroundStyle(Color(hex: 0xffd1e6)).padding(.leading, 10).padding(.bottom, 14)
                     }
                 }
             }
@@ -799,7 +799,7 @@ struct GlobeScreen: View {
                     .background(Capsule().fill(Color(hex: 0xdd2a7b))).overlay(Capsule().strokeBorder(.white, lineWidth: 1.5))
                     .offset(x: 6, y: -4)
             }
-            Text("\(c.gyms.count) gyms · \(ppl) lifters").font(.system(size: 10, weight: .bold)).lineLimit(1)
+            Text("\(c.gyms.count) gyms · \(ppl) lifters").font(.system(size: 12, weight: .bold)).lineLimit(1)
                 .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(.black.opacity(0.55)))
             if !cities.isEmpty && zoom < Self.districtZoom {
                 let cityHead = cities.prefix(2).joined(separator: "·")
@@ -880,7 +880,7 @@ struct Stars: View {
     }
 }
 
-// MARK: - 首页「打卡地球」横条（样式与 CoachHomeCard 保持一致）
+// MARK: - 首页「好友今天 / 打卡地球」液态玻璃卡片（保留 subtitle 静态方法兼容单测）
 struct GlobeHomeCard: View {
     @ObservedObject private var gs = GymStore.shared
     @State private var show = false
@@ -891,46 +891,104 @@ struct GlobeHomeCard: View {
         return String(localized: "\(world.weekPeople) checked in this week · \(myGymWeek) at my gym")
     }
 
-    var body: some View {
-        Button { Haptic.tap(); show = true } label: {
-            HStack(spacing: 12) {
-                TimelineView(.animation(minimumInterval: 1 / 15, paused: Motion.calm)) { tl in
-                    let spin = Motion.calm ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 8
-                    GlobeBall(
-                        proj: GlobeProj(lon0: 112 - spin, lat0: 25, r: 26, c: CGPoint(x: 26, y: 26)),
-                        dots: (gs.world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) },
-                        small: true
-                    )
+    private struct FriendFeedItem: Identifiable {
+        let id: String
+        let nick: String
+        let detail: String
+        let timeAgo: String
+    }
+
+    private var recentPeople: [FriendFeedItem] {
+        guard let world = gs.world else { return [] }
+        let now = DemoMode.active ? world.t : Date().timeIntervalSince1970
+        var seen = Set<String>()
+        var all: [(person: GymPerson, gym: GymInfo)] = []
+        for g in world.gyms {
+            for p in g.recent where !gs.isBlocked(p.uid) && !p.nick.trimmingCharacters(in: .whitespaces).isEmpty {
+                if seen.insert(p.uid).inserted {
+                    all.append((p, g))
                 }
-                .frame(width: 52, height: 52)
-                .clipShape(Circle())
-                .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-                .shadow(color: Color(hex: 0x8134af).opacity(0.45), radius: 6)
-                .overlay(alignment: .topTrailing) {
-                    if gs.hasNew {
-                        Circle().fill(Color.red).frame(width: 11, height: 11)
-                            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-                            .offset(x: 1, y: -1)
+            }
+        }
+        all.sort { $0.person.t > $1.person.t }
+        return all.prefix(2).map { pair in
+            let p = pair.person
+            let partsText = p.parts.isEmpty ? DataVocab.city(pair.gym.city) : DataVocab.partsJoined(p.parts, separator: " + ")
+            let gymText = pair.gym.name
+            let detail = gymText.isEmpty ? partsText : "\(partsText) · \(gymText)"
+            let mins = max(1, Int(((now - p.t) / 60).rounded()))
+            let ago: String
+            if mins < 60 {
+                ago = AppLang.isChinese ? "\(mins) 分钟前" : "\(mins)m ago"
+            } else {
+                let hrs = max(1, mins / 60)
+                ago = AppLang.isChinese ? "\(hrs) 小时前" : "\(hrs)h ago"
+            }
+            return FriendFeedItem(id: p.uid, nick: p.nick, detail: detail, timeAgo: ago)
+        }
+    }
+
+    var body: some View {
+        let rows = recentPeople
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeaderRow(
+                title: String(localized: "Friends Today"),
+                actionTitle: String(localized: "All"),
+                action: { Haptic.tap(); show = true }
+            )
+
+            Button { Haptic.tap(); show = true } label: {
+                GlassCard(cornerRadius: 28, padding: 16) {
+                    if rows.isEmpty {
+                        HStack(spacing: 12) {
+                            Image(systemName: "globe.asia.australia")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Gym Globe")
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                Text(Self.subtitle(world: gs.world, hasLastGym: gs.lastGym != nil, myGymWeek: gs.myGymWeek))
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
+                                if idx > 0 {
+                                    GlassDivider().padding(.vertical, 12)
+                                }
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(item.nick)
+                                            .font(.system(size: 17, weight: .medium))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text(item.detail)
+                                            .font(.system(size: 13))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Text(item.timeAgo)
+                                        .font(.system(size: 13))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                     }
                 }
-                .frame(width: 56, height: 56)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Gym Globe").font(.headline).foregroundStyle(.primary)
-                    Text(Self.subtitle(world: gs.world, hasLastGym: gs.lastGym != nil, myGymWeek: gs.myGymWeek))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "globe.asia.australia.fill")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Brand.pink)
-                    .frame(width: 36, height: 36).background(Circle().fill(Brand.pink.opacity(0.12)))
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-            .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
+            .buttonStyle(PressScale())
+            .accessibilityLabel("Gym Globe")
         }
-        .buttonStyle(PressScale())
-        .accessibilityLabel("Gym Globe")
         .fullScreenCover(isPresented: $show) { GlobeScreen() }
         .task { await gs.refresh() }
     }

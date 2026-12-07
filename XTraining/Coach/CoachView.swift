@@ -92,7 +92,7 @@ struct CoachView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         Text("Coach is a virtual AI assistant. Advice is for reference only and not medical advice; consult a doctor for pain.")
-                            .font(.caption2)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
@@ -231,7 +231,7 @@ struct CoachView: View {
                     HStack(spacing: 4) {
                         Text(useData ? String(localized: "Include training data: \(ctx.summary)") : String(localized: "Training data excluded"))
                             .lineLimit(1)
-                        if useData { Image(systemName: "chevron.right").font(.caption2.bold()) }
+                        if useData { Image(systemName: "chevron.right").font(.caption.bold()) }
                     }
                     .font(.caption).foregroundStyle(.secondary)
                 }
@@ -387,21 +387,20 @@ struct CoachHomeCard: View {
     @State private var open = false
     var body: some View {
         Button { Haptic.tap(); open = true } label: {
-            HStack(spacing: 12) {
-                PixelPet(state: bus.state == .lying ? .idle : bus.state, size: 52).frame(width: 56, height: 56)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Ask Coach").font(.headline).foregroundStyle(.primary)
-                    Text(bus.bubble ?? CoachContext.build(store: store, current: nil).summary)
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            GlassCard(cornerRadius: 28, padding: 14) {
+                HStack(spacing: 12) {
+                    PixelPet(state: bus.state == .lying ? .idle : bus.state, size: 48).frame(width: 50, height: 50)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Ask Coach").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
+                        Text(bus.bubble ?? CoachContext.build(store: store, current: nil).summary)
+                            .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.tertiary)
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "bubble.left.and.text.bubble.right.fill")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Brand.pink)
-                    .frame(width: 36, height: 36).background(Circle().fill(Brand.pink.opacity(0.12)))
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-            .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
         }
         .buttonStyle(PressScale())
         .sheet(isPresented: $open) { CoachView() }

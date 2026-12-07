@@ -1,210 +1,414 @@
 import SwiftUI
 import Charts
 
-// MARK: 首页“身体数据”卡片墙：两列小方块 + 肌肉分布图
+// MARK: - 首页「身体数据」四张液态玻璃小卡（标题 13 灰 + 单色 SF Symbol，数字 30 中粗，四张都能点进去）
 struct DataWall: View {
     @EnvironmentObject var store: Store
     var onWeight: () -> Void
+    var onProgress: (() -> Void)? = nil
+
+    @State private var showPRList = false
+    @State private var showProgressPush = false
+    @State private var showStreakSheet = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Body Stats").font(.title3.bold())
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                Button(action: onWeight) { WeightTile() }.buttonStyle(PressScale())
-                VolumeTile()
-                PRTile()
-                StreakTile()
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeaderRow(
+                title: String(localized: "Body Stats"),
+                actionTitle: String(localized: "Edit"),
+                action: { Haptic.tap(); onWeight() }
+            )
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                Button {
+                    Haptic.tap()
+                    onWeight()
+                } label: {
+                    WeightTile()
+                }
+                .buttonStyle(PressScale())
+
+                Button {
+                    Haptic.tap()
+                    if let onProgress {
+                        onProgress()
+                    } else {
+                        showProgressPush = true
+                    }
+                } label: {
+                    VolumeTile()
+                }
+                .buttonStyle(PressScale())
+
+                Button {
+                    Haptic.tap()
+                    showPRList = true
+                } label: {
+                    PRTile()
+                }
+                .buttonStyle(PressScale())
+
+                Button {
+                    Haptic.tap()
+                    showStreakSheet = true
+                } label: {
+                    StreakTile()
+                }
+                .buttonStyle(PressScale())
             }
+        }
+        .navigationDestination(isPresented: $showPRList) {
+            PRListView()
+        }
+        .navigationDestination(isPresented: $showProgressPush) {
+            ProgressDetailDestination()
+        }
+        .navigationDestination(isPresented: $showStreakSheet) {
+            StreakDetailView()
         }
     }
 }
 
-// 小方块的外壳
+// 玻璃小卡统一外壳：标题 13 灰 + 单色 SF Symbol，圆角 28，内边距 16
 struct Tile<Content: View>: View {
     let title: String
     let icon: String
-    var tint: Color = Brand.pink
+    var trailingAccessory: AnyView? = nil
     @ViewBuilder var content: Content
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: icon).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(tint)
-            content
-            Spacer(minLength: 0)
+        GlassCard(cornerRadius: 26, padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text(title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let trailingAccessory {
+                        trailingAccessory
+                    }
+                }
+                content
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
-        .card()
     }
 }
 
-// 体重 + 小折线
+// 1. 体重 → WeightView
 struct WeightTile: View {
     @EnvironmentObject var store: Store
+
     var body: some View {
-        let rows = Array(store.weights.suffix(14))
-        Tile(title: String(localized: "Body Weight"), icon: "scalemass.fill", tint: Color(hex: 0x30d158)) {
+        let rows = store.weights.sorted { $0.date < $1.date }
+        let cutoff = Day.add(Day.today, -30)
+        let monthRows = rows.filter { $0.date >= cutoff }
+
+        Tile(title: String(localized: "Body Weight"), icon: "scalemass") {
             if let last = rows.last {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(WU.displayText(last.kg)).font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                    Text(WU.s).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    if rows.count > 1, let first = rows.first {
-                        let d = WU.display(last.kg) - WU.display(first.kg)
-                        Text((d > 0 ? "+" : "") + fmtNum((d * 10).rounded() / 10)).font(.caption.bold()).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.75)
-                            .foregroundStyle(d > 0 ? Color.orange : Color.green)
-                    }
+                    Text(WU.displayText(last.kg))
+                        .font(.system(size: 30, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text(WU.s)
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(Color.primary)
-                if rows.count > 1 {
-                    let vals = rows.map { WU.display($0.kg) }
-                    let pad = WU.lb ? 1.0 : 0.5
-                    let lo = (vals.min() ?? 0) - pad, hi = (vals.max() ?? 0) + pad
-                    Chart(rows) { r in
-                        let v = WU.display(r.kg)
-                        LineMark(x: .value("d", r.date), y: .value("w", v))
-                            .interpolationMethod(.catmullRom)
-                            .foregroundStyle(Color(hex: 0x30d158))
-                        AreaMark(x: .value("d", r.date), yStart: .value("lo", lo), yEnd: .value("w", v))
-                            .interpolationMethod(.catmullRom)
-                            .foregroundStyle(LinearGradient(colors: [Color(hex: 0x30d158).opacity(0.3), .clear], startPoint: .top, endPoint: .bottom))
-                    }
-                    .chartYScale(domain: lo...hi)
-                    .chartXAxis(.hidden).chartYAxis(.hidden)
-                    .frame(height: 34)
+
+                let baseline = monthRows.first ?? rows.first
+                if let first = baseline, rows.count > 1 {
+                    let d = ((WU.display(last.kg) - WU.display(first.kg)) * 10).rounded() / 10
+                    let sign = d > 0 ? "+" : (d < 0 ? "−" : "")
+                    let deltaStr = "\(sign)\(fmtNum(abs(d)))"
+                    Text(AppLang.isChinese ? "30 天 \(deltaStr)" : "30d \(deltaStr)")
+                        .font(.system(size: 13))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else {
+                    Text(Day.label(last.date))
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
                 }
             } else {
-                Text("—").font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundStyle(Color.primary)
-                Text("Tap to log weight").font(.caption2).foregroundStyle(.secondary)
+                Text("—")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text("Tap to log weight")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
     }
 }
 
-// 本周组数（力量训练），和上周同期比
+// 2. 本周组数 → ProgressPage
 struct VolumeTile: View {
     @EnvironmentObject var store: Store
+
     var body: some View {
         let cal = Calendar(identifier: .iso8601)
         let start = cal.dateInterval(of: .weekOfYear, for: Day.nowDate)?.start ?? Day.nowDate
         let mon = Day.str(start), lastMon = Day.add(mon, -7)
         let elapsed = max(0, Day.between(mon, Day.today))
-        let this = store.workouts.filter { $0.date >= mon && $0.date <= Day.today }.reduce(0) { $0 + $1.setCount }
-        // 上周同一时间段，比较才公平
-        let prev = store.workouts.filter { $0.date >= lastMon && $0.date <= Day.add(lastMon, elapsed) }.reduce(0) { $0 + $1.setCount }
-        let days = (0..<7).map { i -> Int in
-            let d = Day.add(mon, i); return store.workouts.filter { $0.date == d }.reduce(0) { $0 + $1.setCount }
-        }
-        let top = max(days.max() ?? 0, 1)
-        Tile(title: String(localized: "Weekly Sets"), icon: "flame.fill", tint: .orange) {
+        let thisWeek = store.workouts.filter { $0.date >= mon && $0.date <= Day.today }.reduce(0) { $0 + $1.setCount }
+        let prevWeek = store.workouts.filter { $0.date >= lastMon && $0.date <= Day.add(lastMon, elapsed) }.reduce(0) { $0 + $1.setCount }
+        let diff = thisWeek - prevWeek
+
+        Tile(title: String(localized: "Weekly Sets"), icon: "bolt") {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(this)").font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
+                Text("\(thisWeek)")
+                    .font(.system(size: 30, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
                     .contentTransition(.numericText())
-                Text("sets").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if prev > 0 {
-                    let d = this - prev
-                    Text((d > 0 ? "+" : "") + "\(d)").font(.caption.bold()).monospacedDigit()
-                        .foregroundStyle(d >= 0 ? Color.green : Color.red)
-                }
+                Text("sets")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(.secondary)
             }
-            HStack(alignment: .bottom, spacing: 4) {
-                ForEach(0..<7, id: \.self) { i in
-                    let isToday = Day.add(mon, i) == Day.today
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(isToday ? Color.orange : Color.orange.opacity(days[i] > 0 ? 0.45 : 0.12))
-                        .frame(height: max(4, 30 * CGFloat(days[i]) / CGFloat(top)))
-                }
+
+            if prevWeek > 0 || thisWeek > 0 {
+                let deltaStr = diff >= 0 ? "+\(diff)" : "−\(abs(diff))"
+                Text(AppLang.isChinese ? "比上周 \(deltaStr)" : "vs last wk \(deltaStr)")
+                    .font(.system(size: 13))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else {
+                Text("Last 7d: \(store.sets7) sets")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .frame(height: 30, alignment: .bottom)
-            Text(prev > 0 ? String(localized: "Last week: \(prev) sets") : String(localized: "Last 7d: \(store.sets7) sets"))
-                .font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
         }
     }
 }
 
-// 个人纪录：最近一次破纪录的动作
+// 3. 个人纪录数据计算与卡片 → PRListView
+struct PRRecord: Identifiable, Hashable {
+    var id: String { "\(name)-\(date)-\(kg)" }
+    let name: String
+    let kg: Double
+    let reps: Double
+    let date: String
+    let gain: Double
+
+    static func latestPerExercise(in workouts: [Workout]) -> [PRRecord] {
+        var best: [String: PRRecord] = [:]
+        for w in workouts.sorted(by: { $0.date < $1.date }) {
+            for x in w.exercises where !x.isCardio {
+                for s in x.sets where s.weight > 0 {
+                    if let old = best[x.name] {
+                        if s.weight > old.kg + 0.001 || (abs(s.weight - old.kg) <= 0.001 && s.reps > old.reps) {
+                            best[x.name] = PRRecord(name: x.name, kg: s.weight, reps: s.reps, date: w.date, gain: max(0, s.weight - old.kg))
+                        }
+                    } else {
+                        best[x.name] = PRRecord(name: x.name, kg: s.weight, reps: s.reps, date: w.date, gain: 0)
+                    }
+                }
+            }
+        }
+        return best.values.sorted {
+            if $0.date != $1.date { return $0.date > $1.date }
+            return $0.kg > $1.kg
+        }
+    }
+}
+
 struct PRTile: View {
     @EnvironmentObject var store: Store
     @AppStorage("prPinned") private var pinned = ""
-    @State private var picking = false
-    private struct PR { let name: String; let kg: Double; let date: String; let gain: Double }
-    private var latest: PR? {
-        var best: [String: Double] = [:]
-        var last: PR? = nil
-        var mine: PR? = nil
-        for w in store.workouts.sorted(by: { $0.date < $1.date }) {
-            for x in w.exercises where !x.isCardio && x.best > 0 {
-                let old = best[x.name]
-                if old == nil || x.best > old! {
-                    if let o = old { last = PR(name: x.name, kg: x.best, date: w.date, gain: x.best - o) }
-                    if x.name == pinned { mine = PR(name: x.name, kg: x.best, date: old == nil ? "" : w.date, gain: x.best - (old ?? x.best)) }
-                    best[x.name] = x.best
-                }
-            }
+
+    private var current: PRRecord? {
+        let records = PRRecord.latestPerExercise(in: store.workouts)
+        if !pinned.isEmpty, let found = records.first(where: { $0.name == pinned }) {
+            return found
         }
-        if let mine { return mine }
-        if last == nil, let m = best.max(by: { $0.value < $1.value }) { return PR(name: m.key, kg: m.value, date: "", gain: 0) }
-        return last
+        return records.first
     }
+
     var body: some View {
-        Button { Haptic.tap(); picking = true } label: { tile.foregroundStyle(Color.primary) }
-            .buttonStyle(PressScale())
-            .sheet(isPresented: $picking) { PRPicker() }
-    }
-    private var tile: some View {
-        Tile(title: pinned.isEmpty ? String(localized: "Personal Record") : String(localized: "PR · Pinned"), icon: "trophy.fill", tint: Color(hex: 0xffcc00)) {
-            if let p = latest {
-                Text(DataVocab.exercise(p.name)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Color.primary)
+        Tile(title: String(localized: "Personal Record"), icon: "star") {
+            if let p = current {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(WU.displayText(p.kg)).font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                    Text(WU.s).font(.caption).foregroundStyle(.secondary)
-                    if p.gain > 0 {
-                        Text("+\(WU.deltaText(p.gain))").font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.green)
-                    }
+                    Text(WU.displayText(p.kg))
+                        .font(.system(size: 30, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text(WU.s)
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(.secondary)
                 }
-                Text(p.date.isEmpty ? String(localized: "Heaviest so far") : String(localized: "PR on \(Day.shortDate(p.date))"))
-                    .font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+                Text(DataVocab.exercise(p.name))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             } else {
-                Text("—").font(.system(size: 26, weight: .heavy, design: .rounded))
-                Text("Log more lifts to unlock").font(.caption2).foregroundStyle(.secondary)
+                Text("—")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text("Log more lifts to unlock")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
     }
 }
 
-// 连续天数 + 本周次数
+// 个人纪录列表页：动作、重量、日期，按日期倒序（可置顶首页显示项）
+struct PRListView: View {
+    @EnvironmentObject var store: Store
+    @AppStorage("prPinned") private var pinned = ""
+
+    var body: some View {
+        let rows = PRRecord.latestPerExercise(in: store.workouts)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if rows.isEmpty {
+                    GlassCard(cornerRadius: 28, padding: 24, alignment: .center) {
+                        VStack(spacing: 8) {
+                            Image(systemName: "star")
+                                .font(.system(size: 28, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Text("No PRs Yet")
+                                .font(.system(size: 17, weight: .semibold))
+                            Text("Log a few workouts to see your latest PRs")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    GlassCard(cornerRadius: 28, padding: 16) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(rows.enumerated()), id: \.element.name) { idx, r in
+                                if idx > 0 {
+                                    GlassDivider().padding(.vertical, 12)
+                                }
+                                Button {
+                                    Haptic.tap()
+                                    pinned = (pinned == r.name) ? "" : r.name
+                                } label: {
+                                    HStack(alignment: .center, spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            HStack(spacing: 6) {
+                                                Text(DataVocab.exercise(r.name))
+                                                    .font(.system(size: 17, weight: .medium))
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(1)
+                                                if pinned == r.name {
+                                                    Image(systemName: "pin.fill")
+                                                        .font(.system(size: 12))
+                                                        .foregroundStyle(Theme.accent)
+                                                }
+                                            }
+                                            Text(Day.fullDate(r.date))
+                                                .font(.system(size: 13))
+                                                .monospacedDigit()
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                            Text(WU.displayText(r.kg))
+                                                .font(.system(size: 22, weight: .semibold))
+                                                .monospacedDigit()
+                                                .foregroundStyle(.primary)
+                                            Text(WU.s + (r.reps > 0 ? " × \(fmtNum(r.reps))" : ""))
+                                                .font(.system(size: 13))
+                                                .monospacedDigit()
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(PageBackground())
+        .navigationTitle("Personal Records")
+        .navigationBarTitleDisplayMode(.large)
+    }
+}
+
+// 4. 坚持卡（未开启补剂或尚未添加任何补剂时显示）
 struct StreakTile: View {
     @EnvironmentObject var store: Store
+
     var body: some View {
-        Tile(title: String(localized: "Streak"), icon: "bolt.heart.fill", tint: Color(hex: 0xff375f)) {
+        Tile(title: String(localized: "Streak"), icon: "flame") {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(store.streak)").font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
+                Text("\(store.streak)")
+                    .font(.system(size: 30, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
                     .contentTransition(.numericText())
-                Text("day streak").font(.caption).foregroundStyle(.secondary)
+                Text("day streak")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(.secondary)
             }
-            // 本周 7 个点，练了的点亮
-            let cal = Calendar(identifier: .iso8601)
-            let mon = Day.str(cal.dateInterval(of: .weekOfYear, for: Day.nowDate)?.start ?? Day.nowDate)
-            let days = Set(store.workouts.map(\.date))
-            HStack(spacing: 5) {
-                ForEach(0..<7, id: \.self) { i in
-                    let d = Day.add(mon, i)
-                    VStack(spacing: 3) {
-                        Circle().fill(days.contains(d) ? Color(hex: 0xff375f) : Color(.tertiarySystemFill))
-                            .frame(width: 13, height: 13)
-                            .overlay { if d == Day.today { Circle().strokeBorder(Color.primary.opacity(0.5), lineWidth: 1.5) } }
-                        Text(Day.date(d).formatted(.dateTime.weekday(.narrow))).font(.system(size: 9)).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Text("\(store.weekCount) days this week").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+            Text("\(store.weekCount) days this week")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
     }
 }
 
-// MARK: 肌肉分布图：人体正面 + 背面，近 14 天组数越多颜色越深
+struct StreakDetailView: View {
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                GlassCard(cornerRadius: 28, padding: 16) {
+                    ActivityCard()
+                }
+            }
+            .padding(16)
+        }
+        .background(PageBackground())
+        .navigationTitle("Streak")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct ProgressDetailDestination: View {
+    @State private var part = "胸"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PartSegmentPicker(selection: $part)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            TabView(selection: $part) {
+                ForEach(Parts.strength, id: \.self) { p in
+                    PartProgress(part: p).tag(p)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+        }
+        .background(PageBackground())
+        .navigationTitle("Progress")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 肌肉分布图：人体正面 + 背面，近 14 天组数越多颜色越深（字号 ≥12，唯一强调色）
 struct MuscleMapCard: View {
     @EnvironmentObject var store: Store
     @State private var range = 14
@@ -226,7 +430,9 @@ struct MuscleMapCard: View {
         let level: (String) -> Double = { p in Double(s[p] ?? 0) / Double(top) }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Muscle Distribution", systemImage: "figure.strengthtraining.traditional").font(.caption.bold()).foregroundStyle(Brand.pink)
+                Label("Muscle Distribution", systemImage: "figure.strengthtraining.traditional")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Picker("", selection: $range.animation(.snappy)) {
                     Text("2W").tag(14); Text("1M").tag(30)
@@ -236,28 +442,31 @@ struct MuscleMapCard: View {
             HStack(alignment: .center, spacing: 6) {
                 VStack(spacing: 4) {
                     BodyFigure(back: false, level: level).frame(width: 78, height: 156)
-                    Text("Front View").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+                    Text("Front View").font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.secondary)
                 }
                 VStack(spacing: 4) {
                     BodyFigure(back: true, level: level).frame(width: 78, height: 156)
-                    Text("Back View").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+                    Text("Back View").font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(Parts.strength, id: \.self) { p in
                         let n = s[p] ?? 0
+                        let isTop = n > 0 && n == (s.values.max() ?? -1)
                         HStack(spacing: 6) {
-                            Text(DataVocab.part(p)).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7).frame(width: 56, alignment: .leading)
+                            Text(DataVocab.part(p)).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75).frame(width: 58, alignment: .leading)
                             GeometryReader { g in
-                                Capsule().fill(Color(.tertiarySystemFill))
+                                Capsule().fill(Color.primary.opacity(0.08))
                                     .overlay(alignment: .leading) {
-                                        Capsule().fill(Parts.color(p)).frame(width: max(n > 0 ? 6 : 0, g.size.width * Double(n) / Double(top)))
+                                        Capsule()
+                                            .fill(isTop ? Theme.accent : Theme.accent.opacity(0.45))
+                                            .frame(width: max(n > 0 ? 6 : 0, g.size.width * Double(n) / Double(top)))
                                     }
                             }
                             .frame(height: 8)
-                            Text("\(n)").font(.caption2.bold()).monospacedDigit().frame(width: 24, alignment: .trailing)
+                            Text("\(n)").font(.system(size: 12, weight: .semibold)).monospacedDigit().frame(width: 26, alignment: .trailing)
                         }
                     }
-                    Text(tip(s)).font(.caption2).foregroundStyle(.secondary).padding(.top, 2)
+                    Text(tip(s)).font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 2)
                 }
                 .padding(.leading, 6)
             }
@@ -265,7 +474,6 @@ struct MuscleMapCard: View {
         .card()
     }
 
-    // 一句话：哪个练得多、哪个落下了
     private func tip(_ s: [String: Int]) -> String {
         let total = s.values.reduce(0, +)
         if total == 0 { return String(localized: "No strength training in this period") }
@@ -277,7 +485,6 @@ struct MuscleMapCard: View {
     }
 }
 
-// 人体肌肉图：每块肌肉一条路径（坐标按 100 × 200），按部位上色
 struct BodyFigure: View {
     let back: Bool
     let level: (String) -> Double
@@ -330,7 +537,7 @@ struct BodyFigure: View {
         ("腿", "M 36,148 C 39,145 43,145 45,148 C 47,156 46,166 44,176 C 42,181 39,181 37,177 C 35,168 34,157 36,148 Z"),
         ("腿", "M 64,148 C 61,145 57,145 55,148 C 53,156 54,166 56,176 C 58,181 61,181 63,177 C 65,168 66,157 64,148 Z"),
     ]
-    // 解析简单的 SVG 路径（M / L / C / Z）
+
     static func path(_ d: String, sx: CGFloat, sy: CGFloat) -> Path {
         var p = Path(); var nums: [CGPoint] = []; var cmd = ""
         func flush() {
@@ -363,7 +570,7 @@ struct BodyFigure: View {
                 if let p = part {
                     let v = level(p)
                     g.fill(path, with: .color(Color.gray.opacity(0.18)))
-                    if v > 0 { g.fill(path, with: .color(Parts.color(p).opacity(0.25 + 0.75 * v))) }
+                    if v > 0 { g.fill(path, with: .color(Theme.accent.opacity(0.22 + 0.78 * v))) }
                 } else {
                     g.fill(path, with: .color(Color.primary.opacity(0.08)))
                 }

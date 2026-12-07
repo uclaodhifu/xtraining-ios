@@ -15,17 +15,8 @@ enum Parts {
         "有氧": ["跑步", "快走", "单车", "椭圆机", "划船机", "跳绳", "爬楼机", "游泳"],
     ]
     static func color(_ p: String) -> Color {
-        switch p {
-        // 更沉稳的深色：白字压得住，彼此又一眼能分开
-        case "胸": return Color(hex: 0xe8590c)   // 焦橙
-        case "肩": return Color(hex: 0x3b5bdb)   // 靛蓝
-        case "背": return Color(hex: 0x0c8599)   // 深青
-        case "腿": return Color(hex: 0x2b8a3e)   // 森林绿
-        case "手臂": return Color(hex: 0x7048e8) // 紫罗兰
-        case "腹肌": return Color(hex: 0xf08c00) // 琥珀黄
-        case "有氧": return Color(hex: 0xd6336c) // 树莓红
-        default: return .gray
-        }
+        let _ = p
+        return Theme.accent
     }
     // 按名字猜部位（常用动作表 + 关键词）
     // 自己指定的部位（比如“哑铃飞鸟”算肩）：{ 动作名: 部位 }，优先于自动猜
@@ -66,10 +57,12 @@ enum Parts {
     static var moods: [String] { (0..<5).map { DataVocab.mood($0) } }
 }
 
-// 跟着当前配色主题走
+// 跟着当前配色主题走（全局唯一强调色，除首页 X 大卡外不再使用多彩渐变背景）
 enum Brand {
-    static var pink: Color { Skin.current.accent }
-    static var gradient: LinearGradient { Skin.current.swatch }
+    static var pink: Color { Theme.accent }
+    static var gradient: LinearGradient {
+        LinearGradient(colors: [Theme.accent, Theme.accent], startPoint: .leading, endPoint: .trailing)
+    }
     static var ink: Color { Skin.current.ink }
 }
 

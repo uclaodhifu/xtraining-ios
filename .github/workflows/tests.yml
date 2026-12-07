@@ -20,6 +20,31 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
+      - name: 校验 String Catalog 无缺翻
+        run: |
+          python3 - << 'PY'
+          import json, sys
+          files = [
+              "XTraining/Localizable.xcstrings",
+              "XTraining/InfoPlist.xcstrings",
+              "XTrainingWidgets/Localizable.xcstrings",
+          ]
+          bad = 0
+          for path in files:
+              doc = json.load(open(path, encoding="utf-8"))
+              assert doc.get("sourceLanguage") == "en", f"{path}: sourceLanguage must be en"
+              for k, v in doc["strings"].items():
+                  locs = v.get("localizations", {})
+                  for lang in ("en", "zh-Hans"):
+                      unit = locs.get(lang, {}).get("stringUnit", {})
+                      st = unit.get("state")
+                      val = (unit.get("value") or "").strip()
+                      if st in ("new", "needs_review") or st != "translated" or not val:
+                          print(f"BAD {path} [{lang}] {k!r}: state={st!r} val={val!r}")
+                          bad += 1
+              print(f"OK {path}: {len(doc['strings'])} entries")
+          sys.exit(1 if bad else 0)
+          PY
       - name: 找一台 iPhone 模拟器
         id: sim
         run: |

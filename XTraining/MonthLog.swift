@@ -125,12 +125,12 @@ struct MonthLogTable: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(rows.indices, id: \.self) { i in
                             HStack(alignment: .top, spacing: 4) {
-                                Text("\(i + 1)").font(.caption2.bold()).foregroundStyle(Parts.color(part))
+                                Text("\(i + 1)").font(.caption.bold()).foregroundStyle(Parts.color(part))
                                 VStack(alignment: .leading, spacing: 1) {
                                     if let ink = inkName(rows[i], part: part, in: hist) { InkView(id: ink, height: 22) }
                                     else { Text(DataVocab.exercise(rows[i])).font(.caption.bold()).lineLimit(2).minimumScaleFactor(0.7) }
                                     if inMonth.contains(where: { $0.exercises.contains { $0.name == rows[i] && $0.isRP } }) {
-                                        Text("(Rest-Pause)").font(.system(size: 9, weight: .bold)).foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.7)
+                                        Text("(Rest-Pause)").font(.system(size: 12, weight: .bold)).foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.7)
                                     }
                                 }
                             }
@@ -190,7 +190,7 @@ struct MonthLogTable: View {
                 legend(String(localized: "New PR"), Tone.gold.opacity(0.3))
                 Text("Striped = Rest").foregroundStyle(.secondary)
             }
-            .font(.caption2)
+            .font(.caption)
         }
     }
 
@@ -208,8 +208,8 @@ struct MonthLogTable: View {
         switch c {
         case .gap(let a, let b):
             VStack(spacing: 0) {
-                Text("\(dayNum(a))–\(dayNum(b))").font(.caption2.bold()).monospacedDigit()
-                Text("\(Day.between(a, b) + 1)d off").font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+                Text("\(dayNum(a))–\(dayNum(b))").font(.caption.bold()).monospacedDigit()
+                Text("\(Day.between(a, b) + 1)d off").font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
             }
             .foregroundStyle(.secondary)
             .frame(width: 46, height: headH)
@@ -218,7 +218,7 @@ struct MonthLogTable: View {
             let isBase = w != nil && Baseline.id(baseData, part: part, month: month) == w?.id
             VStack(spacing: 0) {
                 Text("\(dayNum(d))").font(.caption.bold()).monospacedDigit()
-                Text(isBase ? String(localized: "Base") : Day.weekday(d)).font(.system(size: 9, weight: isBase ? .heavy : .regular))
+                Text(isBase ? String(localized: "Base") : Day.weekday(d)).font(.system(size: 12, weight: isBase ? .heavy : .regular))
                     .foregroundStyle(isBase ? Tone.gold : Color.secondary)
             }
             .foregroundStyle(d == Day.today ? Parts.color(part) : (w == nil ? Color.secondary : Color.primary))
@@ -282,7 +282,7 @@ struct MonthLogTable: View {
                      : pr
                          ? String(localized: "★ PR")
                          : (t == .up ? "↑ " : t == .down ? "↓ " : "= ") + (vsBase ? String(localized: "vs Base ") : "") + deltaText(x, prev))
-                    .font(.system(size: 9, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                    .font(.system(size: 12, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
                     .frame(height: 14)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

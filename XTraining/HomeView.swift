@@ -1,189 +1,359 @@
 import SwiftUI
 
+/// 首页品牌渐变 X 几何图形（右半幅贯穿上下边缘的双斜杠 X）
+struct BrandXGraphic: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let w = rect.width
+        let h = rect.height
+        let barW = h * 0.24
+        let cx = w * 0.77
+        let cy = h * 0.50
+        let dx = h * 0.42
+
+        // 左上 → 右下斜杠
+        p.move(to: CGPoint(x: cx - dx - barW * 0.5, y: -4))
+        p.addLine(to: CGPoint(x: cx - dx + barW * 0.5, y: -4))
+        p.addLine(to: CGPoint(x: cx + dx + barW * 0.5, y: h + 4))
+        p.addLine(to: CGPoint(x: cx + dx - barW * 0.5, y: h + 4))
+        p.closeSubpath()
+
+        // 右上 → 左下斜杠
+        p.move(to: CGPoint(x: cx + dx - barW * 0.5, y: -4))
+        p.addLine(to: CGPoint(x: cx + dx + barW * 0.5, y: -4))
+        p.addLine(to: CGPoint(x: cx - dx + barW * 0.5, y: h + 4))
+        p.addLine(to: CGPoint(x: cx - dx - barW * 0.5, y: h + 4))
+        p.closeSubpath()
+
+        _ = cy
+        return p
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject var store: Store
+    var onSelectProgressTab: (() -> Void)? = nil
+
     @AppStorage("brandTitle") private var brandTitle = ""
-    @AppStorage("brandEmo") private var brandEmo = ""
     @State private var editTitle = false
     @State private var celebrate = false
     @State private var picked: [String]? = nil
     @State private var editing: Workout? = nil
     @State private var hasDraft = EntryDraft.load() != nil
+    @State private var showPlanPicker = false
     @State private var showCycle = false
     @State private var showPrep = false
+    @State private var showGlobe = false
     @ObservedObject private var prep = PrepStore.shared
+    @ObservedObject private var gs = GymStore.shared
     @State private var showWeight = false
-    @State private var showAll = false
-    @State private var query = ""
 
     private var cycleOn: Bool { store.cycle.on && !store.cycle.start.isEmpty }
     private var cycleIndex: Int { store.cycle.index() }
     private var cycleStep: [String] { cycleOn && cycleIndex < store.cycle.steps.count ? store.cycle.steps[cycleIndex] : [] }
     private var chosen: Binding<[String]> {
-        Binding(get: { picked ?? (cycleOn ? cycleStep : []) }, set: { picked = $0 })
+        Binding(get: { picked ?? (cycleOn ? cycleStep : defaultSuggestedParts) }, set: { picked = $0 })
+    }
+
+    private var defaultSuggestedParts: [String] {
+        let todaysParts = Array(Set(store.todays.flatMap(\.parts)))
+        if !todaysParts.isEmpty {
+            return Parts.all.filter { todaysParts.contains($0) }
+        }
+        let rest = Parts.strength.map { p in (p, store.lastTrained(p).map { Day.between($0, Day.today) } ?? 99) }
+        if let top = rest.max(by: { $0.1 < $1.1 }), !store.workouts.isEmpty {
+            return [top.0]
+        }
+        return []
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    header.rise(0).zIndex(1)   // 顶部按钮永远在最上层，不会被下面卡片的背景图挡住
-                    planCard.rise(1)
-                    if !store.todays.isEmpty {
-                        TodayTrainingCard { w in editing = w }.rise(2)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 20) {
+                        header
+                            .id("homeTop")
+                        heroCard
+                        if !store.todays.isEmpty {
+                            TodayTrainingCard { w in editing = w }
+                        }
+                        if FeatureFlags.coachChat {
+                            CoachHomeCard()
+                        }
+                        RaceAlert()
+                        DataWall(
+                            onWeight: { showWeight = true },
+                            onProgress: onSelectProgressTab
+                        )
+                        .id("bodyStatsSection")
+                        GlobeHomeCard()
+                        HomeLog { w in editing = w }
                     }
-                    if FeatureFlags.coachChat {
-                        CoachHomeCard().rise(3)
-                    }
-                    GlobeHomeCard().rise(3)
-                    RaceAlert().rise(3)
-                    DataWall { showWeight = true }.rise(4)
-                    historySection.rise(5)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: 720)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
+                .onAppear {
+                    hasDraft = EntryDraft.load() != nil
+                    if DemoMode.screen == "home-scroll" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            proxy.scrollTo("bodyStatsSection", anchor: .top)
+                        }
+                    }
+                }
             }
-            .background(background)
+            .safeAreaInset(edge: .bottom) {
+                primaryActionBar
+            }
+            .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
             .sheet(item: $editing, onDismiss: { hasDraft = EntryDraft.load() != nil }) { w in EntryView(workout: w) }
-            .onAppear { hasDraft = EntryDraft.load() != nil }
+            .sheet(isPresented: $showPlanPicker) {
+                HomePlanSheet(
+                    chosen: chosen,
+                    cycleOn: cycleOn,
+                    onOpenCycle: { showPlanPicker = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showCycle = true } },
+                    onOpenPrep: { showPlanPicker = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showPrep = true } },
+                    onFinishToday: {
+                        showPlanPicker = false
+                        Haptic.success()
+                        withAnimation(.spring) { store.setDone(true) }
+                        celebrate = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { celebrate = false }
+                    }
+                )
+                .presentationDetents([.medium, .large])
+            }
             .sheet(isPresented: $showCycle) { CycleEditor() }
             .sheet(isPresented: $showPrep) { PrepView() }
             .sheet(isPresented: $showWeight) { WeightView() }
+            .fullScreenCover(isPresented: $showGlobe) { GlobeScreen() }
+            .task { await gs.refresh() }
         }
     }
 
-    // 顶部：大标题（点一下改字、换动画）+ 记一笔
+    // MARK: - 顶部：左 XTRAINING 字标，右 好友头像组（玻璃胶囊）+ 玻璃圆形「＋」
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Button { editTitle = true } label: {
-                HStack(spacing: 6) {
-                    if brandTitle.isEmpty { XLogo() } else { Text(brandTitle).font(.system(size: 32, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6) }
-                    if !brandEmo.isEmpty { BadgeView(id: brandEmo, size: 24) }
+                if brandTitle.isEmpty {
+                    XLogo(size: 28)
+                } else {
+                    Text(brandTitle)
+                        .font(.system(size: 28, weight: .heavy))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
                 }
             }
             .buttonStyle(.plain)
+
             Spacer()
-            AvatarView(size: 38)
-            Button { Haptic.tap(.medium); editing = newWorkout(chosen.wrappedValue) } label: {
-                Image(systemName: "plus").font(.title3.bold()).foregroundStyle(Brand.ink)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Brand.gradient))
-                    .shadow(color: Brand.pink.opacity(0.35), radius: 8, y: 4)
+
+            friendAvatarsCapsule
+
+            GlassCircleButton(systemName: "plus", size: 40, iconSize: 17, weight: .semibold) {
+                Haptic.tap(.medium)
+                editing = newWorkout(chosen.wrappedValue)
             }
-            .buttonStyle(PressScale())
             .accessibilityLabel("Log Workout")
         }
-        .padding(.top, 8)
+        .padding(.top, 6)
     }
 
-    // 淡淡的渐变光斑背景，跟着主题变色，慢慢飘
-    private var background: some View {
-        let b = Skin.current.blobs
-        return TimelineView(.animation(minimumInterval: 1 / 20, paused: Motion.calm)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            ZStack {
-                Color(.systemGroupedBackground)
-                Circle().fill(b[0].opacity(0.18)).frame(width: 380).blur(radius: 90).offset(x: -160 + sin(t / 6) * 30, y: -300 + cos(t / 7) * 20)
-                Circle().fill(b[1].opacity(0.16)).frame(width: 420).blur(radius: 100).offset(x: 170 + cos(t / 8) * 30, y: 40 + sin(t / 5) * 30)
-                Circle().fill(b[2].opacity(0.14)).frame(width: 360).blur(radius: 90).offset(x: -120 + sin(t / 9) * 25, y: 420 + cos(t / 6) * 25)
+    private var recentCheckinInitials: [(text: String, fill: Color)] {
+        let people = (gs.world?.gyms ?? [])
+            .flatMap(\.recent)
+            .filter { !gs.isBlocked($0.uid) && !$0.nick.trimmingCharacters(in: .whitespaces).isEmpty }
+        var seen = Set<String>()
+        var out: [(String, Color)] = []
+        let palette: [Color] = [Color(hex: 0x6E6E77), Color(hex: 0x6366F1), Color(hex: 0x3A3A40)]
+        for p in people {
+            guard seen.insert(p.uid).inserted else { continue }
+            let ch = String(p.nick.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()
+            out.append((ch, palette[out.count % palette.count]))
+            if out.count == 2 { break }
+        }
+        if out.isEmpty {
+            let myInitial = String((store.nickname.isEmpty ? "X" : store.nickname).prefix(1)).uppercased()
+            out = [(myInitial, Color(hex: 0x6E6E77))]
+        }
+        return out
+    }
+
+    private var friendAvatarsCapsule: some View {
+        let badges = recentCheckinInitials
+        return GlassCapsuleButton(height: 40, horizontalPadding: 8) {
+            Haptic.tap()
+            showGlobe = true
+        } label: {
+            HStack(spacing: -6) {
+                ForEach(Array(badges.enumerated()), id: \.offset) { idx, b in
+                    ZStack {
+                        Circle()
+                            .fill(b.fill)
+                        Text(verbatim: b.text)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 28, height: 28)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 1))
+                    .zIndex(Double(badges.count - idx))
+                }
             }
         }
-        .ignoresSafeArea()
+        .accessibilityLabel("Gym Globe")
     }
 
-    private func newWorkout(_ parts: [String]) -> Workout {
-        // 有今天没保存的草稿，就接着记
-        if let d = EntryDraft.load(), !store.workouts.contains(where: { $0.id == d.id }) { return d }
-        var w = Workout(); w.parts = parts; return w
+    // MARK: - 渐变 X 品牌大卡（内嵌底部圆角 22 玻璃统计条）
+    private var heroCard: some View {
+        let ws = store.todays
+        let exCount = ws.reduce(0) { $0 + $1.exercises.count }
+        let setCount = ws.reduce(0) { $0 + $1.setCount }
+        let streakCount = store.streak
+
+        return Button {
+            Haptic.tap()
+            showPlanPicker = true
+        } label: {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(heroTag)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.65))
+                    Text(heroMainTitle)
+                        .font(.system(size: 32, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    Text(heroSubtitle(todaySets: setCount))
+                        .font(.system(size: 14, weight: .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+
+                // 内嵌在大卡底部 8pt 处的圆角 22 液态玻璃条
+                HStack(spacing: 0) {
+                    heroStatItem(value: "\(exCount)", label: String(localized: "Exercises"))
+                    heroStatItem(value: "\(setCount)", label: String(localized: "Sets"))
+                    heroStatItem(value: "\(streakCount)", label: String(localized: "Day Streak"))
+                }
+                .padding(.vertical, 14)
+                .background {
+                    let barShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    barShape
+                        .fill(.ultraThinMaterial)
+                        .environment(\.colorScheme, .dark)
+                        .overlay(
+                            barShape.strokeBorder(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.26), .white.opacity(0.08)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 0.5
+                            )
+                        )
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                ZStack {
+                    Color(hex: 0x121216)
+                    BrandXGraphic()
+                        .fill(Theme.heroXGradient)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+        }
+        .buttonStyle(PressScale())
     }
 
-    // MARK: 今天练什么
-    @ViewBuilder private var planCard: some View {
+    private func heroStatItem(value: String, label: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.system(size: 24, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(.white.opacity(0.65))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var heroTag: String {
         let today = Day.today
-        let trained = !store.todays.isEmpty
-        if store.restDays.contains(today) && !trained {
-            BigCard {
-                HeroBanner(tag: String(localized: "Today's Plan"), title: String(localized: "Rest Day 😴"), sub: String(localized: "Muscles grow while you rest — eat well and sleep well."))
-                Button("Train Anyway") { store.setRest(false) }
-                    .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(16)
-            }
-        } else if store.doneDays.contains(today) && trained {
-            let ws = store.todays
-            BigCard {
-                HeroBanner(tag: String(localized: "Today's Plan"), title: String(localized: "Workout Done ✓"), sub: todayParts(ws))
-                VStack(spacing: 10) {
-                HStack {
-                    StatTile(value: "\(ws.reduce(0) { $0 + $1.exercises.count })", label: String(localized: "Exercises"))
-                    StatTile(value: "\(ws.reduce(0) { $0 + $1.setCount })", label: String(localized: "Sets"))
-                    StatTile(value: "\(store.streak)", label: String(localized: "Day Streak"))
-                }
-                Button("Keep Training") { store.setDone(false) }
-                }
-                .frame(maxWidth: .infinity).padding(16)
-            }
-        } else {
-            BigCard {
-                HeroBanner(tag: String(localized: "Today's Plan"), title: heroTitle, sub: why,
-                           button: hasDraft || !store.todays.isEmpty ? String(localized: "Continue Workout") : (chosen.wrappedValue.isEmpty ? String(localized: "Start Workout") : String(localized: "Start · \(DataVocab.partsJoined(chosen.wrappedValue))")),
-                           // 今天已经记过（保存过）就打开今天那次接着记；要另开一次用右上角的 ＋
-                           action: { Haptic.tap(.medium); editing = hasDraft ? newWorkout(chosen.wrappedValue) : (store.todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(chosen.wrappedValue)) }) {
-                    HStack(spacing: 8) {
-                        Button { showCycle = true } label: {
-                            Text(cycleOn ? String(localized: "Cycle") : String(localized: "+ Cycle")).font(.footnote.bold()).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white)
-                                .padding(.horizontal, 12).frame(height: 34).background(.ultraThinMaterial, in: Capsule())
-                        }
-                        Button { showPrep = true } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "trophy.fill").font(.caption2)
-                                Text(prep.daysLeft.map { $0 >= 0 ? String(localized: "Prep \($0)d") : String(localized: "Prep") } ?? (prep.active ? String(localized: "Prep") : String(localized: "+ Prep")))
-                                    .lineLimit(1).minimumScaleFactor(0.75)
-                            }
-                            .font(.footnote.bold()).foregroundStyle(.white)
-                            .padding(.horizontal, 12).frame(height: 34).background(.ultraThinMaterial, in: Capsule())
-                        }
-                    }
-                }
-            VStack(alignment: .leading, spacing: 12) {
-                if cycleOn { cycleRow }
-                PartChips(parts: Parts.all, selected: chosen)
-                restRow
-                ideas
-                if !trained {
-                    // 次要操作做小一点，不跟“开始训练”抢视线
-                    Button { Haptic.tap(); store.setRest(true) } label: {
-                        Label("Rest Today", systemImage: "moon.zzz.fill").font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16).padding(.vertical, 8)
-                            .background(Capsule().fill(Color(.tertiarySystemFill)))
-                    }
-                    .buttonStyle(PressScale())
-                    .frame(maxWidth: .infinity)
-                } else {
-                    BigButton(title: String(localized: "✓ Finish Workout · \(store.todays.reduce(0) { $0 + $1.setCount }) sets")) { Haptic.success(); withAnimation(.spring) { store.setDone(true) }; celebrate = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { celebrate = false } }
-                }
-            }
-            .padding(16)
+        if store.restDays.contains(today) && store.todays.isEmpty {
+            return String(localized: "Today's Plan")
+        }
+        if store.doneDays.contains(today) && !store.todays.isEmpty {
+            return String(localized: "Workout Done")
+        }
+        return AppLang.isChinese ? "今天练什么" : String(localized: "Today's Plan")
+    }
+
+    private var heroMainTitle: String {
+        let today = Day.today
+        if store.restDays.contains(today) && store.todays.isEmpty {
+            return String(localized: "Rest Day")
+        }
+        let ws = store.todays
+        if !ws.isEmpty {
+            let set = Set(ws.flatMap(\.parts))
+            let ordered = Parts.all.filter { set.contains($0) }
+            if !ordered.isEmpty {
+                return DataVocab.partsJoined(ordered, separator: " + ")
             }
         }
-    }
-
-    private var heroTitle: String {
         let c = chosen.wrappedValue
-        if store.restDays.contains(Day.today) && store.todays.isEmpty { return String(localized: "Rest Day") }
-        if store.doneDays.contains(Day.today) { return String(localized: "Workout Done") }
-        return c.isEmpty ? String(localized: "What's Today's Plan?") : String(localized: "Today: \(DataVocab.partsJoined(c))")
+        if !c.isEmpty {
+            return DataVocab.partsJoined(c, separator: " + ")
+        }
+        return AppLang.isChinese ? "选个部位开练" : String(localized: "Pick Muscles")
     }
 
-    private func todayParts(_ ws: [Workout]) -> String {
-        let set = Set(ws.flatMap { $0.parts })
-        return DataVocab.partsJoined(Parts.all.filter { set.contains($0) })
+    private func heroSubtitle(todaySets: Int) -> String {
+        let today = Day.today
+        if store.restDays.contains(today) && store.todays.isEmpty {
+            return String(localized: "Muscles grow while you rest — eat well and sleep well.")
+        }
+        let ws = store.todays.sorted { $0.createdAt < $1.createdAt }
+        if !ws.isEmpty {
+            // 目标组数：优先按上次同部位总组数估算，默认 16 组
+            let parts = Array(Set(ws.flatMap(\.parts)))
+            let targetSets: Int = {
+                if let p = parts.first, let prev = store.lastSession(p, before: Day.add(today, -1)) {
+                    return max(12, prev.setCount)
+                }
+                return 16
+            }()
+            let left = max(0, targetSets - todaySets)
+            let startMs = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
+            let endSec = ws.map(\.editedAt).max() ?? 0
+            let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec) ?? max(15, todaySets * 4)
+            if store.doneDays.contains(today) || left == 0 {
+                return AppLang.isChinese ? "已完成 \(todaySets) 组 · 已练 \(mins) 分钟" : "\(todaySets) sets done · \(mins) min"
+            }
+            return AppLang.isChinese ? "还差 \(left) 组 · 已练 \(mins) 分钟" : "\(left) sets left · \(mins) min"
+        }
+        return why
     }
 
     private var why: String {
@@ -202,127 +372,192 @@ struct HomeView: View {
         return String(localized: "\(partName) last trained \(top.1!)d ago")
     }
 
-    private var cycleRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(Array(store.cycle.steps.enumerated()), id: \.offset) { k, s in
-                    let on = k == cycleIndex
-                    Button {
-                        if !on { store.cycle.start = Cycle.startFor(k); picked = nil }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("\(k + 1)").font(.caption2).opacity(0.7)
-                            Text(Cycle.name(s)).font(.footnote.bold())
-                        }
-                        .padding(.horizontal, 11).padding(.vertical, 6)
-                        .foregroundStyle(on ? Color.white : (s.isEmpty ? Color.secondary : Color.primary))
-                        .background(on ? (s.first.map(Parts.color) ?? Color.primary) : Color(.tertiarySystemFill), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
+    // MARK: - 浮在底栏上方的主操作胶囊（强调色，高 56）
+    private var primaryActionBar: some View {
+        let trained = !store.todays.isEmpty
+        let title: String = {
+            if hasDraft || trained {
+                return String(localized: "Continue Workout")
             }
-        }
-    }
-
-    private var restRow: some View {
-        let items = Parts.all.map { p -> (String, String) in
-            guard let d = store.lastTrained(p) else { return (p, String(localized: "Never")) }
-            let n = Day.between(d, Day.today)
-            return (p, n == 0 ? String(localized: "Today") : String(localized: "\(n)d"))
-        }
-        return FlowRow(items: items)
-    }
-
-    @ViewBuilder private var ideas: some View {
-        let names = chosen.wrappedValue.flatMap { (Parts.library[$0] ?? []).prefix(2) }
-        if !names.isEmpty {
-            VStack(spacing: 6) {
-                ForEach(names, id: \.self) { n in
-                    HStack {
-                        Text(DataVocab.exercise(n)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
-                        Spacer()
-                        if let s = store.lastSet(n) {
-                            let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w)
-                            let r = s.r.isEmpty ? "0" : s.r
-                            Text("Last \(w)\(WU.s) × \(r)").font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text("Not trained yet").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Divider()
-                }
+            return String(localized: "Start Workout")
+        }()
+        return AccentCapsuleButton(title: title, height: 56) {
+            Haptic.tap(.medium)
+            if store.restDays.contains(Day.today) && !trained {
+                store.setRest(false)
             }
+            editing = hasDraft
+                ? newWorkout(chosen.wrappedValue)
+                : (store.todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(chosen.wrappedValue))
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
     }
 
-    // MARK: 训练日志（替换原来的“我的训练”）
-    private var historySection: some View {
-        HomeLog { w in editing = w }
-    }
-
-    private func matches(_ w: Workout, _ q: String) -> Bool {
-        let hay = ([w.date, Day.label(w.date), w.title, w.note]
-            + w.parts + w.parts.map(DataVocab.part)
-            + w.exercises.map(\.name) + w.exercises.map(\.displayName)).joined(separator: " ").lowercased()
-        return q.lowercased().split(separator: " ").allSatisfy { hay.contains($0) }
+    private func newWorkout(_ parts: [String]) -> Workout {
+        if let d = EntryDraft.load(), !store.workouts.contains(where: { $0.id == d.id }) { return d }
+        var w = Workout(); w.parts = parts; return w
     }
 }
 
-// 每个部位多久没练：小圆点 + 文字，自动换行
+// MARK: - 点击首页大卡弹出的训练部位 / 分化周期 / 备赛 / 休息日快捷面板
+struct HomePlanSheet: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var prep = PrepStore.shared
+    @Binding var chosen: [String]
+    let cycleOn: Bool
+    let onOpenCycle: () -> Void
+    let onOpenPrep: () -> Void
+    let onFinishToday: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    GlassCard(cornerRadius: 28, padding: 16) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Today's Plan")
+                                .font(.system(size: 17, weight: .semibold))
+                            PartChips(parts: Parts.all, selected: $chosen)
+                        }
+                    }
+
+                    GlassCard(cornerRadius: 28, padding: 16) {
+                        VStack(spacing: 0) {
+                            Button(action: onOpenCycle) {
+                                HStack {
+                                    Label(cycleOn ? String(localized: "Cycle") : String(localized: "+ Cycle"), systemImage: "repeat")
+                                        .font(.system(size: 17))
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .foregroundStyle(.primary)
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+
+                            GlassDivider().padding(.vertical, 10)
+
+                            Button(action: onOpenPrep) {
+                                HStack {
+                                    Label(
+                                        prep.daysLeft.map { $0 >= 0 ? String(localized: "Prep \($0)d") : String(localized: "Prep") }
+                                            ?? (prep.active ? String(localized: "Prep") : String(localized: "+ Prep")),
+                                        systemImage: "trophy"
+                                    )
+                                    .font(.system(size: 17))
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .foregroundStyle(.primary)
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+
+                            GlassDivider().padding(.vertical, 10)
+
+                            let isRest = store.restDays.contains(Day.today)
+                            Button {
+                                Haptic.tap()
+                                store.setRest(!isRest)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Label(isRest ? String(localized: "Train Anyway") : String(localized: "Rest Today"), systemImage: "moon.zzz")
+                                        .font(.system(size: 17))
+                                    Spacer()
+                                }
+                                .foregroundStyle(.primary)
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+
+                            if !store.todays.isEmpty && !store.doneDays.contains(Day.today) {
+                                GlassDivider().padding(.vertical, 10)
+                                Button(action: onFinishToday) {
+                                    HStack {
+                                        Label("Workout Done", systemImage: "checkmark.circle")
+                                            .font(.system(size: 17, weight: .semibold))
+                                            .foregroundStyle(Theme.accent)
+                                        Spacer()
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(PageBackground(showGlow: false))
+            .navigationTitle("Today's Plan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.foregroundStyle(Theme.accent)
+                }
+            }
+        }
+    }
+}
+
+// 每个部位多久没练：小圆点 + 文字，自动换行（字号 ≥12）
 struct FlowRow: View {
     let items: [(String, String)]
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 94), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 4) {
             ForEach(items, id: \.0) { p, t in
                 HStack(spacing: 5) {
-                    Circle().fill(Parts.color(p)).frame(width: 7, height: 7)
-                    Text("\(DataVocab.part(p)) \(t)").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
+                    Circle().fill(Color.secondary.opacity(0.5)).frame(width: 6, height: 6)
+                    Text("\(DataVocab.part(p)) \(t)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
         }
     }
 }
 
-// 按下去缩一下
+// 按下去弹簧缩放
 struct PressScale: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 
-// 改首页标题 + 选后面的小动画
+// 改首页标题
 struct TitleEditor: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("brandTitle") private var brandTitle = ""
     @AppStorage("brandEmo") private var brandEmo = ""
     @State private var t = ""
-    @State private var emo = ""
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     HStack(spacing: 6) {
-                        if t.trimmingCharacters(in: .whitespaces).isEmpty { XLogo() } else { Text(t).font(.system(size: 30, weight: .heavy)) }
-                        if !emo.isEmpty { BadgeView(id: emo, size: 24) }
+                        if t.trimmingCharacters(in: .whitespaces).isEmpty {
+                            XLogo()
+                        } else {
+                            Text(t).font(.system(size: 30, weight: .heavy))
+                        }
                     }
                     .frame(maxWidth: .infinity, minHeight: 60)
                 }
                 Section("Title") {
                     TextField("Leave blank for X TRAINING", text: $t)
-                }
-                Section("Title Badge Animation") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 10)], spacing: 10) {
-                        Button { emo = "" } label: { cell(Text("Off").font(.headline).foregroundStyle(.secondary), String(localized: "None"), emo.isEmpty) }
-                            .buttonStyle(.plain)
-                        ForEach(Badges.all) { b in
-                            Button { emo = b.id; Haptic.tap() } label: { cell(BadgeView(id: b.id, size: 26), b.label, emo == b.id) }
-                                .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 6)
                 }
             }
             .navigationTitle("Home Title").navigationBarTitleDisplayMode(.inline)
@@ -330,21 +565,14 @@ struct TitleEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        brandTitle = String(t.trimmingCharacters(in: .whitespaces).prefix(16)); brandEmo = emo; dismiss()
-                    }.bold()
+                        brandTitle = String(t.trimmingCharacters(in: .whitespaces).prefix(16))
+                        brandEmo = ""
+                        dismiss()
+                    }
+                    .bold()
                 }
             }
-            .onAppear { t = brandTitle; emo = brandEmo }
+            .onAppear { t = brandTitle }
         }
-    }
-
-    private func cell<V: View>(_ v: V, _ label: String, _ on: Bool) -> some View {
-        VStack(spacing: 4) {
-            v.frame(height: 32)
-            Text(label).font(.caption2).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .background(RoundedRectangle(cornerRadius: 12).fill(on ? Brand.pink.opacity(0.15) : Color(.tertiarySystemFill)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Brand.pink : .clear, lineWidth: 2))
     }
 }

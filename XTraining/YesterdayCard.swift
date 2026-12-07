@@ -16,7 +16,7 @@ struct YesterdayCard: View {
     }
 
     private var day: String { Day.add(Day.today, -1) }
-    private let blue = Color(hex: 0x0a84ff)   // 和进步页的蓝色柱状图一样
+    private var blue: Color { Theme.accent }
     private var ws: [Workout] { store.workouts.filter { $0.date == day } }
     private var sets: Int {
         ws.reduce(0) { $0 + $1.exercises.filter { !$0.isCardio }.reduce(0) { $0 + $1.sets.count } }
@@ -76,9 +76,9 @@ struct YesterdayCard: View {
             HStack {
                 Text("00:00"); Spacer(); Text("12:00"); Spacer(); Text("24:00")
             }
-            .font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
+            .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
             if !segs.isEmpty && !fromHealth {
-                Text("Estimated from log times").font(.system(size: 9)).foregroundStyle(.secondary)
+                Text("Estimated from log times").font(.system(size: 12)).foregroundStyle(.secondary)
             }
         }
     }

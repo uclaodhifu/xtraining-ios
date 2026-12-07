@@ -16,7 +16,7 @@ struct ResistanceResultView: View {
                     if let algo = r.algorithmLabel {
                         HStack(spacing: 6) {
                             Image(systemName: "cpu")
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(resistanceAccent)
                             Text(algo)
                                 .font(.caption.bold())
@@ -298,7 +298,7 @@ struct ResistanceResultView: View {
             }
             if let emptyNote = r.emptyBarNote {
                 Text(emptyNote)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.tertiary)
             }
         }
@@ -324,7 +324,7 @@ struct ResistanceResultView: View {
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(accent ? resistanceAccent : .primary)
             if !sub.isEmpty {
-                Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -366,7 +366,7 @@ struct ResistanceResultView: View {
 
     private func stat(_ k: String, _ v: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(k).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            Text(k).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             Text(v).font(.system(size: 19, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -527,7 +527,7 @@ struct ResistanceCurveChart: View {
                     AxisGridLine()
                     AxisValueLabel {
                         if let x = v.as(Double.self) {
-                            Text(x == 0 ? String(localized: "0% Stretched") : x == 100 ? String(localized: "100% Shortened") : "50%").font(.caption2)
+                            Text(x == 0 ? String(localized: "0% Stretched") : x == 100 ? String(localized: "100% Shortened") : "50%").font(.caption)
                         }
                     }
                 }
@@ -668,7 +668,7 @@ struct ResistanceFitCard: View {
                             .minimumScaleFactor(0.75)
                         let personal = fit.isPersonal || fit.basisLabel == "按你的身材"
                         Text(fit.basisLabel)
-                            .font(.caption2.weight(.bold))
+                            .font(.caption.weight(.bold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                             .foregroundStyle(personal ? Color(hex: 0x2f9e44) : .secondary)
@@ -695,7 +695,7 @@ struct ResistanceFitCard: View {
                             Circle()
                                 .fill(markColor(reason.mark))
                             Image(systemName: markSymbol(reason.mark))
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(.white)
                         }
                         .frame(width: 24, height: 24)
@@ -809,7 +809,7 @@ struct EndFrameConfirmCard: View {
                         overlay(converter: conv, size: size)
                     }
                     Text(formatVideoTime(endTime))
-                        .font(.caption2.bold())
+                        .font(.caption.bold())
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
@@ -841,7 +841,7 @@ struct EndFrameConfirmCard: View {
             .buttonStyle(.plain)
 
             Text(isLever ? String(localized: "No need to edit if the dot is on the plate at the farthest point") : String(localized: "No need to edit if the dot is on your hand at the farthest point"))
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(.tertiary)
         }
         .padding(16)
@@ -932,7 +932,7 @@ struct EndFrameConfirmCard: View {
 
     private func badge(_ text: String, _ color: Color) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 12, weight: .bold))
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -1018,7 +1018,7 @@ struct LinkageStepOverlayCard: View {
                                     .overlay(Circle().stroke(.white, lineWidth: 2))
                                     .frame(width: 14, height: 14)
                                 Text("Possible pivot")
-                                    .font(.system(size: 10, weight: .bold))
+                                    .font(.system(size: 12, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -1042,7 +1042,7 @@ struct LinkageStepOverlayCard: View {
                         }
 
                         Text("Start → End")
-                            .font(.caption2.bold())
+                            .font(.caption.bold())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -1059,7 +1059,7 @@ struct LinkageStepOverlayCard: View {
                 // 右侧：4 根橙色竖条，格间留 4pt 空隙，越长越重
                 VStack(alignment: .center, spacing: 6) {
                     Text("Plate Lift")
-                        .font(.caption2.bold())
+                        .font(.caption.bold())
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(.secondary)
@@ -1071,7 +1071,7 @@ struct LinkageStepOverlayCard: View {
                                     .fill(resistanceAccent)
                                     .frame(width: 18, height: h)
                                 Text("\(idx + 1)")
-                                    .font(.caption2)
+                                    .font(.caption)
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
@@ -1079,7 +1079,7 @@ struct LinkageStepOverlayCard: View {
                     }
                     .frame(height: 144, alignment: .bottom)
                     Text("Taller = heavier")
-                        .font(.caption2)
+                        .font(.caption)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(.tertiary)

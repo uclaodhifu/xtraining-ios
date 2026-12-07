@@ -441,7 +441,7 @@ struct GymPinMark: View {
     var body: some View {
         VStack(spacing: -2) {
             GymAvatar(url: cover, seed: seed, size: 32).overlay(Circle().strokeBorder(.white, lineWidth: 3)).shadow(radius: 3)
-            Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(.white).rotationEffect(.degrees(180))
+            Image(systemName: "triangle.fill").font(.system(size: 12)).foregroundStyle(.white).rotationEffect(.degrees(180))
         }
     }
 }

@@ -219,7 +219,7 @@ struct OverloadPage: View {
             .padding(.horizontal, 16).padding(.bottom, 30)
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(PageBackground())
         .navigationTitle("Progressive Overload")
         .navigationBarTitleDisplayMode(.large)
     }
@@ -240,7 +240,7 @@ struct OverloadBody: View {
             CurveCard(part: part, ss: ss)
             RefsCard()
             Text("Estimates are for tracking your own trends over time.\nConsult a doctor or coach if you have pain or injury.")
-                .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
 }
@@ -263,7 +263,7 @@ struct ProgressSections<Sets: View>: View {
             MuscleMapCard()
             RefsCard()
             Text("Estimates are for tracking your own trends over time.\nConsult a doctor or coach if you have pain or injury.")
-                .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
 }
@@ -277,8 +277,8 @@ private struct SummaryCard: View {
                 Ring(frac: sum.frac)
                     .overlay {
                         VStack(spacing: 0) {
-                            Text(sum.total == 0 ? "—" : "\(Int(sum.frac * 100))%").font(.system(size: 24, weight: .heavy, design: .rounded))
-                            Text("Overload").font(.system(size: 10)).foregroundStyle(.secondary)
+                            Text(sum.total == 0 ? "—" : "\(Int(sum.frac * 100))%").font(.system(size: 24, weight: .semibold)).monospacedDigit()
+                            Text("Overload").font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                     }
                 Grid(horizontalSpacing: 10, verticalSpacing: 10) {
@@ -294,8 +294,8 @@ private struct SummaryCard: View {
     }
     private func tile(_ v: String, _ l: String, _ c: Color? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(v).font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(c ?? Color.primary)
-            Text(l).font(.caption2).foregroundStyle(.secondary)
+            Text(v).font(.system(size: 18, weight: .semibold)).monospacedDigit().foregroundStyle(c ?? Color.primary)
+            Text(l).font(.system(size: 12)).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -339,9 +339,9 @@ private struct ExerciseRow: View {
         let misses = missStreak
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(DataVocab.exercise(name)).font(.headline)
-                tag(st, misses)
+                Text(DataVocab.exercise(name)).font(.system(size: 17, weight: .semibold))
                 Spacer()
+                tag(st, misses)
             }
             HStack(spacing: 6) {
                 if let prev {
@@ -349,7 +349,7 @@ private struct ExerciseRow: View {
                     arrow
                 }
                 if let target, st != .done {
-                    box(String(localized: "Target"), txt(target.w, target.r), .orange)
+                    box(String(localized: "Target"), txt(target.w, target.r), .secondary)
                     arrow
                 }
                 box(cur.date == Day.today ? String(localized: "Today") : String(localized: "This \(slashDate(cur.date))"), txt(cur.w, cur.r), color(st))
@@ -360,14 +360,19 @@ private struct ExerciseRow: View {
             }
             if pts.count >= 3 { MiniBars(pts: Array(pts.suffix(8))) }
             if let t = tip(st, misses, cur, prev) {
-                HStack(alignment: .top, spacing: 6) {
-                    Text(t.0)
-                    Text(t.1).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: t.0)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 2)
+                    Text(t.1)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.footnote)
-                .foregroundStyle(t.2 ? Color(hex: 0x8134af) : Color(hex: 0xa35f00))
-                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(t.2 ? Color(hex: 0xdd2a7b).opacity(0.08) : Color.orange.opacity(0.12)))
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
             }
         }
     }
@@ -377,42 +382,43 @@ private struct ExerciseRow: View {
         return n
     }
     private func txt(_ w: Double, _ r: Double) -> String { "\(WU.displayText(w)) × \(fmtNum(r))" }
-    private var arrow: some View { Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary) }
+    private var arrow: some View { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary) }
     private func box(_ l: String, _ v: String, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(l).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-            Text(v).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.7)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(l).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            Text(v).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
     }
     private func color(_ s: Overload.State) -> Color {
-        switch s { case .done: return Tone.up; case .same: return .orange; case .miss: return Tone.down; case .none: return .primary }
+        switch s { case .done: return Tone.up; case .same: return .secondary; case .miss: return Tone.down; case .none: return .primary }
     }
     @ViewBuilder private func tag(_ s: Overload.State, _ misses: Int) -> some View {
         let (t, c): (String, Color) = {
             switch s {
-            case .done: return (String(localized: "✓ Done"), Tone.up)
-            case .same: return (String(localized: "Even"), .orange)
+            case .done: return (String(localized: "Improved"), Tone.up)
+            case .same: return (String(localized: "Even"), .secondary)
             case .miss: return (misses >= 2 ? String(localized: "\(misses) missed") : String(localized: "Missed"), Tone.down)
             case .none: return (String(localized: "First Time"), .secondary)
             }
         }()
-        Text(t).font(.caption.bold()).foregroundStyle(c)
-            .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(c.opacity(0.13)))
+        Text(t)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(c)
     }
-    // (图标, 文字, 是不是好消息)
+    // (SF Symbol, 文字, 是不是好消息)
     private func tip(_ s: Overload.State, _ misses: Int, _ cur: Overload.Pt, _ prev: Overload.Pt?) -> (String, String, Bool)? {
         if pts.count >= 2, pts.suffix(2).allSatisfy({ $0.r >= 12 }) {
             let n = Overload.next(after: cur, lower: lower)
-            return ("⬆️", String(localized: "Time to add weight: hit 12+ reps twice in a row. Try \(WU.displayText(n.w))\(WU.s) × 8 next time."), true)
+            return ("arrow.up.right", String(localized: "Time to add weight: hit 12+ reps twice in a row. Try \(WU.displayText(n.w))\(WU.s) × 8 next time."), true)
         }
         if misses >= 2, let base = pts.dropLast(misses).last {
-            return ("💡", String(localized: "Missed \(misses) sessions in a row. Drop back to \(WU.displayText(base.w))\(WU.s) and build reps back up."), false)
+            return ("lightbulb", String(localized: "Missed \(misses) sessions in a row. Drop back to \(WU.displayText(base.w))\(WU.s) and build reps back up."), false)
         }
         if s == .done, let prev, cur.w > prev.w, cur.r < prev.r {
-            return ("👍", String(localized: "Heavier load with fewer reps still counts as progress — adding load or reps both drive overload."), true)
+            return ("checkmark.circle", String(localized: "Heavier load with fewer reps still counts as progress — adding load or reps both drive overload."), true)
         }
         return nil
     }
@@ -427,14 +433,14 @@ private struct MiniBars: View {
                 let st = i == 0 ? Overload.State.none : Overload.state(p, pts[i - 1])
                 // 柱子从图的底边开始画（不是从 0），不会画到卡片外面
                 BarMark(x: .value("d", "\(i)"), yStart: .value("lo", lo), yEnd: .value("e", WU.display(p.e1)), width: .ratio(0.5))
-                    .foregroundStyle(st == .done ? Tone.up.opacity(0.75) : st == .miss ? Tone.down.opacity(0.55) : Color(hex: 0x0a84ff).opacity(0.3))
+                    .foregroundStyle(st == .done ? Theme.accent : st == .miss ? Tone.down.opacity(0.55) : Color.secondary.opacity(0.30))
                     .cornerRadius(4)
             }
         }
         .chartXAxis {
             AxisMarks { v in
                 AxisValueLabel {
-                    if let s = v.as(String.self), let i = Int(s), i < pts.count { Text(slashDate(pts[i].date)).font(.system(size: 9)) }
+                    if let s = v.as(String.self), let i = Int(s), i < pts.count { Text(slashDate(pts[i].date)).font(.system(size: 12)) }
                 }
             }
         }
@@ -468,16 +474,16 @@ private struct CheckupCard: View {
         let frStr = fmtNum((freq * 10).rounded() / 10)
         let midStr = fmtNum(mid)
         let items: [(String, String, String, Bool)] = [
-            ("📊", weekly >= R.setsMin && weekly <= R.setsMax
-                ? String(localized: "\(wkStr) sets/wk ✓")
+            ("chart.bar", weekly >= R.setsMin && weekly <= R.setsMax
+                ? String(localized: "\(wkStr) sets/wk")
                 : (weekly > R.setsMax ? String(localized: "\(wkStr) sets/wk · High") : String(localized: "\(wkStr) sets/wk · Low")),
              R.displaySetsTip, weekly >= R.setsMin && weekly <= R.setsMax),
-            ("📅", freq >= R.freqMin ? String(localized: "\(frStr)×/wk ✓") : String(localized: "\(frStr)×/wk · Low"), R.displayFreqTip, freq >= R.freqMin),
-            ("🔁", mid >= R.repsMin && mid <= R.repsMax
-                ? String(localized: "Typical \(midStr) reps ✓")
+            ("calendar", freq >= R.freqMin ? String(localized: "\(frStr)×/wk") : String(localized: "\(frStr)×/wk · Low"), R.displayFreqTip, freq >= R.freqMin),
+            ("repeat", mid >= R.repsMin && mid <= R.repsMax
+                ? String(localized: "Typical \(midStr) reps")
                 : (mid < R.repsMin ? String(localized: "Typical \(midStr) reps · Heavy") : String(localized: "Typical \(midStr) reps · High")),
              R.displayRepsTip, mid >= R.repsMin && mid <= R.repsMax),
-            ("⏸", maxGap <= R.gapMax ? String(localized: "Max gap \(maxGap)d ✓") : String(localized: "Max gap \(maxGap)d · Long"), R.displayGapTip, maxGap <= R.gapMax),
+            ("clock", maxGap <= R.gapMax ? String(localized: "Max gap \(maxGap)d") : String(localized: "Max gap \(maxGap)d · Long"), R.displayGapTip, maxGap <= R.gapMax),
         ]
         let bad = items.filter { !$0.3 }.count
         let score = max(40, 100 - bad * 14)
@@ -486,21 +492,27 @@ private struct CheckupCard: View {
             if days.count < 3 {
                 Text("Trained \(Parts.display(part)) fewer than 3 times in the last 4 weeks — log more sessions for a checkup.").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 8)
             } else {
-                HStack(alignment: .center, spacing: 12) {
-                    Text("\(score)").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(Brand.gradient)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("\(score)").font(.system(size: 34, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
                     Text(bad == 0 ? String(localized: "pts · Solid programming") : String(localized: "pts · \(bad) areas to improve")).font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(Array(items.enumerated()), id: \.offset) { i, it in
-                    if i > 0 { Divider() }
+                    if i > 0 { GlassDivider() }
                     HStack(spacing: 10) {
-                        Text(it.0).frame(width: 32, height: 32)
-                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(it.3 ? Tone.up.opacity(0.13) : Color.orange.opacity(0.15)))
+                        Image(systemName: it.0)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24, height: 24)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(it.1).font(.subheadline.bold())
-                            Text(it.2).font(.caption).foregroundStyle(.secondary)
+                            Text(it.1).font(.system(size: 15, weight: .semibold))
+                            Text(it.2).font(.system(size: 13)).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        Image(systemName: it.3 ? "checkmark" : "exclamationmark.circle")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(it.3 ? Tone.up : Tone.down)
                     }
+                    .padding(.vertical, 4)
                 }
             }
         }
@@ -525,38 +537,50 @@ private struct CurveCard: View {
         }
         let total = max(1, count.values.reduce(0, +))
         let longShare = Double(count[.long] ?? 0) / Double(total)
-        let colors: [Overload.Zone: Color] = [.long: Tone.down, .mid: Color(hex: 0x0a84ff), .short: Color(hex: 0x7048e8)]
+        let maxZoneCount = count.values.max() ?? 0
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Resistance Profile").font(.title3.bold()); Spacer()
-                Button { record = true } label: {
-                    Label("Resistance Curve", systemImage: "video.fill").font(.caption.bold())
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(Color(hex: 0xe8590c).opacity(0.14), in: Capsule()).foregroundStyle(Color(hex: 0xe8590c))
+                GlassCapsuleButton(height: 32, horizontalPadding: 12) { record = true } label: {
+                    Label("Resistance Curve", systemImage: "video")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
                 }
-                .buttonStyle(.plain)
             }
             if xs.isEmpty {
                 Text("No \(Parts.display(part)) workouts in the last 4 weeks").font(.subheadline).foregroundStyle(.secondary)
             } else {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     ForEach(Overload.Zone.allCases, id: \.self) { z in
-                        let c = colors[z] ?? .blue
-                        VStack(spacing: 2) {
-                            Text(z.displayName).font(.caption2)
-                            Text("\(Int((Double(count[z] ?? 0) / Double(total) * 100).rounded()))%").font(.system(size: 20, weight: .bold, design: .rounded))
-                            Text((names[z] ?? []).prefix(2).map { DataVocab.exercise($0) }.joined(separator: " ")).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.7)
+                        let isTop = maxZoneCount > 0 && (count[z] ?? 0) == maxZoneCount
+                        VStack(spacing: 3) {
+                            Text(z.displayName).font(.system(size: 12)).foregroundStyle(.secondary)
+                            Text("\(Int((Double(count[z] ?? 0) / Double(total) * 100).rounded()))%")
+                                .font(.system(size: 22, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(isTop ? Theme.accent : .primary)
+                            Text((names[z] ?? []).prefix(2).map { DataVocab.exercise($0) }.joined(separator: " ").ifEmpty("—"))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
-                        .foregroundStyle(c)
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(c.opacity(0.1)))
+                        .frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 4)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
                     }
                 }
                 if longShare < 0.2 {
-                    Text("💡 " + Science.shared.doc.rules.displayLongTip + Overload.longTip(for: part))
-                        .font(.footnote).foregroundStyle(Color(hex: 0xa35f00))
-                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.12)))
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 2)
+                        Text(Science.shared.doc.rules.displayLongTip + Overload.longTip(for: part))
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
                 }
                 let mine = (names.values.flatMap { $0 }).compactMap { cs.curve(for: $0) }
                 let uniq = mine.reduce(into: [SavedCurve]()) { a, c in if !a.contains(where: { $0.name == c.name }) { a.append(c) } }
@@ -576,7 +600,7 @@ private struct CurveCard: View {
                 Text(uniq.isEmpty
                      ? String(localized: "Estimated by exercise type · Tap top-right to record a clip and check machine fit")
                      : String(localized: "Uses your recorded curves where available; others estimated by exercise type"))
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.system(size: 12)).foregroundStyle(.tertiary)
             }
         }
         .card()
@@ -604,7 +628,7 @@ private struct RefsCard: View {
                 .padding(.bottom, 8)
             ForEach(Array(list.enumerated()), id: \.offset) { i, r in
                 if i > 0 { Divider() }
-                (Text(r.year + "  ").font(.caption2.bold()).foregroundColor(Color(hex: 0xdd2a7b))
+                (Text(r.year + "  ").font(.caption.bold()).foregroundColor(Color(hex: 0xdd2a7b))
                  + Text(r.text + " ").font(.caption)
                  + Text(r.src).font(.caption).foregroundColor(.secondary))
                     .padding(.vertical, 8)
@@ -675,7 +699,7 @@ private struct LatestPapersCard: View {
                 Button { if let u = URL(string: "https://pubmed.ncbi.nlm.nih.gov/\(p.id)/") { openURL(u) } } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(p.title).font(.caption).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
-                        Text("\(p.journal) · \(p.date)").font(.caption2).foregroundStyle(.secondary)
+                        Text("\(p.journal) · \(p.date)").font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }

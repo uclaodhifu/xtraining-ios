@@ -684,7 +684,7 @@ struct ResistanceAnalysisEntryView: View {
             ForEach(Array(items.enumerated()), id: \.offset) { idx, text in
                 HStack(alignment: .top, spacing: 8) {
                     Text("\(idx + 1)")
-                        .font(.caption2.bold())
+                        .font(.caption.bold())
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .frame(width: 18, height: 18)
@@ -723,7 +723,7 @@ struct ResistanceAnalysisEntryView: View {
                         Text(m.title).font(.subheadline.bold()).foregroundStyle(.primary)
                         if m == .plateLinkage {
                             Text("NEW")
-                                .font(.caption2.weight(.heavy))
+                                .font(.caption.weight(.heavy))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -852,7 +852,7 @@ struct ResistanceAnalysisEntryView: View {
                 Spacer()
                 if model.emptyBarCurve != nil, model.emptyBarKg > 0 {
                     Text("Includes \(WU.displayText(model.emptyBarKg)) \(WU.s) empty bar")
-                        .font(.caption2.bold())
+                        .font(.caption.bold())
                         .foregroundStyle(Color(hex: 0x2f9e44))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)

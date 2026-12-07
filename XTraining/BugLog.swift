@@ -218,7 +218,7 @@ struct BugReportView: View {
                     TextField("e.g. Typed 12 reps but only 1 appeared", text: $note, axis: .vertical).lineLimit(2...4)
                 }
                 Section {
-                    Text(text).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary)
+                    Text(text).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
                         .lineLimit(60).textSelection(.enabled)
                 } header: { Text("Recorded Log") } footer: {
                     Text("Includes only app version, OS, device model, and recorded UI steps. No workouts, photos, or personal info.")

@@ -193,7 +193,7 @@ struct MonthCompare: View {
                             Text(DataVocab.exercise(n)).font(.subheadline.bold()).lineLimit(1)
                             Spacer()
                             Text(compareSetLabel(x)).foregroundStyle(.secondary).monospacedDigit()
-                            Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
+                            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
                             Text(compareSetLabel(y)).bold().monospacedDigit()
                                 .foregroundStyle(y.weight != x.weight ? diffColor(y.weight, x.weight) : diffColor(y.reps, x.reps))
                         }
@@ -241,7 +241,7 @@ struct MonthCompare: View {
                 HStack(spacing: 2) {
                     Circle().fill(Parts.of(name).map(Parts.color) ?? .gray).frame(width: 6, height: 6)
                     Text(DataVocab.exercise(name)).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
                 }
                 .foregroundStyle(Color.primary)
             }
@@ -249,7 +249,7 @@ struct MonthCompare: View {
             Text(new.map(compareSetLabel) ?? "—").font(.system(size: 19, weight: .heavy, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Tone.text(t)).lineLimit(1).minimumScaleFactor(0.6)
             Text(t == .same ? String(localized: "= Even") : tag)
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
                 .foregroundStyle(t == .none ? Color.secondary : Tone.text(t))
                 .padding(.horizontal, 6).padding(.vertical, 3)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(t == .none ? Color.primary.opacity(0.06) : Tone.fill(t)))
@@ -263,7 +263,7 @@ struct MonthCompare: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Text(ymCN(m)).font(.headline)
-                Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(Capsule().fill(Color(.tertiarySystemFill)))
@@ -275,7 +275,7 @@ struct MonthCompare: View {
             Text(t)
             Spacer()
             Text(fmtNum(old)).foregroundStyle(.secondary).monospacedDigit()
-            Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
+            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
             Text(formattedNew).bold().monospacedDigit()
             Text(diffText(new, old)).font(.caption.bold()).foregroundStyle(diffColor(new, old))
                 .frame(minWidth: 52, alignment: .trailing)
@@ -325,7 +325,7 @@ struct PRPicker: View {
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text("\(WU.displayText(r.kg))\(WU.s)" + (r.reps > 0 ? " × \(fmtNum(r.reps))" : "")).monospacedDigit().bold()
-                                    Text(slashDate(r.date)).font(.caption2).foregroundStyle(.secondary)
+                                    Text(slashDate(r.date)).font(.caption).foregroundStyle(.secondary)
                                 }
                                 if pinned == r.name { Image(systemName: "checkmark").foregroundStyle(Brand.pink) }
                             }
@@ -502,7 +502,7 @@ struct AnchorView: View {
     private func summary(_ v: String, _ t: String, _ c: Color) -> some View {
         VStack(spacing: 2) {
             Text(v).font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(c)
-            Text(t).font(.caption2).foregroundStyle(.secondary)
+            Text(t).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
     }

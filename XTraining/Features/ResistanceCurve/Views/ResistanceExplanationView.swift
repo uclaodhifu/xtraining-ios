@@ -49,7 +49,7 @@ struct ResistanceOverlayView: View {
                 if result.modality != .cablePulley { legend(gravityColor, "↓", String(localized: "Gravity")) }
                 legend(pathColor, "┅", String(localized: "Path"))
             }
-            .font(.caption2)
+            .font(.caption)
         }
         .animation(.easeInOut(duration: 0.25), value: index)
     }

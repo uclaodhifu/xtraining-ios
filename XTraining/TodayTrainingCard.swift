@@ -1,7 +1,6 @@
 import SwiftUI
 
-// 首页「今日训练」：今天已经练了什么（动作、每组重量×次数、和上次比），今天有记录才显示
-// 注意：TodayCard 这个名字地球页用了，这里叫 TodayTrainingCard
+// 首页「今日训练」：一张液态玻璃卡，每个动作一行（动作名 17 + 下方灰色组数据），右侧仅用彩色文字显示涨跌/PR，去掉红橙方块与图例行
 enum TodayCompare: Equatable {
     case up(Double)       // 最大重量比上次重
     case moreSets(Int)    // 重量一样，组数更多
@@ -10,7 +9,6 @@ enum TodayCompare: Equatable {
     case first            // 以前没练过
 }
 
-// 每一组和上次同一组比
 enum SetTrend { case flat, up, down, pr }
 
 enum TodayTraining {
@@ -40,8 +38,6 @@ enum TodayTraining {
         return out
     }
 
-    // 副标题：部位 · 开始时间（startMs：最早的 createdAt，毫秒）
-    // 时长：endSec 是最晚的 editedAt（秒），算不准返回 nil
     static func subtitle(parts: [String], startMs: Double) -> String {
         var out: [String] = []
         if !parts.isEmpty { out.append(DataVocab.partsJoined(parts)) }
@@ -51,18 +47,70 @@ enum TodayTraining {
         }
         return out.joined(separator: " · ")
     }
+
     static func minutes(startMs: Double, endSec: Double) -> Int? {
         guard startMs > 0, endSec > 0 else { return nil }
         let m = Int(((endSec - startMs / 1000) / 60).rounded())
         return (1...300).contains(m) ? m : nil
     }
 
-    // 一组的显示文字
     static func chip(_ s: SetRow, cardio: Bool) -> String {
         if cardio { return String(localized: "\(s.min.isEmpty ? "0" : s.min) min") }
-        if s.w.isEmpty && s.r.isEmpty && (s.inkW != nil || s.inkR != nil) { return "✎" }
+        if s.w.isEmpty && s.r.isEmpty && (s.inkW != nil || s.inkR != nil) { return "—" }
         let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w)
         return "\(w)×\(s.r.isEmpty ? "0" : s.r)"
+    }
+
+    /// 灰色组摘要行：「80 × 10 · 75 × 9」
+    static func setsLine(_ ex: Exercise) -> String {
+        if ex.isCardio {
+            let m = ex.sets.reduce(0.0) { $0 + (Double($1.min) ?? 0) }
+            return m > 0 ? String(localized: "\(fmtNum(m)) min") : DataVocab.part("有氧")
+        }
+        let filled = ex.sets.filter { !$0.w.isEmpty || !$0.r.isEmpty || $0.inkW != nil || $0.inkR != nil }
+        let source = filled.isEmpty ? ex.sets : filled
+        let parts = source.prefix(5).map { s -> String in
+            let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w)
+            let r = s.r.isEmpty ? "0" : s.r
+            return "\(w) × \(r)"
+        }
+        if source.count > 5 {
+            return parts.joined(separator: " · ") + " · …"
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 右侧纯文字涨跌（只改文字颜色：PR / +X kg / −X kg / +N 次 / −N 次）
+    static func deltaDisplay(today: [SetRow], previous: [SetRow]?, allTimeBestBeforeToday: Double?) -> (text: String, color: Color)? {
+        guard let previous, !previous.isEmpty else { return nil }
+        let topToday = best(today)
+        if topToday > 0, let histBest = allTimeBestBeforeToday, topToday > histBest + 0.001 {
+            return ("PR", TrendColor.up)
+        }
+        let cmp = compare(today: today, previous: previous)
+        switch cmp {
+        case .up(let d):
+            return ("+\(WU.deltaText(d)) \(WU.s)", TrendColor.up)
+        case .down(let d):
+            return ("−\(WU.deltaText(d)) \(WU.s)", TrendColor.down)
+        case .moreSets(let n):
+            return (String(localized: "+\(n) sets"), TrendColor.up)
+        case .same:
+            // 同重量下看最重那组的最高次数涨跌
+            let topPrev = best(previous)
+            guard topToday > 0, abs(topToday - topPrev) <= 0.001 else { return nil }
+            let todayReps = today.filter { abs($0.weight - topToday) <= 0.001 }.map(\.reps).max() ?? 0
+            let prevReps = previous.filter { abs($0.weight - topPrev) <= 0.001 }.map(\.reps).max() ?? 0
+            let diff = Int((todayReps - prevReps).rounded())
+            if diff > 0 {
+                return (AppLang.isChinese ? "+\(diff) 次" : "+\(diff) reps", TrendColor.up)
+            } else if diff < 0 {
+                return (AppLang.isChinese ? "−\(abs(diff)) 次" : "−\(abs(diff)) reps", TrendColor.down)
+            }
+            return nil
+        case .first:
+            return nil
+        }
     }
 }
 
@@ -75,19 +123,32 @@ struct TodayTrainingCard: View {
         let id: UUID
         let ex: Exercise
         let workout: Workout
-        let cmp: TodayCompare?          // 有氧不比
-        let states: [SetTrend]
+        let delta: (text: String, color: Color)?
     }
 
     private var ws: [Workout] { store.todays.sorted { $0.createdAt < $1.createdAt } }
 
+    private func historicalBest(_ name: String) -> Double? {
+        store.workouts
+            .filter { $0.date < Day.today }
+            .compactMap { $0.exercises.first { $0.name == name }?.best }
+            .filter { $0 > 0 }
+            .max()
+    }
+
     private var items: [Item] {
         ws.flatMap { w in
             w.exercises.filter { !$0.name.isEmpty || !$0.sets.isEmpty }.map { x in
-                if x.isCardio { return Item(id: x.id, ex: x, workout: w, cmp: nil, states: x.sets.map { _ in .flat }) }
+                if x.isCardio {
+                    return Item(id: x.id, ex: x, workout: w, delta: nil)
+                }
                 let prev = store.previousSets(x.name)
-                return Item(id: x.id, ex: x, workout: w, cmp: TodayTraining.compare(today: x.sets, previous: prev),
-                            states: TodayTraining.trends(today: x.sets, previous: prev))
+                let delta = TodayTraining.deltaDisplay(
+                    today: x.sets,
+                    previous: prev,
+                    allTimeBestBeforeToday: historicalBest(x.name)
+                )
+                return Item(id: x.id, ex: x, workout: w, delta: delta)
             }
         }
     }
@@ -95,155 +156,75 @@ struct TodayTrainingCard: View {
     var body: some View {
         let all = items
         let shown = expanded ? all : Array(all.prefix(3))
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            stats.padding(.top, 12).padding(.bottom, 8)
-            legend.padding(.horizontal, 4).padding(.bottom, 8)
-            ForEach(shown) { it in
-                Divider()
-                row(it)
-            }
-            if all.count > 3 {
-                Divider()
-                Button {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeaderRow(
+                title: AppLang.isChinese ? "今日训练" : String(localized: "Today's Workout"),
+                actionTitle: all.count > 3
+                    ? (expanded ? String(localized: "Collapse") : String(localized: "All"))
+                    : String(localized: "All"),
+                action: {
                     Haptic.tap()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
-                } label: {
-                    Text(expanded ? String(localized: "Collapse") : String(localized: "Show all \(all.count) exercises"))
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity).padding(.top, 8).contentShape(Rectangle())
+                    if all.count > 3 {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
+                    } else if let w = ws.last {
+                        onOpen(w)
+                    }
                 }
-                .buttonStyle(.plain)
+            )
+
+            GlassCard(cornerRadius: 28, padding: 16) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { idx, it in
+                        if idx > 0 {
+                            GlassDivider().padding(.vertical, 12)
+                        }
+                        row(it)
+                    }
+                }
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-    }
-
-    private var times: (start: Double, end: Double) {
-        (ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0, ws.map(\.editedAt).max() ?? 0)
-    }
-
-    private var header: some View {
-        let set = Set(ws.flatMap(\.parts))
-        let parts = Parts.all.filter { set.contains($0) }
-        return HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: AppLang.isChinese ? "今日训练" : "Today").font(.headline)
-                Text(TodayTraining.subtitle(parts: parts, startMs: times.start))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            Button {
-                Haptic.tap()
-                if let w = ws.max(by: { $0.createdAt < $1.createdAt }) { onOpen(w) }
-            } label: {
-                Image(systemName: "plus").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 32, height: 32).background(Circle().fill(Brand.pink))
-            }
-            .buttonStyle(PressScale())
-            .accessibilityLabel("Continue Logging")
-        }
-    }
-
-    private var stats: some View {
-        let exCount = ws.reduce(0) { $0 + $1.exercises.count }
-        let sets = ws.reduce(0) { $0 + $1.setCount }
-        let mins = TodayTraining.minutes(startMs: times.start, endSec: times.end)
-        return HStack(spacing: 0) {
-            stat("\(exCount)", String(localized: "Exercises"))
-            Divider().frame(height: 40)
-            stat("\(sets)", String(localized: "Sets"))
-            Divider().frame(height: 40)
-            stat(mins.map(String.init) ?? "—", String(localized: "Min"))
-        }
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.tertiarySystemFill)))
-    }
-
-    private func stat(_ v: String, _ l: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(v).font(.system(size: 40, weight: .heavy)).monospacedDigit().tracking(-1.5)
-                .lineLimit(1).minimumScaleFactor(0.5)
-                .contentTransition(.numericText())
-            Text(l).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
-    }
-
-    private var legend: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(TrendColor.up).frame(width: 8, height: 8); Text("Heavier") }
-            HStack(spacing: 4) { RoundedRectangle(cornerRadius: 2).fill(TrendColor.down).frame(width: 8, height: 8); Text("Lighter") }
-            HStack(spacing: 4) { Text("PR").font(.system(size: 10, weight: .heavy)).foregroundStyle(TrendColor.up); Text("New PR") }
-        }
-        .font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.secondary)
     }
 
     private func row(_ it: Item) -> some View {
-        Button { Haptic.tap(); onOpen(it.workout) } label: {
-            HStack(alignment: .top, spacing: 8) {
-                RoundedRectangle(cornerRadius: 1.5).fill(Parts.color(Parts.of(it.ex.name) ?? "")).frame(width: 3)
+        Button {
+            Haptic.tap()
+            onOpen(it.workout)
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(it.ex.name.isEmpty ? String(localized: "Untitled Exercise") : it.ex.displayName)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                        Spacer(minLength: 8)
-                        if let c = it.cmp { badge(c) }
-                    }
-                    ChipWrap(spacing: 4) {
-                        ForEach(Array(it.ex.sets.enumerated()), id: \.offset) { i, s in
-                            chip(TodayTraining.chip(s, cardio: it.ex.isCardio), i < it.states.count ? it.states[i] : .flat)
-                        }
-                    }
+                    Text(it.ex.name.isEmpty ? String(localized: "Untitled Exercise") : it.ex.displayName)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(TodayTraining.setsLine(it.ex))
+                        .font(.system(size: 13, weight: .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if let d = it.delta {
+                    Text(d.text)
+                        .font(.system(size: 15, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(d.color)
+                        .lineLimit(1)
                 }
             }
-            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
     }
-
-    @ViewBuilder private func chip(_ t: String, _ st: SetTrend) -> some View {
-        let fg: Color = st == .pr ? .white : st == .up ? TrendColor.up : st == .down ? TrendColor.down : .primary
-        let bg: Color = st == .pr ? TrendColor.up : st == .up ? TrendColor.up.opacity(0.14) : st == .down ? TrendColor.down.opacity(0.12) : Color(.tertiarySystemFill)
-        HStack(spacing: 2) {
-            Text(t).font(.caption.weight(st == .flat ? .regular : .semibold)).monospacedDigit()
-            if st == .pr { Text("PR").font(.system(size: 9, weight: .heavy)) }
-        }
-        .foregroundStyle(fg)
-        .padding(.vertical, 2).padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(bg))
-    }
-
-    @ViewBuilder private func badge(_ c: TodayCompare) -> some View {
-        switch c {
-        case .up(let d): tag("↑ \(WU.deltaText(d))\(WU.s)", TrendColor.up)
-        case .down(let d): tag("↓ \(WU.deltaText(d))\(WU.s)", TrendColor.down)
-        case .moreSets(let n): tag(String(localized: "+\(n) sets"), TrendColor.up)
-        case .same: tag(String(localized: "Same"), nil)
-        case .first: tag(String(localized: "First"), nil)
-        }
-    }
-
-    private func tag(_ t: String, _ c: Color?) -> some View {
-        Text(t).font(.caption2.weight(.bold)).monospacedDigit()
-            .lineLimit(1).minimumScaleFactor(0.75)
-            .foregroundStyle(c ?? Color.secondary)
-            .padding(.vertical, 2).padding(.horizontal, 6)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(c.map { $0.opacity(0.14) } ?? Color(.tertiarySystemFill)))
-    }
 }
 
-// 绿涨红跌：白天用深一点的绿/红，夜间用亮一点的
+// 绿涨红跌：系统绿 / 系统红（不加背景色块、不加彩色边框）
 enum TrendColor {
-    static let up = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.19, green: 0.82, blue: 0.35, alpha: 1) : UIColor(red: 0.14, green: 0.54, blue: 0.24, alpha: 1) })
-    static let down = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1, green: 0.41, blue: 0.38, alpha: 1) : UIColor(red: 0.84, green: 0, blue: 0.08, alpha: 1) })
+    static let up = Color(.systemGreen)
+    static let down = Color(.systemRed)
 }
 
-// 小胶囊自动换行
+// 小胶囊自动换行（保留给其他组件复用）
 struct ChipWrap: Layout {
     var spacing: CGFloat = 8
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
