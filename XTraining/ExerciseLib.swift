@@ -528,10 +528,14 @@ struct ExerciseDetail: View {
             Haptic.tap()
             DouyinLink.open(raw: fallback, name: query)
         } label: {
-            Label(String(verbatim: "抖音"), systemImage: "play.rectangle.fill")
-                .font(.subheadline.bold()).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(Capsule().fill(Color.black))
+            Label {
+                Text(verbatim: "抖音")
+            } icon: {
+                Image(systemName: "play.rectangle.fill")
+            }
+            .font(.subheadline.bold()).foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(Capsule().fill(Color.black))
         }
         .buttonStyle(PressScale())
     }
