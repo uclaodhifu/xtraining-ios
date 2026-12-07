@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01",
+ "updated": "2026-12-07",
  "events": [
   {
    "id": "hj-nj-q",
@@ -74,7 +74,41 @@
    "dy": "寰际中国自然职业赛 杭州",
    "url": "https://www.ifbbpro.com/schedule/",
    "time": "10:00",
-   "est": true
+   "est": true,
+   "res": [
+    {
+     "d": "古典健体",
+     "t": [
+      "Jiajun Ye",
+      "Matt Butale",
+      "Hainan Xiao"
+     ]
+    },
+    {
+     "d": "男子健体",
+     "t": [
+      "Chien Hsin Chen",
+      "Yirun Fang",
+      "Jun Zhang"
+     ]
+    },
+    {
+     "d": "比基尼",
+     "t": [
+      "Alum Cheung",
+      "Flora Wang",
+      "Lin Qi"
+     ]
+    },
+    {
+     "d": "Fit Model",
+     "t": [
+      "Yaohuan Li",
+      "Hui Wu",
+      "Xiaoqing Huang"
+     ]
+    }
+   ]
   },
   {
    "id": "hj-hz-pro",
@@ -88,7 +122,25 @@
    "dy": "寰际中国职业赛 杭州站",
    "url": "https://www.ifbbpro.com/schedule/",
    "time": "10:00",
-   "est": true
+   "est": true,
+   "res": [
+    {
+     "d": "古典健体",
+     "t": [
+      "Gao Jian",
+      "Xu Ji",
+      "Kai Liu"
+     ]
+    },
+    {
+     "d": "男子健体",
+     "t": [
+      "Carlos Asiedu Ocran",
+      "Joshua Eng Cherng Shin",
+      "Xiaojie Gu"
+     ]
+    }
+   ]
   },
   {
    "id": "hj-bj-q",
@@ -871,7 +923,17 @@
    "url": "https://www.ifbbpro.com/schedule/",
    "region": "world",
    "tz": -8,
-   "lt": "10:00"
+   "lt": "10:00",
+   "res": [
+    {
+     "d": "比基尼",
+     "t": [
+      "Iulia Baba",
+      "Chunyan Wilburn",
+      "Cindy Lam"
+     ]
+    }
+   ]
   },
   {
    "id": "saudi",
@@ -889,7 +951,33 @@
    "url": "https://www.ifbbpro.com/schedule/",
    "region": "world",
    "tz": 3,
-   "lt": "10:00"
+   "lt": "10:00",
+   "res": [
+    {
+     "d": "212 健美",
+     "t": [
+      "Mohamed Gomaa",
+      "Abdel Hameed Shabaan",
+      "Rajakumaran Mathavan"
+     ]
+    },
+    {
+     "d": "古典健体",
+     "t": [
+      "Mohammed Murshed",
+      "Ahmed Alkhalifah",
+      "Mohamed Gouda"
+     ]
+    },
+    {
+     "d": "男子健体",
+     "t": [
+      "Michael Van Niekerk",
+      "Hashem Alfotewi",
+      "Maged Mansour"
+     ]
+    }
+   ]
   },
   {
    "id": "sa",
@@ -924,7 +1012,17 @@
    "url": "https://www.ifbbpro.com/schedule/",
    "region": "world",
    "tz": -3,
-   "lt": "10:00"
+   "lt": "10:00",
+   "res": [
+    {
+     "d": "健康身材",
+     "t": [
+      "Beatriz Catussatto",
+      "Brenda Moura",
+      "Aline Aline Souza"
+     ]
+    }
+   ]
   },
   {
    "id": "austria",
