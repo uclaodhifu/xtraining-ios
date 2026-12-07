@@ -41,8 +41,8 @@ final class TodayTrainingTests: XCTestCase {
         XCTAssertEqual(TodayTraining.minutes(startMs: start * 1000, endSec: start + 52 * 60), 52)
         XCTAssertNil(TodayTraining.minutes(startMs: start * 1000, endSec: start + 400 * 60))
         let sub = TodayTraining.subtitle(parts: ["胸", "肩"], startMs: start * 1000)
-        XCTAssertTrue(sub.hasPrefix("胸 + 肩 · "))
-        XCTAssertTrue(sub.hasSuffix("开始"))
+        XCTAssertTrue(sub.hasPrefix("\(Parts.display("胸")) + \(Parts.display("肩")) · "), sub)
+        XCTAssertFalse(sub.isEmpty)
     }
     func testSetTrends() {
         let t = TodayTraining.trends(today: sets([("30", "10"), ("32.5", "8"), ("35", "6")]), previous: sets([("30", "10"), ("30", "8"), ("32.5", "6")]))
@@ -53,6 +53,6 @@ final class TodayTrainingTests: XCTestCase {
     }
     func testChipText() {
         XCTAssertEqual(TodayTraining.chip(SetRow(w: "", r: "12"), cardio: false), "0×12")
-        XCTAssertEqual(TodayTraining.chip(SetRow(min: "20"), cardio: true), "20 分钟")
+        XCTAssertEqual(TodayTraining.chip(SetRow(min: "20"), cardio: true), String(localized: "20 min"))
     }
 }

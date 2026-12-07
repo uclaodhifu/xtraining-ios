@@ -21,29 +21,39 @@ const PARTS = {
   背: ["引体向上", "高位下拉", "杠铃划船", "坐姿划船", "硬拉"],
   腿: ["深蹲", "腿举", "罗马尼亚硬拉", "臀推", "腿弯举", "腿屈伸"],
   手臂: ["二头弯举", "锤式弯举", "三头下压", "窄距卧推", "过头臂屈伸"],
+  腹肌: ["卷腹", "悬垂举腿", "平板支撑", "健腹轮", "绳索卷腹", "俄罗斯转体"],
   有氧: ["跑步", "快走", "单车", "椭圆机", "划船机", "跳绳", "爬楼机", "游泳"],
 };
 const ymd = (d = new Date()) => { const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10); };
 
 const PART_WORDS = [
-  ["有氧", /跑步|慢跑|跑|单车|动感|骑行|椭圆|爬坡|爬楼|游泳|跳绳|划船机|有氧|快走|徒步|楼梯机/],
-  ["手臂", /弯举|二头|三头|臂屈伸|下压|手臂|小臂|窄距|锤式|牧师/],
-  ["肩", /反向飞鸟|后束|肩|推举|侧平举|前平举|面拉|耸肩|阿诺德|直立划船/],
-  ["胸", /胸|卧推|夹胸|飞鸟|俯卧撑|双杠|蝴蝶机|平推|推胸/],
-  ["背", /背|引体|下拉|划船|硬拉|山羊挺身|直臂|高位|T杠|大剪刀|引体/i],
-  ["腿", /腿|蹲|臀|箭步|弓步|提踵|罗马尼亚|腿举|髋/],
+  ["有氧", /跑步|慢跑|跑|单车|动感|骑行|椭圆|爬坡|爬楼|游泳|跳绳|划船机|有氧|快走|徒步|楼梯机|running|\brun\b|jog|walk|cycling|bike|spin|elliptical|stair|swim|jump\s*rope|rowing\s*machine|\berg\b|cardio|treadmill|hiit/i],
+  ["腹肌", /腹|卷腹|举腿|平板支撑|健腹轮|俄罗斯转体|仰卧起坐|核心|\babs?\b|crunch|plank|leg\s*raise|sit[\s-]?up|\bcore\b|russian\s*twist|ab\s*wheel/i],
+  ["手臂", /弯举|二头|三头|臂屈伸|下压|手臂|小臂|窄距|锤式|牧师|curl|bicep|tricep|pushdown|push\s*down|skull\s*crusher|close[\s-]?grip|preacher|\barms?\b/i],
+  ["肩", /反向飞鸟|后束|肩|推举|侧平举|前平举|面拉|耸肩|阿诺德|直立划船|shoulder|overhead\s*press|\bohp\b|military\s*press|lateral\s*raise|lat\s*raise|front\s*raise|face\s*pull|rear\s*delt|reverse\s*fly|shrug|arnold|upright\s*row|\bdelts?\b/i],
+  ["腿", /腿|蹲|臀|箭步|弓步|提踵|罗马尼亚|腿举|髋|\blegs?\b|squat|\brdl\b|romanian|stiff[\s-]?leg|hip\s*thrust|glute|lunge|calf|calves|quad|hamstring|hack\s*squat/i],
+  ["胸", /胸|卧推|夹胸|飞鸟|俯卧撑|双杠|蝴蝶机|平推|推胸|chest|bench|\bpecs?\b|\bfly\b|flye|push[\s-]?up|\bdips?\b|crossover|incline\s+(?:db|dumbbell|barbell|smith|machine)?\s*press/i],
+  ["背", /背|引体|下拉|划船|硬拉|山羊挺身|直臂|高位|T杠|大剪刀|\bback\b|pull[\s-]?up|chin[\s-]?up|pulldown|pull\s*down|\blats?\b|\brows?\b|deadlift|\bdl\b|t[\s-]?bar|pullover/i],
 ];
 function partOfName(name) {
   for (const [p, list] of Object.entries(PARTS)) if (list.includes(name)) return p;
   for (const [p, re] of PART_WORDS) if (re.test(name)) return p;
   return null;
 }
-// 日期后面写的“胸+肩”“练背”“腿日”这类部位
+// 日期后面写的“胸+肩”“练背”“腿日”或英文“Chest + Shoulders / Push / Pull / Upper / Lower”
 const partsInText = (t) => {
   const out = [];
-  for (const p of ["胸", "肩", "背", "腿"]) if (t.includes(p)) out.push(p);
-  if (/手臂|二头|三头|臂/.test(t)) out.push("手臂");
-  if (/有氧|跑步|单车/.test(t)) out.push("有氧");
+  const add = (p) => { if (!out.includes(p)) out.push(p); };
+  if (/胸|\bchest\b|\bpecs?\b/i.test(t)) add("胸");
+  if (/肩|\bshoulders?\b|\bdelts?\b/i.test(t)) add("肩");
+  if (/背|\bback\b|\blats?\b/i.test(t)) add("背");
+  if (/腿|\blegs?\b|\blower\b|\bquads?\b|\bglutes?\b/i.test(t)) add("腿");
+  if (/手臂|二头|三头|臂|\barms?\b|\bbiceps?\b|\btriceps?\b/i.test(t)) add("手臂");
+  if (/腹肌|腹|\babs?\b|\bcore\b/i.test(t)) add("腹肌");
+  if (/有氧|跑步|单车|\bcardio\b|\brunning\b/i.test(t)) add("有氧");
+  if (/\bpush\b/i.test(t)) { add("胸"); add("肩"); add("手臂"); }
+  if (/\bpull\b/i.test(t)) { add("背"); add("手臂"); }
+  if (/\bupper\b/i.test(t)) { add("胸"); add("背"); add("肩"); }
   return out;
 };
 
@@ -51,39 +61,82 @@ const fmt = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStar
 // 没写年份时：用今年，如果比今天还晚就算去年
 const guessYear = (m, d) => { const now = new Date(), y = now.getFullYear(); return new Date(y, m - 1, d) > now ? y - 1 : y; };
 
-// 先统一写法：全角数字/符号、各种乘号、单位
+// 先统一写法：全角数字/符号、各种乘号、单位（不破坏英文单词里的 x，如 Leg Extension / Box Squat）
 function normalize(s) {
   return String(s)
     .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
     .replace(/[．。](?=\d)/g, ".")
-    .replace(/[xX×*ｘＸ✖✕✗乘]️?/g, "×")
-    .replace(/\s*(公斤|KG|Kg|kgs?)\b/g, "kg").replace(/公斤/g, "kg")
-    .replace(/(\d)\s*(pounds?|lbs?|磅|#)/gi, "$1lb")
+    .replace(/[×*ｘＸ✖✕✗乘]\uFE0F?/g, "×")
+    .replace(/(\d)\s*(公斤|kgs?)(?![a-z])/gi, "$1kg").replace(/公斤/g, "kg")
+    .replace(/(\d)\s*(pounds?|lbs?|磅|#)(?![a-z])/gi, "$1lb")
     .replace(/(\d)\s*(minutes?|mins?|分钟|分)(?![a-z])/gi, "$1min")
-    .replace(/(\d)\s*(小时|h)(?![a-z])/gi, "$1hr")
-    .replace(/(\d)\s*(公里|km|千米)/gi, "$1km")
-    .replace(/(\d)\s*(reps?|个|次|下)/gi, "$1次")
-    .replace(/(\d)\s*(sets?|组)/gi, "$1组")
-    .replace(/[，,、；;|｜/]/g, " ")
+    .replace(/(\d)\s*(hours?|hrs?|小时|h)(?![a-z])/gi, "$1hr")
+    .replace(/(\d)\s*(公里|km|千米)(?![a-z])/gi, "$1km")
+    .replace(/(\d)\s*(reps?|个|次|下)(?![a-z])/gi, "$1次")
+    .replace(/(\d)\s*(sets?|组)(?![a-z])/gi, "$1组")
+    .replace(/(\d)\s*组\s+of\s+(\d)/gi, "$1组×$2")
+    .replace(/(\d|kg|lb|斤|次|组)\s*[xX]\s*(?=\d)/gi, "$1×")
+    .replace(/[@，,、；;|｜/]/g, " ")
     .replace(/[（）()【】\[\]]/g, " ")
     .replace(/\s+/g, " ").trim();
 }
 
+const EN_MONTHS = {
+  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
+  may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+};
+
 function parseDate(line, year) {
-  const wk = /^\s*(?:周|星期|礼拜)[一二三四五六日天]\s*/;
-  let m = line.match(/^\s*(20\d{2})\s*[年.\-/]\s*(\d{1,2})\s*[月.\-/]\s*(\d{1,2})\s*[日号]?/);
-  if (m) return { date: fmt(+m[1], +m[2], +m[3]), rest: line.slice(m[0].length).replace(wk, "") };
-  m = line.match(/^\s*(\d{1,2})\s*(?:月|[.\-/])\s*(\d{1,2})\s*[日号]?(?!\s*(?:kg|lb|斤|次|组|min|km|\d|[×.]\d))/i);
+  const wk = /^\s*(?:(?:周|星期|礼拜)[一二三四五六日天]|(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\.?(?=\s|$|[,:\-·]))[,.\s]*/i;
+  const src = line.replace(wk, "");
+  let m = src.match(/^\s*(20\d{2})\s*[年.\-/]\s*(\d{1,2})\s*[月.\-/]\s*(\d{1,2})\s*[日号]?/);
+  if (m) return { date: fmt(+m[1], +m[2], +m[3]), rest: src.slice(m[0].length).replace(wk, "") };
+  // MM/DD/YYYY 或 MM-DD-YYYY
+  m = src.match(/^\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(20\d{2})(?=\s|$|[,:\-·+])/);
   if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) {
-    const rest = line.slice(m[0].length);
+    return { date: fmt(+m[3], +m[1], +m[2]), rest: src.slice(m[0].length).replace(wk, "") };
+  }
+  // 英文月+日：Dec 8 / Dec 8, 2026 / December 8th 2026
+  m = src.match(/^\s*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(20\d{2}))?(?=\s|$|[,:\-·+])/i);
+  if (m) {
+    const mo = EN_MONTHS[m[1].toLowerCase()], dd = +m[2];
+    if (mo && dd >= 1 && dd <= 31) {
+      const yy = m[3] ? +m[3] : year(mo, dd);
+      return { date: fmt(yy, mo, dd), rest: src.slice(m[0].length).replace(wk, "") };
+    }
+  }
+  // 日+英文月：8 Dec / 8 Dec 2026
+  m = src.match(/^\s*(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:\s*,?\s*(20\d{2}))?(?=\s|$|[,:\-·+])/i);
+  if (m) {
+    const mo = EN_MONTHS[m[2].toLowerCase()], dd = +m[1];
+    if (mo && dd >= 1 && dd <= 31) {
+      const yy = m[3] ? +m[3] : year(mo, dd);
+      return { date: fmt(yy, mo, dd), rest: src.slice(m[0].length).replace(wk, "") };
+    }
+  }
+  m = src.match(/^\s*(\d{1,2})\s*(?:月|[.\-/])\s*(\d{1,2})\s*[日号]?(?!\s*(?:kg|lb|斤|次|组|min|km|\d|[×.]\d))/i);
+  if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) {
+    const rest = src.slice(m[0].length);
     // “11.5 胸”是日期；但“12.5 10次”这种是重量，上面的排除已经挡掉了
     return { date: fmt(year(+m[1], +m[2]), +m[1], +m[2]), rest: rest.replace(wk, "") };
   }
   // “今天/昨天”只在后面没别的话（或只写了部位）时才当日期，免得“今天状态一般”被当成新的一次训练
-  const tail = line.replace(/^\s*(今天|今日|昨天)\s*(练|训练)?/, "");
-  if (/^\s*(今天|今日|昨天)/.test(line) && tail.trim() && !isPartOnly(tail.trim())) return null;
-  if (/^\s*(今天|今日)/.test(line)) return { rel: true, date: ymd(), rest: line.replace(/^\s*(今天|今日)/, "") };
-  if (/^\s*昨天/.test(line)) { const d = new Date(); d.setDate(d.getDate() - 1); return { rel: true, date: ymd(d), rest: line.replace(/^\s*昨天/, "") }; }
+  const tail = src.replace(/^\s*(今天|今日|昨天)\s*(练|训练)?/, "");
+  if (/^\s*(今天|今日|昨天)/.test(src) && tail.trim() && !isPartOnly(tail.trim())) return null;
+  if (/^\s*(今天|今日)/.test(src)) return { rel: true, date: ymd(), rest: src.replace(/^\s*(今天|今日)/, "") };
+  if (/^\s*昨天/.test(src)) { const d = new Date(); d.setDate(d.getDate() - 1); return { rel: true, date: ymd(d), rest: src.replace(/^\s*昨天/, "") }; }
+  // 英文相对日期：Today / Yesterday
+  const rm = src.match(/^\s*(today|yesterday)\b\s*[:：\-—·]?\s*/i);
+  if (rm) {
+    const rt = src.slice(rm[0].length).replace(wk, "").trim();
+    if (!rt || isPartOnly(rt)) {
+      const d = new Date();
+      if (/^yesterday$/i.test(rm[1])) d.setDate(d.getDate() - 1);
+      return { rel: true, date: ymd(d), rest: rt };
+    }
+    return null;
+  }
   return null;
 }
 
@@ -91,19 +144,19 @@ const num = (s) => String(Math.round(parseFloat(s) * 100) / 100);
 const N = "(\\d+(?:\\.\\d+)?)";
 const W = "(kg|斤|lb)?";
 let DEF_LB = false;   // 没写单位的数字当磅
-let TO_LB = false;    // App 里用的单位是磅：导进来的重量都换成磅，否则都换成公斤
-const r1 = (x) => { const r = Math.round(x * 10) / 10; return String(Math.abs(r - Math.round(r)) < 0.051 ? Math.round(r) : r); };
-// 一个重量换成 App 的单位：写了 lb/磅 的、写了 kg/公斤/斤 的、没写单位的（按 DEF_LB）
+let TO_LB = false;    // 输出永远是 kg（内部统一 kg 存储）
+const r2 = (x) => String(Math.round(x * 100) / 100);
+// 统一换算成 kg（保留最多 2 位小数，如 135lb -> "61.23"）
 function wOf(v, u) {
   u = (u || "").toLowerCase(); if (!u) u = DEF_LB ? "lb" : "kg";
   let x = parseFloat(v);
   if (u === "斤") { x = x / 2; u = "kg"; }
-  if (u === "lb") return TO_LB ? num(x) : r1(x * 0.45359237);
-  return TO_LB ? r1(x * 2.20462262) : num(x);
+  if (u === "lb") return r2(x * 0.45359237);
+  return num(x);
 }
-// 磅换公斤，保留一位小数（135 磅 → 61.2）
-const lb2kg = (v) => String(Math.round(parseFloat(v) * 0.45359237 * 10) / 10);
-// 体重：kg / 斤 / 磅
+// 磅换公斤，保留两位小数（135 磅 → 61.23）
+const lb2kg = (v) => r2(parseFloat(v) * 0.45359237);
+// 体重：kg / 斤 / 磅 → 一律转成 kg
 const bwKg = (v, u) => { u = (u || "").toLowerCase(); if (!u && DEF_LB) u = "lb"; return u === "斤" ? num(v / 2) : /lb|磅|pound/.test(u) ? lb2kg(v) : num(v); };
 
 // 解析一段“组”的写法，返回 { sets, min }（min 是有氧的分钟数）
@@ -126,7 +179,10 @@ function parseSets(raw) {
   return r;
 }
 function parseSets0(raw) {
-  let t = ` ${raw} `.replace(/第\s*\d+\s*组/g, " ").replace(/每组|每边|单边|单手|递减|力竭|热身|正式组?|RPE\s*\d+(\.\d+)?/gi, " ").replace(/\s+/g, " ");
+  let t = ` ${raw} `
+    .replace(/第\s*\d+\s*组|set\s*\d+/gi, " ")
+    .replace(/每组|每边|单边|单手|递减|力竭|热身|正式组?|each\s+side|per\s+side|single\s+arm|drop\s+set|to\s+failure|warm[\s-]?up|working\s+sets?|RPE\s*\d+(\.\d+)?|\bat(?=\s+\d)/gi, " ")
+    .replace(/\s+/g, " ");
   // 没写单位的重量按导入时选的单位算（选了“磅”就换成公斤）
   const kgOf = wOf;
   let m;
@@ -158,7 +214,7 @@ function parseSets0(raw) {
     for (const k of toks) {
       if (k[1]) { if (!used) sets.push({ w, r: "" }); w = kgOf(k[1], k[2].toLowerCase()); used = !seen && sets.length > 0; seen = true; continue; }
       const a = +k[3], b = +k[4], n = Math.min(a, b), r = Math.max(a, b);
-      if (n <= 10) sets.push(...rep(n, r, w)); else sets.push({ w: num(a), r: num(b) });
+      if (n <= 10) sets.push(...rep(n, r, w)); else sets.push({ w: kgOf(a, ""), r: num(b) });
       used = true;
     }
     if (!used) sets.push({ w, r: "" });
@@ -179,11 +235,11 @@ function parseSets0(raw) {
   const anyUnit = nums.some((x) => x[2] && x[2] !== "次");
   // 没写单位、大小交替（60 8 65 6，原来是 60/8 65/6）：两两一组 重量 次数
   if (!anyUnit && nums.length >= 4 && nums.length % 2 === 0 && nums.every((x, i) => (i % 2 ? +x[1] <= 25 : +x[1] > 25))) {
-    for (let i = 0; i < nums.length; i += 2) sets.push({ w: num(nums[i][1]), r: num(nums[i + 1][1]) });
+    for (let i = 0; i < nums.length; i += 2) sets.push({ w: kgOf(nums[i][1], ""), r: num(nums[i + 1][1]) });
     return { sets };
   }
   // 没写单位：第一个数明显比后面大（比如 60 12 10 8），当成重量
-  if (!anyUnit && nums.length >= 2 && +nums[0][1] > 25 && nums.slice(1).every((x) => +x[1] <= 25)) w = num(nums.shift()[1]);
+  if (!anyUnit && nums.length >= 2 && +nums[0][1] > 25 && nums.slice(1).every((x) => +x[1] <= 25)) w = kgOf(nums.shift()[1], "");
   nums.forEach((x) => { const u = (x[2] || "").toLowerCase(); if (u && u !== "次") w = kgOf(x[1], u); else sets.push({ w, r: num(x[1]) }); });
   // 只写了重量没写次数（比如“硬拉 140kg”）：记一组，次数空着
   if (!sets.length && w) sets.push({ w, r: "" });
@@ -192,7 +248,7 @@ function parseSets0(raw) {
 
 // 从一行里分出“动作名”和后面的数字部分；动作名里可以有数字（“45度上斜卧推”“T杠划船”）
 function splitLine(body) {
-  const re = /(\d+(?:\.\d+)?)\s*(?=kg|斤|lb|×|次|组|min|hr|km|\s|$)/g;
+  const re = /(\d+(?:\.\d+)?)\s*(?=kg|斤|lb|×|次|组|min|hr|km|\s|$)/gi;
   let m;
   while ((m = re.exec(body))) {
     const name = body.slice(0, m.index).replace(/[\s:：\-—~～]+$/, "").trim();
@@ -203,7 +259,14 @@ function splitLine(body) {
   return { name: body.replace(/[\s:：\-—]+$/, "").trim(), rest: "" };
 }
 
-const isPartOnly = (s) => /^(练|今天练|训练)?\s*[胸肩背腿手臂有氧+＋&和与、\s]+(日|天|训练|部)?\s*[:：]?$/.test(s) && partsInText(s).length > 0;
+const isPartOnly = (s) => {
+  if (!partsInText(s).length) return false;
+  if (/^(练|今天练|训练)?\s*[胸肩背腿手臂腹肌有氧+＋&和与、\s]+(日|天|训练|部)?\s*[:：]?$/.test(s)) return true;
+  const stripped = s.toLowerCase()
+    .replace(/\b(chest|shoulders?|delts?|back|lats?|legs?|arms?|biceps?|triceps?|abs?|core|cardio|push|pull|upper|lower|body|day|workout|training|session|and|with)\b/g, "")
+    .replace(/[+＋&/,·\-—:\s]/g, "");
+  return stripped.length === 0;
+};
 
 let seq = 0;
 function parseNotes(text, year = guessYear) {
@@ -227,21 +290,22 @@ function parseNotes(text, year = guessYear) {
     let line = raw.replace(/^[\s•·\-–—*▪︎◦>✅☑️✔️🔹🔸]+/u, "").replace(/^\d+\s*[.、)）]\s*(?=\D)/, "").trim();
     if (!line) continue;
     const d = parseDate(line, year);
-    // 中间冒出来的“今天练肩”：已经在一次训练里了，就只当部位，不另起一天
-    if (d?.rel && cur) { partsInText(d.rest).forEach((p) => cur.parts.includes(p) || cur.parts.push(p)); continue; }
+    // 日期行紧跟的“今天练肩”（当前训练还没写任何动作）：只补部位，不另起一天
+    if (d?.rel && cur && !cur.exercises.length && !cur.note.length) { partsInText(d.rest).forEach((p) => cur.parts.includes(p) || cur.parts.push(p)); continue; }
     if (d) {
-      const dbw = d.rest.match(/体重\s*[:：]?\s*(\d{2,3}(?:\.\d+)?)\s*(kg|公斤|斤|lbs?|磅|pounds?)?/i);
+      const dbw = d.rest.match(/(?:体重|body\s*weight|weight|\bbw)\s*[:：]?\s*(\d{2,3}(?:\.\d+)?)\s*(kg|公斤|斤|lbs?|磅|pounds?)?/i);
       if (dbw) d.rest = d.rest.replace(dbw[0], " ");
-      start(d.date, d.rest.replace(/^\s*[:：]/, ""));
+      const cleanedRest = d.rest.replace(/^\s*[:：\-—·]+/, "");
+      start(d.date, cleanedRest);
       if (dbw) cur.weight = bwKg(dbw[1], dbw[2]);
-      line = d.rest.replace(/^\s*[:：]/, "").trim();
+      line = cleanedRest.trim();
       if (!line || isPartOnly(line) || !/\d/.test(line)) continue;
     }
-    line = normalize(line).replace(/第\s*[一二三四五六七八九十\d]+\s*组\s*[:：]?/g, " ").replace(/自重|徒手/g, " ").replace(/\s+/g, " ").trim();
+    line = normalize(line).replace(/第\s*[一二三四五六七八九十\d]+\s*组\s*[:：]?/g, " ").replace(/\bset\s*\d+\s*[:：]?/gi, " ").replace(/自重|徒手/g, " ").replace(/\s+/g, " ").trim();
     if (isPartOnly(line)) { ensure(); partsInText(line).forEach((p) => cur.parts.includes(p) || cur.parts.push(p)); continue; }
 
-    // 体重：单独一行或写在日期后面，记到体重里，不当动作
-    const bw = line.match(/体重\s*[:：]?\s*(\d{2,3}(?:\.\d+)?)\s*(kg|斤|lb)?/);
+    // 体重：单独一行或写在日期后面，记到体重里，不当动作（支持 体重 / Bodyweight / Weight / BW）
+    const bw = line.match(/^(?:体重|body\s*weight|weight|bw)\s*[:：]?\s*(\d{2,3}(?:\.\d+)?)\s*(kg|斤|lb)?(?:\s|$)/i);
     if (bw) { ensure(); cur.weight = bwKg(bw[1], bw[2]); line = line.replace(bw[0], " ").trim(); if (!line) continue; }
     line = line.replace(/^([a-zA-Z])\s+(?=[\u4e00-\u9fa5])/, (_, c) => c.toUpperCase());
     const { name, rest } = splitLine(line);
@@ -253,10 +317,10 @@ function parseNotes(text, year = guessYear) {
       ensure(); cur.note.push(raw.trim()); continue;
     }
     // 备注、感受这类话直接当备注
-    if (/备注|感觉|状态|注意|疼|痛|累|酸|舒服|[：:]\s*\S/.test(name)) { ensure(); cur.note.push(raw.trim()); lastEx = null; continue; }
+    if (/备注|感觉|状态|注意|疼|痛|累|酸|舒服|^(?:notes?|feel|felt|feeling|sore|pain|tired)\b|[：:]\s*\S/i.test(name)) { ensure(); cur.note.push(raw.trim()); lastEx = null; continue; }
     // 只有名字没有数字：可能是动作名单独一行，下面几行才是组
     if (!rest) {
-      if (partOfName(name) || name.length <= 10 && !/[，。！？!?]/.test(name)) {
+      if (partOfName(name) || (name.length <= 28 && !/[，。！？!?]/.test(name) && name.split(/\s+/).length <= 4)) {
         ensure();
         const ex = { name, sets: [] }; cur.exercises.push(ex); lastEx = ex;
         const p = partOfName(name); if (p && !cur.parts.includes(p)) cur.parts.push(p);
@@ -284,12 +348,13 @@ function parseNotes(text, year = guessYear) {
 }
 function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 
-// App 调用入口：返回 JSON 字符串 {entries, weights}
+// App 调用入口：返回 JSON 字符串 {entries, weights}（所有重量输出一律为 kg）
 function xtParse(text, fixedYear, unit, appLb) {
-  TO_LB = !!appLb;
-  // unit：1 = 公斤，2 = 磅，其他 = 自动（写 lb/磅 的比写 kg/公斤 的多，就把没写单位的也当磅）
+  const preferLb = !!appLb;
+  TO_LB = false;
+  // unit：1 = 公斤，2 = 磅，其他 = 自动（写 lb/磅 的比写 kg/公斤 的多，或一样多且 App 当前为 lb，就把没写单位的当磅）
   const t = normalize(text), nLb = (t.match(/\dlb/g) || []).length, nKg = (t.match(/\d\s*kg/g) || []).length;
-  DEF_LB = unit === 2 || (unit !== 1 && (nLb > nKg || (nLb === nKg && TO_LB)));
+  DEF_LB = unit === 2 || (unit !== 1 && (nLb > nKg || (nLb === nKg && preferLb)));
   // fixedYear > 0：只写了月日的日期都按这一年；否则按今天往前推
   const out = parseNotes(text, fixedYear > 0 ? (() => fixedYear) : guessYear);
   const weights = (out.weights || []).slice();

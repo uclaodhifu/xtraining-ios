@@ -172,7 +172,10 @@ final class ResistancePhysicsEngineTests: XCTestCase {
         }
         let r = try E.analyze(PhysicsInput(modality: .freeWeight, frames: frames, muscleProfile: .shoulderRaise))
         XCTAssertEqual(r.curvePattern, .ascending)
-        XCTAssertEqual(r.peakWarning?.hasPrefix("顶峰位过载"), true)
+        XCTAssertTrue(
+            r.peakWarning?.hasPrefix("顶峰位过载") == true || r.peakWarning?.hasPrefix("Peak overload") == true,
+            r.peakWarning ?? ""
+        )
     }
 
     func testSelectorizedCamUsesLibrary() throws {
@@ -188,7 +191,10 @@ final class ResistancePhysicsEngineTests: XCTestCase {
         XCTAssertEqual(r.modality, .selectorizedCam)
         XCTAssertEqual(r.curvePattern, .ascending)
         XCTAssertEqual(r.matchedMachineId, "leg_extension")
-        XCTAssertEqual(r.camWarning?.contains("认得不太准"), true)
+        XCTAssertTrue(
+            r.camWarning?.contains("认得不太准") == true || r.camWarning?.lowercased().contains("low confidence") == true,
+            r.camWarning ?? ""
+        )
         XCTAssertNotNil(lib.profile(id: "tbar_row_plate"))
         XCTAssertNotNil(lib.match("T杠划船"))
     }
@@ -205,7 +211,10 @@ final class ResistancePhysicsEngineTests: XCTestCase {
         let asc = (0..<21).map { 40 + Double($0) * 3 }
         let c = E.compare(resistance: asc, muscle: back)
         XCTAssertLessThan(c.lengthenedMatch, 60)
-        XCTAssertEqual(c.peakWarning?.hasPrefix("顶峰位过载"), true)
+        XCTAssertTrue(
+            c.peakWarning?.hasPrefix("顶峰位过载") == true || c.peakWarning?.hasPrefix("Peak overload") == true,
+            c.peakWarning ?? ""
+        )
     }
 
     func testErrors() {
@@ -223,26 +232,34 @@ final class ResistancePhysicsEngineTests: XCTestCase {
     func testKeyFramesExplainAscendingLever() throws {
         let r = try analyzeLever(from: -70, to: 0)
         let keys = try XCTUnwrap(r.keyFrames)
-        XCTAssertEqual(keys.map(\.label), ["起点", "中段", "终点"])
+        XCTAssertEqual(keys.map(\.label), [String(localized: "Start"), String(localized: "Mid"), String(localized: "End")])
         XCTAssertLessThan(keys[0].armPercent, keys[2].armPercent)
         XCTAssertEqual(keys[0].armPercent, cos(70 * .pi / 180) * 100, accuracy: 6)
         XCTAssertEqual(keys[0].angleDeg ?? 0, -70, accuracy: 6)
         XCTAssertFalse(keys[2].weights.isEmpty)
         let text = try XCTUnwrap(r.explanation)
         XCTAssertEqual(text.count, 3)
-        XCTAssertTrue(text[2].contains("越往后越重"), text[2])
-        XCTAssertTrue(text[1].contains("往下斜"), text[1])
+        XCTAssertTrue(text[2].contains("越往后越重") || text[2].lowercased().contains("increases as you go"), text[2])
+        XCTAssertTrue(text[1].contains("往下斜") || text[1].lowercased().contains("angled down"), text[1])
         XCTAssertNotNil(r.pivotPoint)
     }
 
     func testExplanationForBellAndCam() throws {
         let bell = try analyzeLever(from: -60, to: 60)
-        XCTAssertTrue(bell.explanation?[2].contains("中段最重") == true, bell.explanation?[2] ?? "")
+        XCTAssertTrue(
+            bell.explanation?[2].contains("中段最重") == true
+                || bell.explanation?[2].lowercased().contains("heaviest in the middle") == true,
+            bell.explanation?[2] ?? ""
+        )
         let lib = MachineProfileLibrary.load()
         let leg = try XCTUnwrap(lib.match("腿屈伸"))
         let cam = E.analyze(profile: leg)
         XCTAssertEqual(cam.keyFrames?.count, 3)
-        XCTAssertTrue(cam.explanation?[0].contains("凸轮") == true)
+        XCTAssertTrue(
+            cam.explanation?[0].contains("凸轮") == true
+                || cam.explanation?[0].lowercased().contains("cam") == true,
+            cam.explanation?[0] ?? ""
+        )
     }
 
     func testMultiPlateArmIsRatio() throws {
@@ -255,7 +272,11 @@ final class ResistancePhysicsEngineTests: XCTestCase {
         let keys = try XCTUnwrap(r.keyFrames)
         XCTAssertLessThanOrEqual(keys[2].armPercent, 100.0001)
         XCTAssertGreaterThan(keys[2].armPercent, 90)
-        XCTAssertTrue(r.explanation?[0].contains("几个挂片") == true)
+        XCTAssertTrue(
+            r.explanation?[0].contains("几个挂片") == true
+                || r.explanation?[0].lowercased().contains("all plates") == true,
+            r.explanation?[0] ?? ""
+        )
     }
 
     // MARK: - 开始 / 结束阻力新规与追丢保护

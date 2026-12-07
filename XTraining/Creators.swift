@@ -59,8 +59,8 @@ struct CreatorsView: View {
             if cs.list.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "person.2.fill").font(.system(size: 36)).foregroundStyle(.secondary)
-                    Text("还没有博主").font(.headline)
-                    Text("在抖音打开博主主页 → 右上角“…” → 复制链接，回来点右上角＋粘贴。也可以＋ → 批量导入，截关注列表的图自动识别。")
+                    Text("No creators yet").font(.headline)
+                    Text("Paste a YouTube or creator profile link, or search YouTube for form guides. Tap + to add one or batch import.")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 30)
@@ -77,7 +77,7 @@ struct CreatorsView: View {
                     Button {
                         Haptic.tap(); open(c.link)
                     } label: {
-                        Label("抖音看", systemImage: "play.rectangle.fill").font(.footnote.bold())
+                        Label(AppLang.isChinese ? "抖音看" : "Watch", systemImage: "play.rectangle.fill").font(.footnote.bold())
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(Color.black, in: Capsule()).foregroundStyle(.white)
                     }
@@ -88,43 +88,45 @@ struct CreatorsView: View {
             }
             .onDelete { cs.list.remove(atOffsets: $0) }
             .onMove { cs.list.move(fromOffsets: $0, toOffset: $1) }
-            let recs = recommendedCreators.filter { r in !cs.list.contains { $0.name == r.name } }
-            if !recs.isEmpty {
-                Section {
-                    ForEach(recs, id: \.self) { r in
-                        HStack(spacing: 12) {
-                            CreatorAvatar(c: Creator(name: r.name, link: r.name), size: 42)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(r.name).font(.body.bold())
-                                Text(r.tag).font(.caption).foregroundStyle(.secondary)
+            if AppLang.isChinese {
+                let recs = recommendedCreators.filter { r in !cs.list.contains { $0.name == r.name } }
+                if !recs.isEmpty {
+                    Section {
+                        ForEach(recs, id: \.self) { r in
+                            HStack(spacing: 12) {
+                                CreatorAvatar(c: Creator(name: r.name, link: r.name), size: 42)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.name).font(.body.bold())
+                                    Text(r.tag).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button { Haptic.tap(); open(r.name) } label: {
+                                    Image(systemName: "play.rectangle.fill").font(.subheadline)
+                                        .frame(width: 34, height: 34).background(Color.primary.opacity(0.08), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                Button {
+                                    Haptic.tap(.medium)
+                                    withAnimation { cs.list.append(Creator(name: r.name, note: r.tag, link: r.name)) }
+                                } label: {
+                                    Text(verbatim: "＋ 关注").font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 7)
+                                        .background(Brand.gradient, in: Capsule()).foregroundStyle(.white)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            Spacer()
-                            Button { Haptic.tap(); open(r.name) } label: {
-                                Image(systemName: "play.rectangle.fill").font(.subheadline)
-                                    .frame(width: 34, height: 34).background(Color.primary.opacity(0.08), in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            Button {
-                                Haptic.tap(.medium)
-                                withAnimation { cs.list.append(Creator(name: r.name, note: r.tag, link: r.name)) }
-                            } label: {
-                                Text("＋ 关注").font(.footnote.bold()).padding(.horizontal, 12).padding(.vertical, 7)
-                                    .background(Brand.gradient, in: Capsule()).foregroundStyle(.white)
-                            }
-                            .buttonStyle(.plain)
                         }
+                    } header: { Text(verbatim: "推荐关注") } footer: {
+                        Text(verbatim: "点 ▶ 会在抖音按名字搜索，确认账号无误后再关注。")
                     }
-                } header: { Text("推荐关注") } footer: {
-                    Text("点 ▶ 会在抖音按名字搜索，确认账号无误后再关注。")
                 }
             }
         }
-        .navigationTitle("健身博主")
+        .navigationTitle("Creators")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { adding = true } label: { Label("添加一个", systemImage: "plus") }
-                    Button { importing = true } label: { Label("批量导入", systemImage: "square.and.arrow.down.on.square") }
+                    Button { adding = true } label: { Label("Add Creator", systemImage: "plus") }
+                    Button { importing = true } label: { Label("Batch Import", systemImage: "square.and.arrow.down.on.square") }
                 } label: { Image(systemName: "plus") }
             }
             if !cs.list.isEmpty { ToolbarItem(placement: .topBarTrailing) { EditButton() } }
@@ -208,16 +210,23 @@ func readDouyinCard(_ cg: CGImage) -> DouyinCard? {
     return card
 }
 
-// 链接就直接打开；填的是抖音号或名字就拉起抖音搜索
+// 链接就直接打开；非链接时中文走抖音搜索，英文走 YouTube 搜索
 func openCreator(_ s: String, _ openURL: OpenURLAction) {
     let t = s.trimmingCharacters(in: .whitespaces)
     if t.hasPrefix("http"), let u = URL(string: t) { openURL(u); return }
     let q = t.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-    // 只跳一次：装了抖音就用 App 搜，没装才开网页
-    if let app = URL(string: "snssdk1128://search?keyword=\(q)"), UIApplication.shared.canOpenURL(app) {
-        openURL(app)
-    } else if let web = URL(string: "https://www.douyin.com/search/\(q)") {
-        openURL(web)
+    if AppLang.isChinese {
+        // 只跳一次：装了抖音就用 App 搜，没装才开网页
+        if let app = URL(string: "snssdk1128://search?keyword=\(q)"), UIApplication.shared.canOpenURL(app) {
+            openURL(app)
+        } else if let web = URL(string: "https://www.douyin.com/search/\(q)") {
+            openURL(web)
+        }
+    } else {
+        let ytq = q.replacingOccurrences(of: "%20", with: "+")
+        if let web = URL(string: "https://www.youtube.com/results?search_query=\(ytq)") {
+            openURL(web)
+        }
     }
 }
 
@@ -230,7 +239,7 @@ struct CreatorStrip: View {
         HStack(spacing: 14) {
             if cs.list.isEmpty {
                 NavigationLink { CreatorsView() } label: {
-                    Label("添加关注的健身博主", systemImage: "person.badge.plus").font(.subheadline.bold())
+                    Label("Add Fitness Creators", systemImage: "person.badge.plus").font(.subheadline.bold())
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                 }
@@ -252,7 +261,7 @@ struct CreatorStrip: View {
                     VStack(spacing: 4) {
                         Image(systemName: "ellipsis").font(.headline)
                             .frame(width: 50, height: 50).background(Color.primary.opacity(0.08), in: Circle())
-                        Text(cs.list.count > 5 ? "全部\(cs.list.count)" : "管理").font(.caption2)
+                        Text(cs.list.count > 5 ? String(localized: "All \(cs.list.count)") : String(localized: "Manage")).font(.caption2)
                     }
                 }
                 .foregroundStyle(.primary)
@@ -279,16 +288,16 @@ struct CreatorEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("粘贴抖音分享的整段文字", text: $raw, axis: .vertical).lineLimit(2...5)
+                    TextField("Paste profile link or share text", text: $raw, axis: .vertical).lineLimit(2...5)
                         .onChange(of: raw) { _, t in apply(t) }
                     Button { if let t = UIPasteboard.general.string { raw = t } } label: {
-                        Label("从剪贴板粘贴", systemImage: "doc.on.clipboard")
+                        Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
                     }
                     PhotosPicker(selection: $qrPick, matching: .images) {
-                        Label("识别主页二维码卡片截图", systemImage: "qrcode.viewfinder")
+                        Label("Scan QR Code Screenshot", systemImage: "qrcode.viewfinder")
                     }
                     if !qrMsg.isEmpty { Text(qrMsg).font(.footnote).foregroundStyle(.secondary) }
-                } footer: { Text("会自动取出里面的链接。有链接点“抖音看”直接进主页；只填抖音号会打开抖音搜索。主页二维码：博主主页右上角“…”里找二维码，截图后点上面识别。") }
+                } footer: { Text("Links are extracted automatically. Enter a URL to open directly, or a name to search YouTube.") }
                 Section {
                     HStack(spacing: 12) {
                         // 点头像从相册选一张当博主头像（只存本机）
@@ -297,7 +306,7 @@ struct CreatorEditor: View {
                                 if let a = avatar, let ui = UIImage(data: a) {
                                     Image(uiImage: ui).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(Circle())
                                 } else {
-                                    Text(name.isEmpty ? "头像" : String(name.prefix(1)))
+                                    Text(name.isEmpty ? String(localized: "Photo") : String(name.prefix(1)))
                                         .font(name.isEmpty ? .caption.bold() : .title3.bold()).foregroundStyle(.white)
                                         .frame(width: 52, height: 52).background(Brand.gradient, in: Circle())
                                 }
@@ -307,22 +316,22 @@ struct CreatorEditor: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        TextField("名字", text: $name)
+                        TextField("Name", text: $name)
                     }
                     if avatar != nil {
-                        Button("删掉头像", role: .destructive) { withAnimation { avatar = nil } }.font(.footnote)
+                        Button("Remove Photo", role: .destructive) { withAnimation { avatar = nil } }.font(.footnote)
                     }
-                    TextField("备注，比如：练背、备赛", text: $note)
-                    TextField("主页链接（直达主页）或 抖音号（打开搜索）", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Notes, e.g. Back training, Contest prep", text: $note)
+                    TextField("Profile URL or channel name", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .font(.footnote)
                 }
             }
-            .navigationTitle(c == nil ? "添加博主" : "编辑博主")
+            .navigationTitle(c == nil ? String(localized: "Add Creator") : String(localized: "Edit Creator"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("保存") {
+                    Button("Save") {
                         let n = name.trimmingCharacters(in: .whitespaces)
                         if var old = c, let i = cs.list.firstIndex(where: { $0.id == old.id }) {
                             old.name = n; old.note = note; old.link = link; old.avatar = avatar; cs.list[i] = old
@@ -339,15 +348,15 @@ struct CreatorEditor: View {
                 Task {
                     guard let d = try? await p?.loadTransferable(type: Data.self), let cg = UIImage(data: d)?.cgImage else { return }
                     let found = await Task.detached { readQR(cg) }.value
-                    if let u = found { link = u; qrMsg = "识别成功，点“抖音看”会直接进主页" }
-                    else if let card = await Task.detached(operation: { readDouyinCard(cg) }).value {
+                    if let u = found { link = u; qrMsg = String(localized: "Link detected. Tap Watch to open their profile.") }
+                    else if AppLang.isChinese, let card = await Task.detached(operation: { readDouyinCard(cg) }).value {
                         if let n = card.name, name.isEmpty || c == nil { name = n }
                         if let i = card.id { link = i }
                         if let b = card.bio, note.isEmpty { note = b }
                         if let a = card.avatar { avatar = a }
                         qrMsg = "识别到：\(card.name ?? "") 抖音号 \(card.id ?? "没读到")" + (card.avatar != nil ? "，头像已取" : "")
                     }
-                    else { qrMsg = "没识别到，换一张清楚点的截图试试" }
+                    else { qrMsg = String(localized: "Could not detect a link. Try a clearer screenshot.") }
                     qrPick = nil
                 }
             }
@@ -360,7 +369,10 @@ struct CreatorEditor: View {
             }
             .onAppear {
                 if let c { name = c.name; note = c.note; link = c.link; avatar = c.avatar }
-                else if let t = UIPasteboard.general.string, t.contains("douyin.com") { raw = t }
+                else if let t = UIPasteboard.general.string {
+                    if AppLang.isChinese && t.contains("douyin.com") { raw = t }
+                    else if !AppLang.isChinese && (t.contains("youtube.com") || t.contains("youtu.be") || t.contains("instagram.com")) { raw = t }
+                }
             }
         }
     }

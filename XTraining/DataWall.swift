@@ -8,7 +8,7 @@ struct DataWall: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("身体数据").font(.title3.bold())
+            Text("Body Stats").font(.title3.bold())
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 Button(action: onWeight) { WeightTile() }.buttonStyle(PressScale())
                 VolumeTile()
@@ -27,7 +27,7 @@ struct Tile<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: icon).font(.caption.bold()).foregroundStyle(tint)
+            Label(title, systemImage: icon).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(tint)
             content
             Spacer(minLength: 0)
         }
@@ -41,26 +41,31 @@ struct WeightTile: View {
     @EnvironmentObject var store: Store
     var body: some View {
         let rows = Array(store.weights.suffix(14))
-        Tile(title: "体重", icon: "scalemass.fill", tint: Color(hex: 0x30d158)) {
+        Tile(title: String(localized: "Body Weight"), icon: "scalemass.fill", tint: Color(hex: 0x30d158)) {
             if let last = rows.last {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(fmtNum(last.kg)).font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
-                    Text("kg").font(.caption).foregroundStyle(.secondary)
+                    Text(WU.displayText(last.kg)).font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Text(WU.s).font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     if rows.count > 1, let first = rows.first {
-                        let d = last.kg - first.kg
+                        let d = WU.display(last.kg) - WU.display(first.kg)
                         Text((d > 0 ? "+" : "") + fmtNum((d * 10).rounded() / 10)).font(.caption.bold()).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.75)
                             .foregroundStyle(d > 0 ? Color.orange : Color.green)
                     }
                 }
                 .foregroundStyle(Color.primary)
                 if rows.count > 1 {
-                    let lo = (rows.map(\.kg).min() ?? 0) - 0.5, hi = (rows.map(\.kg).max() ?? 0) + 0.5
+                    let vals = rows.map { WU.display($0.kg) }
+                    let pad = WU.lb ? 1.0 : 0.5
+                    let lo = (vals.min() ?? 0) - pad, hi = (vals.max() ?? 0) + pad
                     Chart(rows) { r in
-                        LineMark(x: .value("d", r.date), y: .value("kg", r.kg))
+                        let v = WU.display(r.kg)
+                        LineMark(x: .value("d", r.date), y: .value("w", v))
                             .interpolationMethod(.catmullRom)
                             .foregroundStyle(Color(hex: 0x30d158))
-                        AreaMark(x: .value("d", r.date), yStart: .value("lo", lo), yEnd: .value("kg", r.kg))
+                        AreaMark(x: .value("d", r.date), yStart: .value("lo", lo), yEnd: .value("w", v))
                             .interpolationMethod(.catmullRom)
                             .foregroundStyle(LinearGradient(colors: [Color(hex: 0x30d158).opacity(0.3), .clear], startPoint: .top, endPoint: .bottom))
                     }
@@ -70,7 +75,7 @@ struct WeightTile: View {
                 }
             } else {
                 Text("—").font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundStyle(Color.primary)
-                Text("点一下记体重").font(.caption2).foregroundStyle(.secondary)
+                Text("Tap to log weight").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -81,21 +86,21 @@ struct VolumeTile: View {
     @EnvironmentObject var store: Store
     var body: some View {
         let cal = Calendar(identifier: .iso8601)
-        let start = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        let start = cal.dateInterval(of: .weekOfYear, for: Day.nowDate)?.start ?? Day.nowDate
         let mon = Day.str(start), lastMon = Day.add(mon, -7)
         let elapsed = max(0, Day.between(mon, Day.today))
-        let this = store.workouts.filter { $0.date >= mon }.reduce(0) { $0 + $1.setCount }
+        let this = store.workouts.filter { $0.date >= mon && $0.date <= Day.today }.reduce(0) { $0 + $1.setCount }
         // 上周同一时间段，比较才公平
         let prev = store.workouts.filter { $0.date >= lastMon && $0.date <= Day.add(lastMon, elapsed) }.reduce(0) { $0 + $1.setCount }
         let days = (0..<7).map { i -> Int in
             let d = Day.add(mon, i); return store.workouts.filter { $0.date == d }.reduce(0) { $0 + $1.setCount }
         }
         let top = max(days.max() ?? 0, 1)
-        Tile(title: "本周组数", icon: "flame.fill", tint: .orange) {
+        Tile(title: String(localized: "Weekly Sets"), icon: "flame.fill", tint: .orange) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("\(this)").font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
                     .contentTransition(.numericText())
-                Text("组").font(.caption).foregroundStyle(.secondary)
+                Text("sets").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if prev > 0 {
                     let d = this - prev
@@ -112,7 +117,8 @@ struct VolumeTile: View {
                 }
             }
             .frame(height: 30, alignment: .bottom)
-            Text(prev > 0 ? "上周同期 \(prev) 组" : "近 7 天 \(store.sets7) 组").font(.caption2).foregroundStyle(.secondary)
+            Text(prev > 0 ? String(localized: "Last week: \(prev) sets") : String(localized: "Last 7d: \(store.sets7) sets"))
+                .font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
         }
     }
 }
@@ -147,20 +153,22 @@ struct PRTile: View {
             .sheet(isPresented: $picking) { PRPicker() }
     }
     private var tile: some View {
-        Tile(title: pinned.isEmpty ? "个人纪录" : "个人纪录 · 固定", icon: "trophy.fill", tint: Color(hex: 0xffcc00)) {
+        Tile(title: pinned.isEmpty ? String(localized: "Personal Record") : String(localized: "PR · Pinned"), icon: "trophy.fill", tint: Color(hex: 0xffcc00)) {
             if let p = latest {
-                Text(p.name).font(.subheadline.bold()).lineLimit(1).foregroundStyle(Color.primary)
+                Text(DataVocab.exercise(p.name)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Color.primary)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(fmtNum(p.kg)).font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
+                    Text(WU.displayText(p.kg)).font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     Text(WU.s).font(.caption).foregroundStyle(.secondary)
                     if p.gain > 0 {
-                        Text("+\(fmtNum(p.gain))").font(.caption.bold()).foregroundStyle(.green)
+                        Text("+\(WU.deltaText(p.gain))").font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.green)
                     }
                 }
-                Text(p.date.isEmpty ? "目前最重" : "\(slashDate(p.date)) 破纪录").font(.caption2).foregroundStyle(.secondary)
+                Text(p.date.isEmpty ? String(localized: "Heaviest so far") : String(localized: "PR on \(Day.shortDate(p.date))"))
+                    .font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
             } else {
                 Text("—").font(.system(size: 26, weight: .heavy, design: .rounded))
-                Text("练几次就有了").font(.caption2).foregroundStyle(.secondary)
+                Text("Log more lifts to unlock").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -170,15 +178,15 @@ struct PRTile: View {
 struct StreakTile: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        Tile(title: "坚持", icon: "bolt.heart.fill", tint: Color(hex: 0xff375f)) {
+        Tile(title: String(localized: "Streak"), icon: "bolt.heart.fill", tint: Color(hex: 0xff375f)) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("\(store.streak)").font(.system(size: 26, weight: .heavy, design: .rounded)).monospacedDigit()
                     .contentTransition(.numericText())
-                Text("天连续").font(.caption).foregroundStyle(.secondary)
+                Text("day streak").font(.caption).foregroundStyle(.secondary)
             }
             // 本周 7 个点，练了的点亮
             let cal = Calendar(identifier: .iso8601)
-            let mon = Day.str(cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date())
+            let mon = Day.str(cal.dateInterval(of: .weekOfYear, for: Day.nowDate)?.start ?? Day.nowDate)
             let days = Set(store.workouts.map(\.date))
             HStack(spacing: 5) {
                 ForEach(0..<7, id: \.self) { i in
@@ -187,11 +195,11 @@ struct StreakTile: View {
                         Circle().fill(days.contains(d) ? Color(hex: 0xff375f) : Color(.tertiarySystemFill))
                             .frame(width: 13, height: 13)
                             .overlay { if d == Day.today { Circle().strokeBorder(Color.primary.opacity(0.5), lineWidth: 1.5) } }
-                        Text(["一", "二", "三", "四", "五", "六", "日"][i]).font(.system(size: 9)).foregroundStyle(.secondary)
+                        Text(Day.date(d).formatted(.dateTime.weekday(.narrow))).font(.system(size: 9)).foregroundStyle(.secondary)
                     }
                 }
             }
-            Text("本周练了 \(store.weekCount) 天").font(.caption2).foregroundStyle(.secondary)
+            Text("\(store.weekCount) days this week").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
         }
     }
 }
@@ -218,27 +226,27 @@ struct MuscleMapCard: View {
         let level: (String) -> Double = { p in Double(s[p] ?? 0) / Double(top) }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("训练分布", systemImage: "figure.strengthtraining.traditional").font(.caption.bold()).foregroundStyle(Brand.pink)
+                Label("Muscle Distribution", systemImage: "figure.strengthtraining.traditional").font(.caption.bold()).foregroundStyle(Brand.pink)
                 Spacer()
                 Picker("", selection: $range.animation(.snappy)) {
-                    Text("2 周").tag(14); Text("1 月").tag(30)
+                    Text("2W").tag(14); Text("1M").tag(30)
                 }
                 .pickerStyle(.segmented).frame(width: 120)
             }
             HStack(alignment: .center, spacing: 6) {
                 VStack(spacing: 4) {
                     BodyFigure(back: false, level: level).frame(width: 78, height: 156)
-                    Text("正面").font(.caption2).foregroundStyle(.secondary)
+                    Text("Front View").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
                 }
                 VStack(spacing: 4) {
                     BodyFigure(back: true, level: level).frame(width: 78, height: 156)
-                    Text("背面").font(.caption2).foregroundStyle(.secondary)
+                    Text("Back View").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(Parts.strength, id: \.self) { p in
                         let n = s[p] ?? 0
                         HStack(spacing: 6) {
-                            Text(p).font(.caption.bold()).frame(width: 30, alignment: .leading)
+                            Text(DataVocab.part(p)).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7).frame(width: 56, alignment: .leading)
                             GeometryReader { g in
                                 Capsule().fill(Color(.tertiarySystemFill))
                                     .overlay(alignment: .leading) {
@@ -260,11 +268,12 @@ struct MuscleMapCard: View {
     // 一句话：哪个练得多、哪个落下了
     private func tip(_ s: [String: Int]) -> String {
         let total = s.values.reduce(0, +)
-        if total == 0 { return "这段时间还没有力量训练" }
+        if total == 0 { return String(localized: "No strength training in this period") }
         let most = Parts.strength.max { (s[$0] ?? 0) < (s[$1] ?? 0) } ?? ""
         let least = Parts.strength.min { (s[$0] ?? 0) < (s[$1] ?? 0) } ?? ""
-        if (s[least] ?? 0) == 0 { return "\(most)练得最多，\(least)还没练" }
-        return "\(most)练得最多，\(least)练得最少"
+        let mostName = DataVocab.part(most), leastName = DataVocab.part(least)
+        if (s[least] ?? 0) == 0 { return String(localized: "Most: \(mostName) · None: \(leastName)") }
+        return String(localized: "Most: \(mostName) · Least: \(leastName)")
     }
 }
 

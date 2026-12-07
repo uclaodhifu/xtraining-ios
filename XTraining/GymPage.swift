@@ -28,23 +28,23 @@ struct GymPage: View {
                     VStack(spacing: 6) {
                         GymAvatar(url: g.cover, seed: g.id, size: 118, ring: true)
                         Text(g.name).font(.system(size: 24, weight: .heavy)).multilineTextAlignment(.center).padding(.top, 6)
-                        let creatorLabel = (g.by.isEmpty || gs.isBlocked(g.uid)) ? "" : "由 @\(g.by) 添加"
-                        Text([g.city, creatorLabel].filter { !$0.isEmpty }.joined(separator: " · "))
+                        let creatorLabel = (g.by.isEmpty || gs.isBlocked(g.uid)) ? "" : String(localized: "Added by @\(g.by)")
+                        Text([DataVocab.city(g.city), creatorLabel].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     HStack(spacing: 8) {
-                        stat("\(g.total)", "打过卡的人")
-                        stat("\(g.week)", "本周")
-                        stat(g.top.first ?? "—", "最常练")
+                        stat("\(g.total)", String(localized: "Check-ins"))
+                        stat("\(g.week)", String(localized: "This Week"))
+                        stat(g.top.first.map { Parts.display($0) } ?? "—", String(localized: "Top Muscle"))
                     }
-                    if let dy = g.dy?.trimmingCharacters(in: .whitespacesAndNewlines), !dy.isEmpty {
+                    if AppLang.isChinese, let dy = g.dy?.trimmingCharacters(in: .whitespacesAndNewlines), !dy.isEmpty {
                         GymDouyinCard(g: g, dy: dy)
                     }
                     GymLocationBox(g: g)
-                    card("最近在这练的人", note: "只显示公开的") {
+                    card(String(localized: "Recent Lifters"), note: String(localized: "Public only")) {
                         let visiblePeople = g.recent.filter { !gs.isBlocked($0.uid) }
                         if visiblePeople.isEmpty {
-                            Text("还没有人公开打卡").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                            Text("No public check-ins yet").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 14) {
@@ -52,8 +52,8 @@ struct GymPage: View {
                                         let isMe = p.uid == gs.uid
                                         VStack(spacing: 3) {
                                             PersonDot(nick: p.nick, uid: p.uid, size: 48)
-                                            Text(isMe ? "我" : p.nick).font(.caption2).lineLimit(1).frame(maxWidth: 56)
-                                            Text(p.parts.isEmpty ? when(p.t) : p.parts.joined(separator: "·")).font(.system(size: 10, weight: .bold)).foregroundStyle(Brand.pink).lineLimit(1)
+                                            Text(isMe ? String(localized: "Me") : p.nick).font(.caption2).lineLimit(1).frame(maxWidth: 56)
+                                            Text(p.parts.isEmpty ? when(p.t) : DataVocab.partsJoined(p.parts, separator: "·")).font(.system(size: 10, weight: .bold)).foregroundStyle(Brand.pink).lineLimit(1)
                                         }
                                         .contentShape(Rectangle())
                                         .onTapGesture {
@@ -62,12 +62,12 @@ struct GymPage: View {
                                         .contextMenu {
                                             if !isMe {
                                                 Button {
-                                                    reportTarget = UGCReportTarget(targetType: "user", targetId: p.uid, label: p.nick.isEmpty ? "用户" : p.nick)
-                                                } label: { Label("举报", systemImage: "exclamationmark.bubble") }
+                                                    reportTarget = UGCReportTarget(targetType: "user", targetId: p.uid, label: p.nick.isEmpty ? String(localized: "User") : p.nick)
+                                                } label: { Label("Report", systemImage: "exclamationmark.bubble") }
                                                 Button(role: .destructive) {
                                                     gs.blockUser(uid: p.uid, nick: p.nick)
-                                                    show("已屏蔽此用户")
-                                                } label: { Label("屏蔽此用户", systemImage: "person.slash") }
+                                                    show(String(localized: "User blocked"))
+                                                } label: { Label("Block User", systemImage: "person.slash") }
                                             }
                                         }
                                     }
@@ -75,7 +75,7 @@ struct GymPage: View {
                             }
                         }
                     }
-                    card("健身房照片", note: "大家上传 · 后台审核") {
+                    card(String(localized: "Gym Photos"), note: String(localized: "Community · Reviewed")) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
                                 ForEach(g.photos, id: \.self) { u in
@@ -83,8 +83,8 @@ struct GymPage: View {
                                         .onTapGesture { big = u }
                                         .contextMenu {
                                             Button(role: .destructive) {
-                                                reportTarget = UGCReportTarget(targetType: "photo", targetId: u, label: "\(g.name) 照片")
-                                            } label: { Label("举报照片", systemImage: "exclamationmark.bubble") }
+                                                reportTarget = UGCReportTarget(targetType: "photo", targetId: u, label: String(localized: "\(g.name) Photo"))
+                                            } label: { Label("Report Photo", systemImage: "exclamationmark.bubble") }
                                         }
                                 }
                                 ForEach(Array((gs.myUploads[g.id] ?? []).enumerated()), id: \.offset) { _, d in
@@ -98,19 +98,19 @@ struct GymPage: View {
                                 } label: {
                                     Circle().strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3])).foregroundStyle(Color(.tertiaryLabel))
                                         .frame(width: 62, height: 62)
-                                        .overlay { if uploading { ProgressView() } else { VStack(spacing: 1) { Image(systemName: "plus"); Text("传照片").font(.system(size: 10)) }.foregroundStyle(.secondary) } }
+                                        .overlay { if uploading { ProgressView() } else { VStack(spacing: 1) { Image(systemName: "plus"); Text("Add Photo").font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.7) }.foregroundStyle(.secondary) } }
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(uploading)
                             }
                             .padding(.vertical, 4)
                         }
-                        Text("第一张照片会直接当头像，之后的照片后台审核，后台也能换头像。").font(.caption).foregroundStyle(.secondary)
+                        Text("The first photo becomes the gym avatar. Later photos are reviewed before appearing.").font(.caption).foregroundStyle(.secondary)
                     }
                     Button {
                         if UGCConsent.agreed { checkinHere(g) } else { askConsentFor = .checkin }
                     } label: {
-                        Text("今天在这打卡").font(.headline).foregroundStyle(Brand.ink)
+                        Text("Check In Here Today").font(.headline).foregroundStyle(Brand.ink)
                             .frame(maxWidth: .infinity).frame(height: 50)
                             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Brand.gradient))
                     }
@@ -132,7 +132,7 @@ struct GymPage: View {
                         Button(role: .destructive) {
                             reportTarget = UGCReportTarget(targetType: "gym", targetId: g.id, label: g.name)
                         } label: {
-                            Label("举报", systemImage: "exclamationmark.bubble")
+                            Label("Report", systemImage: "exclamationmark.bubble")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -153,16 +153,16 @@ struct GymPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.black.ignoresSafeArea())
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("关闭") { big = nil } }
+                        ToolbarItem(placement: .cancellationAction) { Button("Close") { big = nil } }
                         ToolbarItem(placement: .topBarTrailing) {
                             Menu {
                                 Button(role: .destructive) {
                                     let photoURL = s.id
                                     let gymName = g?.name ?? ""
                                     big = nil
-                                    reportTarget = UGCReportTarget(targetType: "photo", targetId: photoURL, label: "\(gymName) 照片")
+                                    reportTarget = UGCReportTarget(targetType: "photo", targetId: photoURL, label: String(localized: "\(gymName) Photo"))
                                 } label: {
-                                    Label("举报照片", systemImage: "exclamationmark.bubble")
+                                    Label("Report Photo", systemImage: "exclamationmark.bubble")
                                 }
                             } label: {
                                 Image(systemName: "ellipsis.circle")
@@ -188,17 +188,17 @@ struct GymPage: View {
         }
         .confirmationDialog(actionPerson?.nick ?? "", isPresented: Binding(get: { actionPerson != nil }, set: { if !$0 { actionPerson = nil } }), titleVisibility: .visible) {
             if let p = actionPerson {
-                Button("举报") {
+                Button("Report") {
                     actionPerson = nil
-                    reportTarget = UGCReportTarget(targetType: "user", targetId: p.uid, label: p.nick.isEmpty ? "用户" : p.nick)
+                    reportTarget = UGCReportTarget(targetType: "user", targetId: p.uid, label: p.nick.isEmpty ? String(localized: "User") : p.nick)
                 }
-                Button("屏蔽此用户", role: .destructive) {
+                Button("Block User", role: .destructive) {
                     gs.blockUser(uid: p.uid, nick: p.nick)
                     actionPerson = nil
-                    show("已屏蔽此用户")
+                    show(String(localized: "User blocked"))
                 }
             }
-            Button("取消", role: .cancel) { actionPerson = nil }
+            Button("Cancel", role: .cancel) { actionPerson = nil }
         }
         .onChange(of: item) { _, it in
             guard let it else { return }
@@ -206,7 +206,7 @@ struct GymPage: View {
                 uploading = true; defer { uploading = false; item = nil }
                 guard let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) else { return }
                 let ok = await gs.upload(photo: img, gym: gymID)
-                show(ok ? "已上传，审核后大家就能看到" : "上传失败，网络不好再试一次")
+                show(ok ? String(localized: "Uploaded. It will appear after review.") : String(localized: "Upload failed. Check your connection and try again."))
                 if ok { await gs.refresh() }
             }
         }
@@ -214,7 +214,7 @@ struct GymPage: View {
     }
 
     private var pendingBadge: some View {
-        Text("审核中").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+        Text("In Review").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
             .padding(.horizontal, 4).background(Capsule().fill(Color.orange)).offset(y: 4)
     }
 
@@ -242,7 +242,7 @@ struct GymPage: View {
 
     private func when(_ t: Double) -> String {
         let d = Date().timeIntervalSince1970 - t / 1000
-        return d < 3600 ? "刚刚" : d < 86400 ? "\(Int(d / 3600)) 小时前" : "\(Int(d / 86400)) 天前"
+        return d < 3600 ? String(localized: "Just now") : d < 86400 ? String(localized: "\(Int(d / 3600))h ago") : String(localized: "\(Int(d / 86400))d ago")
     }
 
     private func show(_ s: String) {
@@ -254,7 +254,7 @@ struct GymPage: View {
     private func checkinHere(_ g: GymInfo) {
         let rawNick = store.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
         if !rawNick.isEmpty && !NickFilter.isValidNickname(rawNick) {
-            show("昵称不合适，换一个吧")
+            show(String(localized: "Nickname is not allowed. Please change it."))
             return
         }
         Haptic.success()
@@ -267,7 +267,7 @@ struct GymPage: View {
         } else {
             gs.checkin(workoutID: "gym-" + Day.today, gym: g.ref, parts: [], date: Day.today)
         }
-        show("已打卡 ✓")
+        show(String(localized: "Checked in ✓"))
     }
 }
 
@@ -298,13 +298,13 @@ struct GymDouyinCard: View {
             HStack(spacing: 12) {
                 avatar
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("抖音主页").font(.subheadline.bold()).foregroundStyle(.primary)
+                    Text(verbatim: "抖音主页").font(.subheadline.bold()).foregroundStyle(.primary)
                     Text(Self.subtitle(dyn: g.dyn, dyf: g.dyf))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 HStack(spacing: 3) {
-                    Text("打开")
+                    Text(verbatim: "打开")
                     Image(systemName: "chevron.right").font(.caption2.bold())
                 }
                 .font(.subheadline.bold())
@@ -317,7 +317,7 @@ struct GymDouyinCard: View {
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
         }
         .buttonStyle(PressScale())
-        .accessibilityLabel("抖音主页")
+        .accessibilityLabel(Text(verbatim: "抖音主页"))
     }
 
     @ViewBuilder private var avatar: some View {
@@ -367,28 +367,28 @@ struct GymLocationBox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("健身房位置").font(.subheadline.bold())
+                Text("Gym Location").font(.subheadline.bold())
                 Spacer()
-                Button("位置不对？纠正") { fixing = true }.font(.caption).foregroundStyle(.secondary)
+                Button("Fix Location") { fixing = true }.font(.caption).foregroundStyle(.secondary)
             }
             GymMapPreview(coord: coord, cover: g.cover, seed: g.id)
                 .frame(height: 170).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(address.isEmpty ? (g.city.isEmpty ? "正在查地址…" : g.city) : address).font(.subheadline)
-                if let d = gs.distance(g.lat, g.lon) { Text("距你 \(fmtDist(d))").font(.caption).foregroundStyle(.secondary) }
+                Text(address.isEmpty ? (g.city.isEmpty ? String(localized: "Looking up address...") : DataVocab.city(g.city)) : address).font(.subheadline)
+                if let d = gs.distance(g.lat, g.lon) { Text("\(fmtDist(d)) away").font(.caption).foregroundStyle(.secondary) }
             }
             HStack(spacing: 8) {
                 Button { askNav = true } label: {
-                    Text("导航去这里").font(.subheadline.bold()).foregroundStyle(Brand.ink)
+                    Text("Directions").font(.subheadline.bold()).foregroundStyle(Brand.ink)
                         .frame(maxWidth: .infinity).frame(height: 42)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Brand.gradient))
                 }
                 Button {
-                    UIPasteboard.general.string = [g.name, address.isEmpty ? g.city : address].filter { !$0.isEmpty }.joined(separator: " ")
+                    UIPasteboard.general.string = [g.name, address.isEmpty ? DataVocab.city(g.city) : address].filter { !$0.isEmpty }.joined(separator: " ")
                     Haptic.success(); copied = true
                     Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                 } label: {
-                    Text(copied ? "已复制 ✓" : "复制地址").font(.subheadline.bold()).foregroundStyle(.primary)
+                    Text(copied ? String(localized: "Copied ✓") : String(localized: "Copy Address")).font(.subheadline.bold()).foregroundStyle(.primary)
                         .frame(maxWidth: .infinity).frame(height: 42)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)))
                 }
@@ -397,17 +397,26 @@ struct GymLocationBox: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-        .confirmationDialog("用哪个地图导航？", isPresented: $askNav, titleVisibility: .visible) {
-            Button("高德地图") { openAmap() }
-            Button("苹果地图") { openApple() }
-            Button("取消", role: .cancel) {}
+        .confirmationDialog("Open in Maps", isPresented: $askNav, titleVisibility: .visible) {
+            if AppLang.isChinese {
+                Button(String("高德地图")) { openAmap() }
+                Button("Apple Maps") { openApple() }
+            } else {
+                Button("Apple Maps") { openApple() }
+                Button("Google Maps") { openGoogleMaps() }
+            }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $fixing) { GymFixSheet(g: g) }
         .task(id: g.id) {
             let l = CLLocation(latitude: g.lat, longitude: g.lon)
             if let p = try? await CLGeocoder().reverseGeocodeLocation(l).first {
-                address = [p.administrativeArea, p.locality, p.subLocality, p.thoroughfare, p.subThoroughfare].compactMap { $0 }
-                    .reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }.joined()
+                let parts = AppLang.isChinese
+                    ? [p.administrativeArea, p.locality, p.subLocality, p.thoroughfare, p.subThoroughfare]
+                    : [p.subThoroughfare, p.thoroughfare, p.locality, p.administrativeArea]
+                address = parts.compactMap { $0 }
+                    .reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }
+                    .joined(separator: AppLang.isChinese ? "" : ", ")
             }
         }
     }
@@ -418,6 +427,14 @@ struct GymLocationBox: View {
         if let u = URL(string: "iosamap://path?sourceApplication=XTraining&dlat=\(g.lat)&dlon=\(g.lon)&dname=\(name)&dev=0&t=0"), UIApplication.shared.canOpenURL(u) {
             UIApplication.shared.open(u)
         } else if let w = URL(string: "https://uri.amap.com/marker?position=\(g.lon),\(g.lat)&name=\(name)&coordinate=gaode&callnative=1") {
+            UIApplication.shared.open(w)
+        }
+    }
+    private func openGoogleMaps() {
+        let q = g.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        if let u = URL(string: "comgooglemaps://?q=\(g.lat),\(g.lon)(\(q))"), UIApplication.shared.canOpenURL(u) {
+            UIApplication.shared.open(u)
+        } else if let w = URL(string: "https://www.google.com/maps/search/?api=1&query=\(g.lat),\(g.lon)") {
             UIApplication.shared.open(w)
         }
     }
@@ -441,16 +458,16 @@ struct GymFixSheet: View {
             VStack(spacing: 12) {
                 GymMapPicker(center: $center, start: CLLocationCoordinate2D(latitude: g.lat, longitude: g.lon))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                Text(msg.isEmpty ? "拖动地图，把大头针对准「\(g.name)」门口" : msg).font(.footnote).foregroundStyle(.secondary)
+                Text(msg.isEmpty ? String(localized: "Drag the map to place the pin at the entrance of \(g.name)") : msg).font(.footnote).foregroundStyle(.secondary)
             }
             .padding(16)
-            .navigationTitle("纠正健身房位置")
+            .navigationTitle("Fix Gym Location")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if sending { ProgressView() } else {
-                        Button("提交") {
+                        Button("Submit") {
                             guard let c = center else { return }
                             Task {
                                 sending = true; defer { sending = false }
@@ -458,7 +475,7 @@ struct GymFixSheet: View {
                                 if let p = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: c.latitude, longitude: c.longitude)).first { city = p.locality ?? p.administrativeArea ?? city }
                                 if await GymAPI.fix(gym: g.id, uid: gs.uid, lat: c.latitude, lon: c.longitude, city: city) {
                                     Haptic.success(); await gs.refresh(); dismiss()
-                                } else { msg = "提交失败，网络不好再试一次" }
+                                } else { msg = String(localized: "Submission failed. Check your connection and try again.") }
                             }
                         }.bold()
                     }

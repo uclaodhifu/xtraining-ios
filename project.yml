@@ -1,7 +1,11 @@
 name: XTraining
 options:
   bundleIdPrefix: com.xtraining
-  developmentLanguage: zh-Hans
+  developmentLanguage: en
+  knownRegions:
+    - en
+    - zh-Hans
+    - Base
   deploymentTarget:
     iOS: "17.0"
 settings:
@@ -40,8 +44,8 @@ targets:
       path: XTraining/Info.plist
       properties:
         CFBundleDisplayName: X Training
-        CFBundleDevelopmentRegion: zh-Hans
-        CFBundleLocalizations: [zh-Hans]
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
@@ -58,15 +62,15 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.kaigreen.xtraining.card
-            UTTypeDescription: X Training 动作卡片
+            UTTypeDescription: X Training Exercise Card
             UTTypeConformsTo: [public.data]
-        NSPhotoLibraryUsageDescription: 从相册选一段做动作的视频分析阻力曲线（视频不会上传）；或选一张健身房照片上传到打卡地球。
-        NSLocationWhenInUseUsageDescription: 用来找你附近的健身房、给新健身房定位。只上传你选中的健身房，不上传你的个人位置。
-        NSCameraUsageDescription: 录一段做动作的视频分析阻力曲线（视频不会上传）；或拍一张健身房照片上传到打卡地球。
-        NSMicrophoneUsageDescription: 录视频时系统会一起录声音，X Training 不会使用也不会上传。
-        NSHealthShareUsageDescription: 读取你在 Apple 健康里的运动、消耗的卡路里、步数和心率，显示在“我”的运动记录日历和心率档案里，并在组间休息时看心率恢复。
-        NSHealthUpdateUsageDescription: 训练时用耳机或手表测心率，练完会把这次力量训练（时长、心率、消耗）存进 Apple 健康。
-        NSBluetoothAlwaysUsageDescription: 连接开着“心率广播”的手环或心率带，训练时显示实时心率，心率降下来就提醒你开下一组。
+        NSPhotoLibraryUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe.
+        NSLocationWhenInUseUsageDescription: Used to find gyms near you. Only the gym you pick is uploaded, never your own location.
+        NSCameraUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe.
+        NSMicrophoneUsageDescription: Video recording captures sound by default. X Training does not use or upload it.
+        NSHealthShareUsageDescription: X Training reads your workouts, active energy, steps and heart rate to show your activity calendar and heart-rate recovery between sets.
+        NSHealthUpdateUsageDescription: X Training saves your strength workouts (duration, heart rate, energy) to Apple Health.
+        NSBluetoothAlwaysUsageDescription: Connect a heart-rate strap or a watch broadcasting heart rate to see live heart rate and know when to start your next set.
         UIBackgroundModes: [bluetooth-central]
         LSApplicationCategoryType: public.app-category.healthcare-fitness
         NSSupportsLiveActivities: true
@@ -86,6 +90,8 @@ targets:
       path: XTrainingWidgets/Info.plist
       properties:
         CFBundleDisplayName: X Training
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

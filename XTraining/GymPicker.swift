@@ -13,10 +13,10 @@ struct GymLocationCard: View {
         Button { picking = true } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("本次训练地点").font(.system(size: 17, weight: .heavy))
+                    Text("Workout Location").font(.system(size: 17, weight: .heavy))
                     Spacer()
                     if gym != nil {
-                        Label(gs.isPublic ? "公开到地球" : "只自己看", systemImage: gs.isPublic ? "globe.asia.australia.fill" : "lock.fill")
+                        Label(gs.isPublic ? String(localized: "Public on Globe") : String(localized: "Only Me"), systemImage: gs.isPublic ? "globe.asia.australia.fill" : "lock.fill")
                             .font(.caption.bold()).labelStyle(.titleAndIcon)
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .foregroundStyle(gs.isPublic ? Color.green : Paper.pencil)
@@ -32,15 +32,15 @@ struct GymLocationCard: View {
                             Text(sub(g)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 4)
-                        Text("更换").font(.subheadline.weight(.semibold)).foregroundStyle(Paper.ink)
+                        Text("Change").font(.subheadline.weight(.semibold)).foregroundStyle(Paper.ink)
                         Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Paper.pencil)
                     } else {
                         Circle().strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3])).foregroundStyle(Paper.pencil)
                             .frame(width: 44, height: 44)
                             .overlay(Image(systemName: "plus").font(.title3).foregroundStyle(Paper.pencil))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("选健身房").font(.headline).foregroundStyle(.primary)
-                            Text("打卡到地球，看看还有谁在这练").font(.caption).foregroundStyle(.secondary)
+                            Text("Select Gym").font(.headline).foregroundStyle(.primary)
+                            Text("Check in on Gym Globe to see who else trains here").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Paper.pencil)
@@ -55,9 +55,9 @@ struct GymLocationCard: View {
 
     private func sub(_ g: GymRef) -> String {
         var s: [String] = []
-        if let info = gs.gym(g.id), info.total > 0 { s.append("\(info.total) 人在这打过卡") }
-        if !g.city.isEmpty { s.append(g.city) }
-        if s.isEmpty { s.append("新健身房") }
+        if let info = gs.gym(g.id), info.total > 0 { s.append(String(localized: "\(info.total) check-ins")) }
+        if !g.city.isEmpty { s.append(DataVocab.city(g.city)) }
+        if s.isEmpty { s.append(String(localized: "New gym")) }
         return s.joined(separator: " · ")
     }
 }
@@ -89,17 +89,17 @@ struct GymPicker: View {
                 Section {
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("搜索健身房名称", text: $query).submitLabel(.search).onSubmit { Task { await searchMap() } }
+                        TextField("Search gym name", text: $query).submitLabel(.search).onSubmit { Task { await searchMap() } }
                         if searching { ProgressView().controlSize(.small) }
                     }
                 }
                 if gs.locDenied {
-                    Section { Text("没有定位权限，附近的健身房排不出来。可以直接搜名字，或到「设置 → X Training → 位置」打开。").font(.footnote).foregroundStyle(.secondary) }
+                    Section { Text("Location access is off, so nearby gyms cannot be sorted. Search by name or enable Location in Settings → X Training.").font(.footnote).foregroundStyle(.secondary) }
                 }
-                Section(query.isEmpty ? "附近的健身房" : "搜索结果") {
+                Section(query.isEmpty ? String(localized: "Nearby Gyms") : String(localized: "Search Results")) {
                     ForEach(candidates) { c in row(c) }
                     if candidates.isEmpty {
-                        Text(gs.location == nil && !gs.locDenied ? "正在找附近的健身房…" : "没找到，换个名字试试，或者自己添加").font(.footnote).foregroundStyle(.secondary)
+                        Text(gs.location == nil && !gs.locDenied ? String(localized: "Finding nearby gyms...") : String(localized: "No gyms found. Try another name or add one.")).font(.footnote).foregroundStyle(.secondary)
                     }
                     Button {
                         if UGCConsent.agreed { adding = true } else { askConsentFor = .addGym }
@@ -108,8 +108,8 @@ struct GymPicker: View {
                             Circle().strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3])).foregroundStyle(Brand.pink.opacity(0.6))
                                 .frame(width: 46, height: 46).overlay(Image(systemName: "plus").font(.title3).foregroundStyle(Brand.pink))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("没找到？添加新健身房").font(.headline).foregroundStyle(Brand.pink)
-                                Text("填名字、拍一张门头或场地照片").font(.caption).foregroundStyle(.secondary)
+                                Text("Can't find it? Add New Gym").font(.headline).foregroundStyle(Brand.pink)
+                                Text("Enter name and take a photo of the entrance or space").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -117,20 +117,20 @@ struct GymPicker: View {
                 Section {
                     Toggle(isOn: Binding(get: { gs.isPublic }, set: { gs.isPublic = $0 })) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("公开到打卡地球").font(.headline)
-                            Text("只显示健身房和昵称，不显示你的精确位置").font(.caption).foregroundStyle(.secondary)
+                            Text("Share on Gym Globe").font(.headline)
+                            Text("Only your gym and nickname are shown, never your exact location").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .tint(.green)
                     if selected != nil {
-                        Button("这次不记地点", role: .destructive) { selected = nil; dismiss() }
+                        Button("Remove Location", role: .destructive) { selected = nil; dismiss() }
                     }
                 }
             }
-            .navigationTitle("本次训练地点")
+            .navigationTitle("Workout Location")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
@@ -140,7 +140,7 @@ struct GymPicker: View {
                         confirmSelection()
                     }
                 } label: {
-                    Text("就选这家").font(.headline).foregroundStyle(Brand.ink)
+                    Text("Select This Gym").font(.headline).foregroundStyle(Brand.ink)
                         .frame(maxWidth: .infinity).frame(height: 52)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Brand.gradient))
                 }
@@ -198,8 +198,8 @@ struct GymPicker: View {
     private func detail(_ c: GymCandidate) -> String {
         var s: [String] = []
         if let d = c.dist { s.append(fmtDist(d)) }
-        if c.count > 0 { s.append("\(c.count) 人在这打过卡") } else if !c.ref.city.isEmpty { s.append(c.ref.city) }
-        return s.isEmpty ? "还没人打卡" : s.joined(separator: " · ")
+        if c.count > 0 { s.append(String(localized: "\(c.count) check-ins")) } else if !c.ref.city.isEmpty { s.append(DataVocab.city(c.ref.city)) }
+        return s.isEmpty ? String(localized: "No check-ins yet") : s.joined(separator: " · ")
     }
 
     private func same(_ a: GymRef, _ b: GymRef) -> Bool {
@@ -216,7 +216,11 @@ struct GymPicker: View {
         if q.isEmpty {
             server = server.filter { ($0.dist ?? .infinity) < 5000 }
         } else {
-            server = server.filter { $0.ref.name.localizedCaseInsensitiveContains(q) || $0.ref.city.contains(q) }
+            server = server.filter {
+                $0.ref.name.localizedCaseInsensitiveContains(q)
+                    || $0.ref.city.localizedCaseInsensitiveContains(q)
+                    || DataVocab.city($0.ref.city).localizedCaseInsensitiveContains(q)
+            }
         }
         let extra = pois.filter { p in !server.contains { same($0.ref, p.ref) || ($0.ref.name == p.ref.name && ($0.dist ?? 0) < 1000) } }
         var all = server + extra
@@ -240,12 +244,17 @@ struct GymPicker: View {
             r.pointOfInterestFilter = MKPointOfInterestFilter(including: [.fitnessCenter])
             items = (try? await MKLocalSearch(request: r).start().mapItems) ?? []
             if items.count < 5 {
-                let t = MKLocalSearch.Request(); t.naturalLanguageQuery = "健身房"
+                let t = MKLocalSearch.Request(); t.naturalLanguageQuery = AppLang.isChinese ? "健身房" : "Gym"
                 t.region = MKCoordinateRegion(center: c, latitudinalMeters: 6000, longitudinalMeters: 6000)
                 items += (try? await MKLocalSearch(request: t).start().mapItems) ?? []
             }
         } else {
-            let t = MKLocalSearch.Request(); t.naturalLanguageQuery = q.contains("健身") ? q : q + " 健身"
+            let t = MKLocalSearch.Request()
+            if AppLang.isChinese {
+                t.naturalLanguageQuery = q.contains("健身") ? q : q + " 健身"
+            } else {
+                t.naturalLanguageQuery = (q.localizedCaseInsensitiveContains("gym") || q.localizedCaseInsensitiveContains("fitness")) ? q : q + " gym"
+            }
             if let c = center { t.region = MKCoordinateRegion(center: c, latitudinalMeters: 50000, longitudinalMeters: 50000) }
             items = (try? await MKLocalSearch(request: t).start().mapItems) ?? []
         }
@@ -300,9 +309,9 @@ struct AddGymSheet: View {
                             }
                             .frame(width: 110, height: 110).clipShape(Circle())
                             HStack(spacing: 10) {
-                                PhotosPicker(selection: $item, matching: .images) { Label("相册", systemImage: "photo") }
+                                PhotosPicker(selection: $item, matching: .images) { Label("Photos", systemImage: "photo") }
                                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                                    Button { camera = true } label: { Label("拍照", systemImage: "camera") }
+                                    Button { camera = true } label: { Label("Camera", systemImage: "camera") }
                                 }
                             }
                             .buttonStyle(.bordered).font(.subheadline)
@@ -312,20 +321,20 @@ struct AddGymSheet: View {
                     .listRowBackground(Color.clear)
                 }
                 Section {
-                    TextField("健身房名字，比如 铁馆 · 国贸店", text: $name)
-                    TextField("城市（可不填）", text: $city)
+                    TextField("Gym name, e.g. Iron Lab", text: $name)
+                    TextField("City (optional)", text: $city)
                 }
                 Section {
-                    Picker("位置", selection: $mode) { Text("现在的位置").tag(0); Text("输入地址").tag(1); Text("地图上选").tag(2) }
+                    Picker("Location", selection: $mode) { Text("Current").tag(0); Text("Address").tag(1); Text("Map").tag(2) }
                         .pickerStyle(.segmented)
                     switch mode {
                     case 0:
-                        Text(gs.location == nil ? (gs.locDenied ? "没有定位权限，换成输入地址或地图上选。" : "正在定位…") : "用你现在所在的地方")
+                        Text(gs.location == nil ? (gs.locDenied ? String(localized: "Location access is off. Enter an address or pick on the map.") : String(localized: "Locating...")) : String(localized: "Use your current location"))
                             .font(.footnote).foregroundStyle(.secondary)
                     case 1:
                         HStack {
-                            TextField("地区或地址，比如 哈尔滨 中央大街", text: $address).submitLabel(.search).onSubmit { Task { await search() } }
-                            Button("查找") { Task { await search() } }.disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                            TextField("Area or address", text: $address).submitLabel(.search).onSubmit { Task { await search() } }
+                            Button("Search") { Task { await search() } }.disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
                         ForEach(results, id: \.self) { m in
                             Button {
@@ -349,20 +358,20 @@ struct AddGymSheet: View {
                         if let p = picked { GymMapPreview(coord: p).frame(height: 150).listRowInsets(EdgeInsets()) }
                     default:
                         GymMapPicker(center: $mapCenter, start: gs.location?.coordinate).frame(height: 260).listRowInsets(EdgeInsets())
-                        Text("拖动地图，把大头针对准健身房门口").font(.footnote).foregroundStyle(.secondary)
+                        Text("Drag the map to place the pin at the gym entrance").font(.footnote).foregroundStyle(.secondary)
                     }
-                } header: { Text("位置") } footer: {
-                    Text("只上传健身房的位置，大家可以在健身房主页看到并导航过去。照片是圆形显示的。")
+                } header: { Text("Location") } footer: {
+                    Text("Only the gym's location is shared so others can find and navigate to it. Photos are cropped to a circle.")
                 }
                 if !error.isEmpty { Section { Text(error).foregroundStyle(.red).font(.footnote) } }
             }
-            .navigationTitle("添加新健身房")
+            .navigationTitle("Add New Gym")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if saving { ProgressView() } else {
-                        Button("添加") { Task { await save() } }.bold()
+                        Button("Add") { Task { await save() } }.bold()
                             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || coord == nil)
                     }
                 }
@@ -384,19 +393,19 @@ struct AddGymSheet: View {
         let r = MKLocalSearch.Request(); r.naturalLanguageQuery = q
         results = Array(((try? await MKLocalSearch(request: r).start().mapItems) ?? []).prefix(6))
         if let f = results.first { picked = f.placemark.coordinate; pickedLabel = f.name ?? ""; if city.isEmpty { city = f.placemark.locality ?? f.placemark.administrativeArea ?? "" } }
-        if results.isEmpty { error = "没找到这个地方，换个写法试试" } else { error = "" }
+        if results.isEmpty { error = String(localized: "Place not found. Try a different search.") } else { error = "" }
     }
 
     private func save() async {
         guard let c = coord else { return }
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard NickFilter.isValidGymName(trimmedName) else {
-            error = "健身房名称不合适，换一个吧"
+            error = String(localized: "Gym name is not allowed. Please try another.")
             return
         }
         let userNick = (UserDefaults.standard.string(forKey: "xt.nickname") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !userNick.isEmpty && !NickFilter.isValidNickname(userNick) {
-            error = "昵称不合适，换一个吧"
+            error = String(localized: "Nickname is not allowed. Please change it.")
             return
         }
         saving = true; defer { saving = false }

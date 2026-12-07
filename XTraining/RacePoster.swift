@@ -61,7 +61,7 @@ struct RacePoster: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text((Self.flags[e.country ?? (e.isWorld ? "" : "中国")] ?? "🏆") + " " + p.2)
                         .font(.caption.weight(.heavy)).foregroundStyle(.white.opacity(0.9))
-                    Text(e.city ?? e.org).font(.footnote.bold()).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    Text(e.displayCity.isEmpty ? e.displayOrg : e.displayCity).font(.footnote.bold()).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 }
             }
             .padding(12)
@@ -71,8 +71,8 @@ struct RacePoster: View {
     }
 
     private var month: String {
-        guard let d = e.date, d.count >= 7, let m = Int(d.dropFirst(5).prefix(2)) else { return "待定" }
-        return "\(m)月"
+        guard let d = e.date, d.count >= 7 else { return String(localized: "TBD") }
+        return Day.date(d).formatted(.dateTime.month(.abbreviated))
     }
     private var day: String {
         guard let d = e.date, d.count >= 10 else { return "—" }

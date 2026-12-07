@@ -73,23 +73,23 @@ struct SyncRestoreView: View {
         NavigationStack {
             Form {
                 Section {
-                    SecureField("网站访问密码", text: $password)
-                    TextField("同步码", text: $code).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Site Password", text: $password)
+                    TextField("Sync Code", text: $code).textInputAutocapitalization(.never).autocorrectionDisabled()
                 } footer: {
-                    Text("同步码在网页版「我 → 同步码」里，点一下就能复制。密码只用来登录你自己的网站，不会保存。")
+                    Text("Find your sync code in the web app under Me → Sync Code. Your password is only used to sign in and is never saved.")
                 }
                 Section {
                     Button {
                         Task { await restore() }
                     } label: {
-                        HStack { Text(busy ? "正在找回…" : "找回记录和头像"); if busy { Spacer(); ProgressView() } }
+                        HStack { Text(busy ? "Restoring…" : "Restore Workouts & Avatar"); if busy { Spacer(); ProgressView() } }
                     }
                     .disabled(busy || password.isEmpty || code.filter(\.isLetter).count + code.filter(\.isNumber).count < 16)
                 }
                 if let r = result { Section { Text(r) } }
             }
-            .navigationTitle("用同步码找回").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+            .navigationTitle("Restore with Sync Code").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .onAppear {
                 if let s = UIPasteboard.general.string, s.filter({ $0.isLetter || $0.isNumber }).count >= 16, s.count < 60 { code = s }
             }
@@ -107,7 +107,7 @@ struct SyncRestoreView: View {
             let pw = password.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
             login.httpBody = "password=\(pw)&next=%2F".data(using: .utf8)
             let (_, lr) = try await URLSession.shared.data(for: login)
-            if let u = (lr as? HTTPURLResponse)?.url, u.path == "/login" { result = "密码不对"; return }
+            if let u = (lr as? HTTPURLResponse)?.url, u.path == "/login" { result = String(localized: "Incorrect password"); return }
             // 2. 用同步码找回
             var req = URLRequest(url: base.appendingPathComponent("api/restore"))
             req.httpMethod = "POST"
@@ -116,18 +116,20 @@ struct SyncRestoreView: View {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-                result = (obj["error"] as? String) ?? "找回失败，检查一下网络（国内可能要开 VPN）"; return
+                result = (obj["error"] as? String) ?? String(localized: "Restore failed. Please check your network connection."); return
             }
             let (n, _) = try store.importBackup(data)
             if let name = obj["name"] as? String, !name.isEmpty { store.nickname = name }
             if let a = obj["avatar"] as? String, let comma = a.firstIndex(of: ","), let d = Data(base64Encoded: String(a[a.index(after: comma)...])) {
                 store.avatar = d
             }
-            result = "找回好了：新加 \(n) 次训练" + (store.avatar != nil ? "，头像也换好了" : "")
+            result = store.avatar != nil
+                ? String(localized: "Restored: \(n) new workouts and your avatar")
+                : String(localized: "Restored: \(n) new workouts")
             password = ""
             Haptic.success()
         } catch {
-            result = "连不上网站：\(error.localizedDescription)\n国内访问 vercel.app 不稳定，可以开 VPN 再试。"
+            result = String(localized: "Could not reach server: \(error.localizedDescription)")
         }
     }
 }

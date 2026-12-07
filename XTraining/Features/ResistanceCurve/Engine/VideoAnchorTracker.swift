@@ -151,9 +151,9 @@ enum VideoTrackingError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noVideoTrack: return "这个文件里没有视频"
-        case .cannotRead: return "视频读不出来，换一段试试"
-        case .tooShort: return "视频太短，至少录完整的一次动作"
+        case .noVideoTrack: return String(localized: "No video track found in this file.")
+        case .cannotRead: return String(localized: "Unable to read this video. Try another clip.")
+        case .tooShort: return String(localized: "Video is too short. Record at least one full rep.")
         }
     }
 }

@@ -104,9 +104,9 @@ final class Health: ObservableObject {
         var out: Set<String> = []
         for s in (try? await q.result(for: hk)) ?? [] {
             let dev = (s.device?.name ?? "") + " " + (s.device?.model ?? "")
-            if dev.contains("AirPods") || dev.contains("Beats") { out.insert("耳机") }
-            else if s.sourceRevision.productType?.contains("Watch") == true || dev.contains("Watch") { out.insert("手表") }
-            else if s.sourceRevision.source.bundleIdentifier.hasPrefix("com.apple") == false { out.insert("手环") }
+            if dev.contains("AirPods") || dev.contains("Beats") { out.insert("earbuds") }
+            else if s.sourceRevision.productType?.contains("Watch") == true || dev.contains("Watch") { out.insert("watch") }
+            else if s.sourceRevision.source.bundleIdentifier.hasPrefix("com.apple") == false { out.insert("band") }
         }
         return out
     }
@@ -137,25 +137,25 @@ final class Health: ObservableObject {
 
     static func name(_ t: HKWorkoutActivityType) -> String {
         switch t {
-        case .traditionalStrengthTraining, .functionalStrengthTraining: return "力量训练"
-        case .mixedCardio: return "混合有氧"
+        case .traditionalStrengthTraining, .functionalStrengthTraining: return String(localized: "Strength")
+        case .mixedCardio: return String(localized: "Mixed Cardio")
         case .highIntensityIntervalTraining: return "HIIT"
-        case .walking: return "走路"
-        case .running: return "跑步"
-        case .cycling: return "骑行"
-        case .yoga: return "瑜伽"
-        case .swimming: return "游泳"
-        case .elliptical: return "椭圆机"
-        case .rowing: return "划船"
-        case .stairClimbing, .stairs: return "爬楼"
-        case .coreTraining: return "核心训练"
-        case .flexibility: return "拉伸"
-        case .hiking: return "徒步"
-        case .jumpRope: return "跳绳"
-        case .dance, .socialDance, .cardioDance: return "跳舞"
-        case .basketball: return "篮球"
-        case .badminton: return "羽毛球"
-        default: return "运动"
+        case .walking: return String(localized: "Walk")
+        case .running: return String(localized: "Run")
+        case .cycling: return String(localized: "Cycling")
+        case .yoga: return String(localized: "Yoga")
+        case .swimming: return String(localized: "Swim")
+        case .elliptical: return String(localized: "Elliptical")
+        case .rowing: return String(localized: "Rowing")
+        case .stairClimbing, .stairs: return String(localized: "Stairs")
+        case .coreTraining: return String(localized: "Core")
+        case .flexibility: return String(localized: "Stretch")
+        case .hiking: return String(localized: "Hike")
+        case .jumpRope: return String(localized: "Jump Rope")
+        case .dance, .socialDance, .cardioDance: return String(localized: "Dance")
+        case .basketball: return String(localized: "Basketball")
+        case .badminton: return String(localized: "Badminton")
+        default: return String(localized: "Activity")
         }
     }
 }
@@ -202,9 +202,9 @@ struct ActivityCard: View {
             }
             .buttonStyle(.plain)
             HStack {
-                big("\(stats.days)", "天", "运动天数")
-                big("\(stats.count)", "次", "运动次数")
-                big("\(Int(stats.minutes))", "分钟", "运动时长")
+                big("\(stats.days)", String(localized: "d"), String(localized: "Active Days"))
+                big("\(stats.count)", AppLang.isChinese ? "次" : "", String(localized: "Workouts"))
+                big("\(Int(stats.minutes))", String(localized: "min"), String(localized: "Duration"))
             }
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -213,7 +213,7 @@ struct ActivityCard: View {
                             .contentTransition(.numericText()).animation(.snappy, value: Int(stats.kcal))
                         Text("kcal").font(.subheadline).foregroundStyle(.secondary)
                     }
-                    Text("消耗卡路里").font(.caption).foregroundStyle(.secondary)
+                    Text("Calories Burned").font(.caption).foregroundStyle(.secondary)
                 }
                 Text("≈").font(.title2.bold()).foregroundStyle(Brand.pink).padding(.horizontal, 6)
                 VStack(spacing: 4) {
@@ -224,7 +224,7 @@ struct ActivityCard: View {
                             Text("🍗").font(.title3).opacity(Double(i) < Double(pieces) / 8 ? 1 : 0.25)
                         }
                     }
-                    Text("热量约 \(pieces) 块炸鸡").font(.caption).foregroundStyle(.secondary)
+                    Text("≈ \(pieces) fried chicken pieces").font(.caption).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -232,18 +232,20 @@ struct ActivityCard: View {
                 Button {
                     Task { denied = !(await health.connect()); await health.load(month: month) }
                 } label: {
-                    Label("连接 Apple 健康", systemImage: "heart.fill")
+                    Label("Connect Apple Health", systemImage: "heart.fill")
                         .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 40)
                         .foregroundStyle(.white).background(Capsule().fill(Color.red.gradient))
                 }
                 .buttonStyle(.plain)
-                Text(denied ? "没能连接。去「设置 → 健康 → 数据访问与设备 → X Training」打开权限。" : "连接后，会自动读取 Apple 健康里的运动、卡路里、步数和心率。没连接时只显示 App 里记的力量训练。")
+                Text(denied
+                     ? String(localized: "Couldn't connect. Enable permissions in Settings → Health → Data Access & Devices → X Training.")
+                     : String(localized: "Connect to automatically import workouts, calories, steps, and heart rate from Apple Health. Without it, only strength logs from this app are shown."))
                     .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             // 日历
             VStack(spacing: 6) {
                 HStack(spacing: 0) {
-                    ForEach(["周一", "周二", "周三", "周四", "周五", "周六", "周日"], id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
+                    ForEach(weekdayHeaders, id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 7), spacing: 8) {
                     ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 1) }
@@ -253,7 +255,7 @@ struct ActivityCard: View {
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemGroupedBackground)))
             Button { comparing = true } label: {
-                Label("月份对比", systemImage: "arrow.left.arrow.right").font(.subheadline.bold())
+                Label("Month Comparison", systemImage: "arrow.left.arrow.right").font(.subheadline.bold())
                     .frame(maxWidth: .infinity, minHeight: 38)
                     .background(Capsule().fill(Color(.tertiarySystemFill)))
             }
@@ -269,9 +271,14 @@ struct ActivityCard: View {
         .task(id: Day.str(month).prefix(7) + (health.connected ? "1" : "0")) { await health.load(month: month) }
     }
 
+    private var weekdayHeaders: [String] {
+        let syms = Calendar.current.shortWeekdaySymbols
+        guard syms.count == 7 else { return syms }
+        return Array(syms[1...]) + [syms[0]]
+    }
+
     private var title: String {
-        let p = Day.str(month).split(separator: "-")
-        return p.count == 3 ? "\(p[0])年\(Int(p[1]) ?? 0)月 运动记录" : "运动记录"
+        String(localized: "\(month.formatted(.dateTime.year().month(.abbreviated))) Activity")
     }
     private func shift(_ n: Int) {
         if let m = cal.date(byAdding: .month, value: n, to: month) { withAnimation(.snappy) { month = m } }
@@ -315,24 +322,26 @@ struct ActivityCard: View {
             }
             if let h, h.count > 0 {
                 chip("\(Int(h.kcal))kcal", .orange)
-                chip("\(Int(h.minutes.rounded()))分钟", .blue)
+                chip(String(localized: "\(Int(h.minutes.rounded()))m"), .blue)
                 chip(mainType(h.types), .blue)
             } else if !app.isEmpty {
-                chip("\(app.reduce(0) { $0 + $1.setCount })组", .orange)
-                chip(Array(Set(app.flatMap(\.parts))).sorted { (Parts.all.firstIndex(of: $0) ?? 9) < (Parts.all.firstIndex(of: $1) ?? 9) }.joined(separator: "+").ifEmpty("训练"), .blue)
-                chip("力量训练", .blue)
+                chip(String(localized: "\(app.reduce(0) { $0 + $1.setCount }) sets"), .orange)
+                let sortedParts = Array(Set(app.flatMap(\.parts))).sorted { (Parts.all.firstIndex(of: $0) ?? 9) < (Parts.all.firstIndex(of: $1) ?? 9) }
+                chip(DataVocab.partsJoined(sortedParts, separator: "+").ifEmpty(String(localized: "Workout")), .blue)
+                chip(Health.name(.traditionalStrengthTraining), .blue)
             } else if let s = h?.steps, s >= 3000 {
-                chip("\(Int(s))步", .green)
+                chip(String(localized: "\(Int(s)) steps"), .green)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 34, alignment: .top)
     }
 
     private func mainType(_ ts: [String]) -> String {
-        if ts.contains("力量训练") { return "力量训练" }
+        let strength = Health.name(.traditionalStrengthTraining)
+        if ts.contains(strength) { return strength }
         var c: [String: Int] = [:]
         for t in ts { c[t, default: 0] += 1 }
-        return c.max { $0.value < $1.value }?.key ?? "运动"
+        return c.max { $0.value < $1.value }?.key ?? String(localized: "Activity")
     }
 
     private func chip(_ t: String, _ color: Color) -> some View {

@@ -198,16 +198,19 @@ enum DemoData {
         return rows
     }
 
+    static var demoNickname: String { AppLang.isChinese ? "X" : "Alex" }
+
     /// 演示用打卡地球数据（纯虚拟像素小人，无真人照片、无第三方链接）
     static func buildGymWorld() -> GymWorld {
         let now = Day.date(DemoMode.fixedToday).timeIntervalSince1970
+        let meNick = demoNickname
         let gyms: [GymInfo] = [
             GymInfo(
                 id: "demo-sh-1", name: "Iron Lab", city: "上海", lat: 31.2304, lon: 121.4737,
-                by: "X", uid: "demo-u1", total: 148, checkins: 42, week: 24, month: 68,
+                by: meNick, uid: "demo-u1", total: 148, checkins: 42, week: 24, month: 68,
                 top: ["胸", "背", "腿"], cover: nil, photos: [], pending: [],
                 recent: [
-                    GymPerson(uid: "demo-u1", nick: "X", parts: ["胸"], t: now - 1200, a: "boy", p: nil),
+                    GymPerson(uid: "demo-u1", nick: meNick, parts: ["胸"], t: now - 1200, a: "boy", p: nil),
                     GymPerson(uid: "demo-u2", nick: "Kai", parts: ["背"], t: now - 3600, a: "cap", p: nil),
                     GymPerson(uid: "demo-u3", nick: "Mia", parts: ["腿"], t: now - 7200, a: "girl", p: nil),
                 ]
@@ -295,11 +298,11 @@ enum DemoData {
         res.startAngleDeg = -14
         res.endAngleDeg = 58
         res.rotationDeg = 72
-        res.algorithmLabel = "按力臂算"
+        res.algorithmLabel = String(localized: "Moment-arm analysis")
         res.explanation = [
-            "起始位杠杆接近水平（-14°），力臂达到最大，拉长位刺激充分。",
-            "推到顶峰（58°）时力臂缩短至约 51%，符合胸大肌越靠近缩短位发力越弱的特点。",
-            "拉长位匹配度高，可作为胸部主力复合动作。"
+            String(localized: "Near horizontal at the start (-14°), giving peak moment arm and strong lengthened-position tension."),
+            String(localized: "At lockout (58°), the moment arm drops to ~51%, matching the pecs' natural strength drop near peak contraction."),
+            String(localized: "High lengthened-position match — ideal as a primary chest compound movement.")
         ]
         return res
     }
@@ -308,13 +311,16 @@ enum DemoData {
     @MainActor
     static func seed(store: Store) {
         let today = DemoMode.fixedToday
+        // 让演示模式自动遵循当前语言/地区的默认单位（en_US → lb，zh_CN → kg）
+        UserDefaults.standard.removeObject(forKey: WU.key)
+        UserDefaults.standard.set(true, forKey: WU.storageV2Key)
         let workouts = buildWorkouts(today: today)
         store.workouts = workouts
         store.weights = buildWeights(today: today)
         store.restDays = []
         store.doneDays = []
         store.follow = followedRaceIDs
-        store.nickname = "X"
+        store.nickname = demoNickname
         store.avatar = nil
         store.cycle = Cycle(
             on: true,

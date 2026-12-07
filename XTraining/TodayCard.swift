@@ -3,7 +3,18 @@ import PhotosUI
 
 // 首页最上面“今天练什么”大卡片的背景（自己生成的 8 张图，可在卡片右上角换）
 enum HeroBG {
-    static let names = ["墨夜光晕", "极光", "石墨速度线", "日落", "深海同心圆", "X 纹", "等高线", "浅色薄雾"]
+    static var names: [String] {
+        [
+            String(localized: "Midnight Glow"),
+            String(localized: "Aurora"),
+            String(localized: "Graphite Lines"),
+            String(localized: "Sunset"),
+            String(localized: "Deep Ripples"),
+            String(localized: "X Pattern"),
+            String(localized: "Contours"),
+            String(localized: "Soft Mist"),
+        ]
+    }
     static func image(_ i: Int) -> Image { Image("HeroBG\(min(max(i, 1), names.count))") }
     // 0 = 自己的照片（存在 heroPhoto 里），没有照片就退回 1 号
     static func image(_ i: Int, photo: Data) -> Image {
@@ -96,7 +107,7 @@ struct HeroBGPicker: View {
                             }
                             VStack(spacing: 4) {
                                 Image(systemName: photo.isEmpty ? "plus" : "photo.badge.plus").font(.title3.bold())
-                                Text(photo.isEmpty ? "用自己的照片" : "换一张").font(.caption.bold())
+                                Text(photo.isEmpty ? String(localized: "Use Your Photo") : String(localized: "Replace")).font(.caption.bold())
                             }
                             .foregroundStyle(photo.isEmpty ? Color.primary : .white)
                             .padding(8).background(photo.isEmpty ? Color.clear : Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
@@ -138,9 +149,9 @@ struct HeroBGPicker: View {
                     }
                 }
             }
-            .navigationTitle("换背景")
+            .navigationTitle("Background")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }

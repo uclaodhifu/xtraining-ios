@@ -13,7 +13,7 @@ struct PrepEx: Codable, Identifiable, Hashable {
 }
 struct PrepDay: Codable, Identifiable, Hashable {
     var id = UUID()
-    var name = "训练 A"
+    var name = String(localized: "Workout A")
     var exercises: [PrepEx] = []
 }
 struct PrepPlan: Codable, Hashable {
@@ -35,7 +35,7 @@ final class PrepStore: ObservableObject {
     // 开始某一天：生成一次训练，标题“备赛 · 训练 A”，组数照计划，数字空着
     func workout(for day: PrepDay) -> Workout {
         var w = Workout()
-        w.title = "备赛 · " + day.name
+        w.title = String(localized: "Prep · \(day.name)")
         w.exercises = day.exercises.filter { !$0.name.isEmpty }.map { x in
             // 计划里填好的重量、次数、挂片直接带进来
             Exercise(name: x.name, sets: x.cardio ? [SetRow(min: x.setRows.first?.min ?? "")] : x.setRows.map { SetRow(w: $0.w, r: $0.r, p: $0.p) })
@@ -59,19 +59,58 @@ struct PrepView: View {
     @State private var starting: Workout? = nil
     @State private var editInfo = false
 
-    private static let presets: [(String, [PrepDay])] = [
-        ("备赛四分化", [
-            PrepDay(name: "胸 + 三头", exercises: [PrepEx(name: "上斜哑铃卧推"), PrepEx(name: "器械平推"), PrepEx(name: "绳索夹胸", sets: 3, reps: "12-15"), PrepEx(name: "绳索下压", sets: 3, reps: "12-15"), PrepEx(name: "爬坡走", sets: 1, reps: "30分钟")]),
-            PrepDay(name: "背 + 二头", exercises: [PrepEx(name: "引体向上"), PrepEx(name: "杠铃划船"), PrepEx(name: "高位下拉", sets: 3, reps: "10-12"), PrepEx(name: "哑铃弯举", sets: 3, reps: "12"), PrepEx(name: "爬坡走", sets: 1, reps: "30分钟")]),
-            PrepDay(name: "腿", exercises: [PrepEx(name: "深蹲"), PrepEx(name: "腿举", reps: "12-15"), PrepEx(name: "罗马尼亚硬拉"), PrepEx(name: "腿弯举", sets: 3, reps: "12-15")]),
-            PrepDay(name: "肩 + 摆姿势", exercises: [PrepEx(name: "哑铃推举"), PrepEx(name: "哑铃侧平举", reps: "15-20"), PrepEx(name: "反向飞鸟", sets: 3, reps: "15"), PrepEx(name: "规定动作练习", sets: 1, reps: "20分钟", note: "对着镜子过一遍全部规定动作")]),
-        ]),
-        ("备赛三分化", [
-            PrepDay(name: "推", exercises: [PrepEx(name: "器械平推"), PrepEx(name: "哑铃推举"), PrepEx(name: "哑铃侧平举", reps: "15-20"), PrepEx(name: "绳索下压", sets: 3)]),
-            PrepDay(name: "拉", exercises: [PrepEx(name: "引体向上"), PrepEx(name: "坐姿划船"), PrepEx(name: "反向飞鸟", sets: 3, reps: "15"), PrepEx(name: "哑铃弯举", sets: 3)]),
-            PrepDay(name: "腿", exercises: [PrepEx(name: "深蹲"), PrepEx(name: "腿举"), PrepEx(name: "腿弯举", sets: 3), PrepEx(name: "提踵", sets: 4, reps: "15-20")]),
-        ]),
-    ]
+    private static var presets: [(String, [PrepDay])] {
+        [
+            (String(localized: "4-Day Prep Split"), [
+                PrepDay(name: String(localized: "Chest + Triceps"), exercises: [
+                    PrepEx(name: "上斜卧推"),
+                    PrepEx(name: String(localized: "Machine Chest Press")),
+                    PrepEx(name: "绳索夹胸", sets: 3, reps: "12-15"),
+                    PrepEx(name: "三头下压", sets: 3, reps: "12-15"),
+                    PrepEx(name: String(localized: "Incline Walk"), sets: 1, reps: String(localized: "30 min")),
+                ]),
+                PrepDay(name: String(localized: "Back + Biceps"), exercises: [
+                    PrepEx(name: "引体向上"),
+                    PrepEx(name: "杠铃划船"),
+                    PrepEx(name: "高位下拉", sets: 3, reps: "10-12"),
+                    PrepEx(name: "二头弯举", sets: 3, reps: "12"),
+                    PrepEx(name: String(localized: "Incline Walk"), sets: 1, reps: String(localized: "30 min")),
+                ]),
+                PrepDay(name: Parts.display("腿"), exercises: [
+                    PrepEx(name: "深蹲"),
+                    PrepEx(name: "腿举", reps: "12-15"),
+                    PrepEx(name: "罗马尼亚硬拉"),
+                    PrepEx(name: "腿弯举", sets: 3, reps: "12-15"),
+                ]),
+                PrepDay(name: String(localized: "Shoulders + Posing"), exercises: [
+                    PrepEx(name: "哑铃推举"),
+                    PrepEx(name: "侧平举", reps: "15-20"),
+                    PrepEx(name: "反向飞鸟", sets: 3, reps: "15"),
+                    PrepEx(name: String(localized: "Mandatory Posing"), sets: 1, reps: String(localized: "20 min"), note: String(localized: "Run through all mandatory poses in front of a mirror")),
+                ]),
+            ]),
+            (String(localized: "3-Day Prep Split"), [
+                PrepDay(name: String(localized: "Push"), exercises: [
+                    PrepEx(name: String(localized: "Machine Chest Press")),
+                    PrepEx(name: "哑铃推举"),
+                    PrepEx(name: "侧平举", reps: "15-20"),
+                    PrepEx(name: "三头下压", sets: 3),
+                ]),
+                PrepDay(name: String(localized: "Pull"), exercises: [
+                    PrepEx(name: "引体向上"),
+                    PrepEx(name: "坐姿划船"),
+                    PrepEx(name: "反向飞鸟", sets: 3, reps: "15"),
+                    PrepEx(name: "二头弯举", sets: 3),
+                ]),
+                PrepDay(name: Parts.display("腿"), exercises: [
+                    PrepEx(name: "深蹲"),
+                    PrepEx(name: "腿举"),
+                    PrepEx(name: "腿弯举", sets: 3),
+                    PrepEx(name: "提踵", sets: 4, reps: "15-20"),
+                ]),
+            ]),
+        ]
+    }
 
     var body: some View {
         NavigationStack {
@@ -81,41 +120,41 @@ struct PrepView: View {
                     Button { editInfo = true } label: {
                         HStack(spacing: 14) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(ps.plan.name.isEmpty ? "设置目标比赛" : ps.plan.name).font(.title3.bold())
-                                Text(ps.plan.contest.isEmpty ? "填比赛名和日期，显示倒计时" : Day.label(ps.plan.contest) + " · " + weekText)
+                                Text(ps.plan.name.isEmpty ? String(localized: "Set Target Show") : ps.plan.name).font(.title3.bold())
+                                Text(ps.plan.contest.isEmpty ? String(localized: "Add show name and date for a countdown") : Day.label(ps.plan.contest) + " · " + weekText)
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if let n = ps.daysLeft {
                                 VStack(spacing: 0) {
-                                    Text(n >= 0 ? "\(n)" : "已结束").font(.system(size: n >= 0 ? 34 : 18, weight: .heavy, design: .rounded))
+                                    Text(n >= 0 ? "\(n)" : String(localized: "Ended")).font(.system(size: n >= 0 ? 34 : 18, weight: .heavy, design: .rounded))
                                         .foregroundStyle(Brand.gradient)
-                                    if n >= 0 { Text("天").font(.caption2).foregroundStyle(.secondary) }
+                                    if n >= 0 { Text("days").font(.caption2).foregroundStyle(.secondary) }
                                 }
                             }
                         }
                     }
                     .foregroundStyle(.primary)
-                } footer: { Text("备赛计划是单独的一套训练，不会改动周期计划和首页选的部位。") }
+                } footer: { Text("Your prep plan is separate and won't alter your split cycle or Home muscle selections.") }
 
                 Section {
                     NavigationLink { PhysiqueView() } label: {
                         HStack {
-                            Label("体态照片对比", systemImage: "figure.arms.open")
+                            Label("Physique Photos", systemImage: "figure.arms.open")
                             Spacer()
-                            Text("\(PhotoStore.shared.list.count) 张").font(.caption).foregroundStyle(.secondary)
+                            Text("\(PhotoStore.shared.list.count) photos").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
 
                 if ps.plan.days.isEmpty {
-                    Section("从模板开始") {
+                    Section("Start from Template") {
                         ForEach(Self.presets, id: \.0) { name, days in
                             Button { withAnimation { ps.plan.days = days.map { var d = $0; d.id = UUID(); return d }; ps.plan.next = 0 } } label: {
-                                Label(name + "（\(days.count) 天）", systemImage: "doc.on.doc")
+                                Label("\(name) (\(days.count)d)", systemImage: "doc.on.doc")
                             }
                         }
-                        Button { withAnimation { ps.plan.days = [PrepDay()] } } label: { Label("自己从头写", systemImage: "square.and.pencil") }
+                        Button { withAnimation { ps.plan.days = [PrepDay()] } } label: { Label("Build from Scratch", systemImage: "square.and.pencil") }
                     }
                 }
 
@@ -124,9 +163,9 @@ struct PrepView: View {
                         ForEach(d.exercises) { x in
                             HStack {
                                 Circle().fill(Parts.of(x.name).map(Parts.color) ?? .gray).frame(width: 8, height: 8)
-                                Text(x.name).font(.subheadline.bold())
+                                Text(DataVocab.exercise(x.name)).font(.subheadline.bold())
                                 Spacer()
-                                Text(Parts.of(x.name) == "有氧" ? x.reps : "\(x.sets) 组 × \(x.reps)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                                Text(Parts.of(x.name) == "有氧" ? x.reps : String(localized: "\(x.sets) sets × \(x.reps)")).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                             }
                             if !x.note.isEmpty { Text(x.note).font(.caption).foregroundStyle(.secondary) }
                         }
@@ -135,7 +174,7 @@ struct PrepView: View {
                             starting = ps.workout(for: d)
                             ps.advance(after: d)
                         } label: {
-                            Label("开始「\(d.name)」", systemImage: "play.fill").font(.subheadline.bold())
+                            Label("Start \"\(d.name)\"", systemImage: "play.fill").font(.subheadline.bold())
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .foregroundStyle(.white)
                                 .background(Capsule().fill(i == ps.plan.next ? AnyShapeStyle(Brand.gradient) : AnyShapeStyle(Color.gray.opacity(0.6))))
@@ -144,10 +183,10 @@ struct PrepView: View {
                         .disabled(d.exercises.isEmpty)
                     } header: {
                         HStack {
-                            Text("第 \(i + 1) 天 · \(d.name)")
-                            if i == ps.plan.next { Text("下次").font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Brand.pink)) }
+                            Text("Day \(i + 1) · \(d.name)")
+                            if i == ps.plan.next { Text("Next").font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Brand.pink)) }
                             Spacer()
-                            Button("编辑") { editingDay = d }.font(.caption.bold())
+                            Button("Edit") { editingDay = d }.font(.caption.bold())
                         }
                     }
                 }
@@ -155,16 +194,16 @@ struct PrepView: View {
 
                 if !ps.plan.days.isEmpty {
                     Section {
-                        Button { let d = PrepDay(name: "训练 " + String(UnicodeScalar(65 + min(ps.plan.days.count, 25))!)); ps.plan.days.append(d); editingDay = d } label: {
-                            Label("加一天", systemImage: "plus")
+                        Button { let d = PrepDay(name: String(localized: "Workout \(String(UnicodeScalar(65 + min(ps.plan.days.count, 25))!))")); ps.plan.days.append(d); editingDay = d } label: {
+                            Label("Add a Day", systemImage: "plus")
                         }
-                        Button("清空备赛计划", role: .destructive) { withAnimation { ps.plan = PrepPlan() } }
+                        Button("Clear Prep Plan", role: .destructive) { withAnimation { ps.plan = PrepPlan() } }
                     }
                 }
             }
             .safeAreaInset(edge: .bottom) { RestBar() }
-            .navigationTitle("备赛计划").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .navigationTitle("Prep Plan").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $editingDay) { d in PrepDayEditor(day: d) }
             .sheet(item: $starting) { w in EntryView(workout: w) }
             .sheet(isPresented: $editInfo) { PrepInfoEditor().presentationDetents([.medium]) }
@@ -173,8 +212,8 @@ struct PrepView: View {
 
     private var weekText: String {
         guard let n = ps.daysLeft else { return "" }
-        if n < 0 { return "比赛已结束" }
-        return n == 0 ? "今天比赛！" : "还剩 \(n / 7) 周 \(n % 7) 天"
+        if n < 0 { return String(localized: "Show ended") }
+        return n == 0 ? String(localized: "Show day!") : String(localized: "\(n / 7)w \(n % 7)d out")
     }
 }
 
@@ -187,15 +226,15 @@ struct PrepInfoEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("比赛名，比如 2027 春季健美赛", text: $name)
-                Toggle("比赛日期", isOn: $hasDate)
-                if hasDate { DatePicker("日期", selection: $date, in: Date()..., displayedComponents: .date) }
+                TextField("Show name, e.g. 2027 Spring Classic", text: $name)
+                Toggle("Show Date", isOn: $hasDate)
+                if hasDate { DatePicker("Date", selection: $date, in: Date()..., displayedComponents: .date) }
             }
-            .navigationTitle("目标比赛").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Target Show").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { ps.plan.name = name; ps.plan.contest = hasDate ? Day.str(date) : ""; Haptic.success(); dismiss() }.bold()
+                    Button("Save") { ps.plan.name = name; ps.plan.contest = hasDate ? Day.str(date) : ""; Haptic.success(); dismiss() }.bold()
                 }
             }
             .onAppear {
@@ -226,7 +265,9 @@ struct PrepDayEditor: View {
         var seen = Set<String>()
         pool = pool.filter { seen.insert($0).inserted && !have.contains($0) }
         let q = newName.trimmingCharacters(in: .whitespaces)
-        return Array((q.isEmpty ? pool : pool.filter { $0.contains(q) }).prefix(14))
+        return Array((q.isEmpty ? pool : pool.filter {
+            $0.localizedCaseInsensitiveContains(q) || DataVocab.exercise($0).localizedCaseInsensitiveContains(q)
+        }).prefix(14))
     }
 
     @State private var dragging: UUID? = nil
@@ -238,13 +279,13 @@ struct PrepDayEditor: View {
             ScrollView {
                 VStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("这一天叫什么").font(.caption.bold()).foregroundStyle(.secondary)
-                        TextField("比如 胸 + 三头", text: $day.name).font(.headline)
+                        Text("Day Name").font(.caption.bold()).foregroundStyle(.secondary)
+                        TextField("e.g. Chest + Triceps", text: $day.name).font(.headline)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).card()
 
                     if day.exercises.count > 1 {
-                        Label("按住动作卡片的空白处，可以拖动换顺序", systemImage: "hand.draw")
+                        Label("Press and hold empty space on a card to reorder", systemImage: "hand.draw")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     ForEach(Array(day.exercises.enumerated()), id: \.element.id) { i, x in
@@ -253,7 +294,7 @@ struct PrepDayEditor: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            TextField("加动作，比如 卧推", text: $newName).onSubmit { add(newName) }
+                            TextField("Add exercise, e.g. Bench Press", text: $newName).onSubmit { add(newName) }
                             Button { add(newName) } label: { Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Color.primary) }
                                 .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
@@ -263,7 +304,7 @@ struct PrepDayEditor: View {
                                     Button { add(n) } label: {
                                         HStack(spacing: 6) {
                                             Circle().fill(Parts.of(n).map(Parts.color) ?? .gray).frame(width: 7, height: 7)
-                                            Text(n).font(.footnote.weight(.medium)).foregroundStyle(Color.primary)
+                                            Text(DataVocab.exercise(n)).font(.footnote.weight(.medium)).foregroundStyle(Color.primary)
                                         }
                                         .padding(.horizontal, 12).padding(.vertical, 7)
                                         .background(Capsule().fill(Color(.tertiarySystemFill)))
@@ -276,7 +317,7 @@ struct PrepDayEditor: View {
                     .card()
 
                     if ps.plan.days.count > 1 {
-                        Button("删掉这一天", role: .destructive) {
+                        Button("Delete This Day", role: .destructive) {
                             ps.plan.days.removeAll { $0.id == day.id }
                             ps.plan.next = min(ps.plan.next, max(ps.plan.days.count - 1, 0))
                             dismiss()
@@ -296,10 +337,10 @@ struct PrepDayEditor: View {
                 PlateSettings(name: m.id).presentationDetents([.medium])
             }
             .toolbar {
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { hideKeyboard() } }
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button("Save") {
                         if let i = ps.plan.days.firstIndex(where: { $0.id == day.id }) { ps.plan.days[i] = day } else { ps.plan.days.append(day) }
                         Haptic.success(); dismiss()
                     }.bold()
@@ -323,14 +364,14 @@ struct PrepDayEditor: View {
             HStack(spacing: 8) {
                 Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white)
                     .frame(width: 22, height: 22).background(Circle().fill(color))
-                TextField("动作", text: bind(x.id, \.name)).font(.subheadline.bold())
+                TextField("Exercise", text: exerciseNameBind(x.id)).font(.subheadline.bold())
                 if let lib = ExerciseLib.find(x.name) {
                     Button { infoFor = lib } label: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
                         .buttonStyle(.plain)
                 }
                 if !cardio {
                     Button { plateFor = x.name } label: {
-                        Label("挂片", systemImage: cfg != nil ? "circle.grid.2x1.fill" : "circle.grid.2x1")
+                        Label("Plates", systemImage: cfg != nil ? "circle.grid.2x1.fill" : "circle.grid.2x1")
                             .font(.caption.bold()).labelStyle(.titleAndIcon)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .foregroundStyle(cfg != nil ? Color(.systemBackground) : Color.secondary)
@@ -346,13 +387,13 @@ struct PrepDayEditor: View {
             .padding(.horizontal, 10).padding(.vertical, 8)
             if cardio {
                 HStack {
-                    Text("时长").font(.caption).foregroundStyle(.secondary)
+                    Text("Duration").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    NumField(value: rowBind(x.id, rows[0].id, \.min), decimal: true, label: "备赛 时长", placeholder: "30",
+                    NumField(value: rowBind(x.id, rows[0].id, \.min), decimal: true, label: "Prep Duration", placeholder: "30",
                              font: .monospacedDigitSystemFont(ofSize: 17, weight: .semibold), color: .label)
                         .frame(width: 70, height: 24)
                         .padding(.vertical, 6).background(RoundedRectangle(cornerRadius: 8).fill(Color(.tertiarySystemFill)))
-                    Text("分钟").font(.caption).foregroundStyle(.secondary)
+                    Text("min").font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 12).padding(.bottom, 10)
             } else {
@@ -364,17 +405,17 @@ struct PrepDayEditor: View {
                             .frame(width: 68, height: 24)
                             .overlay(alignment: .leading) { Rectangle().fill(line).frame(width: 1) }
                     }
-                    Text("计划").font(.caption.bold()).foregroundStyle(color)
+                    Text("Plan").font(.caption.bold()).foregroundStyle(color)
                         .frame(maxWidth: .infinity, minHeight: 24)
                         .overlay(alignment: .leading) { Rectangle().fill(line).frame(width: 1) }
                 }
                 .padding(.leading, 6)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { si, r in
                     HStack(spacing: 0) {
-                        Text("组\(si + 1)").font(.caption.bold()).foregroundStyle(.secondary).frame(width: 40)
+                        Text("Set \(si + 1)").font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).frame(width: 40)
                         ForEach(Array(cols.enumerated()), id: \.offset) { _, w in
                             let hs = w?.exercises.first { $0.name == x.name }?.sets
-                            Text(hs.flatMap { si < $0.count ? setLabel($0[si]) : nil } ?? "")
+                            Text(hs.flatMap { si < $0.count ? prepSetLabel($0[si]) : nil } ?? "")
                                 .font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit()
                                 .foregroundStyle(Color.primary.opacity(0.8))
                                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -383,9 +424,9 @@ struct PrepDayEditor: View {
                         }
                         HStack(spacing: 4) {
                             if let cfg { plates(x.id, r, cfg) }
-                            else { cell(WU.s, rowBind(x.id, r.id, \.w), .decimalPad) }
+                            else { cell(WU.s, weightBind(x.id, r.id), .decimalPad) }
                             Text("×").font(.caption).foregroundStyle(.secondary)
-                            cell(x.reps.isEmpty ? "次" : x.reps, rowBind(x.id, r.id, \.r), .numberPad)
+                            cell(x.reps.isEmpty ? String(localized: "Reps") : x.reps, rowBind(x.id, r.id, \.r), .numberPad)
                                 .frame(maxWidth: cfg != nil ? 56 : .infinity)
                         }
                         .padding(.horizontal, 6)
@@ -396,7 +437,7 @@ struct PrepDayEditor: View {
                     .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 1) }
                     .contextMenu {
                         if rows.count > 1 {
-                            Button("删掉这一组", role: .destructive) { editRows(x.id) { $0.removeAll { $0.id == r.id } } }
+                            Button("Delete Set", role: .destructive) { editRows(x.id) { $0.removeAll { $0.id == r.id } } }
                         }
                     }
                 }
@@ -404,12 +445,12 @@ struct PrepDayEditor: View {
                     editRows(x.id) { $0.append($0.last.map { SetRow(w: $0.w, r: $0.r, p: $0.p) } ?? SetRow()) }
                     Haptic.tap()
                 } label: {
-                    Label("加一组", systemImage: "plus").font(.caption.bold()).foregroundStyle(.secondary)
+                    Label("Add Set", systemImage: "plus").font(.caption.bold()).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
                 .buttonStyle(.plain)
             }
-            TextField("备注（可不填）", text: bind(x.id, \.note)).font(.caption)
+            TextField("Notes (optional)", text: bind(x.id, \.note)).font(.caption)
                 .padding(.horizontal, 12).padding(.bottom, 10)
         }
         .padding(.vertical, 4)
@@ -420,7 +461,7 @@ struct PrepDayEditor: View {
             HStack(spacing: 8) {
                 Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white)
                     .frame(width: 24, height: 24).background(Circle().fill(color))
-                Text(x.name).font(.headline)
+                Text(DataVocab.exercise(x.name)).font(.headline)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(Capsule().fill(Color(.systemBackground)))
@@ -442,6 +483,28 @@ struct PrepDayEditor: View {
     private func beginDrag(_ id: UUID) -> CardDrag {
         DispatchQueue.main.async { dragging = id; Haptic.tap(.medium) }
         return CardDrag(id: id)
+    }
+    private func exerciseNameBind(_ id: UUID) -> Binding<String> {
+        Binding(get: { DataVocab.exercise(day.exercises.first { $0.id == id }?.name ?? "") },
+                set: { v in
+                    if let i = day.exercises.firstIndex(where: { $0.id == id }), v != DataVocab.exercise(day.exercises[i].name) {
+                        day.exercises[i].name = v
+                    }
+                })
+    }
+    private func weightBind(_ id: UUID, _ rid: UUID) -> Binding<String> {
+        Binding(get: {
+                    let raw = day.exercises.first { $0.id == id }?.setRows.first { $0.id == rid }?.w ?? ""
+                    return WU.displayString(fromStoredKg: raw)
+                },
+                set: { v in
+                    guard let i = day.exercises.firstIndex(where: { $0.id == id }) else { return }
+                    var r = day.exercises[i].setRows
+                    if let j = r.firstIndex(where: { $0.id == rid }) {
+                        r[j].w = WU.storedKgString(fromInput: v)
+                        day.exercises[i].rows = r
+                    }
+                })
     }
     private func bind(_ id: UUID, _ k: WritableKeyPath<PrepEx, String>) -> Binding<String> {
         Binding(get: { day.exercises.first { $0.id == id }?[keyPath: k] ?? "" },
@@ -475,7 +538,7 @@ struct PrepDayEditor: View {
         return out.reversed()
     }
     private func cell(_ hint: String, _ text: Binding<String>, _ kb: UIKeyboardType) -> some View {
-        NumField(value: text, decimal: kb == .decimalPad, label: "备赛 \(hint)",
+        NumField(value: text, decimal: kb == .decimalPad, label: "Prep \(hint)",
                  font: .monospacedDigitSystemFont(ofSize: 19, weight: .bold), color: .label)
             .frame(minHeight: 24)
             .overlay {
@@ -493,7 +556,7 @@ struct PrepDayEditor: View {
         return VStack(spacing: 3) {
             ForEach(0..<cfg.pegs, id: \.self) { k in
                 HStack(spacing: 4) {
-                    Text(cfg.labels[k]).font(.caption2).foregroundStyle(.secondary).frame(width: 16)
+                    Text(cfg.labels[k]).font(.caption2).foregroundStyle(.secondary).frame(width: 24).lineLimit(1).minimumScaleFactor(0.6)
                     Button { bump(id, r.id, k, -1, cfg) } label: { Image(systemName: "minus.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(Color(.systemGray3))
                     Text("\(k < p.count ? p[k] : 0)").font(.system(size: 16, weight: .bold, design: .rounded)).monospacedDigit()
@@ -503,7 +566,7 @@ struct PrepDayEditor: View {
                 }
                 .font(.system(size: 18))
             }
-            if r.p != nil { Text("\(fmtNum(cfg.total(p)))\(WU.s)").font(.system(size: 9)).foregroundStyle(.secondary) }
+            if r.p != nil { Text("\(WU.displayText(cfg.total(p)))\(WU.s)").font(.system(size: 9)).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 4).frame(maxWidth: .infinity)
     }
@@ -514,7 +577,7 @@ struct PrepDayEditor: View {
             if p.count < cfg.pegs { p += Array(repeating: 0, count: cfg.pegs - p.count) }
             p[k] = max(0, p[k] + d)
             rows[j].p = p
-            rows[j].w = fmtNum(cfg.total(p))
+            rows[j].w = WU.storeKgString(cfg.total(p))
         }
         Haptic.tap()
     }
@@ -526,12 +589,20 @@ struct PrepDayEditor: View {
     private func add(_ n: String) {
         let t = n.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
-        var x = PrepEx(name: t, sets: Parts.of(t) == "有氧" ? 1 : 4, reps: Parts.of(t) == "有氧" ? "30分钟" : "8-12")
+        var x = PrepEx(name: t, sets: Parts.of(t) == "有氧" ? 1 : 4, reps: Parts.of(t) == "有氧" ? String(localized: "30 min") : "8-12")
         x.rows = x.setRows
         withAnimation { day.exercises.append(x) }
         newName = ""
         Haptic.tap()
     }
+}
+
+private func prepSetLabel(_ s: SetRow) -> String {
+    if let pt = s.platesText {
+        return s.r.isEmpty ? String(localized: "\(pt) plates") : "\(pt)×\(s.r)"
+    }
+    let w = WU.displayString(fromStoredKg: s.w)
+    return w.isEmpty ? (s.r.isEmpty ? "—" : String(localized: "\(s.r) reps")) : (s.r.isEmpty ? w : "\(w)×\(s.r)")
 }
 
 // 训练日志里的“备赛”：按备赛计划的每一天，列出练过的每次（日期一列，格子里是 重量×次数，比上次进步绿、退步红）
@@ -543,7 +614,8 @@ struct PrepLogView: View {
     @State private var showPlan = false
 
     private func sessions(_ d: PrepDay) -> [Workout] {
-        store.workouts.filter { $0.title == "备赛 · " + d.name }.sorted { $0.date < $1.date }
+        let titles: Set<String> = ["备赛 · " + d.name, "Prep · " + d.name, String(localized: "Prep · \(d.name)")]
+        return store.workouts.filter { titles.contains($0.title) }.sorted { $0.date < $1.date }
     }
 
     var body: some View {
@@ -553,16 +625,16 @@ struct PrepLogView: View {
                     if !ps.active {
                         VStack(spacing: 10) {
                             Image(systemName: "trophy").font(.largeTitle).foregroundStyle(Brand.gradient)
-                            Text("还没有备赛计划").font(.headline)
-                            Button("去建备赛计划") { showPlan = true }.buttonStyle(.borderedProminent)
+                            Text("No prep plan yet").font(.headline)
+                            Button("Create Prep Plan") { showPlan = true }.buttonStyle(.borderedProminent)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 40).card()
                     } else {
                         if let n = ps.daysLeft, n >= 0 {
                             HStack {
-                                Text(ps.plan.name.isEmpty ? "备赛" : ps.plan.name).font(.headline)
+                                Text(ps.plan.name.isEmpty ? String(localized: "Prep") : ps.plan.name).font(.headline)
                                 Spacer()
-                                Text("还有 \(n) 天").font(.headline).foregroundStyle(Brand.gradient)
+                                Text("\(n)d left").font(.headline).foregroundStyle(Brand.gradient)
                             }
                             .card()
                         }
@@ -572,10 +644,10 @@ struct PrepLogView: View {
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("备赛训练日志").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Prep Log").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("计划") { showPlan = true } }
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button("Plan") { showPlan = true } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .sheet(item: $editing) { w in EntryView(workout: w) }
             .sheet(isPresented: $showPlan) { PrepView() }
@@ -595,14 +667,14 @@ struct PrepLogView: View {
             HStack {
                 Text(d.name).font(.headline)
                 Spacer()
-                Text(ws.isEmpty ? "还没练过" : "练了 \(ws.count) 次").font(.caption).foregroundStyle(.secondary)
+                Text(ws.isEmpty ? String(localized: "Not logged yet") : String(localized: "\(ws.count) sessions")).font(.caption).foregroundStyle(.secondary)
             }
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("动作").font(.caption.bold()).foregroundStyle(.secondary).frame(width: nameW, height: headH, alignment: .leading)
+                    Text("Exercise").font(.caption.bold()).foregroundStyle(.secondary).frame(width: nameW, height: headH, alignment: .leading)
                     ForEach(names.indices, id: \.self) { i in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(names[i]).font(.caption.bold()).lineLimit(2).minimumScaleFactor(0.7)
+                            Text(DataVocab.exercise(names[i])).font(.caption.bold()).lineLimit(2).minimumScaleFactor(0.7)
                             if let x = d.exercises.first(where: { $0.name == names[i] }) {
                                 Text(Parts.of(x.name) == "有氧" ? x.reps : "\(x.sets)×\(x.reps)").font(.system(size: 9)).foregroundStyle(.secondary)
                             }
@@ -641,7 +713,7 @@ struct PrepLogView: View {
             let t = trend(x, prev)
             VStack(spacing: 0) {
                 ForEach(x.sets) { s in
-                    Text(x.isCardio ? (s.min.isEmpty ? "—" : "\(s.min)分") : setLabel(s))
+                    Text(x.isCardio ? (s.min.isEmpty ? "—" : String(localized: "\(s.min) min")) : prepSetLabel(s))
                         .font(.system(size: 11, weight: t == .up || t == .down ? .semibold : .regular, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(height: lineH)
                 }

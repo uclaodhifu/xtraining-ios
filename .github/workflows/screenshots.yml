@@ -1,18 +1,32 @@
-# 手动触发：在云端 macOS 模拟器上自动截取 App Store 所需的 3 尺寸 × 6 张无透明通道截图
+# 手动触发：3 台 macOS 模拟器并行截取英文（en_US / lb）与简体中文（zh_CN / kg）两套 3 尺寸 × 6 张无透明通道 App Store 截图，并可选附带 PR 白天/夜间 + 双倍长度伪语言验证图
 name: App Store 截图
 
 on:
   workflow_dispatch:
     inputs:
       theme:
-        description: "截图外观（light / dark）"
+        description: "App Store 主截图外观（light / dark）"
         required: false
         default: "light"
+      include_pr_screens:
+        description: "是否额外截取英文版白天+夜间 6 页 PR 验收图与双倍伪语言验证图（true / false）"
+        required: false
+        default: "true"
 
 jobs:
-  screenshots:
+  capture:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: iphone-6.9
+            targets: "iPhone 17 Pro Max|iPhone 16 Pro Max"
+          - label: iphone-6.3
+            targets: "iPhone 17 Pro|iPhone 16 Pro"
+          - label: ipad-13
+            targets: "iPad Pro 13-inch (M5)|iPad Pro 13-inch (M4)|iPad Pro 13-inch"
     steps:
       - uses: actions/checkout@v4
 
@@ -21,33 +35,48 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           xcodebuild -version
 
-      - name: 生成 Xcode 工程
-        run: |
-          brew install xcodegen
-          xcodegen generate
-
-      - name: 编译 UI 测试（一次编译，多机型复用）
-        run: |
-          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
-          xcodebuild build-for-testing \
-            -project XTraining.xcodeproj \
-            -scheme XTrainingUITests \
-            -destination "id=$ID" \
-            -derivedDataPath build-ui \
-            CODE_SIGNING_ALLOWED=NO
-
-      - name: 在 3 种目标尺寸模拟器上截 6 张图
+      - name: 准备 ${{ matrix.label }} 截图计划并生成 Xcode 工程
         env:
+          LABEL: ${{ matrix.label }}
           THEME: ${{ github.event.inputs.theme || 'light' }}
+          INCLUDE_PR: ${{ github.event.inputs.include_pr_screens || 'true' }}
         run: |
           set -euo pipefail
-          OUT_ROOT="$RUNNER_TEMP/appstore-screenshots"
+          OUT_ROOT="$RUNNER_TEMP/shots-$LABEL"
           rm -rf "$OUT_ROOT"
           mkdir -p "$OUT_ROOT"
 
-          cat > "$RUNNER_TEMP/pick_sim.py" << 'PY'
+          BATCHES="en/$LABEL|en|en_US|$THEME|home,log,progress,races,globe,resistance|NO;zh-Hans/$LABEL|zh-Hans|zh_CN|$THEME|home,log,progress,races,globe,resistance|NO"
+          if [ "$LABEL" = "iphone-6.9" ] && [ "$INCLUDE_PR" = "true" ]; then
+            BATCHES="$BATCHES;pr-en-light|en|en_US|light|home,log,progress,races,me,privacy|NO;pr-en-dark|en|en_US|dark|home,log,progress,races,me,privacy|NO;pr-pseudolang|en|en_US|light|home,progress,races,me|YES"
+          fi
+
+          python3 - "$OUT_ROOT" "$BATCHES" << 'PY'
+          import json, sys
+          payload = {"outDir": sys.argv[1], "batches": sys.argv[2]}
+          for dst in ("XTrainingUITests/shot-config.json", "/tmp/xtraining-shot-config.json"):
+              with open(dst, "w", encoding="utf-8") as f:
+                  json.dump(payload, f)
+          print("Wrote shot-config.json:", payload)
+          PY
+
+          brew install xcodegen
+          xcodegen generate
+
+      - name: 截取 ${{ matrix.label }} 双语截图并去除透明通道
+        env:
+          LABEL: ${{ matrix.label }}
+          TARGETS: ${{ matrix.targets }}
+          THEME: ${{ github.event.inputs.theme || 'light' }}
+          INCLUDE_PR: ${{ github.event.inputs.include_pr_screens || 'true' }}
+        run: |
+          set -euo pipefail
+          OUT_ROOT="$RUNNER_TEMP/shots-$LABEL"
+          mkdir -p "$OUT_ROOT"
+
+          PICKED=$(python3 - "$TARGETS" << 'PY'
           import json, subprocess, sys
-          wanted = sys.argv[1:]
+          wanted = [x for x in sys.argv[1].split("|") if x]
           data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
           runtimes = sorted([k for k in data["devices"] if "iOS" in k], reverse=True)
           for target in wanted:
@@ -64,6 +93,76 @@ jobs:
                           sys.exit(0)
           sys.exit(1)
           PY
+          )
+          UDID="${PICKED%%|*}"
+          NAME="${PICKED#*|}"
+          echo "=== $LABEL -> $NAME ($UDID) ==="
+
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override \
+            --time "9:41" \
+            --dataNetwork wifi \
+            --wifiMode active \
+            --wifiBars 3 \
+            --cellularMode active \
+            --cellularBars 4 \
+            --batteryState charged \
+            --batteryLevel 100
+
+          EXPECTED=12
+          BATCHES="en/$LABEL|en|en_US|$THEME|home,log,progress,races,globe,resistance|NO;zh-Hans/$LABEL|zh-Hans|zh_CN|$THEME|home,log,progress,races,globe,resistance|NO"
+          if [ "$LABEL" = "iphone-6.9" ] && [ "$INCLUDE_PR" = "true" ]; then
+            BATCHES="$BATCHES;pr-en-light|en|en_US|light|home,log,progress,races,me,privacy|NO;pr-en-dark|en|en_US|dark|home,log,progress,races,me,privacy|NO;pr-pseudolang|en|en_US|light|home,progress,races,me|YES"
+            EXPECTED=28
+          fi
+
+          XCRESULT="$RUNNER_TEMP/result-$LABEL.xcresult"
+          rm -rf "$XCRESULT"
+
+          export TEST_RUNNER_SCREENSHOT_OUT_DIR="$OUT_ROOT"
+          export TEST_RUNNER_DEMO_BATCHES="$BATCHES"
+
+          xcodebuild test \
+            -project XTraining.xcodeproj \
+            -scheme XTrainingUITests \
+            -destination "id=$UDID" \
+            -derivedDataPath build-ui \
+            -resultBundlePath "$XCRESULT" \
+            -only-testing:XTrainingUITests/ScreenshotTests/testCaptureAppStoreScreenshots \
+            CODE_SIGNING_ALLOWED=NO
+
+          # 若直写目录未达预期，则从 xcresult 兜底导出并还原目录结构
+          COUNT=$(find "$OUT_ROOT" -type f -name '*.png' | wc -l | tr -d ' ')
+          echo "Direct PNGs captured for $LABEL: $COUNT (expected >= $EXPECTED)"
+          if [ "$COUNT" -lt "$EXPECTED" ] && [ -d "$XCRESULT" ]; then
+            EXPORT_DIR="$RUNNER_TEMP/exported-$LABEL"
+            rm -rf "$EXPORT_DIR"
+            mkdir -p "$EXPORT_DIR"
+            xcrun xcresulttool export attachments --path "$XCRESULT" --output-path "$EXPORT_DIR" || true
+            python3 - "$EXPORT_DIR" "$OUT_ROOT" << 'PYEXPORT'
+          import json, os, re, shutil, sys
+          src_dir, dst_root = sys.argv[1], sys.argv[2]
+          manifest = os.path.join(src_dir, "manifest.json")
+          if os.path.exists(manifest):
+              data = json.load(open(manifest, encoding="utf-8"))
+              for item in data:
+                  for att in item.get("attachments", []):
+                      fn = att.get("exportedFileName")
+                      name = att.get("suggestedHumanReadableName", "")
+                      if not fn or not name:
+                          continue
+                      stem = re.sub(r"\.png$", "", name, flags=re.I)
+                      stem = re.sub(r"_\d+_[0-9A-Fa-f-]{8,}$", "", stem)
+                      parts = [p for p in stem.split("__") if p]
+                      if not parts:
+                          continue
+                      rel_dir = os.path.join(*parts[:-1]) if len(parts) > 1 else ""
+                      out_dir = os.path.join(dst_root, rel_dir) if rel_dir else dst_root
+                      os.makedirs(out_dir, exist_ok=True)
+                      shutil.copy2(os.path.join(src_dir, fn), os.path.join(out_dir, parts[-1] + ".png"))
+          PYEXPORT
+          fi
 
           cat > "$RUNNER_TEMP/strip_alpha.swift" << 'SWIFT'
           import Foundation
@@ -71,8 +170,7 @@ jobs:
           import ImageIO
           import UniformTypeIdentifiers
 
-          let args = CommandLine.arguments.dropFirst()
-          for path in args {
+          for path in CommandLine.arguments.dropFirst() {
               let url = URL(fileURLWithPath: path)
               guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
                     let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
@@ -85,105 +183,52 @@ jobs:
                   data: nil, width: w, height: h,
                   bitsPerComponent: 8, bytesPerRow: 0, space: cs,
                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-              ) else {
-                  fputs("Failed to create CGContext for \(path)\n", stderr)
-                  exit(1)
-              }
+              ) else { exit(1) }
               ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
               ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
               ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
               guard let opaque = ctx.makeImage(),
-                    let dst = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-                  fputs("Failed to encode \(path)\n", stderr)
-                  exit(1)
-              }
+                    let dst = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { exit(1) }
               CGImageDestinationAddImage(dst, opaque, nil)
-              if !CGImageDestinationFinalize(dst) {
-                  fputs("Failed to finalize \(path)\n", stderr)
-                  exit(1)
-              }
+              if !CGImageDestinationFinalize(dst) { exit(1) }
               guard let checkSrc = CGImageSourceCreateWithURL(url as CFURL, nil),
-                    let checkImg = CGImageSourceCreateImageAtIndex(checkSrc, 0, nil) else {
-                  exit(1)
-              }
+                    let checkImg = CGImageSourceCreateImageAtIndex(checkSrc, 0, nil) else { exit(1) }
               let hasAlpha = (checkImg.alphaInfo != .none && checkImg.alphaInfo != .noneSkipFirst && checkImg.alphaInfo != .noneSkipLast)
-              print("\(url.lastPathComponent): \(checkImg.width)x\(checkImg.height) hasAlpha=\(hasAlpha)")
-              if hasAlpha {
-                  fputs("Alpha channel still present in \(path)\n", stderr)
-                  exit(1)
-              }
+              print("\(url.path): \(checkImg.width)x\(checkImg.height) hasAlpha=\(hasAlpha)")
+              if hasAlpha { exit(1) }
           }
           SWIFT
 
-          run_device() {
-            local LABEL="$1"
-            shift
-            local PICKED
-            PICKED=$(python3 "$RUNNER_TEMP/pick_sim.py" "$@")
-            local UDID="${PICKED%%|*}"
-            local NAME="${PICKED#*|}"
-            echo "=== $LABEL -> $NAME ($UDID) ==="
-            xcrun simctl boot "$UDID" || true
-            xcrun simctl bootstatus "$UDID" -b
-            xcrun simctl status_bar "$UDID" override \
-              --time "9:41" \
-              --dataNetwork wifi \
-              --wifiMode active \
-              --wifiBars 3 \
-              --cellularMode active \
-              --cellularBars 4 \
-              --batteryState charged \
-              --batteryLevel 100
+          COUNT=$(find "$OUT_ROOT" -type f -name '*.png' | wc -l | tr -d ' ')
+          echo "Captured $COUNT PNGs for $LABEL (expected >= $EXPECTED)"
+          [ "$COUNT" -ge "$EXPECTED" ]
+          swiftc "$RUNNER_TEMP/strip_alpha.swift" -o "$RUNNER_TEMP/strip_alpha"
+          find "$OUT_ROOT" -type f -name '*.png' | sort | while IFS= read -r png; do
+            "$RUNNER_TEMP/strip_alpha" "$png"
+          done
 
-            local DIR="$OUT_ROOT/$LABEL"
-            local XCRESULT="$RUNNER_TEMP/result-$LABEL.xcresult"
-            mkdir -p "$DIR"
-            rm -rf "$XCRESULT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.label }}
+          path: ${{ runner.temp }}/shots-${{ matrix.label }}
+          retention-days: 3
 
-            xcodebuild test-without-building \
-              -project XTraining.xcodeproj \
-              -scheme XTrainingUITests \
-              -destination "id=$UDID" \
-              -derivedDataPath build-ui \
-              -resultBundlePath "$XCRESULT" \
-              -only-testing:XTrainingUITests/ScreenshotTests/testCaptureAppStoreScreenshots \
-              TEST_RUNNER_SCREENSHOT_OUT_DIR="$DIR" \
-              TEST_RUNNER_DEMO_THEME="$THEME" \
-              TEST_RUNNER_DEMO_LANG="zh-Hans" \
-              TEST_RUNNER_DEMO_LOCALE="zh_CN"
+  package:
+    needs: capture
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shots-*
+          path: merged
+          merge-multiple: true
 
-            # 如果沙盒限制未能直接写文件，从 xcresult 兜底导出附件
-            if [ "$(find "$DIR" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')" -lt 6 ]; then
-              mkdir -p "$RUNNER_TEMP/export-$LABEL"
-              xcrun xcresulttool export attachments --path "$XCRESULT" --output-path "$RUNNER_TEMP/export-$LABEL" || true
-              python3 - "$RUNNER_TEMP/export-$LABEL" "$DIR" << 'PYEXPORT'
-          import json, os, shutil, sys
-          src_dir, dst_dir = sys.argv[1], sys.argv[2]
-          manifest = os.path.join(src_dir, "manifest.json")
-          if os.path.exists(manifest):
-              data = json.load(open(manifest))
-              for item in data:
-                  for att in item.get("attachments", []):
-                      fn = att.get("exportedFileName")
-                      name = att.get("suggestedHumanReadableName", "")
-                      if fn and name:
-                          base = name.split("_")[0]
-                          if not base.endswith(".png"):
-                              base += ".png"
-                          shutil.copy2(os.path.join(src_dir, fn), os.path.join(dst_dir, base))
-          PYEXPORT
-            fi
-
-            swift "$RUNNER_TEMP/strip_alpha.swift" "$DIR"/*.png
-            xcrun simctl status_bar "$UDID" clear || true
-            xcrun simctl shutdown "$UDID" || true
-          }
-
-          run_device "iphone-6.9" "iPhone 17 Pro Max" "iPhone 16 Pro Max"
-          run_device "iphone-6.3" "iPhone 17 Pro" "iPhone 16 Pro"
-          run_device "ipad-13" "iPad Pro 13-inch (M5)" "iPad Pro 13-inch (M4)" "iPad Pro 13-inch"
-
-          (cd "$OUT_ROOT" && zip -r "$GITHUB_WORKSPACE/appstore-screenshots.zip" .)
+      - name: 打包 appstore-screenshots.zip
+        run: |
+          COUNT=$(find merged -type f -name '*.png' | wc -l | tr -d ' ')
+          echo "Total merged PNGs: $COUNT"
+          [ "$COUNT" -ge 36 ]
+          (cd merged && zip -r "$GITHUB_WORKSPACE/appstore-screenshots.zip" .)
           unzip -l "$GITHUB_WORKSPACE/appstore-screenshots.zip"
 
       - uses: actions/upload-artifact@v4

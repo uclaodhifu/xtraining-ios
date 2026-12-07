@@ -38,16 +38,16 @@ struct ResistanceOverlayView: View {
             .background(Color(hex: 0x1d2025))
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            Picker("位置", selection: $index) {
+            Picker("Position", selection: $index) {
                 ForEach(keys.indices, id: \.self) { i in Text(displayLabel(keys[i].label)).tag(i) }
             }
             .pickerStyle(.segmented)
 
             HStack(spacing: 12) {
-                legend(pivotColor, "●", result.modality == .plateLoadedLever ? "转轴" : "关节")
-                legend(armColor, "━", result.modality == .cablePulley ? "绳子" : "力臂")
-                if result.modality != .cablePulley { legend(gravityColor, "↓", "重力") }
-                legend(pathColor, "┅", "动作轨迹")
+                legend(pivotColor, "●", result.modality == .plateLoadedLever ? String(localized: "Pivot") : String(localized: "Joint"))
+                legend(armColor, "━", result.modality == .cablePulley ? String(localized: "Cable") : String(localized: "Moment Arm"))
+                if result.modality != .cablePulley { legend(gravityColor, "↓", String(localized: "Gravity")) }
+                legend(pathColor, "┅", String(localized: "Path"))
             }
             .font(.caption2)
         }
@@ -56,8 +56,9 @@ struct ResistanceOverlayView: View {
 
     private func displayLabel(_ raw: String) -> String {
         switch raw {
-        case "起点": return "开始"
-        case "终点": return "结束"
+        case "起点": return String(localized: "Start")
+        case "中段": return String(localized: "Mid")
+        case "终点": return String(localized: "End")
         default: return raw
         }
     }
@@ -71,7 +72,7 @@ struct ResistanceOverlayView: View {
     private func legend(_ c: Color, _ mark: String, _ text: String) -> some View {
         HStack(spacing: 3) {
             Text(mark).foregroundStyle(c).bold()
-            Text(text).foregroundStyle(.secondary)
+            Text(text).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
         }
     }
 
@@ -120,7 +121,7 @@ struct ResistanceOverlayView: View {
                     .frame(width: 30, height: 30).position(ghost[i])
             }
             if let g = ghost.first {
-                label("开始", .white.opacity(0.85)).position(x: g.x, y: min(size.height - 14, g.y + 24))
+                label(String(localized: "Start"), .white.opacity(0.85)).position(x: g.x, y: min(size.height - 14, g.y + 24))
             }
             // 动作轨迹：开始挂片 → 当前挂片的圆弧
             if let g = ghost.first, let w = ws.first { arc(center: p, from: g, to: w).stroke(pathColor, style: StrokeStyle(lineWidth: 2.5, dash: [6, 5])) }
@@ -135,10 +136,10 @@ struct ResistanceOverlayView: View {
             line(CGPoint(x: p.x, y: armY), CGPoint(x: far.x, y: armY)).stroke(armColor, lineWidth: 4)
             line(CGPoint(x: far.x, y: armY), far).stroke(armColor, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
             line(CGPoint(x: p.x, y: armY - 8), CGPoint(x: p.x, y: min(size.height - 4, p.y + 120))).stroke(armColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            label("\(phaseLabel)力臂 \(Int(k.armPercent.rounded()))%", armColor).position(x: (p.x + far.x) / 2, y: max(10, armY - 13))
+            label(String(localized: "\(phaseLabel) arm \(Int(k.armPercent.rounded()))%"), armColor).position(x: (p.x + far.x) / 2, y: max(10, armY - 13))
             if let a = k.angleDeg { label(angleText(a), .white).position(x: p.x + (far.x >= p.x ? 34 : -34), y: p.y + 22) }
             dot(p, pivotColor, 10)
-            label("转轴", .white).position(x: p.x + (far.x >= p.x ? -26 : 26), y: p.y)
+            label(String(localized: "Pivot"), .white).position(x: p.x + (far.x >= p.x ? -26 : 26), y: p.y)
             ForEach(ws.indices, id: \.self) { i in dot(ws[i], resistanceAccent, 9) }
             if let w = ws.first {
                 label(phaseLabel, resistanceAccent).position(x: w.x, y: max(14, w.y - 22))
@@ -156,10 +157,11 @@ struct ResistanceOverlayView: View {
             line(h, c).stroke(armColor, style: StrokeStyle(lineWidth: 2.5, dash: [7, 4]))
             line(j, h).stroke(Color(white: 0.9), style: StrokeStyle(lineWidth: 7, lineCap: .round))
             dot(c, Color(white: 0.7), 8)
-            label("滑轮", .white).position(x: c.x, y: c.y - 16)
+            label(String(localized: "Pulley"), .white).position(x: c.x, y: c.y - 16)
             dot(j, pivotColor, 9)
             dot(h, resistanceAccent, 9)
-            label("夹角 \(k.angleDeg.map { "\(Int($0.rounded()))°" } ?? "—") · 力臂 \(Int(k.armPercent.rounded()))%", armColor)
+            let angleStr = k.angleDeg.map { "\(Int($0.rounded()))°" } ?? "—"
+            label(String(localized: "Angle \(angleStr) · Arm \(Int(k.armPercent.rounded()))%"), armColor)
                 .position(x: h.x, y: h.y + 22)
         }
     }
@@ -176,7 +178,7 @@ struct ResistanceOverlayView: View {
             arrow(from: CGPoint(x: h.x, y: h.y + 12), length: 42).stroke(gravityColor, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
             line(CGPoint(x: j.x, y: armY), CGPoint(x: h.x, y: armY)).stroke(armColor, lineWidth: 4)
             line(j, CGPoint(x: j.x, y: armY)).stroke(armColor, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            label("力臂 \(Int(k.armPercent.rounded()))%", armColor).position(x: (j.x + h.x) / 2, y: min(size.height - 8, armY + 13))
+            label(String(localized: "Arm \(Int(k.armPercent.rounded()))%"), armColor).position(x: (j.x + h.x) / 2, y: min(size.height - 8, armY + 13))
             dot(j, pivotColor, 9)
             dot(h, resistanceAccent, 9)
             if let a = k.angleDeg { label(angleText(a), .white).position(x: j.x, y: j.y - 18) }
@@ -185,7 +187,7 @@ struct ResistanceOverlayView: View {
 
     private func angleText(_ a: Double) -> String {
         let v = Int(abs(a).rounded())
-        return v <= 3 ? "水平" : (a < 0 ? "向下 \(v)°" : "向上 \(v)°")
+        return v <= 3 ? String(localized: "Level") : (a < 0 ? String(localized: "Down \(v)°") : String(localized: "Up \(v)°"))
     }
 
     // MARK: 小零件
@@ -248,7 +250,11 @@ struct ResistanceWhyCard: View {
                 VStack(spacing: 7) {
                     ForEach(keys) { k in
                         HStack(spacing: 8) {
-                            Text(k.label).font(.caption).frame(width: 30, alignment: .leading)
+                            Text(displayKeyLabel(k.label))
+                                .font(.caption)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .frame(width: 40, alignment: .leading)
                             GeometryReader { g in
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(Color(.tertiarySystemFill))
@@ -261,7 +267,7 @@ struct ResistanceWhyCard: View {
                     }
                 }
                 .padding(.top, 2)
-                Text(result.modality == .selectorizedCam ? "凸轮半径越大 = 阻力越大，三根条就是阻力曲线的来历。" : "力臂越长 = 阻力越大，三根条就是阻力曲线的来历。")
+                Text(result.modality == .selectorizedCam ? String(localized: "Larger cam radius = higher resistance. These three bars show how the curve forms.") : String(localized: "Longer moment arm = higher resistance. These three bars show how the curve forms."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -269,13 +275,22 @@ struct ResistanceWhyCard: View {
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
     }
 
+    private func displayKeyLabel(_ raw: String) -> String {
+        switch raw {
+        case "起点": return String(localized: "Start")
+        case "中段": return String(localized: "Mid")
+        case "终点": return String(localized: "End")
+        default: return raw
+        }
+    }
+
     private var title: String {
         switch result.curvePattern {
-        case .ascending: return "为什么越往后越重？"
-        case .descending: return "为什么越往后越轻？"
-        case .bellShaped: return "为什么中间最重？"
-        case .flat: return "为什么全程差不多重？"
-        case .complex: return "阻力为什么忽轻忽重？"
+        case .ascending: return String(localized: "Why does it get heavier?")
+        case .descending: return String(localized: "Why does it get lighter?")
+        case .bellShaped: return String(localized: "Why is it heaviest in the middle?")
+        case .flat: return String(localized: "Why does it feel even throughout?")
+        case .complex: return String(localized: "Why does resistance fluctuate?")
         }
     }
 }
@@ -284,10 +299,10 @@ struct ResistanceWhyCard: View {
 struct ResistanceOtherTypesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("其他器械也这样解释").font(.subheadline.bold())
-            row("point.topleft.down.to.point.bottomright.curvepath", "绳索", "画出绳子方向和手臂，夹角越接近 90° 越重。")
-            row("dumbbell.fill", "哑铃", "画出关节和手腕，手离关节的水平距离越远越重。")
-            row("square.stack.3d.up.fill", "插片凸轮", "凸轮半径变化决定阻力，按型号说明哪段半径大。")
+            Text("How other equipment works").font(.subheadline.bold())
+            row("point.topleft.down.to.point.bottomright.curvepath", String(localized: "Cable"), String(localized: "Draws the cable line and arm; closest to 90° feels heaviest."))
+            row("dumbbell.fill", String(localized: "Dumbbell"), String(localized: "Draws the joint and wrist; greater horizontal distance feels heavier."))
+            row("square.stack.3d.up.fill", String(localized: "Selectorized Cam"), String(localized: "Cam radius changes resistance; shown by typical model curve."))
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
@@ -298,7 +313,7 @@ struct ResistanceOtherTypesCard: View {
             Image(systemName: icon).frame(width: 30, height: 30)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.tertiarySystemFill)))
                 .foregroundStyle(.secondary)
-            (Text(name).bold() + Text("：" + text)).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            (Text(name).bold() + Text(AppLang.isChinese ? "：" : ": ") + Text(text)).font(.footnote).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

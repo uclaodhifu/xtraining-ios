@@ -60,7 +60,7 @@ struct EndFrameEditorView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("① 拖到动作最远那一刻")
+                    Text("① Scrub to the farthest point of the rep")
                         .font(.subheadline.bold())
 
                     frameCanvas
@@ -69,14 +69,14 @@ struct EndFrameEditorView: View {
 
                     if isLever {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("② 点一下挂片中心")
+                            Text("② Tap the plate center")
                                 .font(.subheadline.bold())
-                            Text(selectedWeightEngine == nil ? "点上面画面里的挂片位置放橙色圆圈" : "可以再点画面微调挂片位置")
+                            Text(selectedWeightEngine == nil ? String(localized: "Tap the plate in the frame above to place the orange circle") : String(localized: "Tap the frame again to fine-tune the plate position"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     } else {
-                        Text("自动用这一帧识别到的手腕位置，不用手动点")
+                        Text("Uses the detected wrist position automatically — no tap needed")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -89,8 +89,11 @@ struct EndFrameEditorView: View {
                             dismiss()
                         }
                     } label: {
-                        Text("用这个位置重新算")
+                        Text("Recalculate with This Position")
                             .font(.headline)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .padding(.horizontal, 12)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
                             .background(
@@ -102,7 +105,7 @@ struct EndFrameEditorView: View {
                     .buttonStyle(.plain)
                     .disabled(!canApply)
 
-                    Text("只重新算阻力，不用重新录、也不用重新点转轴")
+                    Text("Recalculates resistance only — no need to re-record or re-tap the pivot")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity)
@@ -111,11 +114,11 @@ struct EndFrameEditorView: View {
                 .padding(16)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("改结束位置")
+            .navigationTitle("Edit End Position")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
             }
             .onAppear {
@@ -196,7 +199,7 @@ struct EndFrameEditorView: View {
                         .stroke(.white.opacity(0.65), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
                         .frame(width: 24, height: 24)
                         .position(sView)
-                    tag("开始", .white.opacity(0.9))
+                    tag(String(localized: "Start"), .white.opacity(0.9))
                         .position(x: sView.x, y: min(size.height - 14, sView.y + 20))
                 }
                 if let w = selectedWeightEngine {
@@ -212,7 +215,7 @@ struct EndFrameEditorView: View {
                         .fill(resistanceAccent)
                         .frame(width: 8, height: 8)
                         .position(wView)
-                    tag("结束", resistanceAccent)
+                    tag(String(localized: "End"), resistanceAccent)
                         .position(x: wView.x, y: max(14, wView.y - 22))
                 }
                 Circle()
@@ -229,7 +232,7 @@ struct EndFrameEditorView: View {
                     let jV = toView(j), hV = toView(h)
                     segment(jV, hV)
                         .stroke(.white.opacity(0.42), style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [6, 5]))
-                    tag("开始", .white.opacity(0.85))
+                    tag(String(localized: "Start"), .white.opacity(0.85))
                         .position(x: hV.x, y: min(size.height - 14, hV.y + 18))
                 }
                 if let j = nearest?.joint, let h = nearest?.hand {
@@ -246,7 +249,7 @@ struct EndFrameEditorView: View {
                         .overlay(Circle().stroke(.white, lineWidth: 2))
                         .frame(width: 14, height: 14)
                         .position(hV)
-                    tag("结束", resistanceAccent)
+                    tag(String(localized: "End"), resistanceAccent)
                         .position(x: hV.x, y: max(14, hV.y - 20))
                 }
             }
@@ -291,9 +294,11 @@ struct EndFrameEditorView: View {
             .frame(height: 32)
 
             HStack {
-                Text("橙线 = 手机认出的每一次最远处")
+                Text("Orange ticks = auto-detected rep peaks")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Spacer()
                 Text("\(formatVideoTime(currentTime)) / \(formatVideoTime(duration))")
                     .font(.caption)
@@ -313,7 +318,7 @@ struct EndFrameEditorView: View {
             HStack(spacing: 8) {
                 Image(systemName: "angle")
                     .foregroundStyle(resistanceAccent)
-                Text("新的结束：\(angText)，转了 \(rot)°")
+                Text("New end: \(angText), rotated \(rot)°")
                     .font(.subheadline.bold())
                     .monospacedDigit()
                 Spacer()
@@ -359,10 +364,10 @@ struct EndFrameEditorView: View {
 
     private func endAngleText(_ deg: Double?, modality: EquipmentModality) -> String {
         guard let d = deg else { return "—" }
-        if modality == .cablePulley { return "绳臂夹角 \(Int(d.rounded()))°" }
+        if modality == .cablePulley { return String(localized: "Cable angle \(Int(d.rounded()))°") }
         let v = Int(abs(d).rounded())
-        if v <= 3 { return "接近水平" }
-        return d < 0 ? "往下斜 \(v)°" : "往上斜 \(v)°"
+        if v <= 3 { return String(localized: "nearly horizontal") }
+        return d < 0 ? String(localized: "angled down \(v)°") : String(localized: "angled up \(v)°")
     }
 
     private func segment(_ a: CGPoint, _ b: CGPoint) -> Path {

@@ -158,19 +158,19 @@ enum ResistancePhysicsEngine {
                     emptyBarKg: input.emptyBarKg,
                     plateLoadKg: plateKg
                 )
-                emptyBarNote = "已扣除空杆自重（已算进空杆 \(Int(input.emptyBarKg.rounded())) 公斤）"
+                emptyBarNote = String(localized: "Empty bar weight subtracted (includes \(WU.displayText(input.emptyBarKg)) \(WU.s) bar)")
             } else {
-                emptyBarNote = "没录空杆，结果只含挂片"
+                emptyBarNote = String(localized: "No empty bar recorded; result reflects plates only")
             }
         }
 
         // 行李秤实测校准（优先级最高）
-        var algorithmLabel: String? = input.modality == .plateLoadedLever ? "按力臂算" : nil
+        var algorithmLabel: String? = input.modality == .plateLoadedLever ? String(localized: "Moment-arm analysis") : nil
         var usedScaleReadings: [ScaleReading]? = nil
         let validScale = input.scaleReadings.filter { $0.loadKg > 0 }
         if validScale.count >= 2 {
             rawNodes = ResistanceCalibration.applyScaleCalibration(videoCurve: rawNodes, readings: validScale)
-            algorithmLabel = "已用行李秤校准"
+            algorithmLabel = String(localized: "Calibrated with luggage scale")
             usedScaleReadings = validScale.sorted { $0.romPercent < $1.romPercent }
         }
 
@@ -236,10 +236,10 @@ enum ResistancePhysicsEngine {
             result.curvePattern = .complex
             if rotationDeg < minValidRotationDeg {
                 let deg = Int(rotationDeg.rounded())
-                result.trackingQualityNote = "只看到杠杆转了 \(deg)°，真实动作应该更大。挂片可能被挡住或追丢了"
+                result.trackingQualityNote = String(localized: "Only detected \(deg)° of lever rotation — actual range should be larger. The plate may have been blocked or lost.")
             } else {
                 let pct = Int((missingRatio * 100).rounded())
-                result.trackingQualityNote = "有 \(pct)% 的画面没看清动作，挂片或手腕可能被挡住或追丢了"
+                result.trackingQualityNote = String(localized: "\(pct)% of frames were unclear — the plate or wrist may have been blocked or lost.")
             }
         }
         return result
@@ -283,7 +283,9 @@ enum ResistancePhysicsEngine {
 
     // MARK: - 为什么是这个阻力
 
-    static let keyLabels: [(String, Double)] = [("起点", 0), ("中段", 50), ("终点", 100)]
+    static var keyLabels: [(String, Double)] {
+        [(String(localized: "Start"), 0), (String(localized: "Mid"), 50), (String(localized: "End"), 100)]
+    }
 
     /// 起点 = 第一帧 / 用户画的灰线，中段 = ROM 最接近 50% 的帧，终点 = 选出的终点帧（或手动点选的终点）
     static func keyFrames(
@@ -298,7 +300,7 @@ enum ResistancePhysicsEngine {
         let endK = min(max(0, endSeriesIdx), rom.count - 1)
 
         let startFrame = ResistanceKeyFrame(
-            label: "起点",
+            label: String(localized: "Start"),
             romPercent: 0,
             armPercent: min(100, max(0, series.startResistance * 100)),
             angleDeg: series.startAngleDeg,
@@ -327,7 +329,7 @@ enum ResistancePhysicsEngine {
         if let ov = endOverride {
             let f = input.frames[series.frameIndex[endK]]
             endKey = ResistanceKeyFrame(
-                label: "终点",
+                label: String(localized: "End"),
                 romPercent: 100,
                 armPercent: ov.armPercent,
                 angleDeg: ov.angleDeg,
@@ -336,12 +338,12 @@ enum ResistancePhysicsEngine {
                 joint: f.joint.map(PlanePoint.init)
             )
         } else {
-            endKey = makeKey(label: "终点", romTarget: 100, at: endK)
+            endKey = makeKey(label: String(localized: "End"), romTarget: 100, at: endK)
         }
 
         return [
             startFrame,
-            makeKey(label: "中段", romTarget: 50, at: midK),
+            makeKey(label: String(localized: "Mid"), romTarget: 50, at: midK),
             endKey,
         ]
     }
@@ -353,51 +355,56 @@ enum ResistancePhysicsEngine {
         func tilt(_ d: Double?) -> String {
             guard let d else { return "" }
             let v = Int(abs(d).rounded())
-            return v <= 3 ? "接近水平" : (d < 0 ? "往下斜 \(v)°" : "往上斜 \(v)°")
+            return v <= 3
+                ? String(localized: "nearly horizontal")
+                : (d < 0 ? String(localized: "angled down \(v)°") : String(localized: "angled up \(v)°"))
         }
         let ending = endingPhrase(a)
-        let j = joint ?? "关节"
+        let j = joint ?? String(localized: "joint")
         switch modality {
         case .plateLoadedLever:
+            let firstLine = plates > 1
+                ? String(localized: "Plate gravity always pulls straight down. What you feel is weight × moment arm (horizontal distance from plate to pivot), summed across all plates.")
+                : String(localized: "Plate gravity always pulls straight down. What you feel is weight × moment arm (horizontal distance from plate to pivot).")
             return [
-                "挂片的重力一直竖直向下，压在你手上的是 重力 × 力臂（挂片到转轴的水平距离）" + (plates > 1 ? "，几个挂片的力矩加在一起算。" : "。"),
-                "起点时杠杆\(tilt(keys[0].angleDeg))，水平距离是杠杆长度的 \(a[0])%；中段\(tilt(keys[1].angleDeg))，是 \(a[1])%。",
-                "到终点杠杆\(tilt(keys[2].angleDeg))，水平距离变成 \(a[2])%，\(ending)。"
+                firstLine,
+                String(localized: "At the start, the lever is \(tilt(keys[0].angleDeg)) with a horizontal moment arm of \(a[0])%; at mid-range, \(tilt(keys[1].angleDeg)) at \(a[1])%."),
+                String(localized: "At the end, the lever is \(tilt(keys[2].angleDeg)) with a moment arm of \(a[2])%, \(ending).")
             ]
         case .plateLinkage:
             return [
-                "这台是多连杆挂片，没有固定转轴：按能量守恒，手每走一步挂片升得越高，手上越重。",
-                "起点阶段挂片升高比例约 \(a[0])%；中段约 \(a[1])%。",
-                "到终点阶段变成 \(a[2])%，\(ending)。"
+                String(localized: "This is a multi-link plate machine with no fixed pivot. By conservation of energy, the higher the plates lift per step of hand travel, the heavier it feels."),
+                String(localized: "Plate lift ratio is about \(a[0])% at the start and \(a[1])% at mid-range."),
+                String(localized: "At the end it reaches \(a[2])%, \(ending).")
             ]
         case .cablePulley:
             func ang(_ k: ResistanceKeyFrame) -> String { k.angleDeg.map { "\(Int($0.rounded()))°" } ?? "—" }
             return [
-                "绳子的拉力沿着绳子方向，真正让\(j)转动的是绳子和手臂的夹角，越接近 90° 越重。",
-                "起点时夹角 \(ang(keys[0]))，有效力臂 \(a[0])%；中段夹角 \(ang(keys[1]))，是 \(a[1])%。",
-                "到终点夹角 \(ang(keys[2]))，有效力臂 \(a[2])%，\(ending)。"
+                String(localized: "Cable tension pulls along the cable. What rotates your \(j) is the cable-to-arm angle — closest to 90° feels heaviest."),
+                String(localized: "At the start, the angle is \(ang(keys[0])) (moment arm \(a[0])%); at mid-range, \(ang(keys[1])) (\(a[1])%)."),
+                String(localized: "At the end, the angle is \(ang(keys[2])) (moment arm \(a[2])%), \(ending).")
             ]
         case .freeWeight:
             return [
-                "哑铃的重力竖直向下，压在\(j)上的是 重力 × 手到\(j)的水平距离。",
-                "起点时手臂\(tilt(keys[0].angleDeg))，水平距离是手臂长度的 \(a[0])%；中段\(tilt(keys[1].angleDeg))，是 \(a[1])%。",
-                "到终点手臂\(tilt(keys[2].angleDeg))，水平距离 \(a[2])%，\(ending)。"
+                String(localized: "Gravity pulls straight down on the weight. Load on your \(j) equals weight × horizontal distance from hand to \(j)."),
+                String(localized: "At the start, your arm is \(tilt(keys[0].angleDeg)) with a horizontal moment arm of \(a[0])%; at mid-range, \(tilt(keys[1].angleDeg)) at \(a[1])%."),
+                String(localized: "At the end, your arm is \(tilt(keys[2].angleDeg)) with a moment arm of \(a[2])%, \(ending).")
             ]
         case .selectorizedCam:
             return [
-                "插片器械靠凸轮改变力臂：凸轮半径大的地方，阻力就大。",
-                "这台器械起点阻力是最重时的 \(a[0])%，中段 \(a[1])%。",
-                "到终点是 \(a[2])%，\(ending)。"
+                String(localized: "Selectorized machines change the moment arm with a cam: where the cam radius is larger, resistance is higher."),
+                String(localized: "This machine starts at \(a[0])% of peak resistance and reaches \(a[1])% at mid-range."),
+                String(localized: "At the end it is \(a[2])%, \(ending).")
             ]
         }
     }
 
     /// 根据起点 / 中段 / 终点的力臂给一句结论
     static func endingPhrase(_ a: [Int]) -> String {
-        if a[1] > max(a[0], a[2]) + 4 { return "所以中段最重、两头轻" }
-        if a[2] > a[0] + 5 { return "所以越往后越重" }
-        if a[2] < a[0] - 5 { return "所以越往后越轻" }
-        return "所以前后差不多重"
+        if a[1] > max(a[0], a[2]) + 4 { return String(localized: "so it's heaviest in the middle and lighter at both ends") }
+        if a[2] > a[0] + 5 { return String(localized: "so resistance increases as you go") }
+        if a[2] < a[0] - 5 { return String(localized: "so resistance decreases as you go") }
+        return String(localized: "so resistance stays fairly even")
     }
 
     /// 插片器械：直接用曲线上起点 / 中段 / 终点的值
@@ -410,9 +417,12 @@ enum ResistancePhysicsEngine {
 
     /// 插片凸轮：直接用本地曲线库里这台器械的曲线
     static func analyze(profile: MachineProfile, confidence: Double? = nil) -> ResistanceAnalysisResult {
-        var warning = "插片器械按型号的典型曲线给，不同品牌凸轮形状会有差别"
+        let warning: String
         if let c = confidence, c < EquipmentRecognition.confidenceThreshold {
-            warning = "认得不太准（\(Int(c * 100))%），请确认器械型号。" + warning
+            let pct = Int(c * 100)
+            warning = String(localized: "Low confidence (\(pct)%) — please confirm the machine model. Selectorized machines use typical model curves; cam profiles vary by brand.")
+        } else {
+            warning = String(localized: "Selectorized machines use typical model curves; cam profiles vary by brand.")
         }
         let nodes = normalize(fit21(profile.defaultCurve))
         var result = buildResult(modality: .selectorizedCam, nodes: nodes,
@@ -421,7 +431,7 @@ enum ResistancePhysicsEngine {
                                  startResistancePct: nodes.first, endResistancePct: nodes.last)
         result.startResistancePct = nodes.first
         result.endResistancePct = nodes.last
-        result.coachingSummary += " " + profile.advice
+        result.coachingSummary += " " + profile.displayAdvice
         let keys = camKeyFrames(result.points.map(\.resistancePct))
         result.keyFrames = keys
         result.explanation = explain(modality: .selectorizedCam, keys: keys, pattern: result.curvePattern, plates: 0, joint: nil)
@@ -751,7 +761,7 @@ enum ResistancePhysicsEngine {
 
         // 3) 按优先级选择算法：行李秤 > 四连杆 > 单转轴力臂（若有确认转轴）> dy/ds
         var chosenRaw = dyDsNodes
-        var algorithmLabel = "按挂片升多少 ÷ 手走多远算"
+        var algorithmLabel = String(localized: "Plate lift ÷ hand travel")
         var camNote: String? = nil
         var usedFourBar = false
 
@@ -764,7 +774,7 @@ enum ResistancePhysicsEngine {
             let sol = FourBarSolver.solve(geometry: fb, frames: input.frames, concentricIndices: concFrameIndices, romPerFrame: romByFrame)
             if sol.fallbackNote == nil, sol.rawCurve.count == nodeCount {
                 chosenRaw = sol.rawCurve
-                algorithmLabel = "按四连杆算"
+                algorithmLabel = String(localized: "Four-bar linkage model")
                 usedFourBar = true
             } else {
                 camNote = sol.fallbackNote
@@ -776,11 +786,11 @@ enum ResistancePhysicsEngine {
                 return leverFactor(pivot: confirmedPivot, weight: w) ?? 0
             }
             chosenRaw = resample(rom: concROM, values: leverValues)
-            algorithmLabel = "按单转轴力臂算"
+            algorithmLabel = String(localized: "Single-pivot moment arm")
         }
 
         // 4) 空杆自重合并
-        var emptyBarNote = "没录空杆，结果只含挂片"
+        var emptyBarNote = String(localized: "No empty bar recorded; result reflects plates only")
         let plateKg = input.plateLoadKg > 0 ? input.plateLoadKg : input.weightLoads.reduce(0, +)
         if let empty = input.emptyCurve, input.emptyBarKg > 0, plateKg > 0 {
             chosenRaw = ResistanceCalibration.mergeEmptyBar(
@@ -789,7 +799,7 @@ enum ResistancePhysicsEngine {
                 emptyBarKg: input.emptyBarKg,
                 plateLoadKg: plateKg
             )
-            emptyBarNote = "已扣除空杆自重（已算进空杆 \(Int(input.emptyBarKg.rounded())) 公斤）"
+            emptyBarNote = String(localized: "Empty bar weight subtracted (includes \(WU.displayText(input.emptyBarKg)) \(WU.s) bar)")
         }
 
         // 5) 行李秤校准（优先级最高）
@@ -797,7 +807,7 @@ enum ResistancePhysicsEngine {
         let validScale = input.scaleReadings.filter { $0.loadKg > 0 }
         if validScale.count >= 2 {
             chosenRaw = ResistanceCalibration.applyScaleCalibration(videoCurve: chosenRaw, readings: validScale)
-            algorithmLabel = "已用行李秤校准"
+            algorithmLabel = String(localized: "Calibrated with luggage scale")
             usedScaleReadings = validScale.sorted { $0.romPercent < $1.romPercent }
         }
 
@@ -868,9 +878,9 @@ enum ResistancePhysicsEngine {
             return ResistanceKeyFrame(label: label, romPercent: romTarget, armPercent: pct, angleDeg: nil, weights: ws, hand: h, joint: nil)
         }
         let keys = [
-            linkageKey(label: "起点", romTarget: 0, at: 0, pct: nodes[0]),
-            linkageKey(label: "中段", romTarget: 50, at: midK, pct: nodes[10]),
-            linkageKey(label: "终点", romTarget: 100, at: endK, pct: nodes[nodeCount - 1])
+            linkageKey(label: String(localized: "Start"), romTarget: 0, at: 0, pct: nodes[0]),
+            linkageKey(label: String(localized: "Mid"), romTarget: 50, at: midK, pct: nodes[10]),
+            linkageKey(label: String(localized: "End"), romTarget: 100, at: endK, pct: nodes[nodeCount - 1])
         ]
         result.keyFrames = keys
         result.explanation = explain(modality: .plateLinkage, keys: keys, pattern: result.curvePattern, plates: 1, joint: nil)
@@ -880,10 +890,10 @@ enum ResistancePhysicsEngine {
         let plateTotalRise = max(0, (series.resistance.max() ?? 0) - (series.resistance.min() ?? 0))
         if input.manualEnd == nil && missingRatio > maxMissingFrameRatio {
             result.curvePattern = .complex
-            result.trackingQualityNote = "挂片或手看不清，换个正侧面再录一次"
+            result.trackingQualityNote = String(localized: "Couldn't clearly see the plate or hand. Record again from a pure side angle.")
         } else if (result.handTravelRatio != nil && result.handTravelRatio! < 0.25) || plateTotalRise < 0.02 {
             result.curvePattern = .complex
-            result.trackingQualityNote = "只看到很小的动作，换个正侧面再录一次"
+            result.trackingQualityNote = String(localized: "Only minimal movement was detected. Record again from a pure side angle.")
         }
 
         return result
@@ -898,7 +908,7 @@ enum ResistancePhysicsEngine {
         plateY: [Double],
         shoulderToWristRef: Double?
     ) -> String? {
-        let message = "动作有点快，挂片加速的力也被算进去了，慢一点（发力 1~2 秒）再录一次会更准"
+        let message = String(localized: "Rep speed was a bit fast, so plate momentum affected the curve. Slow down (1–2s per rep) and record again for better accuracy.")
 
         // 1) 发力段用时 < 0.8 秒
         let maxP = progress.max() ?? 0
@@ -1136,9 +1146,9 @@ enum ResistancePhysicsEngine {
         let peakDiff = mean(r[15...20]) - mean(m[15...20])
         var warning: String?
         if peakDiff > 15 {
-            warning = "顶峰位过载：动作快做完时阻力比肌肉能出的力大，容易做不完整或借力"
+            warning = String(localized: "Peak overload: resistance exceeds muscle strength near lockout, making full reps hard without momentum")
         } else if peakDiff < -20 {
-            warning = "顶峰位发虚：动作快做完时几乎没阻力，顶峰收缩练不到"
+            warning = String(localized: "Weak peak: almost no resistance near lockout, leaving peak contraction under-stimulated")
         }
         return MuscleComparison(lengthenedMatch: match, peakWarning: warning)
     }
@@ -1173,33 +1183,38 @@ enum ResistancePhysicsEngine {
             let s = Int(sp.rounded()), e = Int(ep.rounded())
             let diff = e - s
             if abs(diff) <= 3 {
-                parts.append("开始时阻力 \(s)%，结束时 \(e)%，结束和开始差不多重。")
+                parts.append(String(localized: "Resistance starts at \(s)% and ends at \(e)%, staying nearly the same."))
             } else if diff > 0 {
-                parts.append("开始时阻力 \(s)%，结束时 \(e)%，结束比开始重了 \(diff)%。")
+                parts.append(String(localized: "Resistance starts at \(s)% and ends at \(e)%, \(diff)% heavier at the end."))
             } else {
-                parts.append("开始时阻力 \(s)%，结束时 \(e)%，结束比开始轻了 \(-diff)%。")
+                parts.append(String(localized: "Resistance starts at \(s)% and ends at \(e)%, \(-diff)% lighter at the end."))
             }
         }
         let drop = Int(c.dropoffPercent.rounded())
         switch c.pattern {
         case .descending:
-            parts.append("拉长位最重，越往后越轻，最轻的地方比最重时轻了 \(drop)%。拉长位负荷大，对增肌友好。")
+            parts.append(String(localized: "Heaviest in the stretched position and drops \(drop)% by the lightest point — great for hypertrophy."))
         case .ascending:
-            parts.append("越往后越重，在 \(c.peakRomPercent)% 的位置最吃力。拉长位偏轻，可以配一个拉长位重的动作。")
+            parts.append(String(localized: "Gets heavier as you go, peaking at \(c.peakRomPercent)% ROM. Lighter in the stretch — pair with a stretch-biased exercise."))
         case .bellShaped:
-            parts.append("中段（\(c.peakRomPercent)% 左右）最重，两头轻，和大多数肌肉的发力特点接近。")
+            parts.append(String(localized: "Heaviest in the mid-range (around \(c.peakRomPercent)% ROM) and lighter at both ends, closely matching most muscles."))
         case .flat:
-            parts.append("从头到尾阻力差不多（起伏不到 8%）。")
+            parts.append(String(localized: "Resistance stays nearly constant from start to finish (< 8% variation)."))
         case .complex:
-            parts.append("阻力忽轻忽重，在 \(c.peakRomPercent)% 的位置最吃力。可以换个角度再录一次确认。")
+            parts.append(String(localized: "Resistance fluctuates, peaking at \(c.peakRomPercent)% ROM. Try filming from another angle to confirm."))
         }
         if let cmp = comparison {
             let s = Int(cmp.lengthenedMatch.rounded())
-            parts.append(s >= 80 ? "拉长位和肌肉发力很匹配（\(s) 分）。" : s >= 60 ? "拉长位匹配度一般（\(s) 分）。" : "拉长位不太匹配（\(s) 分），肌肉最能出力的地方阻力不够。")
-            if let w = cmp.peakWarning { parts.append(w + "。") }
+            parts.append(s >= 80
+                ? String(localized: "Strong lengthened-position match (\(s) pts).")
+                : s >= 60
+                    ? String(localized: "Moderate lengthened-position match (\(s) pts).")
+                    : String(localized: "Weak lengthened-position match (\(s) pts) — resistance is too light where the muscle is strongest."))
+            if let w = cmp.peakWarning { parts.append(w + (AppLang.isChinese ? "。" : ".")) }
         }
         if let st = stability, st < 0.7 {
-            parts.append("这次追踪只有 \(Int(st * 100))% 的画面看得清，结果仅供参考。")
+            let pct = Int(st * 100)
+            parts.append(String(localized: "Only \(pct)% of frames were tracked clearly; use this result as a rough reference."))
         }
         return parts.joined(separator: " ")
     }
@@ -1247,11 +1262,16 @@ struct MachineProfileLibrary {
         profiles.first { $0.id == id }
     }
 
-    /// 识别模型的类别名或动作名 → 器械（id、中文名、别名都能对上）
+    /// 识别模型的类别名或动作名 → 器械（id、中文名、英文显示名、别名都能对上）
     func match(_ label: String) -> MachineProfile? {
         let l = label.trimmingCharacters(in: .whitespaces)
         guard !l.isEmpty else { return nil }
-        return profiles.first { $0.id == l || $0.name == l || $0.aliases.contains(l) }
-            ?? profiles.first { p in l.contains(p.name) || p.aliases.contains { !$0.isEmpty && l.contains($0) } }
+        let lower = l.lowercased()
+        return profiles.first { $0.id == l || $0.name == l || $0.aliases.contains(l) || $0.displayName.lowercased() == lower }
+            ?? profiles.first { p in
+                l.contains(p.name)
+                || lower.contains(p.displayName.lowercased())
+                || p.aliases.contains { !$0.isEmpty && l.contains($0) }
+            }
     }
 }

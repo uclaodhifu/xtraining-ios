@@ -8,20 +8,20 @@ enum CoachProvider: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var name: String {
         switch self {
-        case .gemini: return "Google Gemini（有免费额度）"
-        case .deepseek: return "DeepSeek（国内直连）"
-        case .siliconflow: return "硅基流动（国内高速）"
+        case .gemini: return String(localized: "Google Gemini (Free tier)")
+        case .deepseek: return String(localized: "DeepSeek")
+        case .siliconflow: return String(localized: "SiliconFlow (Fast)")
         case .openai: return "OpenAI"
-        case .custom: return "自定义（兼容 OpenAI 接口）"
+        case .custom: return String(localized: "Custom (OpenAI-compatible)")
         }
     }
     var short: String {
         switch self {
         case .gemini: return "Gemini"
         case .deepseek: return "DeepSeek"
-        case .siliconflow: return "硅基流动"
+        case .siliconflow: return String(localized: "SiliconFlow")
         case .openai: return "OpenAI"
-        case .custom: return "自定义"
+        case .custom: return String(localized: "Custom")
         }
     }
     var baseURL: String {
@@ -108,7 +108,7 @@ struct CoachConfig: Equatable {
 enum CoachMode: String, CaseIterable, Identifiable {
     case coach, plan
     var id: String { rawValue }
-    var name: String { self == .coach ? "动作问诊" : "训练计划" }
+    var name: String { self == .coach ? String(localized: "Form Check") : String(localized: "Program Review") }
     var prompt: String {
         switch self {
         case .coach: return "【模式：1v1 动作问诊】不要说客服套话。遇到常见伪科学或低效盲练，直接指出逻辑漏洞，再给物理直觉类比、运动科学机制与无痛落地方案（关节无痛永远排第一）。"
@@ -150,6 +150,9 @@ enum CoachClient {
         if !hits.isEmpty {
             parts.append("\n【按需检索到的循证核心卡、研究与权威指南】\n" + hits.enumerated().map { "[参考 \($0.offset + 1)] \($0.element.title)\(sourceSuffix(for: $0.element))：\n\($0.element.text)" }.joined(separator: "\n\n"))
         }
+        if !AppLang.isChinese {
+            parts.append("\nReply in English.")
+        }
         return parts.joined(separator: "\n")
     }
 
@@ -157,7 +160,7 @@ enum CoachClient {
     static func stream(config cfg: CoachConfig, system: String, messages: [(role: String, content: String)],
                        onDelta: @MainActor (String) -> Void) async throws -> String {
         guard cfg.ready, let url = URL(string: cfg.baseURL.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + "/chat/completions") else {
-            throw CoachError(message: "先点右上角钥匙，填你自己的 API Key（支持 Gemini / DeepSeek / 硅基流动 / OpenAI）。")
+            throw CoachError(message: String(localized: "Tap the key icon to add your own API Key (Gemini, DeepSeek, SiliconFlow, or OpenAI)."))
         }
         var req = URLRequest(url: url, timeoutInterval: 90)
         req.httpMethod = "POST"
@@ -169,7 +172,7 @@ enum CoachClient {
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (bytes, resp) = try await URLSession.shared.bytes(for: req)
-        guard let http = resp as? HTTPURLResponse else { throw CoachError(message: "没有收到服务商的回应") }
+        guard let http = resp as? HTTPURLResponse else { throw CoachError(message: String(localized: "No response received from provider.")) }
         if http.statusCode != 200 {
             var text = ""
             for try await line in bytes.lines { text += line; if text.count > 300 { break } }
@@ -190,17 +193,17 @@ enum CoachClient {
             full += tok
             await onDelta(full)
         }
-        if full.isEmpty { throw CoachError(message: "服务商没有返回内容，换个模型或稍后再试。") }
+        if full.isEmpty { throw CoachError(message: String(localized: "Provider returned no content. Try another model or retry later.")) }
         return full
     }
 
     private static func friendly(_ code: Int, _ text: String) -> String {
         switch code {
-        case 401, 403: return "API Key 不对或没有权限（\(code)）。点右上角钥匙检查一下。"
-        case 402: return "这个 Key 的余额不够了（402）。"
-        case 404: return "找不到这个模型或地址（404）。检查一下模型名和接口地址。"
-        case 429: return "请求太频繁或额度用完了（429），稍等一会儿再问。"
-        default: return "服务商返回 \(code)：" + String(text.prefix(160))
+        case 401, 403: return String(localized: "Invalid API Key or unauthorized (\(code)). Check your key in settings.")
+        case 402: return String(localized: "Insufficient API Key balance (402).")
+        case 404: return String(localized: "Model or endpoint not found (404). Check your model name and base URL.")
+        case 429: return String(localized: "Rate limit reached or quota exceeded (429). Try again shortly.")
+        default: return String(localized: "Provider error \(code): \(String(text.prefix(160)))")
         }
     }
 }

@@ -44,11 +44,11 @@ final class ResistanceFitEvaluatorTests: XCTestCase {
         XCTAssertEqual(fit.level, .good)
         XCTAssertGreaterThanOrEqual(fit.score, 75)
         XCTAssertEqual(fit.score, 95)
-        XCTAssertEqual(fit.headline, "合适")
-        XCTAssertEqual(fit.subline, "很搭")
+        XCTAssertEqual(fit.headline, String(localized: "Good fit"))
+        XCTAssertEqual(fit.subline, String(localized: "Great match"))
         XCTAssertEqual(fit.reasons.count, 3)
         XCTAssertTrue(fit.reasons.allSatisfy { $0.mark == .pass })
-        XCTAssertEqual(fit.tip, "保持现在的座椅和站位就好")
+        XCTAssertEqual(fit.tip, String(localized: "Keep your current seat and stance"))
     }
 
     func testOkFit() throws {
@@ -57,21 +57,21 @@ final class ResistanceFitEvaluatorTests: XCTestCase {
         let fit1 = try XCTUnwrap(ResistanceFitEvaluator.evaluate(r1, muscleTitle: "背阔肌 / 中背"))
         XCTAssertEqual(fit1.score, 63)
         XCTAssertEqual(fit1.level, .ok)
-        XCTAssertEqual(fit1.headline, "一般合适")
-        XCTAssertEqual(fit1.subline, "能练，但有两处可以调")
-        XCTAssertEqual(fit1.tip, "在顶端停 1 秒")
+        XCTAssertEqual(fit1.headline, String(localized: "Fair fit"))
+        XCTAssertEqual(fit1.subline, String(localized: "Workable, 2 areas to tweak"))
+        XCTAssertEqual(fit1.tip, String(localized: "Pause 1s at the top"))
     }
 
     func testSublineFailPlusWarnAndSingleIssue() throws {
         // 1 处 ✕（发力 50）+ 1 处 !（顶端发虚）+ 1 处 ✓（幅度 48°）→ ✕+! 共 2 处 → "能练，但有两处可以调"
         let rTwo = makeResult(lengthenedMatch: 50, peakWarning: "顶峰位发虚：顶端阻力较低", endPct: 35, rotationDeg: 48)
         let fitTwo = try XCTUnwrap(ResistanceFitEvaluator.evaluate(rTwo, muscleTitle: "背阔肌 / 中背"))
-        XCTAssertEqual(fitTwo.subline, "能练，但有两处可以调")
+        XCTAssertEqual(fitTwo.subline, String(localized: "Workable, 2 areas to tweak"))
 
-        // 只有 1 处 !（顶端发虚），其余 ✓ → "能练，但有一处可以调"
+        // 只有 1 处 !（顶端发虚），其余 ✓
         let rOne = makeResult(lengthenedMatch: 85, peakWarning: "顶峰位发虚：顶端阻力较低", endPct: 35, rotationDeg: 48)
         let fitOne = try XCTUnwrap(ResistanceFitEvaluator.evaluate(rOne, muscleTitle: "背阔肌 / 中背"))
-        XCTAssertEqual(fitOne.subline, "能练，但有一处可以调")
+        XCTAssertEqual(fitOne.subline, String(localized: "Workable, 1 area to tweak"))
     }
 
     func testGoodThreshold75Boundary() throws {
@@ -80,7 +80,7 @@ final class ResistanceFitEvaluatorTests: XCTestCase {
         let fit2 = try XCTUnwrap(ResistanceFitEvaluator.evaluate(r2, muscleTitle: "背阔肌 / 中背"))
         XCTAssertEqual(fit2.score, 77)
         XCTAssertEqual(fit2.level, .good)
-        XCTAssertEqual(fit2.headline, "合适")
+        XCTAssertEqual(fit2.headline, String(localized: "Good fit"))
     }
 
     func testPoorFitMultipleFailures() throws {
@@ -89,11 +89,11 @@ final class ResistanceFitEvaluatorTests: XCTestCase {
         let fit = try XCTUnwrap(ResistanceFitEvaluator.evaluate(r, muscleTitle: "胸大肌（推）"))
         XCTAssertEqual(fit.score, 40)
         XCTAssertEqual(fit.level, .poor)
-        XCTAssertEqual(fit.headline, "不太合适")
-        XCTAssertEqual(fit.subline, "两处对不上")
+        XCTAssertEqual(fit.headline, String(localized: "Poor fit"))
+        XCTAssertEqual(fit.subline, String(localized: "2 mismatches"))
         XCTAssertTrue(fit.reasons.allSatisfy { $0.mark == .fail })
-        XCTAssertTrue(fit.tip.hasPrefix("座椅调低一档"), fit.tip)
-        XCTAssertTrue(fit.tip.contains("胸口"), fit.tip)
+        XCTAssertTrue(fit.tip.hasPrefix("座椅调低一档") || fit.tip.hasPrefix("Lower the seat one notch"), fit.tip)
+        XCTAssertTrue(fit.tip.contains("胸口") || fit.tip.lowercased().contains("chest"), fit.tip)
     }
 
     func testSelectorizedCamUses7030WeightsAndSkipsRom() throws {
@@ -103,7 +103,7 @@ final class ResistanceFitEvaluatorTests: XCTestCase {
         XCTAssertEqual(fit.score, 74)
         XCTAssertEqual(fit.level, .ok)
         XCTAssertEqual(fit.reasons[2].mark, .pass)
-        XCTAssertEqual(fit.reasons[2].title, "按型号典型曲线")
+        XCTAssertEqual(fit.reasons[2].title, String(localized: "Typical model curve"))
     }
 
     func testReturnsNilWhenUnreadable() {

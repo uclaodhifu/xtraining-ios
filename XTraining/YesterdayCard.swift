@@ -23,22 +23,24 @@ struct YesterdayCard: View {
     }
     private var parts: String {
         let ps = Parts.all.filter { p in ws.contains { $0.parts.contains(p) } }
-        return ps.isEmpty ? (store.restDays.contains(day) ? "休息日" : "没练") : ps.joined(separator: "·")
+        return ps.isEmpty
+            ? (store.restDays.contains(day) ? String(localized: "Rest Day") : String(localized: "No Workout"))
+            : DataVocab.partsJoined(ps, separator: " · ")
     }
     private var hours: Double { segs.reduce(0) { $0 + max(0, $1.1 - $1.0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text("昨天").font(.headline)
+                Text("Yesterday").font(.headline)
                 Spacer()
-                Text(cnDate(day)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(.secondary)
+                Text(Day.fullDate(day)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(.secondary)
             }
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
-                    row(parts, "", small: parts.count > 3)
-                    row(String(format: "%.1f", hours), "小时")
-                    row("\(sets)", "组")
+                    row(parts, "", small: parts.count > 4)
+                    row(String(format: "%.1f", hours), String(localized: "hrs"))
+                    row("\(sets)", String(localized: "sets"))
                 }
                 Spacer(minLength: 12)
                 timeline.frame(maxWidth: 190)
@@ -76,14 +78,9 @@ struct YesterdayCard: View {
             }
             .font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
             if !segs.isEmpty && !fromHealth {
-                Text("时长按记录估算").font(.system(size: 9)).foregroundStyle(.secondary)
+                Text("Estimated from log times").font(.system(size: 9)).foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func cnDate(_ d: String) -> String {
-        let p = d.split(separator: "-").compactMap { Int($0) }
-        return p.count == 3 ? "\(p[0])年\(p[1])月\(p[2])日" : d
     }
 
     private func load() async {

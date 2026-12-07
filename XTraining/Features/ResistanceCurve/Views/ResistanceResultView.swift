@@ -91,8 +91,11 @@ struct ResistanceResultView: View {
                             Button {
                                 showScaleSheet = true
                             } label: {
-                                Label(r.scaleReadings == nil ? "用行李秤校准这台" : "修改行李秤校准读数", systemImage: "scalemass.fill")
+                                Label(r.scaleReadings == nil ? String(localized: "Calibrate with Luggage Scale") : String(localized: "Edit Scale Calibration"), systemImage: "scalemass.fill")
                                     .font(.subheadline.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .padding(.horizontal, 12)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 46)
                                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
@@ -122,8 +125,10 @@ struct ResistanceResultView: View {
             Button {
                 model.step = .entry
             } label: {
-                Text("重新录")
+                Text("Record Again")
                     .font(.caption.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(resistanceAccent))
@@ -147,14 +152,16 @@ struct ResistanceResultView: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.title3)
                     .foregroundStyle(.orange)
-                Text("这次没看清动作")
+                Text("Movement wasn't clear")
                     .font(.system(size: 23, weight: .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             HStack(spacing: 8) {
-                stat("开始角度", angleShort(r.startAngleDeg, modality: r.modality))
-                stat("结束角度", angleShort(r.endAngleDeg, modality: r.modality))
+                stat(String(localized: "Start Angle"), angleShort(r.startAngleDeg, modality: r.modality))
+                stat(String(localized: "End Angle"), angleShort(r.endAngleDeg, modality: r.modality))
                 if let rot = r.rotationDeg {
-                    stat("只看到转了", "\(Int(rot.rounded()))°")
+                    stat(String(localized: "Detected Rotation"), "\(Int(rot.rounded()))°")
                 }
             }
             warning(note)
@@ -163,8 +170,11 @@ struct ResistanceResultView: View {
                     Button {
                         model.step = .anchors
                     } label: {
-                        Text("重新点挂片")
+                        Text("Re-mark Plate")
                             .font(.subheadline.bold())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .padding(.horizontal, 8)
                             .frame(maxWidth: .infinity).frame(height: 46)
                             .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color(.tertiarySystemFill)))
                             .foregroundStyle(.primary)
@@ -174,8 +184,11 @@ struct ResistanceResultView: View {
                 Button {
                     model.step = .entry
                 } label: {
-                    Text("重新录")
+                    Text("Record Again")
                         .font(.subheadline.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity).frame(height: 46)
                         .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(resistanceAccent))
                         .foregroundStyle(.white)
@@ -200,7 +213,7 @@ struct ResistanceResultView: View {
                     Image(systemName: "figure.strengthtraining.traditional")
                         .font(.subheadline.bold())
                         .foregroundStyle(resistanceAccent)
-                    Text("选一下主要练哪块肌肉，才能判断你和这台机器合不合适")
+                    Text("Select a target muscle to see how well this machine fits you")
                         .font(.subheadline)
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
@@ -225,8 +238,15 @@ struct ResistanceResultView: View {
         let endPct = r.endResistancePct ?? r.points.last?.resistancePct ?? 0
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text(r.curvePattern.title).font(.system(size: 26, weight: .heavy))
-                Text(badge(r.curvePattern)).font(.caption.weight(.heavy)).foregroundStyle(resistanceAccent)
+                Text(r.curvePattern.title)
+                    .font(.system(size: 26, weight: .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(badge(r.curvePattern))
+                    .font(.caption.weight(.heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .foregroundStyle(resistanceAccent)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(resistanceAccent.opacity(0.14)))
             }
@@ -235,17 +255,17 @@ struct ResistanceResultView: View {
 
             // 第一排：开始阻力 → 结束阻力
             HStack(spacing: 8) {
-                endpointTile(title: "开始阻力", value: "\(Int(startPct.rounded()))%",
+                endpointTile(title: String(localized: "Start Resistance"), value: "\(Int(startPct.rounded()))%",
                              sub: r.modality == .plateLinkage
-                                ? "手走一格片升 \(Int(startPct.rounded()))"
+                                ? String(localized: "Lift \(Int(startPct.rounded())) per step")
                                 : angleCaption(r.startAngleDeg, modality: r.modality),
                              accent: false)
                 Image(systemName: "arrow.right")
                     .font(.subheadline.bold())
                     .foregroundStyle(.secondary)
-                endpointTile(title: "结束阻力", value: "\(Int(endPct.rounded()))%",
+                endpointTile(title: String(localized: "End Resistance"), value: "\(Int(endPct.rounded()))%",
                              sub: r.modality == .plateLinkage
-                                ? "手走一格片升 \(Int(endPct.rounded()))"
+                                ? String(localized: "Lift \(Int(endPct.rounded())) per step")
                                 : angleCaption(r.endAngleDeg, modality: r.modality),
                              accent: true)
             }
@@ -253,25 +273,25 @@ struct ResistanceResultView: View {
             // 第二排：转了多少 / 做了 / 最吃力
             HStack(spacing: 8) {
                 if let rot = r.rotationDeg {
-                    stat("转了多少", "\(Int(rot.rounded()))°")
+                    stat(String(localized: "Rotation"), "\(Int(rot.rounded()))°")
                 } else {
-                    stat("方式", r.modality.title)
+                    stat(String(localized: "Mode"), r.modality.title)
                 }
                 if let n = r.reps {
-                    stat("做了", "\(n) 次")
+                    stat(String(localized: "Reps"), String(localized: "\(n) reps"))
                 } else {
-                    stat("最重到最轻", "-\(Int(r.dropoffPercent.rounded()))%")
+                    stat(String(localized: "Drop-off"), "-\(Int(r.dropoffPercent.rounded()))%")
                 }
-                stat("最吃力", peakLabel(r.peakRomPercent))
+                stat(String(localized: "Peak Load"), peakLabel(r.peakRomPercent))
             }
 
             if r.modality == .plateLinkage {
                 if let k = r.kinematics, k != .singlePivot {
-                    Text("这台是\(k.title)，按挂片升多少 ÷ 手走多远算")
+                    Text("This is a \(k.title) machine — calculated by plate lift ÷ hand travel")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("这台是多连杆，没有固定转轴，所以按手和挂片的移动来算，不看力臂")
+                    Text("This is a multi-link machine with no fixed pivot, so it's calculated from hand and plate motion rather than a single moment arm.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -288,19 +308,23 @@ struct ResistanceResultView: View {
     private func deltaSubtitle(start: Double, end: Double, fallback: String) -> String {
         let s = Int(start.rounded()), e = Int(end.rounded())
         let diff = e - s
-        if abs(diff) <= 3 { return "开始和结束差不多重" }
-        return diff > 0 ? "结束时比开始重了 \(diff)%" : "结束时比开始轻了 \(-diff)%"
+        if abs(diff) <= 3 { return String(localized: "Nearly the same at start and end") }
+        return diff > 0
+            ? String(localized: "\(diff)% heavier at the end than the start")
+            : String(localized: "\(-diff)% lighter at the end than the start")
     }
 
     private func endpointTile(title: String, value: String, sub: String, accent: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             Text(value)
                 .font(.system(size: 28, weight: .heavy, design: .rounded))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .foregroundStyle(accent ? resistanceAccent : .primary)
             if !sub.isEmpty {
-                Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -309,41 +333,40 @@ struct ResistanceResultView: View {
     }
 
     private func angleCaption(_ deg: Double?, modality: EquipmentModality) -> String {
-        guard let d = deg else { return modality == .selectorizedCam ? "型号典型值" : "" }
-        if modality == .cablePulley { return "绳臂夹角 \(Int(d.rounded()))°" }
+        guard let d = deg else { return modality == .selectorizedCam ? String(localized: "Typical model") : "" }
+        if modality == .cablePulley { return String(localized: "Cable angle \(Int(d.rounded()))°") }
         let v = Int(abs(d).rounded())
-        let prefix = modality == .plateLoadedLever ? "杠杆" : "手臂"
-        if v <= 3 { return "\(prefix)水平" }
-        return d < 0 ? "往下斜 \(v)°" : "往上斜 \(v)°"
+        if v <= 3 { return modality == .plateLoadedLever ? String(localized: "Lever level") : String(localized: "Arm level") }
+        return d < 0 ? String(localized: "Down \(v)°") : String(localized: "Up \(v)°")
     }
 
     private func angleShort(_ deg: Double?, modality: EquipmentModality) -> String {
         guard let d = deg else { return "—" }
         if modality == .cablePulley { return "\(Int(d.rounded()))°" }
         let v = Int(abs(d).rounded())
-        if v <= 3 { return "水平" }
-        return d < 0 ? "下 \(v)°" : "上 \(v)°"
+        if v <= 3 { return String(localized: "Level") }
+        return d < 0 ? String(localized: "Down \(v)°") : String(localized: "Up \(v)°")
     }
 
     private func peakLabel(_ rom: Int) -> String {
-        if rom <= 30 { return "开始" }
-        if rom >= 70 { return "结束" }
-        return "中段"
+        if rom <= 30 { return String(localized: "Start") }
+        if rom >= 70 { return String(localized: "End") }
+        return String(localized: "Mid")
     }
 
     private func badge(_ p: CurvePattern) -> String {
         switch p {
-        case .descending: return "开始最重"
-        case .ascending: return "结束最重"
-        case .bellShaped: return "中段最重"
-        case .flat: return "全程均匀"
-        case .complex: return "有起伏"
+        case .descending: return String(localized: "Start-heavy")
+        case .ascending: return String(localized: "End-heavy")
+        case .bellShaped: return String(localized: "Mid-heavy")
+        case .flat: return String(localized: "Even")
+        case .complex: return String(localized: "Variable")
         }
     }
 
     private func stat(_ k: String, _ v: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(k).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(k).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             Text(v).font(.system(size: 19, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -355,13 +378,13 @@ struct ResistanceResultView: View {
 
     private func advice(_ r: ResistanceAnalysisResult) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("怎么练更好").font(.headline)
+            Text("Training Tips").font(.headline)
             if let m = r.lengthenedMatch {
                 let c: Color = m >= 80 ? Color(hex: 0x2f9e44) : m >= 60 ? Color(hex: 0xf59f00) : Color(hex: 0xe03131)
                 HStack {
-                    Text("拉长位匹配度").font(.subheadline)
+                    Text("Lengthened Match").font(.subheadline)
                     Spacer()
-                    Text("\(Int(m.rounded())) 分").font(.subheadline.bold()).foregroundStyle(c)
+                    Text("\(Int(m.rounded())) pts").font(.subheadline.bold()).foregroundStyle(c)
                 }
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
@@ -376,7 +399,7 @@ struct ResistanceResultView: View {
             Text(r.coachingSummary).font(.subheadline).foregroundStyle(.primary.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
             if let s = r.trackingStability {
-                Text("追踪稳定率 \(Int((s * 100).rounded()))%").font(.caption).foregroundStyle(.tertiary)
+                Text("Tracking stability \(Int((s * 100).rounded()))%").font(.caption).foregroundStyle(.tertiary)
             }
         }
         .padding(16).background(card)
@@ -393,14 +416,15 @@ struct ResistanceResultView: View {
 
     private var saveSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("存下这台器械").font(.headline)
-            TextField("动作名，比如 坐姿推胸", text: $model.name)
+            Text("Save This Machine").font(.headline)
+            TextField("Exercise name, e.g. Chest Press", text: $model.name)
                 .textFieldStyle(.roundedBorder)
             if !names.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(names.prefix(12), id: \.self) { n in
-                            Button(n) { model.name = n }
+                            let disp = DataVocab.exercise(n)
+                            Button(disp) { model.selectName(display: disp, original: n) }
                                 .font(.footnote).padding(.horizontal, 10).padding(.vertical, 6)
                                 .background(Capsule().fill(Color(.tertiarySystemFill)))
                                 .buttonStyle(.plain)
@@ -408,15 +432,17 @@ struct ResistanceResultView: View {
                     }
                 }
             }
-            TextField("座椅档位（可不填）", text: $model.seat).textFieldStyle(.roundedBorder)
+            TextField("Seat setting (optional)", text: $model.seat).textFieldStyle(.roundedBorder)
             Button { model.save() } label: {
-                Text(model.saved ? "已存好 ✓" : "存下来").font(.headline).frame(maxWidth: .infinity).frame(height: 50)
+                Text(model.saved ? String(localized: "Saved ✓") : String(localized: "Save")).font(.headline)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity).frame(height: 50)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(model.saved ? Color(hex: 0x2f9e44) : Color.primary))
                     .foregroundStyle(Color(.systemBackground))
             }
             .buttonStyle(.plain)
             .disabled(model.name.trimmingCharacters(in: .whitespaces).isEmpty)
-            Text("存下后，进步页里这个动作就按你录的曲线算拉长位 / 中段 / 缩短位").font(.caption).foregroundStyle(.tertiary)
+            Text("Once saved, the Progress tab will use this curve for lengthened / mid / shortened analysis.").font(.caption).foregroundStyle(.tertiary)
         }
         .padding(16).background(card)
     }
@@ -428,26 +454,27 @@ struct ResistanceCurveChart: View {
     var muscleTitle: String?
     @State private var selected: Double?
 
-    private let machineSeries = "器械阻力"
-    private let muscleSeries = "肌肉发力"
+    private var machineSeries: String { String(localized: "Machine Resistance") }
+    private var muscleSeries: String { String(localized: "Muscle Strength") }
+    private var measuredSeries: String { String(localized: "Measured") }
 
     var body: some View {
         let pts = result.points
         let hasMuscle = pts.contains { $0.muscleForcePct != nil }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("阻力曲线").font(.headline)
+                Text("Resistance Profile").font(.headline)
                 Spacer()
-                Text("拖动看每个位置").font(.caption).foregroundStyle(.secondary)
+                Text("Drag to inspect").font(.caption).foregroundStyle(.secondary)
             }
             Chart {
                 ForEach(pts) { p in
-                    AreaMark(x: .value("动作进度", p.romPercent), y: .value("阻力", p.resistancePct))
+                    AreaMark(x: .value("ROM", p.romPercent), y: .value("Resistance", p.resistancePct))
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(LinearGradient(colors: [resistanceAccent.opacity(0.28), resistanceAccent.opacity(0)],
                                                         startPoint: .top, endPoint: .bottom))
-                    LineMark(x: .value("动作进度", p.romPercent), y: .value("阻力", p.resistancePct),
-                             series: .value("曲线", machineSeries))
+                    LineMark(x: .value("ROM", p.romPercent), y: .value("Resistance", p.resistancePct),
+                             series: .value("Curve", machineSeries))
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(resistanceAccent)
                         .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round))
@@ -455,8 +482,8 @@ struct ResistanceCurveChart: View {
                 if hasMuscle {
                     ForEach(pts) { p in
                         if let m = p.muscleForcePct {
-                            LineMark(x: .value("动作进度", p.romPercent), y: .value("阻力", m),
-                                     series: .value("曲线", muscleSeries))
+                            LineMark(x: .value("ROM", p.romPercent), y: .value("Resistance", m),
+                                     series: .value("Curve", muscleSeries))
                                 .interpolationMethod(.catmullRom)
                                 .foregroundStyle(Color(.systemGray))
                                 .lineStyle(StrokeStyle(lineWidth: 2.2, dash: [6, 5]))
@@ -467,27 +494,27 @@ struct ResistanceCurveChart: View {
                     let maxKg = max(readings.map(\.loadKg).max() ?? 1, 1e-6)
                     ForEach(readings) { sr in
                         let y = sr.loadKg / maxKg * 100
-                        LineMark(x: .value("动作进度", sr.romPercent), y: .value("阻力", y),
-                                 series: .value("曲线", "实测曲线"))
+                        LineMark(x: .value("ROM", sr.romPercent), y: .value("Resistance", y),
+                                 series: .value("Curve", measuredSeries))
                             .foregroundStyle(Color(hex: 0x2f9e44))
                             .lineStyle(StrokeStyle(lineWidth: 2.2))
-                        PointMark(x: .value("动作进度", sr.romPercent), y: .value("阻力", y))
+                        PointMark(x: .value("ROM", sr.romPercent), y: .value("Resistance", y))
                             .foregroundStyle(Color(hex: 0x2f9e44))
                             .symbolSize(48)
                     }
                 }
                 if let s = selected, let p = point(at: s) {
-                    RuleMark(x: .value("动作进度", p.romPercent))
+                    RuleMark(x: .value("ROM", p.romPercent))
                         .foregroundStyle(Color(.systemGray3))
                         .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                             Text(tooltip(p)).font(.caption.bold()).foregroundStyle(.white)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(white: 0.12)))
                         }
-                    PointMark(x: .value("动作进度", p.romPercent), y: .value("阻力", p.resistancePct))
+                    PointMark(x: .value("ROM", p.romPercent), y: .value("Resistance", p.resistancePct))
                         .foregroundStyle(resistanceAccent).symbolSize(70)
                     if let m = p.muscleForcePct {
-                        PointMark(x: .value("动作进度", p.romPercent), y: .value("阻力", m))
+                        PointMark(x: .value("ROM", p.romPercent), y: .value("Resistance", m))
                             .foregroundStyle(Color(.systemGray)).symbolSize(45)
                     }
                 }
@@ -500,7 +527,7 @@ struct ResistanceCurveChart: View {
                     AxisGridLine()
                     AxisValueLabel {
                         if let x = v.as(Double.self) {
-                            Text(x == 0 ? "0% 拉长位" : x == 100 ? "100% 缩短位" : "50%").font(.caption2)
+                            Text(x == 0 ? String(localized: "0% Stretched") : x == 100 ? String(localized: "100% Shortened") : "50%").font(.caption2)
                         }
                     }
                 }
@@ -526,7 +553,13 @@ struct ResistanceCurveChart: View {
             .padding(.top, 18)
             HStack(spacing: 14) {
                 legend(color: resistanceAccent, dashed: false, text: machineSeries)
-                if hasMuscle { legend(color: Color(.systemGray), dashed: true, text: (muscleTitle ?? "肌肉") + "发力能力") }
+                if hasMuscle {
+                    legend(
+                        color: Color(.systemGray),
+                        dashed: true,
+                        text: muscleTitle.map { String(localized: "\($0) strength") } ?? String(localized: "Muscle strength")
+                    )
+                }
             }
         }
     }
@@ -536,9 +569,10 @@ struct ResistanceCurveChart: View {
     }
 
     private func tooltip(_ p: ResistancePoint) -> String {
-        var s = "\(Int(p.romPercent))% · 阻力 \(Int(p.resistancePct.rounded()))"
-        if let m = p.muscleForcePct { s += " · 肌肉 \(Int(m.rounded()))" }
-        return s
+        if let m = p.muscleForcePct {
+            return String(localized: "\(Int(p.romPercent))% · Load \(Int(p.resistancePct.rounded())) · Muscle \(Int(m.rounded()))")
+        }
+        return String(localized: "\(Int(p.romPercent))% · Load \(Int(p.resistancePct.rounded()))")
     }
 
     private func legend(color: Color, dashed: Bool, text: String) -> some View {
@@ -546,7 +580,7 @@ struct ResistanceCurveChart: View {
             Path { p in p.move(to: CGPoint(x: 0, y: 2)); p.addLine(to: CGPoint(x: 18, y: 2)) }
                 .stroke(color, style: StrokeStyle(lineWidth: dashed ? 2 : 3, dash: dashed ? [4, 3] : []))
                 .frame(width: 18, height: 4)
-            Text(text).font(.caption).foregroundStyle(.secondary)
+            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
         }
     }
 }
@@ -590,9 +624,12 @@ struct ResistanceFitCard: View {
         }
     }
 
-    private var machineTitle: String {
+    private var cardHeading: String {
         let trimmed = machineName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "这台机器" : "这台\(trimmed)"
+        if trimmed.isEmpty {
+            return String(localized: "You & This Machine")
+        }
+        return String(localized: "You & \(DataVocab.exercise(trimmed))")
     }
 
     var body: some View {
@@ -624,12 +661,16 @@ struct ResistanceFitCard: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text("你和\(machineTitle)")
+                        Text(cardHeading)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        let personal = fit.basisLabel == "按你的身材"
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        let personal = fit.isPersonal || fit.basisLabel == "按你的身材"
                         Text(fit.basisLabel)
                             .font(.caption2.weight(.bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                             .foregroundStyle(personal ? Color(hex: 0x2f9e44) : .secondary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -638,6 +679,8 @@ struct ResistanceFitCard: View {
                     Text(fit.headline)
                         .font(.system(size: 24, weight: .heavy))
                         .foregroundStyle(levelColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                     Text(fit.subline)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -657,7 +700,7 @@ struct ResistanceFitCard: View {
                         }
                         .frame(width: 24, height: 24)
 
-                        (Text(reason.title).bold() + Text("：") + Text(reason.detail))
+                        (Text(reason.title).bold() + Text(AppLang.isChinese ? "：" : ": ") + Text(reason.detail))
                             .font(.subheadline)
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -665,7 +708,7 @@ struct ResistanceFitCard: View {
                 }
             }
 
-            (Text("怎么调：").bold() + Text(fit.tip))
+            (Text("How to adjust: ").bold() + Text(fit.tip))
                 .font(.footnote)
                 .foregroundStyle(tipTextColor)
                 .fixedSize(horizontal: false, vertical: true)
@@ -700,33 +743,44 @@ struct EndFrameConfirmCard: View {
     private var isLever: Bool { result.modality == .plateLoadedLever }
 
     private var subtitle: String {
-        let part = isLever ? "杠杆" : "手臂"
         let rot = Int((result.rotationDeg ?? 0).rounded())
         let anglePhrase: String = {
             guard let d = result.endAngleDeg else { return "" }
             if result.modality == .cablePulley {
-                return "绳臂夹角 \(Int(d.rounded()))°"
+                return String(localized: "cable angle \(Int(d.rounded()))°")
             }
             let v = Int(abs(d).rounded())
-            if v <= 3 { return "\(part)接近水平" }
-            return d < 0 ? "\(part)往下斜 \(v)°" : "\(part)往上斜 \(v)°"
+            if v <= 3 {
+                return isLever ? String(localized: "lever nearly horizontal") : String(localized: "arm nearly horizontal")
+            }
+            if d < 0 {
+                return isLever ? String(localized: "lever angled down \(v)°") : String(localized: "arm angled down \(v)°")
+            }
+            return isLever ? String(localized: "lever angled up \(v)°") : String(localized: "arm angled up \(v)°")
         }()
-        let lead = isManual ? "你选定的动作最远那一刻" : "这是手机认出的动作最远那一刻"
         if anglePhrase.isEmpty {
-            return "\(lead)：一共转了 \(rot)°"
+            return isManual
+                ? String(localized: "Your chosen farthest point: rotated \(rot)° total")
+                : String(localized: "Auto-detected farthest point: rotated \(rot)° total")
         }
-        return "\(lead)：\(anglePhrase)，一共转了 \(rot)°"
+        return isManual
+            ? String(localized: "Your chosen farthest point: \(anglePhrase), rotated \(rot)° total")
+            : String(localized: "Auto-detected farthest point: \(anglePhrase), rotated \(rot)° total")
     }
 
     var body: some View {
         let img = endImage ?? fallbackImage
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 8) {
-                Text("结束位置对吗？")
+                Text("Is the end position right?")
                     .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Spacer()
-                Text(isManual ? "你改过的" : "自动找的")
+                Text(isManual ? String(localized: "Edited") : String(localized: "Auto"))
                     .font(.caption.weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(isManual ? Color(hex: 0x2f9e44) : resistanceAccent)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -771,8 +825,11 @@ struct EndFrameConfirmCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Button(action: onEdit) {
-                Text("不对，我来改")
+                Text("No, Let Me Edit")
                     .font(.subheadline.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
                     .background(
@@ -783,7 +840,7 @@ struct EndFrameConfirmCard: View {
             }
             .buttonStyle(.plain)
 
-            Text(isLever ? "只要结束点在挂片上、杠杆转到最远，就不用改" : "只要结束点在手上、手臂转到最远，就不用改")
+            Text(isLever ? String(localized: "No need to edit if the dot is on the plate at the farthest point") : String(localized: "No need to edit if the dot is on your hand at the farthest point"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -817,7 +874,7 @@ struct EndFrameConfirmCard: View {
                         .stroke(.white.opacity(0.65), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
                         .frame(width: 22, height: 22)
                         .position(s)
-                    badge("开始", .white.opacity(0.9))
+                    badge(String(localized: "Start"), .white.opacity(0.9))
                         .position(x: s.x, y: min(size.height - 12, s.y + 18))
                 }
                 if let e = endV {
@@ -828,7 +885,7 @@ struct EndFrameConfirmCard: View {
                         .overlay(Circle().stroke(.white, lineWidth: 2))
                         .frame(width: 14, height: 14)
                         .position(e)
-                    badge("结束", resistanceAccent)
+                    badge(String(localized: "End"), resistanceAccent)
                         .position(x: e.x, y: max(12, e.y - 18))
                 }
                 Circle()
@@ -846,7 +903,7 @@ struct EndFrameConfirmCard: View {
                 if let sj = startJ, let sh = startH {
                     line(sj, sh)
                         .stroke(.white.opacity(0.42), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [6, 5]))
-                    badge("开始", .white.opacity(0.85))
+                    badge(String(localized: "Start"), .white.opacity(0.85))
                         .position(x: sh.x, y: min(size.height - 12, sh.y + 16))
                 }
                 if let ej = endJ, let eh = endH {
@@ -862,7 +919,7 @@ struct EndFrameConfirmCard: View {
                         .overlay(Circle().stroke(.white, lineWidth: 2))
                         .frame(width: 13, height: 13)
                         .position(eh)
-                    badge("结束", resistanceAccent)
+                    badge(String(localized: "End"), resistanceAccent)
                         .position(x: eh.x, y: max(12, eh.y - 16))
                 }
             }
@@ -900,11 +957,14 @@ struct LinkageStepOverlayCard: View {
 
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("手每走一步，片升多少").font(.headline)
+                Text("Plate Lift per Step").font(.headline)
+                    .lineLimit(1).minimumScaleFactor(0.75)
                 Spacer()
                 if let k = result.kinematics {
                     Text(k.title)
                         .font(.caption.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .foregroundStyle(resistanceAccent)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -957,7 +1017,7 @@ struct LinkageStepOverlayCard: View {
                                     .fill(handBlue)
                                     .overlay(Circle().stroke(.white, lineWidth: 2))
                                     .frame(width: 14, height: 14)
-                                Text("这里可能是转轴")
+                                Text("Possible pivot")
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 6)
@@ -981,7 +1041,7 @@ struct LinkageStepOverlayCard: View {
                             )
                         }
 
-                        Text("开始 → 结束")
+                        Text("Start → End")
                             .font(.caption2.bold())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
@@ -998,8 +1058,10 @@ struct LinkageStepOverlayCard: View {
 
                 // 右侧：4 根橙色竖条，格间留 4pt 空隙，越长越重
                 VStack(alignment: .center, spacing: 6) {
-                    Text("片升多少")
+                    Text("Plate Lift")
                         .font(.caption2.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .foregroundStyle(.secondary)
                     HStack(alignment: .bottom, spacing: 4) {
                         ForEach(Array(rises.prefix(4).enumerated()), id: \.offset) { idx, val in
@@ -1016,8 +1078,10 @@ struct LinkageStepOverlayCard: View {
                         }
                     }
                     .frame(height: 144, alignment: .bottom)
-                    Text("越长越重")
+                    Text("Taller = heavier")
                         .font(.caption2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .foregroundStyle(.tertiary)
                 }
                 .padding(.horizontal, 10)

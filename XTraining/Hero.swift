@@ -10,12 +10,17 @@ struct HeroItem: Codable, Identifiable, Hashable {
     var img: Data? = nil
     var on = true
 
-    static let defaults: [HeroItem] = [
+    static var defaults: [HeroItem] { [
         HeroItem(kind: "plan"), HeroItem(kind: "pr"), HeroItem(kind: "race"),
-        HeroItem(kind: "custom", title: "练就完事了", sub: "点右上角铅笔，换成你自己的照片和口号"),
-    ]
+        HeroItem(kind: "custom", title: String(localized: "Just Train"), sub: String(localized: "Tap the pencil icon to add your own photo and motto")),
+    ] }
     var kindName: String {
-        switch kind { case "plan": return "今天练什么"; case "pr": return "个人纪录"; case "race": return "下一场比赛"; default: return title.isEmpty ? "我的卡片" : title }
+        switch kind {
+        case "plan": return String(localized: "Today's Plan")
+        case "pr": return String(localized: "Personal Record")
+        case "race": return String(localized: "Next Competition")
+        default: return title.isEmpty ? String(localized: "My Card") : title
+        }
     }
 }
 
@@ -80,21 +85,22 @@ struct HeroCarousel: View {
     @ViewBuilder private func card(_ h: HeroItem) -> some View {
         switch h.kind {
         case "plan":
-            shell(h, tint: partColor, tag: "今日训练", title: planTitle, sub: planSub, button: "开始训练", action: onStart)
+            shell(h, tint: partColor, tag: AppLang.isChinese ? "今日训练" : "Today", title: planTitle, sub: planSub, button: String(localized: "Start Workout"), action: onStart)
         case "pr":
             let pr = latestPR()
-            shell(h, tint: Color(hex: 0xb8860b), tag: "个人纪录",
-                  title: pr.map { "\($0.0) \(fmtNum($0.1))\(WU.s)" } ?? "还没有纪录",
-                  sub: pr.map { $0.2.isEmpty ? "目前最重的一次" : "\(slashDate($0.2)) 破纪录，继续冲" } ?? "练几次，这里会显示你最新的突破",
+            shell(h, tint: Color(hex: 0xb8860b), tag: String(localized: "Personal Record"),
+                  title: pr.map { "\(DataVocab.exercise($0.0)) \(WU.displayText($0.1))\(WU.s)" } ?? String(localized: "No PRs Yet"),
+                  sub: pr.map { $0.2.isEmpty ? String(localized: "Heaviest lift so far") : String(localized: "New PR on \(Day.shortDate($0.2)) — keep pushing") } ?? String(localized: "Log a few workouts to see your latest PRs"),
                   button: nil, action: {})
         case "race":
             let r = nextRace()
-            shell(h, tint: r.map { $0.poster.1 } ?? Color(hex: 0x3b5bdb), tag: "下一场比赛",
-                  title: r?.name ?? "暂无比赛",
+            shell(h, tint: r.map { $0.poster.1 } ?? Color(hex: 0x3b5bdb), tag: String(localized: "Next Competition"),
+                  title: r.map { AppLang.isChinese ? $0.name : ($0.en ?? $0.name) } ?? String(localized: "No Upcoming Events"),
                   sub: r.map { e in
                       let n = e.date.map { Day.between(Day.today, $0) } ?? 0
-                      return (n <= 0 ? "今天开赛" : "还有 \(n) 天") + " · " + e.timeText
-                  } ?? "去“追赛”里追几场比赛",
+                      let countdown = n <= 0 ? String(localized: "Starts today") : String(localized: "In \(n) days")
+                      return "\(countdown) · \(e.timeText)"
+                  } ?? String(localized: "Follow competitions in the Races tab"),
                   button: nil, action: {})
         default:
             shell(h, tint: Brand.pink, tag: nil, title: h.title, sub: h.sub, button: nil, action: {})
@@ -174,7 +180,7 @@ struct HeroEditor: View {
                             thumb(h)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(h.kindName).font(.subheadline.bold())
-                                Text(h.kind == "custom" ? (h.sub.isEmpty ? "自己的卡片" : h.sub) : "自动显示").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(h.kind == "custom" ? (h.sub.isEmpty ? String(localized: "Custom card") : h.sub) : String(localized: "Auto-updated")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
                             Toggle("", isOn: $h.on).labelsHidden()
@@ -185,18 +191,18 @@ struct HeroEditor: View {
                     .onMove { store.hero.move(fromOffsets: $0, toOffset: $1) }
                     .onDelete { idx in store.hero.remove(atOffsets: idx) }
                 } footer: {
-                    Text("点一张卡片可以换背景照片、改标题。按住右边拖动可以排序，左滑删除。")
+                    Text("Tap a card to change its photo or text. Drag handles to reorder, swipe left to delete.")
                 }
                 Section {
-                    Button { let h = HeroItem(kind: "custom", title: "新卡片"); store.hero.append(h); editingID = h.id } label: {
-                        Label("加一张自己的卡片", systemImage: "plus.circle.fill")
+                    Button { let h = HeroItem(kind: "custom", title: String(localized: "New Card")); store.hero.append(h); editingID = h.id } label: {
+                        Label("Add Custom Card", systemImage: "plus.circle.fill")
                     }
-                    Button("恢复默认", role: .destructive) { store.hero = HeroItem.defaults }
+                    Button("Reset to Default", role: .destructive) { store.hero = HeroItem.defaults }
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("首页大卡片").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.bold() } }
+            .navigationTitle("Home Cards").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.bold() } }
             .sheet(item: Binding(get: { editingID.map(StrID.init) }, set: { editingID = $0?.id })) { s in
                 if let i = store.hero.firstIndex(where: { $0.id == s.id }) { HeroCardEditor(item: $store.hero[i]) }
             }
@@ -220,19 +226,19 @@ struct HeroCardEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("背景照片") {
+                Section("Background Photo") {
                     PhotosPicker(selection: $pick, matching: .images) {
-                        Label(item.img == nil ? "选一张照片" : "换一张照片", systemImage: "photo")
+                        Label(item.img == nil ? String(localized: "Choose Photo") : String(localized: "Change Photo"), systemImage: "photo")
                     }
-                    if item.img != nil { Button("去掉照片", role: .destructive) { item.img = nil } }
+                    if item.img != nil { Button("Remove Photo", role: .destructive) { item.img = nil } }
                 }
                 Section {
-                    TextField(item.kind == "custom" ? "标题" : "标题（不填就自动显示）", text: $item.title)
-                    TextField(item.kind == "custom" ? "一句话" : "小字（不填就自动显示）", text: $item.sub)
-                } header: { Text("文字") }
+                    TextField(item.kind == "custom" ? String(localized: "Title") : String(localized: "Title (leave blank for auto)"), text: $item.title)
+                    TextField(item.kind == "custom" ? String(localized: "Subtitle") : String(localized: "Subtitle (leave blank for auto)"), text: $item.sub)
+                } header: { Text("Text") }
             }
             .navigationTitle(item.kindName).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.bold() } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.bold() } }
             .onChange(of: pick) { _, p in
                 Task {
                     if let d = try? await p?.loadTransferable(type: Data.self), let ui = UIImage(data: d) { item.img = heroJPEG(ui) }

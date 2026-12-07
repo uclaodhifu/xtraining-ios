@@ -92,10 +92,13 @@ enum HRLog {
 @MainActor
 final class HeartLive: ObservableObject {
     static let shared = HeartLive()
+    private enum SourceKind { case none, ble, session, health }
+    private var sourceKind: SourceKind = .none
+
     @Published private(set) var bpm: Int?
     @Published private(set) var lastAt: Date?
     @Published private(set) var source = ""
-    @Published var bleStatus = "未连接"
+    @Published var bleStatus = String(localized: "Disconnected")
     @Published var bleName: String?
     @Published private(set) var sessionOn = false
     @Published private(set) var running = false
@@ -105,7 +108,7 @@ final class HeartLive: ObservableObject {
     @AppStorage("xt.hrAlert") var alertOn = true
     @AppStorage("xt.hrBLE") var bleOn = false
     @AppStorage("xt.hrSession2") var sessionWanted = true   // 默认打开：戴着 AirPods Pro 3 / 手表就直接有心率
-    @Published var sessionStatus = "未开始"
+    @Published var sessionStatus = String(localized: "Not Started")
 
     private let ble = HRBLE()
     private var session: AnyObject?                     // iOS 26 的 HRSession
@@ -122,13 +125,17 @@ final class HeartLive: ObservableObject {
     }
 
     init() {
-        ble.onBPM = { v in MainActor.assumeIsolated { HeartLive.shared.receive(v, from: "手环") } }
+        ble.onBPM = { v in MainActor.assumeIsolated { HeartLive.shared.receive(v, from: String(localized: "Band"), kind: .ble) } }
         ble.onStatus = { s, name in MainActor.assumeIsolated { HeartLive.shared.bleStatus = s; if let name { HeartLive.shared.bleName = name } } }
     }
 
     func receive(_ v: Int, from src: String) {
+        receive(v, from: src, kind: .none)
+    }
+
+    private func receive(_ v: Int, from src: String, kind: SourceKind) {
         guard v > 30, v < 230 else { return }
-        bpm = v; lastAt = Date(); source = src
+        bpm = v; lastAt = Date(); source = src; sourceKind = kind
         HRLog.add(v)
     }
 
@@ -167,38 +174,38 @@ final class HeartLive: ObservableObject {
         if on {
             ble.start(); running = true
             if !inEntry { stopLater() }      // 在「我」页先连上看看，过一会儿自动断开
-        } else { ble.stop(); bleStatus = "未连接" }
+        } else { ble.stop(); bleStatus = String(localized: "Disconnected") }
     }
     func forgetBLE() { ble.forget(); bleName = nil; if bleOn { ble.start() } }
 
     func setSession(_ on: Bool) {
         sessionWanted = on
         // 只在记录页里才真的开始训练；在「我」页打开只是记住，下次进记录页自动开始
-        if on { Task { _ = await Health.shared.ensureHeart(); if inEntry { startSession(); running = true } else { sessionStatus = "进记录页时自动开始" } } } else { stopSession(); sessionStatus = "已关闭" }
+        if on { Task { _ = await Health.shared.ensureHeart(); if inEntry { startSession(); running = true } else { sessionStatus = String(localized: "Auto-starts when logging") } } } else { stopSession(); sessionStatus = String(localized: "Off") }
     }
 
     private func startSession() {
         guard session == nil else { return }
         if #available(iOS 26.0, *) {
             let s = HRSession(store: Health.shared.hk)
-            s.onBPM = { v in MainActor.assumeIsolated { HeartLive.shared.receive(v, from: "耳机/手表"); HeartLive.shared.sessionStatus = "正在读耳机/手表心率" } }
-            s.onStatus = { t in MainActor.assumeIsolated { HeartLive.shared.sessionStatus = t; BugLog.add("心率训练：" + t) } }
+            s.onBPM = { v in MainActor.assumeIsolated { HeartLive.shared.receive(v, from: String(localized: "Earbuds / Watch"), kind: .session); HeartLive.shared.sessionStatus = String(localized: "Reading live HR from Earbuds / Watch") } }
+            s.onStatus = { t in MainActor.assumeIsolated { HeartLive.shared.sessionStatus = t; BugLog.add("HR session: " + t) } }
             do {
                 try s.start(); session = s; sessionOn = true
-                sessionStatus = "已开始训练，等耳机心率…"
+                sessionStatus = String(localized: "Session started — waiting for earbud HR…")
                 // 25 秒还没收到心率：提示检查耳机
                 Task { [weak self] in
                     try? await Task.sleep(for: .seconds(25))
-                    guard let self, self.sessionOn, self.source != "耳机/手表" || self.fresh == nil else { return }
-                    self.sessionStatus = "训练已开始，但还没收到心率。确认 AirPods 两只都戴好，并在「设置 → 你的 AirPods → 心率」打开"
+                    guard let self, self.sessionOn, self.sourceKind != .session || self.fresh == nil else { return }
+                    self.sessionStatus = String(localized: "Session started, but no HR received yet. Wear both AirPods and enable Heart Rate in Settings → Your AirPods.")
                 }
             } catch {
                 sessionOn = false
-                sessionStatus = "开始训练失败：\(error.localizedDescription)"
-                BugLog.add("心率训练失败：\(error)")
+                sessionStatus = String(localized: "Failed to start session: \(error.localizedDescription)")
+                BugLog.add("HR session failed: \(error)")
             }
         } else {
-            sessionStatus = "需要 iOS 26 以上"
+            sessionStatus = String(localized: "Requires iOS 26 or later")
         }
     }
     private func stopSession() {
@@ -224,8 +231,9 @@ final class HeartLive: ObservableObject {
                     let me = HeartLive.shared
                     // 只在比现有的新、而且是 2 分钟内的数据时才用（耳机/手环直连的更实时，优先）
                     guard Date().timeIntervalSince(at) < 120, (me.lastAt ?? .distantPast) < at else { return }
-                    if me.source == "手环" || me.source == "耳机/手表", me.fresh != nil { return }
-                    me.bpm = v; me.lastAt = at; me.source = watch ? "Apple Watch" : "Apple 健康"
+                    if (me.sourceKind == .ble || me.sourceKind == .session), me.fresh != nil { return }
+                    me.bpm = v; me.lastAt = at; me.sourceKind = .health
+                    me.source = watch ? "Apple Watch" : String(localized: "Apple Health")
                 }
             }
         }
@@ -272,21 +280,21 @@ final class HRBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             connect(p); return
         }
         if let p = c.retrieveConnectedPeripherals(withServices: [Self.service]).first { connect(p); return }
-        onStatus("正在搜索…", nil)
+        onStatus(String(localized: "Scanning…"), nil)
         c.scanForPeripherals(withServices: [Self.service])
     }
     private func connect(_ p: CBPeripheral) {
         device = p
         p.delegate = self
-        onStatus("正在连接…", p.name)
+        onStatus(String(localized: "Connecting…"), p.name)
         central?.connect(p)
     }
 
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
         switch c.state {
         case .poweredOn: go()
-        case .unauthorized: onStatus("没有蓝牙权限，去设置里打开", nil)
-        case .poweredOff: onStatus("蓝牙关着", nil)
+        case .unauthorized: onStatus(String(localized: "Bluetooth permission denied — enable in Settings"), nil)
+        case .poweredOff: onStatus(String(localized: "Bluetooth is off"), nil)
         default: break
         }
     }
@@ -296,15 +304,15 @@ final class HRBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
         UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.savedKey)
-        onStatus("已连接", p.name)
+        onStatus(String(localized: "Connected"), p.name)
         p.discoverServices([Self.service])
     }
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
-        onStatus("连不上，确认手环开着心率广播", p.name)
+        onStatus(String(localized: "Connection failed — check HR broadcast on band"), p.name)
         if wanted { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.go() } }
     }
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
-        onStatus(wanted ? "断开了，正在重连…" : "未连接", p.name)
+        onStatus(wanted ? String(localized: "Disconnected, reconnecting…") : String(localized: "Disconnected"), p.name)
         if wanted { c.connect(p) }
     }
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
@@ -349,7 +357,7 @@ final class HRSession: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderD
         began = Date()
         s.startActivity(with: began)
         b.beginCollection(withStart: began) { [weak self] ok, err in
-            if !ok { self?.status("开始记录失败：\(err?.localizedDescription ?? "未知原因")") }
+            if !ok { self?.status(String(localized: "Failed to start recording: \(err?.localizedDescription ?? String(localized: "Unknown error"))")) }
         }
     }
 
@@ -370,10 +378,10 @@ final class HRSession: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderD
     }
     func workoutBuilderDidCollectEvent(_ b: HKLiveWorkoutBuilder) {}
     func workoutSession(_ s: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
-        if toState == .stopped || toState == .ended { status("训练已结束") }
+        if toState == .stopped || toState == .ended { status(String(localized: "Session ended")) }
     }
     func workoutSession(_ s: HKWorkoutSession, didFailWithError error: Error) {
-        status("训练出错：\(error.localizedDescription)")
+        status(String(localized: "Session error: \(error.localizedDescription)"))
     }
 }
 
@@ -394,9 +402,9 @@ struct HeartSheet: View {
                             Text(hr.fresh.map(String.init) ?? "--")
                                 .font(.system(size: 48, weight: .heavy, design: .rounded)).monospacedDigit()
                                 .contentTransition(.numericText())
-                            Text("次/分").foregroundStyle(.secondary)
+                            Text("bpm").foregroundStyle(.secondary)
                             Spacer()
-                            Text(hr.fresh != nil ? hr.source : "还没有实时心率").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(hr.fresh != nil ? hr.source : String(localized: "No live heart rate")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .frame(height: 60)
                     }
@@ -404,7 +412,7 @@ struct HeartSheet: View {
                 Section {
                     if HeartLive.canSession {
                         Toggle(isOn: Binding(get: { hr.sessionWanted }, set: { hr.setSession($0) })) {
-                            Label("耳机 / Apple Watch", systemImage: "airpodspro")
+                            Label("Earbuds / Apple Watch", systemImage: "airpodspro")
                         }
                         if hr.sessionWanted {
                             // 固定 3 行高：文字变了行高也不变（列表行高反复变会让排版死循环）
@@ -413,36 +421,39 @@ struct HeartSheet: View {
                         }
                     }
                     Toggle(isOn: Binding(get: { hr.bleOn }, set: { hr.setBLE($0) })) {
-                        Label("手环 / 心率带（蓝牙）", systemImage: "dot.radiowaves.left.and.right")
+                        Label("HR Band / Strap (Bluetooth)", systemImage: "dot.radiowaves.left.and.right")
                     }
                     if hr.bleOn {
                         HStack {
-                            Text(hr.bleName ?? "手环").foregroundStyle(.secondary)
+                            Text(hr.bleName ?? String(localized: "Band")).foregroundStyle(.secondary)
                             Spacer()
                             Text(hr.bleStatus).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        if hr.bleName != nil { Button("换一个手环") { hr.forgetBLE() } }
+                        if hr.bleName != nil { Button("Switch Device") { hr.forgetBLE() } }
                     }
-                } header: { Text("心率从哪来") } footer: {
-                    Text((HeartLive.canSession ? "耳机 / Apple Watch：打开记录页时会在 iPhone 上开始一次「力量训练」，戴着 AirPods Pro 3 或 Powerbeats Pro 2 就能读实时心率（其他款 AirPods 测不了心率）。练完存进 Apple 健康。\n" : "")
-                         + "手环：先在手环的 App 里打开「心率广播」（小米、华为、Polar、佳明等都有），这里会自动搜到。\nApple Watch 写进 Apple 健康的心率也会自动用上，但会慢一点。")
+                } header: { Text("Heart Rate Sources") } footer: {
+                    if HeartLive.canSession {
+                        Text("Earbuds / Apple Watch: starts an indoor strength session on iPhone when logging to read live HR from AirPods Pro 3 or Powerbeats Pro 2 (other AirPods don't measure HR) and saves to Apple Health.\nHR Band: enable Heart Rate Broadcast in your band's app (Xiaomi, Huawei, Polar, Garmin, etc.) to auto-connect.\nApple Watch HR synced via Apple Health is also used automatically with a slight delay.")
+                    } else {
+                        Text("HR Band: enable Heart Rate Broadcast in your band's app (Xiaomi, Huawei, Polar, Garmin, etc.) to auto-connect.\nApple Watch HR synced via Apple Health is also used automatically with a slight delay.")
+                    }
                 }
                 Section {
                     Stepper(value: $hr.line, in: 80...160, step: 5) {
                         HStack {
-                            Text("降到")
+                            Text("Alert at")
                             Text("\(hr.line)").font(.title3.bold()).monospacedDigit().foregroundStyle(.green)
-                            Text("次/分 就提醒")
+                            Text("bpm")
                         }
                     }
-                    Toggle("心率回到恢复线就提醒开下一组", isOn: $hr.alertOn)
-                } header: { Text("恢复线") } footer: {
-                    Text("组间休息时，倒计时到了或心率降到这里，先到先响。想多歇就设低一点，练得快就设高一点。")
+                    Toggle("Alert when HR drops to recovery line", isOn: $hr.alertOn)
+                } header: { Text("Recovery Line") } footer: {
+                    Text("During rest, whichever finishes first — countdown or HR dropping to this line — triggers an alert. Set lower for longer rest, higher for faster pace.")
                 }
             }
-            .navigationTitle("组间心率")
+            .navigationTitle("HR Recovery")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("好") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }

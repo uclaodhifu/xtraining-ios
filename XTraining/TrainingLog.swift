@@ -17,8 +17,9 @@ func trendColor(_ t: Trend) -> Color {
     switch t { case .up: return Color(hex: 0x2f9e44); case .down: return Color(hex: 0xe03131); default: return .primary }
 }
 func setLabel(_ s: SetRow) -> String {
-    if let pt = s.platesText { return s.r.isEmpty ? "\(pt)片" : "\(pt)×\(s.r)" }
-    return s.w.isEmpty ? (s.r.isEmpty ? "—" : "\(s.r)次") : (s.r.isEmpty ? s.w : "\(s.w)×\(s.r)")
+    if let pt = s.platesText { return s.r.isEmpty ? String(localized: "\(pt) pl") : "\(pt)×\(s.r)" }
+    let w = WU.displayString(fromStoredKg: s.w)
+    return w.isEmpty ? (s.r.isEmpty ? "—" : String(localized: "\(s.r) reps")) : (s.r.isEmpty ? w : "\(w)×\(s.r)")
 }
 
 // 每个月可以指定一次训练当“初始重量”：这个月之后的训练都跟它比（不再跟上一次比）
@@ -47,10 +48,10 @@ struct PartMenuItems: View {
     @EnvironmentObject var store: Store
     let name: String
     var body: some View {
-        Section("「\(name)」算哪个部位") {
+        Section("Assign \"\(DataVocab.exercise(name))\" to Muscle") {
             ForEach(Parts.all, id: \.self) { p in
                 Button { store.setPart(name, p); Haptic.success() } label: {
-                    if Parts.of(name) == p { Label(p, systemImage: "checkmark") } else { Text(p) }
+                    if Parts.of(name) == p { Label(DataVocab.part(p), systemImage: "checkmark") } else { Text(DataVocab.part(p)) }
                 }
             }
         }
@@ -107,22 +108,23 @@ struct TrainingLogTable: View {
         let names = orderByLatest(cols)
         let rows = showAll ? names : Array(names.prefix(maxRows))
         let line = Color.primary.opacity(0.1)
-        let nameW: CGFloat = 54, rowH: CGFloat = 66, headH: CGFloat = 34
+        let nameW: CGFloat = 64, rowH: CGFloat = 66, headH: CGFloat = 34
 
         return VStack(alignment: .leading, spacing: 8) {
             if cols.isEmpty {
-                Text("还没练过\(part)。记一次训练，这里就会出现表格。").font(.subheadline).foregroundStyle(.secondary)
+                Text("No \(DataVocab.part(part)) workouts yet. Log a session to see your table here.").font(.subheadline).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity).padding(.vertical, 24)
             } else {
                 VStack(spacing: 0) {
                     // 日期行：点日期打开那次训练修改，长按设本月初始重量
                     HStack(spacing: 0) {
-                        Text("动作").font(.caption2).foregroundStyle(.secondary).frame(width: nameW, height: headH)
+                        Text("Exercise").font(.caption2).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: nameW, height: headH)
                         ForEach(Array(cols.enumerated()), id: \.offset) { _, w in
                             let isBase = Baseline.id(baseData, part: part, month: String(w.date.prefix(7))) == w.id
                             VStack(spacing: 0) {
-                                Text(slashDate(w.date)).font(.caption.bold()).monospacedDigit()
-                                if isBase { Text("初始").font(.system(size: 8, weight: .heavy)).foregroundStyle(Tone.gold) }
+                                Text(Day.shortDate(w.date)).font(.caption.bold()).monospacedDigit()
+                                if isBase { Text("Base").font(.system(size: 8, weight: .heavy)).foregroundStyle(Tone.gold) }
                             }
                             .foregroundStyle(w.date == Day.today ? Parts.color(part) : Color.primary)
                             .frame(maxWidth: .infinity).frame(height: headH)
@@ -131,7 +133,7 @@ struct TrainingLogTable: View {
                             .onTapGesture { onOpen(original(w)) }
                             .contextMenu {
                                 Button { Baseline.toggle(&baseData, part: part, month: String(w.date.prefix(7)), id: w.id); Haptic.success() } label: {
-                                    Label(isBase ? "取消初始重量" : "设为本月初始重量", systemImage: "flag")
+                                    Label(isBase ? String(localized: "Clear Monthly Baseline") : String(localized: "Set as Monthly Baseline"), systemImage: "flag")
                                 }
                             }
                         }
@@ -141,9 +143,9 @@ struct TrainingLogTable: View {
                             VStack(spacing: 2) {
                                 Text("\(ri + 1)").font(.caption2.bold()).foregroundStyle(Parts.color(part))
                                 if let ink = inkName(n, part: part, in: cols) { InkView(id: ink, height: 16) }
-                                else { Text(n).font(.caption2.bold()).lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center) }
+                                else { Text(DataVocab.exercise(n)).font(.caption2.bold()).lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center) }
                                 if cols.contains(where: { $0.exercises.contains { $0.name == n && $0.isRP } }) {
-                                    Text("（组内暂停）").font(.system(size: 8, weight: .bold)).foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.6)
+                                    Text("(RP)").font(.system(size: 8, weight: .bold)).foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.6)
                                 }
                             }
                             .frame(width: nameW, height: rowH)
@@ -162,19 +164,19 @@ struct TrainingLogTable: View {
                 }
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.04)))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                HStack(spacing: 12) {
-                    legend("arrow.up", .green, "进步")
-                    legend("arrow.down", .red, "退步")
-                    legend("equal", .primary, "持平")
-                    Text("长按动作改部位").foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    legend("arrow.up", .green, String(localized: "Up"))
+                    legend("arrow.down", .red, String(localized: "Down"))
+                    legend("equal", .primary, String(localized: "Same"))
+                    Text("Hold to edit").foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
                     if names.count > maxRows {
-                        Button(showAll ? "收起" : "全部 \(names.count) 个") { withAnimation(.snappy) { showAll.toggle() } }
-                            .font(.caption.bold()).tint(Brand.pink)
+                        Button(showAll ? String(localized: "Collapse") : String(localized: "All \(names.count)")) { withAnimation(.snappy) { showAll.toggle() } }
+                            .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75).tint(Brand.pink)
                     }
                     if let onExpand {
-                        Button { onExpand() } label: { Label("横屏看整月", systemImage: "arrow.up.left.and.arrow.down.right") }
-                            .font(.caption.bold()).tint(Brand.pink)
+                        Button { onExpand() } label: { Label("Full Month", systemImage: "arrow.up.left.and.arrow.down.right") }
+                            .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75).tint(Brand.pink)
                     }
                 }
                 .font(.caption2)
@@ -244,11 +246,11 @@ struct HomeLog: View {
         let p = part.isEmpty ? defaultPart : part
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("训练日志").font(.title3.bold())
+                Text("Training Log").font(.title3.bold())
                 Spacer()
-                Text("点日期可以修改").font(.caption2).foregroundStyle(.secondary)
+                Text("Tap date to edit").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
                 Button { Haptic.tap(); prep = true } label: {
-                    Label("备赛", systemImage: "trophy.fill").font(.caption.bold())
+                    Label("Prep", systemImage: "trophy.fill").font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 10).frame(height: 30)
                         .foregroundStyle(.white).background(Capsule().fill(Brand.gradient))
                 }
@@ -259,13 +261,12 @@ struct HomeLog: View {
                         .background(Circle().fill(Color(.tertiarySystemFill)))
                 }
                 .buttonStyle(PressScale())
-                .accessibilityLabel("横屏全屏查看")
+                .accessibilityLabel("Full-Screen Monthly Log")
             }
-            Picker("部位", selection: Binding(get: { p }, set: { v in withAnimation(.snappy) { part = v } })) {
-                ForEach(Parts.strength, id: \.self) { Text($0).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .overlay(alignment: .bottom) { TodayPartDots() }
+            PartSegmentPicker(
+                selection: Binding(get: { p }, set: { v in withAnimation(.snappy) { part = v } }),
+                showTodayDots: true
+            )
             TrainingLogTable(part: p, onOpen: onOpen, onExpand: { Haptic.tap(); full = true })
                 .id("\(p)-\(store.rev)")   // 改完训练回来马上刷新（不用切部位）
                 .transition(.opacity)
@@ -297,11 +298,7 @@ struct LogFullScreen: View {
         NavigationStack {
             // 表格自己上下滚，日期行固定在表格顶上
             VStack(spacing: 12) {
-                Picker("部位", selection: $part.animation(.snappy)) {
-                    ForEach(Parts.strength, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .overlay(alignment: .bottom) { TodayPartDots() }
+                PartSegmentPicker(selection: $part, showTodayDots: true)
                 if landscape {
                     MonthLogTable(part: part, month: month) { w in editing = w }
                         .id(part + month)   // 不要跟着数据刷新重建，不然横着滑会被弹回去
@@ -326,7 +323,7 @@ struct LogFullScreen: View {
                         Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                         Button { picking = true } label: {
                             HStack(spacing: 3) {
-                                Text(ymCN(month)).font(.headline).monospacedDigit()
+                                Text(Day.date(month + "-01").formatted(.dateTime.year().month(.abbreviated))).font(.headline).monospacedDigit()
                                 Image(systemName: "chevron.down").font(.caption2.bold())
                             }
                             .foregroundStyle(Color.primary)
@@ -337,7 +334,7 @@ struct LogFullScreen: View {
                 } }
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 14) {
-                        Button { comparing = true } label: { Label("对比", systemImage: "arrow.left.arrow.right") }
+                        Button { comparing = true } label: { Label("Compare", systemImage: "arrow.left.arrow.right") }
                         Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.secondary) }
                     }
                 }

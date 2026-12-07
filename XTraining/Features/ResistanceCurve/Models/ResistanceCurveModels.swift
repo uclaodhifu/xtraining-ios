@@ -17,21 +17,21 @@ enum EquipmentModality: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .plateLoadedLever: return "挂片杠杆"
-        case .plateLinkage: return "多连杆挂片"
-        case .cablePulley: return "绳索滑轮"
-        case .freeWeight: return "自由重量"
-        case .selectorizedCam: return "插片凸轮"
+        case .plateLoadedLever: return String(localized: "Plate-Loaded Lever")
+        case .plateLinkage: return String(localized: "Multi-Link Plate")
+        case .cablePulley: return String(localized: "Cable Pulley")
+        case .freeWeight: return String(localized: "Free Weight")
+        case .selectorizedCam: return String(localized: "Selectorized Cam")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .plateLoadedLever: return "点一下转轴和挂片，按力臂算"
-        case .plateLinkage: return "找不到转轴也行：只点挂片，按「挂片升多少 ÷ 手走多远」算"
-        case .cablePulley: return "点一下滑轮，按绳子和手臂的夹角算"
-        case .freeWeight: return "哑铃、杠铃，不用点，认关节自动算"
-        case .selectorizedCam: return "插销配重片，认出器械查曲线"
+        case .plateLoadedLever: return String(localized: "Tap the pivot and plate to calculate by moment arm")
+        case .plateLinkage: return String(localized: "No pivot needed: tap the plate to calculate plate lift ÷ hand travel")
+        case .cablePulley: return String(localized: "Tap the pulley to calculate by cable-to-limb angle")
+        case .freeWeight: return String(localized: "Dumbbells & barbells — auto-tracked by body joints")
+        case .selectorizedCam: return String(localized: "Pin-loaded stack — pick a machine to view its curve")
         }
     }
 
@@ -56,17 +56,17 @@ enum AnchorRole: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .pivot: return "支点"
-        case .weight: return "配重点"
-        case .pulley: return "滑轮"
+        case .pivot: return String(localized: "Pivot")
+        case .weight: return String(localized: "Weight Point")
+        case .pulley: return String(localized: "Pulley")
         }
     }
 
     var hint: String {
         switch self {
-        case .pivot: return "点一下器械转动的轴"
-        case .weight: return "点一下挂杠铃片的位置"
-        case .pulley: return "点一下绳子出来的滑轮"
+        case .pivot: return String(localized: "Tap the rotation pivot of the machine")
+        case .weight: return String(localized: "Tap where the weight plates are loaded")
+        case .pulley: return String(localized: "Tap the pulley where the cable exits")
         }
     }
 
@@ -82,12 +82,12 @@ enum BodyJoint: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .shoulder: return "肩"
-        case .elbow: return "肘"
-        case .wrist: return "手腕"
-        case .hip: return "髋"
-        case .knee: return "膝"
-        case .ankle: return "脚踝"
+        case .shoulder: return String(localized: "Shoulder")
+        case .elbow: return String(localized: "Elbow")
+        case .wrist: return String(localized: "Wrist")
+        case .hip: return String(localized: "Hip")
+        case .knee: return String(localized: "Knee")
+        case .ankle: return String(localized: "Ankle")
         }
     }
 }
@@ -104,6 +104,18 @@ enum FreeWeightExercise: String, Codable, CaseIterable, Identifiable, Hashable {
     var id: String { rawValue }
 
     var title: String {
+        switch self {
+        case .bicepsCurl: return String(localized: "Bicep Curl")
+        case .tricepsExtension: return String(localized: "Overhead Triceps Extension")
+        case .lateralRaise: return String(localized: "Lateral Raise")
+        case .frontRaise: return String(localized: "Front Raise")
+        case .dumbbellFly: return String(localized: "Dumbbell Fly")
+        case .pullover: return String(localized: "Dumbbell Pullover")
+        }
+    }
+
+    /// 标准存储动作名（与 Workout/CurveStore 一致）
+    var storageName: String {
         switch self {
         case .bicepsCurl: return "弯举"
         case .tricepsExtension: return "颈后臂屈伸"
@@ -145,21 +157,21 @@ enum CurvePattern: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .descending: return "下降阻力"
-        case .ascending: return "上升阻力"
-        case .bellShaped: return "钟形阻力"
-        case .flat: return "平稳阻力"
-        case .complex: return "不规则阻力"
+        case .descending: return String(localized: "Descending Resistance")
+        case .ascending: return String(localized: "Ascending Resistance")
+        case .bellShaped: return String(localized: "Bell-Shaped Resistance")
+        case .flat: return String(localized: "Flat Resistance")
+        case .complex: return String(localized: "Variable Resistance")
         }
     }
 
     var shortText: String {
         switch self {
-        case .descending: return "越往后越轻 · 拉长位最吃力"
-        case .ascending: return "越往后越重 · 缩短位最吃力"
-        case .bellShaped: return "中间最重 · 两头轻"
-        case .flat: return "从头到尾差不多重"
-        case .complex: return "忽轻忽重，没有固定规律"
+        case .descending: return String(localized: "Lighter as you go · Heaviest stretched")
+        case .ascending: return String(localized: "Heavier as you go · Heaviest shortened")
+        case .bellShaped: return String(localized: "Heaviest in mid-range · Lighter at both ends")
+        case .flat: return String(localized: "Nearly even from start to finish")
+        case .complex: return String(localized: "Fluctuates with no single peak pattern")
         }
     }
 }
@@ -286,15 +298,15 @@ enum MuscleProfileKind: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .backRow: return "背阔肌 / 中背"
-        case .chestPress: return "胸大肌（推）"
-        case .chestFly: return "胸大肌（夹）"
-        case .bicepsCurl: return "肱二头肌"
-        case .tricepsExtension: return "肱三头肌"
-        case .shoulderRaise: return "三角肌中束"
-        case .quadExtension: return "股四头肌"
-        case .hamstringCurl: return "腘绳肌"
-        case .squatPress: return "股四头肌 / 臀"
+        case .backRow: return String(localized: "Lats / Mid Back")
+        case .chestPress: return String(localized: "Chest (Press)")
+        case .chestFly: return String(localized: "Chest (Fly)")
+        case .bicepsCurl: return String(localized: "Biceps")
+        case .tricepsExtension: return String(localized: "Triceps")
+        case .shoulderRaise: return String(localized: "Side Delts")
+        case .quadExtension: return String(localized: "Quads")
+        case .hamstringCurl: return String(localized: "Hamstrings")
+        case .squatPress: return String(localized: "Quads / Glutes")
         }
     }
 }
@@ -309,6 +321,60 @@ struct MachineProfile: Codable, Identifiable, Hashable {
     var defaultCurve: [Double]          // 21 点，器械阻力
     var muscleCurve: [Double]           // 21 点，目标肌群发力
     var advice: String
+
+    /// 本地化显示器械名（保留原名 name 用于存储与 JSON 兼容）
+    var displayName: String {
+        switch id {
+        case "tbar_row_plate": return String(localized: "Plate-Loaded T-Bar Row")
+        case "pec_deck": return String(localized: "Pec Deck Fly")
+        case "chest_press_selector": return String(localized: "Selectorized Chest Press")
+        case "lat_pulldown": return String(localized: "Lat Pulldown")
+        case "leg_extension": return String(localized: "Seated Leg Extension")
+        case "prone_leg_curl": return String(localized: "Prone Leg Curl")
+        case "seated_leg_curl": return String(localized: "Seated Leg Curl")
+        case "plate_chest_press": return String(localized: "Plate-Loaded Chest Press")
+        case "shoulder_press_selector": return String(localized: "Seated Shoulder Press")
+        case "seated_row": return String(localized: "Seated Row Machine")
+        case "machine_curl": return String(localized: "Machine Bicep Curl")
+        case "hack_squat": return String(localized: "Hack Squat")
+        case "leg_press": return String(localized: "45° Leg Press")
+        default: return DataVocab.exercise(name)
+        }
+    }
+
+    /// 本地化显示训练建议
+    var displayAdvice: String {
+        switch id {
+        case "tbar_row_plate":
+            return String(localized: "Heaviest in the stretch and lighter near your chest, matching the back's lengthened strength. Keep shoulders down at the bottom and lower slowly to full extension.")
+        case "pec_deck":
+            return String(localized: "Heaviest from mid-range to just before lockout, lighter when fully open. Set seat height so handles align with your chest and open until you feel a stretch.")
+        case "chest_press_selector":
+            return String(localized: "Gets heavier as you press, lighter at the chest. Pair with dumbbell press or flyes if you want more lengthened-position stimulus.")
+        case "lat_pulldown":
+            return String(localized: "Fairly even overall, slightly heavier near chin level. Let your shoulder blades elevate fully at the top to maximize the stretched position.")
+        case "leg_extension":
+            return String(localized: "Heaviest at full extension and lighter with bent knees. Align your knee joint with the pivot, and consider adding bottom-half lengthened partials.")
+        case "prone_leg_curl":
+            return String(localized: "Heaviest in the first half and lighter as heels approach glutes. Keep your hips pressed into the pad without lifting.")
+        case "seated_leg_curl":
+            return String(localized: "Heaviest when legs are straight (hamstrings stretched) — better lengthened stimulus than prone curls. Leaning slightly forward works even better.")
+        case "plate_chest_press":
+            return String(localized: "Gets heavier as you press and peaks near lockout. Machines with forward-mounted pegs feel lighter at the start; tap multiple pegs to compare.")
+        case "shoulder_press_selector":
+            return String(localized: "Gets heavier as you press higher. Lower the handles down to ear level instead of doing only the top half.")
+        case "seated_row":
+            return String(localized: "Heaviest in the mid-range. Let your shoulders protract slightly on the stretch to load the lengthened position fully.")
+        case "machine_curl":
+            return String(localized: "Heaviest in the mid-range, closely matching biceps strength. Keep arms pressed into the pad and lower nearly to full extension.")
+        case "hack_squat":
+            return String(localized: "Fixed rail angle keeps resistance nearly constant throughout. Squat deep to maximize stretch on quads and glutes at the bottom.")
+        case "leg_press":
+            return String(localized: "Resistance stays nearly constant. Higher foot placement biases glutes/hamstrings; lower biases quads. Keep your lower back glued to the pad at the bottom.")
+        default:
+            return advice
+        }
+    }
 }
 
 /// 一帧上识别出的上/下肢关节点（重力校准后的引擎坐标，y 朝上）
@@ -401,9 +467,9 @@ enum ResistanceAnalysisError: Error, Equatable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notEnoughFrames: return "能用的画面太少，换个角度再录一次，让人和器械都在画面里"
-        case .tooLittleMotion: return "几乎没看到动作，至少录完整的一次"
-        case .missingAnchor(let r): return "还没点\(r.title)"
+        case .notEnoughFrames: return String(localized: "Too few usable frames. Record from another angle with both you and the machine in view.")
+        case .tooLittleMotion: return String(localized: "Almost no movement detected. Record at least one full rep.")
+        case .missingAnchor(let r): return String(localized: "Please tap \(r.title) first")
         }
     }
 }

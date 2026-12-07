@@ -41,13 +41,13 @@ enum BugLog {
         let info = Bundle.main.infoDictionary ?? [:]
         let v = info["CFBundleShortVersionString"] as? String ?? "?"
         let b = info["CFBundleVersion"] as? String ?? "?"
-        let mode = ["数字手写", "全部手写", "键盘"][min(max(UserDefaults.standard.integer(forKey: InputMode.key), 0), 2)]
-        let unit = UserDefaults.standard.string(forKey: WU.key) ?? "kg"
+        let mode = ["Numbers Ink", "All Ink", "Keyboard"][min(max(UserDefaults.standard.integer(forKey: InputMode.key), 0), 2)]
+        let unit = WU.unit
         let locale = Locale.current.identifier
         let now = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
         return """
         X Training \(v) (\(b)) · iOS \(UIDevice.current.systemVersion) · \(modelName)
-        输入方式：\(mode) · 单位 \(unit) · 地区 \(locale) · \(now)
+        Input: \(mode) · Unit: \(unit) · Locale: \(locale) · \(now)
         """
     }
     // 从 start 开始的记录，时间写成「开始后第几秒」
@@ -57,7 +57,7 @@ enum BugLog {
         let body = lines.filter { $0.t >= t0 - 0.01 }.map { l in
             String(format: "%6.1fs  ", l.t - t0) + l.s
         }
-        return header + "\n问题：" + (n.isEmpty ? "（没填）" : n) + "\n\n" + (body.isEmpty ? "（没录到操作）" : body.joined(separator: "\n"))
+        return header + "\nIssue: " + (n.isEmpty ? "(none)" : n) + "\n\n" + (body.isEmpty ? "(no actions recorded)" : body.joined(separator: "\n"))
     }
     // 机型代号，比如 iPhone17,1
     static var modelName: String {
@@ -79,14 +79,14 @@ enum BugLog {
         BugLog.trim(after: now)
         BugLog.steps = 0; BugLog.recording = true
         start = now; lastStart = now
-        BugLog.add("▶ 开始录制")
+        BugLog.add("▶ Recording started")
         TapSpy.install()
         showPill()
         Haptic.tap()
     }
     func stop() {
         guard start != nil else { return }
-        BugLog.add("■ 停止录制")
+        BugLog.add("■ Recording stopped")
         start = nil; BugLog.recording = false
         pill?.isHidden = true; pill = nil
         Haptic.success()
@@ -97,7 +97,7 @@ enum BugLog {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive })
                 ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
         let w = UIWindow(windowScene: scene)
-        let size = CGSize(width: 190, height: 44)
+        let size = CGSize(width: 224, height: 44)
         let top = scene.windows.first(where: \.isKeyWindow)?.safeAreaInsets.top ?? 50
         w.frame = CGRect(x: (scene.screen.bounds.width - size.width) / 2, y: max(top - 6, 8), width: size.width, height: size.height)
         w.windowLevel = .alert + 1
@@ -122,10 +122,10 @@ private struct RecPill: View {
         HStack(spacing: 8) {
             Circle().fill(.white).frame(width: 8, height: 8)
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                Text("录制中 " + clock(ctx.date)).font(.footnote.bold()).monospacedDigit().foregroundStyle(.white)
+                Text("Recording \(clock(ctx.date))").font(.footnote.bold()).monospacedDigit().foregroundStyle(.white)
             }
             Button { rec.stop() } label: {
-                Text("停止").font(.footnote.bold()).foregroundStyle(.red)
+                Text("Stop").font(.footnote.bold()).foregroundStyle(.red)
                     .padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(.white))
             }
         }
@@ -148,17 +148,17 @@ private struct RecPill: View {
             if BugLog.recording, let w = g.view as? UIWindow {
                 let p = t.location(in: w)
                 let hit = w.hitTest(p, with: nil)
-                BugLog.add("点 (\(Int(p.x)),\(Int(p.y))) \(kind(hit))")
+                BugLog.add("Tap (\(Int(p.x)),\(Int(p.y))) \(kind(hit))")
             }
             return false     // 只看不拦，原来的点按照常生效
         }
         private func kind(_ v: UIView?) -> String {
             var x = v
             while let c = x {
-                if c is UITextField { return "输入框" }
-                if c is UITextView { return "文字框" }
-                if String(describing: type(of: c)).contains("PKCanvas") { return "手写板" }
-                if c is UIControl { return "按钮" }
+                if c is UITextField { return "TextField" }
+                if c is UITextView { return "TextView" }
+                if String(describing: type(of: c)).contains("PKCanvas") { return "Canvas" }
+                if c is UIControl { return "Control" }
                 x = c.superview
             }
             return ""
@@ -189,8 +189,8 @@ struct BugRecordRow: View {
                 Image(systemName: rec.isRecording ? "stop.fill" : "record.circle").font(.subheadline.bold()).foregroundStyle(.white)
                     .frame(width: 30, height: 30).background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.red))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(rec.isRecording ? "停止录制" : "开始录制问题").foregroundStyle(Color.primary)
-                    Text(rec.isRecording ? "停下来就能把记录发出去" : "点了以后照常操作，把出问题的步骤做一遍").font(.caption).foregroundStyle(.secondary)
+                    Text(rec.isRecording ? String(localized: "Stop Recording") : String(localized: "Record a Problem")).foregroundStyle(Color.primary)
+                    Text(rec.isRecording ? String(localized: "Stop to review and send the log") : String(localized: "Tap to start, then reproduce the issue step by step")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color(.tertiaryLabel))
@@ -199,7 +199,7 @@ struct BugRecordRow: View {
     }
 }
 
-// 停止后：写一句问题，上传（系统分享，发微信 / 邮件给开发者）
+// 停止后：写一句问题，上传或通过系统分享发给开发者
 struct BugReportView: View {
     let start: Date?
     @Environment(\.dismiss) private var dismiss
@@ -214,23 +214,23 @@ struct BugReportView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("出了什么问题？（可不填）") {
-                    TextField("比如：次数打 12 只出来 1", text: $note, axis: .vertical).lineLimit(2...4)
+                Section("What happened? (Optional)") {
+                    TextField("e.g. Typed 12 reps but only 1 appeared", text: $note, axis: .vertical).lineLimit(2...4)
                 }
                 Section {
                     Text(text).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary)
                         .lineLimit(60).textSelection(.enabled)
-                } header: { Text("录到的内容") } footer: {
-                    Text("只有 App 版本、系统、机型和这次录到的操作步骤，不含训练记录、照片和个人信息。")
+                } header: { Text("Recorded Log") } footer: {
+                    Text("Includes only app version, OS, device model, and recorded UI steps. No workouts, photos, or personal info.")
                 }
                 Section {
                     if let done {
-                        Label("已上传，编号 \(done)。开发者能直接看到，不用再发。", systemImage: "checkmark.circle.fill")
+                        Label("Uploaded (ID: \(done)). The developer can view it directly.", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                     } else if failed {
-                        Text("没传上去（网络连不上服务器）。点下面用微信 / 邮件发给开发者也一样。").font(.footnote).foregroundStyle(.secondary)
-                        ShareLink(item: BugFile(text: text), preview: SharePreview("X Training 问题记录")) {
-                            Text("发微信 / 邮件给开发者").bold().foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 44)
+                        Text("Upload failed (unable to reach server). You can share the report directly with the developer below.").font(.footnote).foregroundStyle(.secondary)
+                        ShareLink(item: BugFile(text: text), preview: SharePreview("XTraining-Report.txt")) {
+                            Text("Share with Developer").bold().foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .listRowBackground(Color.red)
                     } else {
@@ -245,7 +245,7 @@ struct BugReportView: View {
                         } label: {
                             HStack {
                                 if sending { ProgressView().tint(.white) }
-                                Text(sending ? "上传中…" : "上传记录").bold()
+                                Text(sending ? String(localized: "Uploading…") : String(localized: "Upload Report")).bold()
                             }
                             .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 44)
                         }
@@ -255,16 +255,16 @@ struct BugReportView: View {
                     Button {
                         UIPasteboard.general.string = text
                         Haptic.success(); copied = true
-                    } label: { Text(copied ? "已复制" : "复制记录").frame(maxWidth: .infinity) }
+                    } label: { Text(copied ? String(localized: "Copied") : String(localized: "Copy Report")).frame(maxWidth: .infinity) }
                 }
             }
-            .navigationTitle("录好了 · \(seconds) 秒 · \(BugLog.steps) 步").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("关闭") { dismiss() } } }
+            .navigationTitle(String(localized: "Recorded · \(seconds)s · \(BugLog.steps) steps")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } } }
         }
     }
 }
 
-// 上传到服务器（香港机房）；传不上（国内有时连不上）就退回系统分享
+// 上传到服务器；传不上时退回系统分享
 enum BugUpload {
     static let urls = [URL(string: "https://api.linshan.cloud/api/upload")!, URL(string: "https://xt-bugs.vercel.app/api/upload")!]
     static func send(_ text: String) async -> String? {
@@ -288,6 +288,6 @@ struct BugFile: Transferable {
     let text: String
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .plainText) { Data($0.text.utf8) }
-            .suggestedFileName("XTraining-问题记录.txt")
+            .suggestedFileName("XTraining-Report.txt")
     }
 }

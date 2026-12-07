@@ -101,12 +101,12 @@ struct MonthLogTable: View {
         let line = Color.primary.opacity(0.1)
         return VStack(alignment: .leading, spacing: 8) {
             if rows.isEmpty {
-                Text("这个月还没练\(part)").font(.subheadline).foregroundStyle(.secondary)
+                Text("No \(DataVocab.part(part)) workouts this month").font(.subheadline).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(.vertical, 30)
             }
             // 冻结表头：日期行放在上下滚动区外面，永远停在顶上；左右滑时跟着日期一起走
             HStack(spacing: 0) {
-                Text("动作").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("Exercise").font(.caption.bold()).foregroundStyle(.secondary)
                     .frame(width: nameW, height: headH, alignment: .leading)
                     .background(Color(.secondarySystemGroupedBackground))
                     .zIndex(1)
@@ -128,9 +128,9 @@ struct MonthLogTable: View {
                                 Text("\(i + 1)").font(.caption2.bold()).foregroundStyle(Parts.color(part))
                                 VStack(alignment: .leading, spacing: 1) {
                                     if let ink = inkName(rows[i], part: part, in: hist) { InkView(id: ink, height: 22) }
-                                    else { Text(rows[i]).font(.caption.bold()).lineLimit(2).minimumScaleFactor(0.7) }
+                                    else { Text(DataVocab.exercise(rows[i])).font(.caption.bold()).lineLimit(2).minimumScaleFactor(0.7) }
                                     if inMonth.contains(where: { $0.exercises.contains { $0.name == rows[i] && $0.isRP } }) {
-                                        Text("（组内暂停）").font(.system(size: 9, weight: .bold)).foregroundStyle(.orange).lineLimit(1)
+                                        Text("(Rest-Pause)").font(.system(size: 9, weight: .bold)).foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.7)
                                     }
                                 }
                             }
@@ -141,7 +141,7 @@ struct MonthLogTable: View {
                             .contentShape(Rectangle())
                             // 按住动作名拖动，换上下顺序（每个部位单独记住）
                             .draggable(beginRowDrag(rows[i])) {
-                                Text(rows[i]).font(.subheadline.bold())
+                                Text(DataVocab.exercise(rows[i])).font(.subheadline.bold())
                                     .padding(.horizontal, 14).padding(.vertical, 8)
                                     .background(Capsule().fill(Color(.systemBackground)))
                             }
@@ -183,12 +183,12 @@ struct MonthLogTable: View {
                 }
             }
             HStack(spacing: 12) {
-                Label("拖动动作名排序 · 长按动作改部位 · 长按日期设初始重量", systemImage: "hand.draw").foregroundStyle(.secondary)
-                legend("进步", Tone.fill(.up))
-                legend("退步", Tone.fill(.down))
-                legend("持平", Tone.fill(.same))
-                legend("新纪录", Tone.gold.opacity(0.3))
-                Text("斜纹 = 没练").foregroundStyle(.secondary)
+                Label("Drag to reorder · Hold exercise for muscle · Hold date for baseline", systemImage: "hand.draw").foregroundStyle(.secondary)
+                legend(String(localized: "Up"), Tone.fill(.up))
+                legend(String(localized: "Down"), Tone.fill(.down))
+                legend(String(localized: "Same"), Tone.fill(.same))
+                legend(String(localized: "New PR"), Tone.gold.opacity(0.3))
+                Text("Striped = Rest").foregroundStyle(.secondary)
             }
             .font(.caption2)
         }
@@ -209,7 +209,7 @@ struct MonthLogTable: View {
         case .gap(let a, let b):
             VStack(spacing: 0) {
                 Text("\(dayNum(a))–\(dayNum(b))").font(.caption2.bold()).monospacedDigit()
-                Text("休\(Day.between(a, b) + 1)天").font(.system(size: 9)).foregroundStyle(.secondary)
+                Text("\(Day.between(a, b) + 1)d off").font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
             }
             .foregroundStyle(.secondary)
             .frame(width: 46, height: headH)
@@ -218,7 +218,7 @@ struct MonthLogTable: View {
             let isBase = w != nil && Baseline.id(baseData, part: part, month: month) == w?.id
             VStack(spacing: 0) {
                 Text("\(dayNum(d))").font(.caption.bold()).monospacedDigit()
-                Text(isBase ? "初始" : weekdayCN(d)).font(.system(size: 9, weight: isBase ? .heavy : .regular))
+                Text(isBase ? String(localized: "Base") : Day.weekday(d)).font(.system(size: 9, weight: isBase ? .heavy : .regular))
                     .foregroundStyle(isBase ? Tone.gold : Color.secondary)
             }
             .foregroundStyle(d == Day.today ? Parts.color(part) : (w == nil ? Color.secondary : Color.primary))
@@ -228,7 +228,7 @@ struct MonthLogTable: View {
             .contextMenu {
                 if let w {
                     Button { Baseline.toggle(&baseData, part: part, month: month, id: w.id); Haptic.success() } label: {
-                        Label(isBase ? "取消初始重量" : "设为本月初始重量", systemImage: "flag")
+                        Label(isBase ? String(localized: "Clear Monthly Baseline") : String(localized: "Set as Monthly Baseline"), systemImage: "flag")
                     }
                 }
             }
@@ -277,7 +277,11 @@ struct MonthLogTable: View {
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                         .frame(height: lineH)
                 }
-                Text(isBase ? "⚑ 初始" : pr ? "★ 新纪录" : (t == .up ? "↑ " : t == .down ? "↓ " : "= ") + (vsBase ? "比初始 " : "") + deltaText(x, prev))
+                Text(isBase
+                     ? String(localized: "⚑ Base")
+                     : pr
+                         ? String(localized: "★ PR")
+                         : (t == .up ? "↑ " : t == .down ? "↓ " : "= ") + (vsBase ? String(localized: "vs Base ") : "") + deltaText(x, prev))
                     .font(.system(size: 9, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
                     .frame(height: 14)
             }

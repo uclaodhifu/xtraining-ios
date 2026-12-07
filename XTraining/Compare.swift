@@ -13,24 +13,30 @@ struct MonthPicker: View {
     var body: some View {
         NavigationStack {
             HStack(spacing: 0) {
-                Picker("年", selection: $y) {
-                    ForEach((thisYear - 6)...thisYear, id: \.self) { Text(String(format: "%d年", $0)).tag($0) }
+                Picker("Year", selection: $y) {
+                    ForEach((thisYear - 6)...thisYear, id: \.self) { yr in
+                        let d = Calendar.current.date(from: DateComponents(year: yr, month: 1, day: 1)) ?? Day.nowDate
+                        Text(d.formatted(.dateTime.year())).tag(yr)
+                    }
                 }
                 .pickerStyle(.wheel)
-                Picker("月", selection: $m) {
-                    ForEach(1...12, id: \.self) { Text("\($0)月").tag($0) }
+                Picker("Month", selection: $m) {
+                    ForEach(1...12, id: \.self) { mo in
+                        let d = Calendar.current.date(from: DateComponents(year: 2026, month: mo, day: 1)) ?? Day.nowDate
+                        Text(d.formatted(.dateTime.month(.abbreviated))).tag(mo)
+                    }
                 }
                 .pickerStyle(.wheel)
             }
             .padding(.horizontal)
-            .navigationTitle("跳到年月").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Jump to Month").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .principal) {
-                    Button("本月") { y = thisYear; m = Int(Day.today.dropFirst(5).prefix(2)) ?? 1 }.font(.subheadline)
+                    Button("This Month") { y = thisYear; m = Int(Day.today.dropFirst(5).prefix(2)) ?? 1 }.font(.subheadline)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") {
+                    Button("Done") {
                         var s = String(format: "%04d-%02d", y, m)
                         if s > String(Day.today.prefix(7)) { s = String(Day.today.prefix(7)) }
                         onPick(s); Haptic.tap(); dismiss()
@@ -46,18 +52,27 @@ struct MonthPicker: View {
 }
 
 func ymCN(_ m: String) -> String {
-    let p = m.split(separator: "-"); return p.count >= 2 ? "\(p[0])年\(Int(p[1]) ?? 0)月" : m
+    guard let d = Day.fmt.date(from: m + "-01") else { return m }
+    return d.formatted(.dateTime.year().month(.abbreviated))
 }
 func prevMonth(_ m: String) -> String {
-    String(Day.str(Calendar.current.date(byAdding: .month, value: -1, to: Day.date(m + "-01")) ?? Date()).prefix(7))
+    String(Day.str(Calendar.current.date(byAdding: .month, value: -1, to: Day.date(m + "-01")) ?? Day.nowDate).prefix(7))
 }
 
 // 多了绿、少了红
 func diffColor(_ a: Double, _ b: Double) -> Color { a > b ? Color(hex: 0x2f9e44) : a < b ? Color(hex: 0xe03131) : .secondary }
 func diffText(_ a: Double, _ b: Double, _ unit: String = "") -> String {
     let d = a - b
-    if abs(d) < 0.001 { return "持平" }
+    if abs(d) < 0.001 { return String(localized: "Even") }
     return (d > 0 ? "+" : "") + fmtNum((d * 10).rounded() / 10) + unit
+}
+
+private func compareSetLabel(_ s: SetRow) -> String {
+    if let pt = s.platesText {
+        return s.r.isEmpty ? String(localized: "\(pt) plates") : "\(pt)×\(s.r)"
+    }
+    let w = WU.displayString(fromStoredKg: s.w)
+    return w.isEmpty ? (s.r.isEmpty ? "—" : String(localized: "\(s.r) reps")) : (s.r.isEmpty ? w : "\(w)×\(s.r)")
 }
 
 // MARK: 月份对比：两个月的运动量和每个动作的最好成绩
@@ -143,7 +158,7 @@ struct MonthCompare: View {
                         monthButton(a) { pickA = true }
                     }
                     .buttonStyle(.plain)
-                } footer: { Text("右边和左边比：多了绿色，少了红色。点月份可以换。") }
+                } footer: { Text("Right vs. left: green is higher, red is lower. Tap a month to change.") }
                 Section {
                     HStack(spacing: 8) {
                         ForEach(Array(cmpNames.enumerated()), id: \.offset) { i, n in
@@ -152,40 +167,41 @@ struct MonthCompare: View {
                     }
                     .buttonStyle(.borderless)
                     .listRowInsets(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
-                } header: { Text("动作对比") } footer: { Text("默认是练得最多的 3 个动作，点动作名可以换。") }
-                Section("运动量") {
-                    row("运动天数", Double(sb.days), Double(sa.days), "天")
-                    row("运动次数", Double(sb.count), Double(sa.count), "次")
+                } header: { Text("Exercise Comparison") } footer: { Text("Defaults to your 3 most frequent exercises. Tap an exercise to switch.") }
+                Section("Workout Volume") {
+                    row(String(localized: "Active Days"), Double(sb.days), Double(sa.days), String(localized: "\(fmtNum(Double(sa.days)))d"))
+                    row(String(localized: "Workouts"), Double(sb.count), Double(sa.count), String(localized: "\(fmtNum(Double(sa.count)))×"))
                     if sa.minutes + sb.minutes > 0 {
-                        row("运动时长", sb.minutes.rounded(), sa.minutes.rounded(), "分钟")
-                        row("消耗", sb.kcal.rounded(), sa.kcal.rounded(), "kcal")
+                        row(String(localized: "Duration"), sb.minutes.rounded(), sa.minutes.rounded(), String(localized: "\(fmtNum(sa.minutes.rounded())) min"))
+                        row(String(localized: "Calories"), sb.kcal.rounded(), sa.kcal.rounded(), "\(fmtNum(sa.kcal.rounded())) kcal")
                     }
-                    row("力量总组数", Double(sb.sets), Double(sa.sets), "组")
+                    row(String(localized: "Total Strength Sets"), Double(sb.sets), Double(sa.sets), String(localized: "\(fmtNum(Double(sa.sets))) sets"))
                 }
-                Section("各部位组数") {
+                Section("Sets by Muscle Group") {
                     ForEach(Parts.strength, id: \.self) { p in
-                        row(p, Double(sb.parts[p] ?? 0), Double(sa.parts[p] ?? 0), "组")
+                        let newSets = Double(sa.parts[p] ?? 0)
+                        row(Parts.display(p), Double(sb.parts[p] ?? 0), newSets, String(localized: "\(fmtNum(newSets)) sets"))
                     }
                 }
                 Section {
                     if both.isEmpty {
-                        Text("两个月没有都练过的动作").foregroundStyle(.secondary)
+                        Text("No shared exercises between these two months").foregroundStyle(.secondary)
                     }
                     ForEach(both, id: \.self) { n in
                         let x = bb[n]!, y = ba[n]!
                         HStack {
-                            Text(n).font(.subheadline.bold()).lineLimit(1)
+                            Text(DataVocab.exercise(n)).font(.subheadline.bold()).lineLimit(1)
                             Spacer()
-                            Text(setLabel(x)).foregroundStyle(.secondary).monospacedDigit()
+                            Text(compareSetLabel(x)).foregroundStyle(.secondary).monospacedDigit()
                             Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
-                            Text(setLabel(y)).bold().monospacedDigit()
+                            Text(compareSetLabel(y)).bold().monospacedDigit()
                                 .foregroundStyle(y.weight != x.weight ? diffColor(y.weight, x.weight) : diffColor(y.reps, x.reps))
                         }
                     }
-                } header: { Text("每个动作最好的一组") }
+                } header: { Text("Best Set per Exercise") }
             }
-            .navigationTitle("月份对比").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .navigationTitle("Month Comparison").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $pickA) { MonthPicker(month: a) { a = $0 }.presentationDetents([.height(320)]) }
             .sheet(isPresented: $pickB) { MonthPicker(month: b) { b = $0 }.presentationDetents([.height(320)]) }
             .task(id: a) { ha = await Health.shared.fetch(month: Day.date(a + "-01")) }
@@ -198,34 +214,41 @@ struct MonthCompare: View {
     private func exTile(_ i: Int, _ name: String, _ old: SetRow?, _ new: SetRow?) -> some View {
         let t: Trend = {
             guard let o = old, let n = new else { return .none }
-            if n.weight != o.weight { return n.weight > o.weight ? .up : .down }
+            let dw = WU.display(n.weight) - WU.display(o.weight)
+            if abs(dw) >= 0.01 { return dw > 0 ? .up : .down }
             return n.reps > o.reps ? .up : n.reps < o.reps ? .down : .same
         }()
         let tag: String = {
-            guard let o = old, let n = new else { return new == nil ? "本月没练" : "新动作" }
-            if n.weight != o.weight { return (n.weight > o.weight ? "+" : "−") + fmtNum(abs(n.weight - o.weight)) + WU.s }
-            if n.reps != o.reps { return (n.reps > o.reps ? "+" : "−") + fmtNum(abs(n.reps - o.reps)) + "次" }
-            return "持平"
+            guard let o = old, let n = new else { return new == nil ? String(localized: "Not Trained") : String(localized: "New") }
+            let dw = WU.display(n.weight) - WU.display(o.weight)
+            if abs(dw) >= 0.01 { return (dw > 0 ? "+" : "−") + fmtNum(abs(dw)) + WU.s }
+            if n.reps != o.reps {
+                let dr = fmtNum(abs(n.reps - o.reps))
+                return n.reps > o.reps ? String(localized: "+\(dr) reps") : String(localized: "−\(dr) reps")
+            }
+            return String(localized: "Even")
         }()
         return VStack(alignment: .leading, spacing: 6) {
             Menu {
                 ForEach(topNames.prefix(40), id: \.self) { n in
-                    Button { setCmp(i, n); Haptic.tap() } label: { if n == name { Label(n, systemImage: "checkmark") } else { Text(n) } }
+                    Button { setCmp(i, n); Haptic.tap() } label: {
+                        if n == name { Label(DataVocab.exercise(n), systemImage: "checkmark") } else { Text(DataVocab.exercise(n)) }
+                    }
                 }
                 Divider()
-                Button("恢复默认") { setCmp(i, nil) }
+                Button("Reset to Default") { setCmp(i, nil) }
             } label: {
                 HStack(spacing: 2) {
                     Circle().fill(Parts.of(name).map(Parts.color) ?? .gray).frame(width: 6, height: 6)
-                    Text(name).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(DataVocab.exercise(name)).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
                     Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
                 }
                 .foregroundStyle(Color.primary)
             }
-            Text(old.map(setLabel) ?? "—").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            Text(new.map(setLabel) ?? "—").font(.system(size: 19, weight: .heavy, design: .rounded)).monospacedDigit()
+            Text(old.map(compareSetLabel) ?? "—").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(new.map(compareSetLabel) ?? "—").font(.system(size: 19, weight: .heavy, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Tone.text(t)).lineLimit(1).minimumScaleFactor(0.6)
-            Text(t == .same ? "= 持平" : tag)
+            Text(t == .same ? String(localized: "= Even") : tag)
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
                 .foregroundStyle(t == .none ? Color.secondary : Tone.text(t))
                 .padding(.horizontal, 6).padding(.vertical, 3)
@@ -247,13 +270,13 @@ struct MonthCompare: View {
         }
     }
 
-    private func row(_ t: String, _ old: Double, _ new: Double, _ unit: String) -> some View {
+    private func row(_ t: String, _ old: Double, _ new: Double, _ formattedNew: String) -> some View {
         HStack {
             Text(t)
             Spacer()
             Text(fmtNum(old)).foregroundStyle(.secondary).monospacedDigit()
             Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
-            Text(fmtNum(new) + unit).bold().monospacedDigit()
+            Text(formattedNew).bold().monospacedDigit()
             Text(diffText(new, old)).font(.caption.bold()).foregroundStyle(diffColor(new, old))
                 .frame(minWidth: 52, alignment: .trailing)
         }
@@ -286,22 +309,22 @@ struct PRPicker: View {
                 Section {
                     Button { pinned = ""; Haptic.tap(); dismiss() } label: {
                         HStack {
-                            Label("自动：显示最近破纪录的动作", systemImage: "sparkles")
+                            Label("Auto: Show latest PR exercise", systemImage: "sparkles")
                             Spacer()
                             if pinned.isEmpty { Image(systemName: "checkmark").foregroundStyle(Brand.pink) }
                         }
                     }
                     .foregroundStyle(.primary)
                 }
-                Section("选一个动作固定显示") {
+                Section("Pin an Exercise") {
                     ForEach(rows, id: \.name) { r in
                         Button { pinned = r.name; Haptic.tap(); dismiss() } label: {
                             HStack {
                                 Circle().fill(Parts.of(r.name).map(Parts.color) ?? .gray).frame(width: 8, height: 8)
-                                Text(r.name).font(.subheadline.bold())
+                                Text(DataVocab.exercise(r.name)).font(.subheadline.bold())
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 1) {
-                                    Text("\(fmtNum(r.kg))\(WU.s)" + (r.reps > 0 ? " × \(fmtNum(r.reps))" : "")).monospacedDigit().bold()
+                                    Text("\(WU.displayText(r.kg))\(WU.s)" + (r.reps > 0 ? " × \(fmtNum(r.reps))" : "")).monospacedDigit().bold()
                                     Text(slashDate(r.date)).font(.caption2).foregroundStyle(.secondary)
                                 }
                                 if pinned == r.name { Image(systemName: "checkmark").foregroundStyle(Brand.pink) }
@@ -311,8 +334,8 @@ struct PRPicker: View {
                     }
                 }
             }
-            .navigationTitle("个人纪录").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .navigationTitle("Personal Records").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }
@@ -320,11 +343,11 @@ struct PRPicker: View {
 // MARK: 阶段对比：自定义阶段（增肌期、减脂期…）+ 锚点（某个动作固定重量×次数）
 struct Phase: Codable, Identifiable, Hashable {
     var id = UUID()
-    var name = "增肌期"
+    var name = String(localized: "Bulk")
     var start = Day.today
     var end = ""                     // 空 = 至今
     func contains(_ d: String) -> Bool { d >= start && (end.isEmpty || d <= end) }
-    var range: String { slashDate(start) + " – " + (end.isEmpty ? "至今" : slashDate(end)) }
+    var range: String { slashDate(start) + " – " + (end.isEmpty ? String(localized: "Present") : slashDate(end)) }
 }
 struct Anchor: Codable, Identifiable, Hashable {
     var id = UUID()
@@ -360,16 +383,16 @@ struct AnchorView: View {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        chip("全部", filter == nil) { filter = nil }
+                        chip(String(localized: "All"), filter == nil) { filter = nil }
                         ForEach(st.phases) { p in
                             chip(p.name, filter == p.id) { filter = p.id }
                                 .contextMenu {
-                                    Button("编辑") { editPhase = p }
-                                    Button("删除", role: .destructive) { st.phases.removeAll { $0.id == p.id }; if filter == p.id { filter = nil } }
+                                    Button("Edit") { editPhase = p }
+                                    Button("Delete", role: .destructive) { st.phases.removeAll { $0.id == p.id }; if filter == p.id { filter = nil } }
                                 }
                         }
                         Button { editPhase = Phase() } label: {
-                            Label("阶段", systemImage: "plus").font(.subheadline.bold())
+                            Label("Phase", systemImage: "plus").font(.subheadline.bold())
                                 .padding(.horizontal, 12).padding(.vertical, 7)
                                 .background(Capsule().strokeBorder(Color.primary.opacity(0.2)))
                         }
@@ -381,16 +404,16 @@ struct AnchorView: View {
                     HStack {
                         Text("\(p.name) · \(p.range)").font(.footnote).foregroundStyle(.secondary)
                         Spacer()
-                        Button("编辑") { editPhase = p }.font(.footnote.bold())
+                        Button("Edit") { editPhase = p }.font(.footnote.bold())
                     }
                 }
             } footer: {
-                Text("阶段自己定义，比如增肌期、减脂期、备赛期，填开始和结束日期。长按阶段可以编辑或删除。")
+                Text("Define your own training phases (e.g. Bulk, Cut, Contest Prep) with start and end dates. Long-press a phase to edit or delete.")
             }
 
             if st.anchors.isEmpty {
                 Section {
-                    Text("加一个锚点：选一个动作，定一个固定的重量和次数，比如 卧推 80kg × 8。之后每次练这个动作，都拿来跟锚点比，看次数和重量是上升还是下降。")
+                    Text("Add an anchor: pick an exercise and set a fixed weight and reps, like \(DataVocab.exercise("卧推")) \(WU.lb ? "185lb" : "80kg") × 8. Future sessions are compared against it to see if reps or load go up or down.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
@@ -398,10 +421,10 @@ struct AnchorView: View {
                 anchorSection(a)
             }
             Section {
-                Button { editAnchor = Anchor() } label: { Label("加锚点", systemImage: "scope") }
+                Button { editAnchor = Anchor() } label: { Label("Add Anchor", systemImage: "scope") }
             }
         }
-        .navigationTitle("阶段对比")
+        .navigationTitle("Phase Comparison")
         .sheet(item: $editPhase) { p in PhaseEditor(p: p) }
         .sheet(item: $editAnchor) { a in AnchorEditor(a: a) }
     }
@@ -416,23 +439,24 @@ struct AnchorView: View {
         .buttonStyle(.plain)
     }
 
-    private struct Hit { let date: String; let label: String; let dReps: Double?; let dKg: Double? }
+    private struct Hit { let date: String; let label: String; let dReps: Double?; let dDisp: Double? }
 
     // 每次练这个动作，跟锚点比：
     // 做到锚点重量 → 比次数；没到锚点重量但次数够 → 比重量；都不够 → 只显示
     private func hits(_ a: Anchor) -> [Hit] {
         let kg = Double(a.kg) ?? 0, reps = Double(a.reps) ?? 0
+        let targetDisp = WU.display(kg)
         var out: [Hit] = []
         for w in store.sorted where phase?.contains(w.date) ?? true {
             guard let x = w.exercises.first(where: { $0.name == a.name }), !x.sets.isEmpty else { continue }
             let sets = x.sets.filter { $0.weight > 0 || $0.reps > 0 }
             guard !sets.isEmpty else { continue }
-            if let s = sets.filter({ abs($0.weight - kg) < 0.01 }).max(by: { $0.reps < $1.reps }) {
-                out.append(Hit(date: w.date, label: setLabel(s), dReps: s.reps - reps, dKg: nil))
+            if let s = sets.filter({ abs(WU.display($0.weight) - targetDisp) < 0.01 }).max(by: { $0.reps < $1.reps }) {
+                out.append(Hit(date: w.date, label: compareSetLabel(s), dReps: s.reps - reps, dDisp: nil))
             } else if let s = sets.filter({ $0.reps >= reps }).max(by: { $0.weight < $1.weight }) {
-                out.append(Hit(date: w.date, label: setLabel(s), dReps: nil, dKg: s.weight - kg))
+                out.append(Hit(date: w.date, label: compareSetLabel(s), dReps: nil, dDisp: WU.display(s.weight) - targetDisp))
             } else if let s = sets.max(by: { $0.weight < $1.weight }) {
-                out.append(Hit(date: w.date, label: setLabel(s), dReps: nil, dKg: s.weight - kg))
+                out.append(Hit(date: w.date, label: compareSetLabel(s), dReps: nil, dDisp: WU.display(s.weight) - targetDisp))
             }
         }
         return out
@@ -440,16 +464,16 @@ struct AnchorView: View {
 
     @ViewBuilder private func anchorSection(_ a: Anchor) -> some View {
         let hs = hits(a)
-        let up = hs.filter { ($0.dReps ?? $0.dKg ?? 0) > 0 }.count
-        let down = hs.filter { ($0.dReps ?? $0.dKg ?? 0) < 0 }.count
+        let up = hs.filter { ($0.dReps ?? $0.dDisp ?? 0) > 0 }.count
+        let down = hs.filter { ($0.dReps ?? $0.dDisp ?? 0) < 0 }.count
         Section {
             HStack(spacing: 14) {
-                summary("\(hs.count)", "次", .primary)
-                summary("\(up)", "高于锚点", Color(hex: 0x2f9e44))
-                summary("\(down)", "低于锚点", Color(hex: 0xe03131))
+                summary("\(hs.count)", String(localized: "Sessions"), .primary)
+                summary("\(up)", String(localized: "Above Anchor"), Color(hex: 0x2f9e44))
+                summary("\(down)", String(localized: "Below Anchor"), Color(hex: 0xe03131))
             }
             if hs.isEmpty {
-                Text(phase == nil ? "还没练过这个动作" : "这个阶段没练过这个动作").font(.footnote).foregroundStyle(.secondary)
+                Text(phase == nil ? String(localized: "Not trained yet") : String(localized: "Not trained in this phase")).font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(hs.prefix(30), id: \.date) { h in
                 HStack {
@@ -457,19 +481,19 @@ struct AnchorView: View {
                     Text(h.label).font(.subheadline.bold()).monospacedDigit()
                     Spacer()
                     if let d = h.dReps {
-                        Text(d == 0 ? "次数持平" : "次数 " + diffText(d, 0)).font(.caption.bold()).foregroundStyle(diffColor(d, 0))
-                    } else if let d = h.dKg {
-                        Text(d == 0 ? "重量持平" : "重量 " + diffText(d, 0, WU.s)).font(.caption.bold()).foregroundStyle(diffColor(d, 0))
+                        Text(d == 0 ? String(localized: "Reps Even") : String(localized: "Reps \(diffText(d, 0))")).font(.caption.bold()).foregroundStyle(diffColor(d, 0))
+                    } else if let d = h.dDisp {
+                        Text(abs(d) < 0.01 ? String(localized: "Weight Even") : String(localized: "Weight \(diffText(d, 0, WU.s))")).font(.caption.bold()).foregroundStyle(diffColor(d, 0))
                     }
                 }
             }
         } header: {
             HStack {
-                Text("\(a.name) · 锚点 \(a.kg)\(WU.s) × \(a.reps)")
+                Text("\(DataVocab.exercise(a.name)) · Anchor \(WU.displayString(fromStoredKg: a.kg))\(WU.s) × \(a.reps)")
                 Spacer()
                 Menu {
-                    Button("编辑") { editAnchor = a }
-                    Button("删除", role: .destructive) { st.anchors.removeAll { $0.id == a.id } }
+                    Button("Edit") { editAnchor = a }
+                    Button("Delete", role: .destructive) { st.anchors.removeAll { $0.id == a.id } }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
@@ -493,30 +517,30 @@ struct PhaseEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("名称") {
-                    TextField("比如 增肌期", text: $p.name)
+                Section("Name") {
+                    TextField("e.g. Bulk", text: $p.name)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
-                            ForEach(["增肌期", "减脂期", "维持期", "备赛期", "恢复期"], id: \.self) { n in
+                            ForEach([String(localized: "Bulk"), String(localized: "Cut"), String(localized: "Maintenance"), String(localized: "Contest Prep"), String(localized: "Recovery")], id: \.self) { n in
                                 Button(n) { p.name = n }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                             }
                         }
                     }
                 }
-                Section("时间") {
-                    DatePicker("开始", selection: Binding(get: { Day.date(p.start) }, set: { p.start = Day.str($0) }), displayedComponents: .date)
-                    Toggle("有结束日期", isOn: $hasEnd)
+                Section("Dates") {
+                    DatePicker("Start", selection: Binding(get: { Day.date(p.start) }, set: { p.start = Day.str($0) }), displayedComponents: .date)
+                    Toggle("End Date", isOn: $hasEnd)
                     if hasEnd {
-                        DatePicker("结束", selection: Binding(get: { Day.date(p.end.isEmpty ? Day.today : p.end) }, set: { p.end = Day.str($0) }),
+                        DatePicker("End", selection: Binding(get: { Day.date(p.end.isEmpty ? Day.today : p.end) }, set: { p.end = Day.str($0) }),
                                    in: Day.date(p.start)..., displayedComponents: .date)
                     }
                 }
             }
-            .navigationTitle("阶段").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Phase").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button("Save") {
                         if !hasEnd { p.end = "" } else if p.end.isEmpty { p.end = Day.today }
                         if let i = st.phases.firstIndex(where: { $0.id == p.id }) { st.phases[i] = p } else { st.phases.append(p) }
                         Haptic.success(); dismiss()
@@ -534,53 +558,68 @@ struct AnchorEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var st = AnchorStore.shared
     @State var a: Anchor
+    @State private var nameInput = ""
+    @State private var weightInput = ""
 
     private var names: [String] {
         let all = store.allExerciseNames.filter { Parts.of($0) != "有氧" }
-        let q = a.name.trimmingCharacters(in: .whitespaces)
-        return Array((q.isEmpty ? all : all.filter { $0.contains(q) && $0 != q }).prefix(12))
+        let q = nameInput.trimmingCharacters(in: .whitespaces)
+        return Array((q.isEmpty ? all : all.filter {
+            let disp = DataVocab.exercise($0)
+            return ($0.localizedCaseInsensitiveContains(q) || disp.localizedCaseInsensitiveContains(q)) && $0 != q && disp != q
+        }).prefix(12))
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("动作，比如 卧推", text: $a.name)
+                    TextField("Exercise, e.g. Bench Press", text: $nameInput)
                     if !names.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
                                 ForEach(names, id: \.self) { n in
-                                    Button(n) { pick(n) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                                    Button(DataVocab.exercise(n)) { pick(n) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                                 }
                             }
                         }
                     }
-                } header: { Text("动作") }
+                } header: { Text("Exercise") }
                 Section {
                     HStack {
-                        NumField(value: $a.kg, decimal: true, label: "锚点 重量", placeholder: "重量",
+                        NumField(value: $weightInput, decimal: true, label: "Anchor Weight", placeholder: String(localized: "Weight"),
                                  font: .systemFont(ofSize: 20, weight: .bold), color: .label)
                         Text("\(WU.s) ×").foregroundStyle(.secondary)
-                        NumField(value: $a.reps, decimal: false, label: "锚点 次数", placeholder: "次数",
+                        NumField(value: $a.reps, decimal: false, label: "Anchor Reps", placeholder: String(localized: "Reps"),
                                  font: .systemFont(ofSize: 20, weight: .bold), color: .label)
-                        Text("次").foregroundStyle(.secondary)
+                        Text("reps").foregroundStyle(.secondary)
                     }
                     .font(.title3.bold())
-                } header: { Text("锚点（固定的重量和次数）") } footer: {
-                    Text("做到锚点重量时比次数；没做到这个重量、但次数够时比重量。")
+                } header: { Text("Anchor (Fixed Weight & Reps)") } footer: {
+                    Text("At the anchor weight, sessions compare reps; below anchor weight with enough reps, sessions compare weight.")
                 }
             }
-            .navigationTitle("锚点").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Anchor").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        a.name = a.name.trimmingCharacters(in: .whitespaces)
+                    Button("Save") {
+                        let trimmed = nameInput.trimmingCharacters(in: .whitespaces)
+                        if trimmed != DataVocab.exercise(a.name) {
+                            let mapped = DataVocab.englishToChineseExercise[trimmed.lowercased()]
+                            if let mapped, store.allExerciseNames.contains(mapped) { a.name = mapped }
+                            else { a.name = trimmed }
+                        }
+                        a.kg = WU.storedKgString(fromInput: weightInput)
                         if let i = st.anchors.firstIndex(where: { $0.id == a.id }) { st.anchors[i] = a } else { st.anchors.append(a) }
                         Haptic.success(); dismiss()
                     }
-                    .bold().disabled(a.name.trimmingCharacters(in: .whitespaces).isEmpty || Double(a.kg) == nil || Double(a.reps) == nil)
+                    .bold().disabled(nameInput.trimmingCharacters(in: .whitespaces).isEmpty || Double(weightInput.replacingOccurrences(of: ",", with: ".")) == nil || Double(a.reps) == nil)
                 }
+            }
+            .onAppear {
+                nameInput = DataVocab.exercise(a.name)
+                weightInput = WU.displayString(fromStoredKg: a.kg)
             }
         }
     }
@@ -588,9 +627,10 @@ struct AnchorEditor: View {
     // 选动作时，用最近一次最重的一组当默认锚点
     private func pick(_ n: String) {
         a.name = n
-        if a.kg.isEmpty, let x = store.sorted.lazy.compactMap({ $0.exercises.first { $0.name == n } }).first,
+        nameInput = DataVocab.exercise(n)
+        if weightInput.isEmpty, let x = store.sorted.lazy.compactMap({ $0.exercises.first { $0.name == n } }).first,
            let s = x.sets.filter({ $0.weight > 0 }).max(by: { $0.weight < $1.weight }) {
-            a.kg = s.w; a.reps = s.r
+            weightInput = WU.displayString(fromStoredKg: s.w); a.reps = s.r
         }
     }
 }

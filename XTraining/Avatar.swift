@@ -93,19 +93,19 @@ struct AvatarCropper: View {
                     .onChange(of: geo.size) { _, s in side = min(s.width - 32, 340) }
                 }
                 .frame(height: 400)
-                Text("双指缩放、拖动，把脸放进圆圈里").font(.footnote).foregroundStyle(.secondary)
-                Text("照片会公开显示在打卡地球上，审核通过后别人才看得到。关掉「公开到打卡地球」就不显示。")
+                Text("Pinch to zoom and drag to center your face").font(.footnote).foregroundStyle(.secondary)
+                Text("Your photo is visible on Gym Globe after review. Turn off \"Share on Gym Globe\" to hide it.")
                     .font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center).padding(.horizontal, 24)
                 Spacer()
             }
             .padding(.top, 20)
             .background(Color.black.ignoresSafeArea())
             .preferredColorScheme(.dark)
-            .navigationTitle("移动和缩放").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Move and Scale").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("使用") { if let d = crop() { done(d) }; dismiss() }.bold()
+                    Button("Use") { if let d = crop() { done(d) }; dismiss() }.bold()
                 }
             }
         }

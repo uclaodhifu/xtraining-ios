@@ -75,7 +75,7 @@ final class CloudSync: ObservableObject {
         let h = hash(b)
         guard h != lastHash else { return }
         guard let raw = try? JSONEncoder().encode(b), let z = try? (raw as NSData).compressed(using: .zlib) as Data else { return }
-        guard z.count < 1_000_000 else { note = "数据太多，iCloud 放不下了，先用导出备份"; return }
+        guard z.count < 1_000_000 else { note = String(localized: "Too much data for iCloud storage. Please export a backup first."); return }
         kv.set(z, forKey: "xt.sync")
         kv.set(t, forKey: "xt.syncT")
         kv.synchronize()
@@ -125,18 +125,18 @@ final class CloudSync: ObservableObject {
 struct CloudSection: View {
     @ObservedObject private var sync = CloudSync.shared
     var body: some View {
-        MeGroup(footer: "训练、体重、饮食和设置会同步到登录同一个 Apple ID 的 iPhone、iPad。体态照片、头像和手写笔迹只留在这台手机上。要在 iPhone 设置里打开 iCloud。") {
+        MeGroup(footer: String(localized: "Workouts, body weight, meals, and settings sync across iPhone and iPad signed in to the same Apple ID. Physique photos, avatar, and handwriting stay on this device. Make sure iCloud is enabled in iPhone Settings.")) {
             Toggle(isOn: Binding(get: { sync.on }, set: { sync.on = $0 })) {
-                Label("iCloud 同步", systemImage: "icloud")
+                Label("iCloud Sync", systemImage: "icloud")
             }
             .meRow()
             if sync.on {
                 MeDivider()
                 HStack {
-                    Text(sync.lastSync.map { "上次同步 " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "还没同步过")
+                    Text(sync.lastSync.map { String(localized: "Last synced \($0.formatted(date: .abbreviated, time: .shortened))") } ?? String(localized: "Not synced yet"))
                         .font(.footnote).foregroundStyle(.secondary)
                     Spacer()
-                    Button("立即同步") { Haptic.tap(); sync.syncNow() }.font(.footnote.bold())
+                    Button("Sync Now") { Haptic.tap(); sync.syncNow() }.font(.footnote.bold())
                 }
                 .meRow()
                 if !sync.note.isEmpty { Text(sync.note).font(.footnote).foregroundStyle(.orange).meRow(vertical: 6) }

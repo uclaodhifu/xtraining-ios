@@ -14,18 +14,18 @@ enum CurveKind: String, Codable {
     case ascending, descending, bell, flat
     var title: String {
         switch self {
-        case .ascending: return "上升阻力"
-        case .descending: return "下降阻力"
-        case .bell: return "钟形阻力"
-        case .flat: return "平稳阻力"
+        case .ascending: return String(localized: "Ascending")
+        case .descending: return String(localized: "Descending")
+        case .bell: return String(localized: "Bell-Shaped")
+        case .flat: return String(localized: "Flat")
         }
     }
     var type: String {
         switch self {
-        case .ascending: return "越往后越重 · 缩短位最吃力"
-        case .descending: return "越往后越轻 · 拉长位最吃力"
-        case .bell: return "中间最重 · 中段最吃力"
-        case .flat: return "从头到尾差不多"
+        case .ascending: return String(localized: "Heavier toward finish · Hardest when shortened")
+        case .descending: return String(localized: "Lighter toward finish · Hardest when lengthened")
+        case .bell: return String(localized: "Heaviest in the middle · Hardest at mid-range")
+        case .flat: return String(localized: "Even resistance throughout")
         }
     }
     var zone: Overload.Zone {
@@ -37,10 +37,10 @@ enum CurveKind: String, Codable {
     }
     var tip: String {
         switch self {
-        case .descending: return "肌肉拉长的时候最重，到顶反而轻。拉长位已经练到了，可以在顶端多停 1 秒补一补收缩。"
-        case .ascending: return "越往后越重，肌肉拉长的时候阻力小。想多练拉长位，可以每组最后加几次只做前半程。"
-        case .bell: return "中间最重，两头比较轻。可以再配一个拉长位的动作。"
-        case .flat: return "整个动作的阻力比较均匀。"
+        case .descending: return String(localized: "Heaviest when the muscle is stretched and lighter at the top. Great lengthened stimulus — pause 1s at peak contraction for extra squeeze.")
+        case .ascending: return String(localized: "Gets heavier near lockout with light tension in the stretch. Add lengthened partials at the end of sets for extra stretch work.")
+        case .bell: return String(localized: "Heaviest in the middle and lighter at both ends. Pair it with a lengthened-biased exercise.")
+        case .flat: return String(localized: "Resistance stays fairly consistent across the entire range of motion.")
         }
     }
     static func of(_ v: [Double]) -> CurveKind {
@@ -59,9 +59,9 @@ enum CurveMethod: String, Codable {
     case plate, inHand, speed
     var label: String {
         switch self {
-        case .plate: return "按手和杠铃片的移动算"
-        case .inHand: return "按手的移动方向算（重量在手上）"
-        case .speed: return "按你在哪里变慢估算"
+        case .plate: return String(localized: "Calculated from hand & weight plate motion")
+        case .inHand: return String(localized: "Calculated from hand path (free weights)")
+        case .speed: return String(localized: "Estimated from where your rep slows down")
         }
     }
 }
@@ -102,7 +102,15 @@ final class CurveStore: ObservableObject {
         let n = name.trimmingCharacters(in: .whitespaces)
         if n.isEmpty { return nil }
         if let c = curves[n] { return c }
-        return curves.values.first { $0.name.count >= 2 && (n.contains($0.name) || $0.name.contains(n)) }
+        let en = DataVocab.exerciseEnglish(n)
+        if let c = curves[en] { return c }
+        if let zh = DataVocab.englishToChineseExercise[n.lowercased()], let c = curves[zh] { return c }
+        let candidates = Set([n, en, DataVocab.exercise(n), DataVocab.englishToChineseExercise[n.lowercased()] ?? ""].filter { !$0.isEmpty })
+        return curves.values.first { saved in
+            let sn = saved.name
+            let sen = DataVocab.exerciseEnglish(sn)
+            return candidates.contains(sn) || candidates.contains(sen) || (sn.count >= 2 && (n.contains(sn) || sn.contains(n)))
+        }
     }
     var sorted: [SavedCurve] { curves.values.sorted { $0.date > $1.date } }
 }
@@ -126,15 +134,24 @@ enum MotionError: LocalizedError {
     case noVideo, noHand, tooSmall, noPlate
     var errorDescription: String? {
         switch self {
-        case .noVideo: return "读不了这段视频，换一段试试"
-        case .noHand: return "没认出手。手机放稳，让整个人和手都在画面里再录一次"
-        case .tooSmall: return "动作幅度太小，每次做满全程再录一次"
-        case .noPlate: return "跟丢了杠铃片。试试从侧面拍、让片子一直在画面里，或者选“看速度”"
+        case .noVideo: return String(localized: "Couldn't read this video. Try another clip.")
+        case .noHand: return String(localized: "Couldn't detect your hands. Keep the phone steady with your full body and hands in frame.")
+        case .tooSmall: return String(localized: "Range of motion too small. Record full-ROM reps and try again.")
+        case .noPlate: return String(localized: "Lost track of the weight plate. Film from the side keeping it in view, or use Speed Mode.")
         }
     }
 }
 
 enum MotionAnalyzer {
+    static func jointDisplay(_ key: String) -> String {
+        switch key {
+        case "肘": return String(localized: "Elbow")
+        case "肩": return String(localized: "Shoulder")
+        case "膝": return String(localized: "Knee")
+        case "髋": return String(localized: "Hip")
+        default: return key
+        }
+    }
     static func generator(_ url: URL) -> AVAssetImageGenerator {
         let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         g.appliesPreferredTrackTransform = true
@@ -395,8 +412,8 @@ enum MotionAnalyzer {
 
 struct CurveChart: View {
     let values: [Double]
-    var start = "开始（拉长位）"
-    var end = "结束（缩短位）"
+    var start = String(localized: "Start (Lengthened)")
+    var end = String(localized: "End (Shortened)")
     var color = Color(hex: 0xe8590c)
     var compact = false
     var body: some View {
@@ -473,13 +490,13 @@ struct MotionCurveSheet: View {
                 .padding(16)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle(step == .home ? "阻力曲线" : step == .mark ? "点一下杠铃片" : step == .analyzing ? "正在分析" : "分析结果")
+            .navigationTitle(step == .home ? String(localized: "Resistance Curve") : step == .mark ? String(localized: "Tap the Weight Plate") : step == .analyzing ? String(localized: "Analyzing") : String(localized: "Results"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(step == .home ? "关闭" : "返回") { if step == .home { dismiss() } else { reset() } } }
+                ToolbarItem(placement: .cancellationAction) { Button(step == .home ? String(localized: "Close") : String(localized: "Return")) { if step == .home { dismiss() } else { reset() } } }
             }
         }
-        .onAppear { if name.isEmpty { name = preset } }
+        .onAppear { if name.isEmpty { name = DataVocab.exercise(preset) } }
         .onChange(of: pick) { _, it in
             guard let it else { return }
             Task {
@@ -496,24 +513,24 @@ struct MotionCurveSheet: View {
     // 首页：两个入口 + 录过的动作
     private var home: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("全部在手机上分析，不联网，视频不会上传").font(.footnote).foregroundStyle(.secondary)
+            Text("All analysis runs on-device. Offline, videos are never uploaded.").font(.footnote).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("录动作").font(.title2.bold())
-                        Text("手机放稳，录 5–8 秒（2–3 次完整动作）\n看你在哪个位置最吃力").font(.subheadline).opacity(0.85)
+                        Text("Record Exercise").font(.title2.bold())
+                        Text("Keep your phone steady and record 5–8s (2–3 full reps)\nto see where the movement feels hardest").font(.subheadline).opacity(0.85)
                     }
                     Spacer()
                     Image(systemName: "figure.strengthtraining.traditional").font(.system(size: 40))
                 }
                 HStack(spacing: 10) {
                     Button { camera = true } label: {
-                        Label("现场录", systemImage: "video.fill").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 11)
+                        Label("Record Now", systemImage: "video.fill").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 11)
                             .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                     PhotosPicker(selection: $pick, matching: .videos) {
-                        Label("从相册选", systemImage: "photo.on.rectangle").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 11)
+                        Label("Choose Video", systemImage: "photo.on.rectangle").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 11)
                             .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }
@@ -524,12 +541,12 @@ struct MotionCurveSheet: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("拍器械").font(.title2.bold())
-                    Text("即将上线").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 3).background(.white.opacity(0.25), in: Capsule())
+                    Text("Snap a Machine").font(.title2.bold())
+                    Text("Coming Soon").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 3).background(.white.opacity(0.25), in: Capsule())
                     Spacer()
                     Image(systemName: "camera.fill").font(.system(size: 34))
                 }
-                Text("拍一张整台器械，认出是什么、给出阻力曲线。识别模型还在训练。").font(.subheadline).opacity(0.9)
+                Text("Take a photo of any machine to identify it and estimate its resistance curve. Model in training.").font(.subheadline).opacity(0.9)
             }
             .foregroundStyle(.white)
             .padding(18)
@@ -539,20 +556,20 @@ struct MotionCurveSheet: View {
             if let error { Text(error).font(.subheadline).foregroundStyle(Tone.down) }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("怎么录更准").font(.headline)
-                Text("· 从动作的起始位置开始录，第一帧就算动作开始\n· 手机放稳，别手拿着晃\n· 尽量从侧面拍，手和杠铃片（或铁块）都在画面里\n· 每次做满全程，别只做半程").font(.subheadline).foregroundStyle(.secondary)
+                Text("Tips for Accurate Results").font(.headline)
+                Text("· Start recording from the starting position (frame 1 = start)\n· Keep the phone steady — avoid handheld shake\n· Film from the side with your hands and weight plates in frame\n· Perform full-ROM reps").font(.subheadline).foregroundStyle(.secondary)
             }
             .card()
 
             if !cs.sorted.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("我录过的动作").font(.headline)
+                    Text("Recorded Exercises").font(.headline)
                     ForEach(cs.sorted) { c in
                         HStack(spacing: 12) {
                             CurveChart(values: c.values, compact: true).frame(width: 64, height: 30)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(c.name).font(.subheadline.bold())
-                                Text("\(c.kind.title) · \(c.kind.type)" + (c.seat.map { " · 座椅 \($0) 档" } ?? "")).font(.caption).foregroundStyle(.secondary)
+                                Text(DataVocab.exercise(c.name)).font(.subheadline.bold())
+                                Text("\(c.kind.title) · \(c.kind.type)" + (c.seat.map { " · " + String(localized: "Seat \($0)") } ?? "")).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button(role: .destructive) { cs.remove(c.name) } label: { Image(systemName: "trash").font(.footnote) }
@@ -568,13 +585,22 @@ struct MotionCurveSheet: View {
     // 第一帧上点杠铃片
     private var mark: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(pivotTap == nil && !noPivot ? "第一帧就是动作开始。先点一下**转轴**（杠杆绕着转的那颗螺栓）" : tap == nil ? "再点一下**杠铃片或铁块**，手机会一路跟着它" : "好了。人体关节手机会自动认，点“开始分析”").font(.subheadline)
+            Group {
+                if pivotTap == nil && !noPivot {
+                    Text("Frame 1 is the start. Tap the **pivot** (the bolt the lever arm rotates around).")
+                } else if tap == nil {
+                    Text("Now tap the **weight plate or stack** so we can track it.")
+                } else {
+                    Text("All set. Body joints are tracked automatically — tap Start Analysis.")
+                }
+            }
+            .font(.subheadline)
             HStack(spacing: 14) {
                 if pivotTap == nil && !noPivot {
-                    Button("没有转轴（插片、绳索）") { noPivot = true }.font(.footnote)
+                    Button("No Pivot (Cable / Stack)") { noPivot = true }.font(.footnote)
                 }
                 if pivotTap != nil || tap != nil || noPivot {
-                    Button("重新点") { pivotTap = nil; tap = nil; noPivot = false }.font(.footnote)
+                    Button("Reset Points") { pivotTap = nil; tap = nil; noPivot = false }.font(.footnote)
                 }
             }
             if let img = frame {
@@ -589,7 +615,7 @@ struct MotionCurveSheet: View {
                                     }
                                 if let pv = pivotTap {
                                     Circle().fill(Color(hex: 0xe8590c)).frame(width: 18, height: 18).overlay(Circle().stroke(.white, lineWidth: 3))
-                                        .overlay(Text("转轴").font(.caption2.bold()).foregroundStyle(.white).padding(3).background(.black.opacity(0.6), in: Capsule()).offset(y: -20))
+                                        .overlay(Text("Pivot").font(.caption2.bold()).foregroundStyle(.white).padding(3).background(.black.opacity(0.6), in: Capsule()).offset(y: -20))
                                         .position(x: pv.x * g.size.width, y: pv.y * g.size.height)
                                         .allowsHitTesting(false)
                                 }
@@ -605,21 +631,21 @@ struct MotionCurveSheet: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 if tap != nil {
-                    HStack { Text("框的大小").font(.caption).foregroundStyle(.secondary); Slider(value: $boxSize, in: 0.08...0.45) }
+                    HStack { Text("Box Size").font(.caption).foregroundStyle(.secondary); Slider(value: $boxSize, in: 0.08...0.45) }
                 }
             }
             Button { run(.plate) } label: {
-                Text("开始分析").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
+                Text("Start Analysis").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
                     .background(tap == nil ? Color.gray.opacity(0.4) : Color.primary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .foregroundStyle(Color(.systemBackground))
             }
             .disabled(tap == nil)
             Button { run(.inHand) } label: {
-                Text("重量就在手上（哑铃、杠铃）").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
+                Text("Weight in Hand (Dumbbells / Barbell)").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             Button { run(.speed) } label: {
-                Text("拍不到片子，看我在哪里变慢").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
+                Text("Plate Not Visible — Track Rep Speed").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             if let error { Text(error).font(.subheadline).foregroundStyle(Tone.down) }
@@ -629,8 +655,8 @@ struct MotionCurveSheet: View {
     private var analyzing: some View {
         VStack(spacing: 16) {
             ProgressView(value: progress).tint(Color(hex: 0xe8590c))
-            Text("正在看转轴、杠铃片和你的关节… \(Int(progress * 100))%").font(.subheadline).foregroundStyle(.secondary)
-            Text("全部在手机上算，不联网").font(.caption).foregroundStyle(.tertiary)
+            Text("Tracking pivot, weight plates & joints… \(Int(progress * 100))%").font(.subheadline).foregroundStyle(.secondary)
+            Text("Computed entirely on-device, offline").font(.caption).foregroundStyle(.tertiary)
         }
         .padding(.top, 40)
     }
@@ -641,31 +667,31 @@ struct MotionCurveSheet: View {
         let kind = CurveKind.of(vals)
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("录了 \(Int(r.seconds.rounded())) 秒 · \(max(1, r.reps)) 次 · \(r.method.label)").font(.caption).foregroundStyle(.secondary)
+                Text("\(Int(r.seconds.rounded()))s · \(max(1, r.reps)) reps · \(r.method.label)").font(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("阻力曲线").font(.title3.bold())
-                    Text("视频算出").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 3)
+                    Text("Resistance Profile").font(.title3.bold())
+                    Text("From Video").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Color(hex: 0xd3f9d8), in: RoundedRectangle(cornerRadius: 7)).foregroundStyle(Color(hex: 0x2b8a3e))
                     Spacer()
-                    Text("越往上越吃力").font(.caption).foregroundStyle(.secondary)
+                    Text("Higher = Harder").font(.caption).foregroundStyle(.secondary)
                 }
                 let j0 = r.joints.first
                 CurveChart(values: vals,
-                           start: j0.map { "开始 · \($0.name) \(flipped ? $0.to : $0.from)°" } ?? "开始（拉长位）",
-                           end: j0.map { "结束 · \($0.name) \(flipped ? $0.from : $0.to)°" } ?? "结束（缩短位）")
+                           start: j0.map { String(localized: "Start · \(MotionAnalyzer.jointDisplay($0.name)) \(flipped ? $0.to : $0.from)°") } ?? String(localized: "Start (Lengthened)"),
+                           end: j0.map { String(localized: "End · \(MotionAnalyzer.jointDisplay($0.name)) \(flipped ? $0.from : $0.to)°") } ?? String(localized: "End (Shortened)"))
                     .frame(height: 190)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(kind.title).font(.title2.bold()).foregroundStyle(Color(hex: 0xe8590c))
                     Text(kind.type).font(.footnote).foregroundStyle(.secondary)
                 }
                 if let p = r.peakPct, let l = r.lowPct, r.method == .plate {
-                    Text("最吃力时约是片子重量的 \(p)%，最轻时约 \(l)%（估算，片子离镜头远近会有偏差）").font(.footnote).foregroundStyle(.secondary)
+                    Text("Peak resistance is ~\(p)% of plate load, lowest ~\(l)% (estimate; camera perspective may affect accuracy).").font(.footnote).foregroundStyle(.secondary)
                 }
                 Text(kind.tip).font(.subheadline)
                 Button { withAnimation(.snappy) { flipped.toggle() } } label: {
-                    Label("开始和结束弄反了？点这里换过来", systemImage: "arrow.left.arrow.right").font(.footnote)
+                    Label("Start & end reversed? Tap to flip", systemImage: "arrow.left.arrow.right").font(.footnote)
                 }
             }
             .card()
@@ -674,45 +700,47 @@ struct MotionCurveSheet: View {
 
             if r.lever != nil || !r.joints.isEmpty || !r.usedHand {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("转轴、杠铃片、关节一起看出来的").font(.headline)
+                    Text("Pivot, Plate & Joint Breakdown").font(.headline)
                     if let lv = r.lever {
-                        row("杠杆和水平线的角度", "\(flipped ? lv.to : lv.from)° → \(flipped ? lv.from : lv.to)°")
+                        row(String(localized: "Lever Angle to Horizontal"), "\(flipped ? lv.to : lv.from)° → \(flipped ? lv.from : lv.to)°")
                     }
                     if let d = r.armDrop {
-                        row("挂片离转轴的横向距离", d >= 0 ? "越来越远，多了 \(d)%" : "越来越近，少了 \(-d)%")
+                        row(String(localized: "Horizontal Moment Arm"), d >= 0 ? String(localized: "Longer by +\(d)%") : String(localized: "Shorter by \(-d)%"))
                     }
                     if let p = r.peakPct, let l = r.lowPct, r.method == .plate {
-                        row("手上的阻力", "最重 \(p)% → 最轻 \(l)%")
+                        row(String(localized: "Resistance at Handle"), String(localized: "Peak \(p)% → Low \(l)%"))
                     }
                     if !r.joints.isEmpty {
-                        row("主要关节", r.joints.map { "\($0.name) \(flipped ? $0.to : $0.from)° → \(flipped ? $0.from : $0.to)°" }.joined(separator: "，"))
+                        let sep = AppLang.isChinese ? "，" : ", "
+                        row(String(localized: "Primary Joints"), r.joints.map { "\(MotionAnalyzer.jointDisplay($0.name)) \(flipped ? $0.to : $0.from)° → \(flipped ? $0.from : $0.to)°" }.joined(separator: sep))
                     }
                     if !r.usedHand {
-                        Text("手被挡住了，这次只按杠杆角度算").font(.caption).foregroundStyle(.secondary)
+                        Text("Hands were occluded — estimated from lever angle only.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .card()
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("存到哪个动作").font(.headline)
-                TextField("动作名，比如 T 杠划船", text: $name).textFieldStyle(.roundedBorder)
+                Text("Save to Exercise").font(.headline)
+                TextField("Exercise name, e.g. T-Bar Row", text: $name).textFieldStyle(.roundedBorder)
                 if !names.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(names.prefix(12), id: \.self) { n in
-                                Button(n) { name = n }.font(.footnote).padding(.horizontal, 11).padding(.vertical, 6)
-                                    .background(name == n ? Color.primary : Color(.tertiarySystemFill), in: Capsule())
-                                    .foregroundStyle(name == n ? Color(.systemBackground) : Color.primary)
+                                let disp = DataVocab.exercise(n)
+                                Button(disp) { name = disp }.font(.footnote).padding(.horizontal, 11).padding(.vertical, 6)
+                                    .background(name == disp || name == n ? Color.primary : Color(.tertiarySystemFill), in: Capsule())
+                                    .foregroundStyle(name == disp || name == n ? Color(.systemBackground) : Color.primary)
                             }
                         }
                     }
                 }
                 HStack {
-                    Text("座椅档位").font(.subheadline)
-                    TextField("选填，比如 4", text: $seat).textFieldStyle(.roundedBorder).frame(maxWidth: 140)
+                    Text("Seat Setting").font(.subheadline)
+                    TextField("Optional, e.g. 4", text: $seat).textFieldStyle(.roundedBorder).frame(maxWidth: 140)
                 }
-                Text("存好以后，进步页的阻力曲线按这条算；换了器械或座椅档位再录一次就更新").font(.caption).foregroundStyle(.secondary)
+                Text("Once saved, Progress will use this curve. Re-record anytime if you change machines or seat settings.").font(.caption).foregroundStyle(.secondary)
             }
             .card()
 
@@ -724,12 +752,12 @@ struct MotionCurveSheet: View {
                 saved = true
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } label: {
-                Text(saved ? "已存到「\(name)」" : "存到这个动作").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
+                Text(saved ? String(localized: "Saved to \"\(DataVocab.exercise(name))\"") : String(localized: "Save to This Exercise")).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
                     .background(saved ? Tone.up : Color.primary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .foregroundStyle(Color(.systemBackground))
             }
             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-            if saved { Button("完成") { dismiss() }.frame(maxWidth: .infinity).padding(.top, 4) }
+            if saved { Button("Done") { dismiss() }.frame(maxWidth: .infinity).padding(.top, 4) }
         }
     }
 
@@ -823,29 +851,44 @@ struct CurveVerdict {
 
 enum CurveAdvice {
     struct Row { let muscle: String; let best: [CurveKind]; let bestText: String; let why: String; let example: String }
-    static let table: [Row] = [
-        Row(muscle: "胸", best: [.descending], bestText: "下降阻力", why: "手臂打开、胸被拉开时最重", example: "上斜哑铃飞鸟、推胸机起点重的"),
-        Row(muscle: "背", best: [.descending], bestText: "下降阻力", why: "手臂伸直、背被拉长时最重", example: "挂片划船、全程引体、直臂下拉"),
-        Row(muscle: "肩", best: [.flat, .descending], bestText: "平稳 / 下降", why: "手臂垂下时也要有阻力", example: "哑铃侧平举是上升阻力（下面没劲），换身后绳索侧平举"),
-        Row(muscle: "股四", best: [.descending], bestText: "下降阻力", why: "膝盖弯得深时最重", example: "深蹲、哈克深蹲、腿屈伸起点重的"),
-        Row(muscle: "腘绳", best: [.descending], bestText: "下降阻力", why: "腿伸直时最重", example: "坐姿腿弯举（比俯卧好）、罗马尼亚硬拉"),
-        Row(muscle: "臀", best: [.descending], bestText: "下降为主，上升补充", why: "臀被拉长（蹲深）时最重", example: "深蹲、箭步为主；臀推是上升阻力，用来补顶峰"),
-        Row(muscle: "二头", best: [.descending], bestText: "下降阻力", why: "手臂伸直时最重", example: "上斜弯举、牧师凳弯举"),
-        Row(muscle: "三头", best: [.descending], bestText: "下降阻力", why: "手肘弯到底时最重", example: "过头臂屈伸"),
-        Row(muscle: "腹肌", best: [.descending], bestText: "下降阻力", why: "腹部被拉长（身体后仰）时最重", example: "绳索卷腹、健腹轮"),
-    ]
+    static var table: [Row] {
+        [
+            Row(muscle: "胸", best: [.descending], bestText: String(localized: "Descending"), why: String(localized: "arms open and chest stretched"), example: String(localized: "Incline DB Fly, chest press heaviest at the bottom")),
+            Row(muscle: "背", best: [.descending], bestText: String(localized: "Descending"), why: String(localized: "arms extended and lats stretched"), example: String(localized: "Plate-Loaded Row, Full-ROM Pull-Up, Straight-Arm Pulldown")),
+            Row(muscle: "肩", best: [.flat, .descending], bestText: String(localized: "Flat / Descending"), why: String(localized: "arms down with tension at the start"), example: String(localized: "DB Lateral Raise is ascending (light at bottom) — try Behind-the-Back Cable Lateral Raise")),
+            Row(muscle: "股四", best: [.descending], bestText: String(localized: "Descending"), why: String(localized: "knees deeply bent"), example: String(localized: "Squat, Hack Squat, bottom-loaded Leg Extension")),
+            Row(muscle: "腘绳", best: [.descending], bestText: String(localized: "Descending"), why: String(localized: "legs extended and hamstrings stretched"), example: String(localized: "Seated Leg Curl (better than lying), Romanian Deadlift")),
+            Row(muscle: "臀", best: [.descending], bestText: String(localized: "Mostly descending, ascending to finish"), why: String(localized: "glutes stretched in a deep squat"), example: String(localized: "Squat & Lunge as staples; Hip Thrust is ascending to hit peak contraction")),
+            Row(muscle: "二头", best: [.descending], bestText: String(localized: "Descending"), why: String(localized: "arms fully extended"), example: String(localized: "Incline DB Curl, Preacher Curl")),
+            Row(muscle: "三头", best: [.descending], bestText: String(localized: "Descending"), why: String(localized: "elbows fully bent in the stretch"), example: String(localized: "Overhead Triceps Extension")),
+            Row(muscle: "腹肌", best: [.descending], bestText: String(localized: "Descending"), why: String(localized: "abs stretched with torso extended"), example: String(localized: "Cable Crunch, Ab Wheel Rollout")),
+        ]
+    }
+
+    static func muscleDisplay(_ m: String) -> String {
+        switch m {
+        case "胸", "背", "肩", "腹肌": return Parts.display(m)
+        case "股四": return String(localized: "Quads")
+        case "腘绳": return String(localized: "Hamstrings")
+        case "臀": return String(localized: "Glutes")
+        case "二头": return String(localized: "Biceps")
+        case "三头": return String(localized: "Triceps")
+        default: return m
+        }
+    }
 
     // 按动作名认是哪块肌肉
     static func muscle(for name: String) -> String? {
         let n = name
+        let lower = n.lowercased()
         guard let part = Parts.of(n) else { return nil }
         switch part {
         case "腿":
-            if ["臀推", "臀桥", "臀"].contains(where: n.contains) { return "臀" }
-            if ["腿弯举", "罗马尼亚", "直腿硬拉", "腘绳"].contains(where: n.contains) { return "腘绳" }
+            if ["臀推", "臀桥", "臀", "hip thrust", "glute", "bridge"].contains(where: { n.contains($0) || lower.contains($0) }) { return "臀" }
+            if ["腿弯举", "罗马尼亚", "直腿硬拉", "腘绳", "leg curl", "romanian", "rdl", "hamstring"].contains(where: { n.contains($0) || lower.contains($0) }) { return "腘绳" }
             return "股四"
         case "手臂":
-            if ["臂屈伸", "下压", "三头", "窄距"].contains(where: n.contains) { return "三头" }
+            if ["臂屈伸", "下压", "三头", "窄距", "tricep", "pushdown", "extension", "close-grip", "close grip", "skullcrusher", "dip"].contains(where: { n.contains($0) || lower.contains($0) }) { return "三头" }
             return "二头"
         case "胸", "背", "肩", "腹肌": return part
         default: return nil
@@ -854,31 +897,32 @@ enum CurveAdvice {
 
     static func verdict(kind: CurveKind, name: String) -> CurveVerdict? {
         guard let m = muscle(for: name), let row = table.first(where: { $0.muscle == m }) else { return nil }
+        let mDisp = muscleDisplay(m)
         let ok = row.best.contains(kind)
         let stars: Int
         let label: String
-        if ok { stars = 5; label = "很适合" }
-        else if m == "臀" && kind == .ascending { stars = 4; label = "可以" }
-        else if kind == .bell || kind == .flat || (kind == .descending) { stars = 4; label = "可以" }
-        else { stars = 3; label = "建议补一个" }
+        if ok { stars = 5; label = String(localized: "Great Fit") }
+        else if m == "臀" && kind == .ascending { stars = 4; label = String(localized: "Good") }
+        else if kind == .bell || kind == .flat || (kind == .descending) { stars = 4; label = String(localized: "Good") }
+        else { stars = 3; label = String(localized: "Pair with Stretch") }
         let reason: String
         if ok {
-            reason = "\(m)在\(row.why.replacingOccurrences(of: "时最重", with: ""))的时候最该吃力。这个动作是\(kind.title)，正好符合，是练\(m)很理想的阻力。"
+            reason = String(localized: "\(mDisp) responds best to peak load with \(row.why). This \(kind.title) curve matches well — an ideal resistance profile for \(mDisp).")
         } else if stars == 4 {
             reason = m == "臀" && kind == .ascending
-                ? "这是上升阻力，臀在收紧（顶峰）时最重。适合用来补顶峰，主项最好还是蹲、箭步这类拉长位吃力的。"
-                : "这是\(kind.title)，能练到\(m)，但\(m)最好在\(row.why.replacingOccurrences(of: "时最重", with: ""))时吃力（\(row.bestText)）。"
+                ? String(localized: "This is an ascending curve, heaviest at peak glute squeeze. Great to complement squats and lunges that load the stretched position.")
+                : String(localized: "This \(kind.title) curve works \(mDisp), though \(mDisp) is best loaded with \(row.why) (\(row.bestText)).")
         } else {
-            reason = "这是\(kind.title)，\(m)被拉长的时候阻力小，跟\(m)最适合的\(row.bestText)正好相反。"
+            reason = String(localized: "This \(kind.title) curve has light tension when \(mDisp) is stretched — the opposite of the ideal \(row.bestText) profile.")
         }
         let tip: String
         switch (ok, kind) {
-        case (true, .descending): tip = "顶端偏轻，收缩感会弱一点。可以在顶端停 1 秒。"
-        case (true, _): tip = "保持全程，别只做半程。"
-        case (false, .ascending): tip = "补一个拉长位的动作，比如：\(row.example)。也可以每组最后加几次只做前半程。"
-        default: tip = "配一个拉长位的动作更好，比如：\(row.example)。"
+        case (true, .descending): tip = String(localized: "Lighter at the top, so peak squeeze feels softer. Pause 1s at the top.")
+        case (true, _): tip = String(localized: "Use a full range of motion — avoid cutting reps short.")
+        case (false, .ascending): tip = String(localized: "Add a lengthened-biased exercise such as: \(row.example). You can also finish sets with lengthened partials.")
+        default: tip = String(localized: "Pair it with a lengthened-biased exercise such as: \(row.example).")
         }
-        return CurveVerdict(muscle: m, stars: stars, label: label, reason: reason, tip: tip)
+        return CurveVerdict(muscle: mDisp, stars: stars, label: label, reason: reason, tip: tip)
     }
 }
 
@@ -889,7 +933,7 @@ struct VerdictCard: View {
         VStack(alignment: .leading, spacing: 8) {
             if let v = CurveAdvice.verdict(kind: kind, name: name) {
                 HStack {
-                    Text("这个动作怎么样").font(.headline)
+                    Text("How Good Is This Exercise?").font(.headline)
                     Spacer()
                     Text("\(v.muscle) · \(v.label)").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4)
                         .background((v.stars >= 5 ? Tone.up : v.stars == 4 ? Tone.gold : Tone.down).opacity(0.15), in: RoundedRectangle(cornerRadius: 7))
@@ -900,10 +944,10 @@ struct VerdictCard: View {
                 Text("💡 " + v.tip).font(.footnote).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else {
-                Text("这个动作怎么样").font(.headline)
-                Text("在下面填上动作名（比如 T 杠划船），就能按部位评价这个阻力适不适合。").font(.subheadline).foregroundStyle(.secondary)
+                Text("How Good Is This Exercise?").font(.headline)
+                Text("Enter an exercise name below (e.g. T-Bar Row) to rate how well this curve fits the target muscle.").font(.subheadline).foregroundStyle(.secondary)
             }
-            Text("依据拉长位训练相关研究（见参考文献），属于估算。增肌最关键的还是练到接近力竭，阻力曲线是加分项。").font(.caption2).foregroundStyle(.tertiary)
+            Text("Based on lengthened-partial hypertrophy research (see References); estimates only. Training close to failure matters most — the resistance curve is a bonus.").font(.caption2).foregroundStyle(.tertiary)
         }
         .card()
     }

@@ -60,8 +60,11 @@ struct AILinkageResultView: View {
                             Button {
                                 model.editAILinkageManually(updatedResult(from: res))
                             } label: {
-                                Text("我来改")
+                                Text("Edit Manually")
                                     .font(.subheadline.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .padding(.horizontal, 8)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 48)
                                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)))
@@ -72,8 +75,11 @@ struct AILinkageResultView: View {
                             Button {
                                 model.acceptAILinkage(updatedResult(from: res))
                             } label: {
-                                Text("对，开始分析")
+                                Text("Looks Good, Analyze")
                                     .font(.subheadline.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .padding(.horizontal, 8)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 48)
                                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(resistanceAccent))
@@ -143,7 +149,7 @@ struct AILinkageResultView: View {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles.slash")
                     .foregroundStyle(resistanceAccent)
-                Text("没认出来")
+                Text("Not Recognized")
                     .font(.headline)
             }
 
@@ -156,8 +162,11 @@ struct AILinkageResultView: View {
                 Button {
                     model.back()
                 } label: {
-                    Text("重选视频")
+                    Text("Pick Another Video")
                         .font(.subheadline.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.tertiarySystemFill)))
@@ -168,8 +177,11 @@ struct AILinkageResultView: View {
                 Button {
                     model.editAILinkageManually(updatedResult(from: res))
                 } label: {
-                    Text("我去点一下挂片")
+                    Text("Tap Plate Manually")
                         .font(.subheadline.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(resistanceAccent))
@@ -191,11 +203,11 @@ struct AILinkageResultView: View {
         let endEndPt = plateEnd ?? primaryLink?.endLineEndVision
 
         return VStack(alignment: .leading, spacing: 8) {
-            Text("开始 vs 拉到底对比")
+            Text("Start vs. End Comparison")
                 .font(.headline)
             HStack(spacing: 8) {
                 compareFrame(
-                    title: "开始（手在前，挂片在下）",
+                    title: String(localized: "Start (plate low)"),
                     image: startImg,
                     pivot: activePivot,
                     plate: startEndPt,
@@ -203,7 +215,7 @@ struct AILinkageResultView: View {
                     isEnd: false
                 )
                 compareFrame(
-                    title: "拉到底（手在后，挂片升高）",
+                    title: String(localized: "End (plate lifted)"),
                     image: endImg,
                     pivot: activePivot,
                     plate: endEndPt,
@@ -244,14 +256,14 @@ struct AILinkageResultView: View {
                         let pV = conv.visionToView(pv, viewSize: size)
                         Circle().stroke(handleBlue, lineWidth: 2.5)
                             .frame(width: 22, height: 22).position(pV)
-                        pillTag("位置不变 → 是转轴", handleBlue)
+                        pillTag(String(localized: "Fixed → Pivot"), handleBlue)
                             .position(x: min(max(52, pV.x), size.width - 52), y: max(12, pV.y - 18))
                     }
                     if hasPlate, let pl = plate {
                         let wV = conv.visionToView(pl, viewSize: size)
                         Circle().stroke(resistanceAccent, lineWidth: 2.5)
                             .frame(width: 24, height: 24).position(wV)
-                        pillTag(isEnd ? "挂片升高、往前" : "挂片", resistanceAccent)
+                        pillTag(isEnd ? String(localized: "Plate lifted") : String(localized: "Plate"), resistanceAccent)
                             .position(x: min(max(44, wV.x), size.width - 44), y: min(size.height - 12, wV.y + 18))
                     }
                 }
@@ -275,24 +287,32 @@ struct AILinkageResultView: View {
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("找到 \(res.links.count) 根会动的杆").font(.headline)
+                Text("Found \(res.links.count) moving links").font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Spacer()
-                Text("双指放大 · 拖动圆点可修正")
+                Text("Pinch to zoom · Drag dots to adjust")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
 
             HStack {
-                Text("颜色一样的部分是一起动的同一根杆")
+                Text("Same color = moving as one rigid link")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                 Spacer()
-                Toggle("看一下 AI 怎么找的", isOn: $showFlowArrows)
+                Toggle("Show AI vectors", isOn: $showFlowArrows)
                     .toggleStyle(.switch)
                     .labelsHidden()
-                Text("看一下 AI 怎么找的")
+                Text("Show AI vectors")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
 
             GeometryReader { geo in
@@ -350,7 +370,7 @@ struct AILinkageResultView: View {
                         Path { p in p.move(to: v1); p.addLine(to: v2) }
                             .stroke(couplerYellow, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         let mid = CGPoint(x: (v1.x + v2.x) / 2, y: (v1.y + v2.y) / 2)
-                        pillTag(cConf < 75 ? "③④ 连杆？（\(cConf)%）" : "③④ 连杆（\(cConf)%）", couplerYellow)
+                        pillTag(cConf < 75 ? String(localized: "③④ Coupler? (\(cConf)%)") : String(localized: "③④ Coupler (\(cConf)%)"), couplerYellow)
                             .position(x: mid.x, y: max(14, mid.y - 16))
                     }
 
@@ -358,7 +378,7 @@ struct AILinkageResultView: View {
                     if let hp = handlePivot {
                         let v = conv.visionToView(hp, viewSize: size)
                         pivotCircle(v, color: handleBlue)
-                        pillTag(hConf < 75 ? "① 手柄杆转轴？（\(hConf)%）" : "① 手柄杆转轴（\(hConf)%）", handleBlue)
+                        pillTag(hConf < 75 ? String(localized: "① Handle Pivot? (\(hConf)%)") : String(localized: "① Handle Pivot (\(hConf)%)"), handleBlue)
                             .position(x: min(max(72, v.x), size.width - 72), y: max(14, v.y - 22))
                     }
 
@@ -366,7 +386,7 @@ struct AILinkageResultView: View {
                     if let pp = platePivot {
                         let v = conv.visionToView(pp, viewSize: size)
                         pivotCircle(v, color: plateGreen)
-                        pillTag(pConf < 75 ? "② 挂片杆转轴？（\(pConf)%）" : "② 挂片杆转轴（\(pConf)%）", plateGreen)
+                        pillTag(pConf < 75 ? String(localized: "② Plate Pivot? (\(pConf)%)") : String(localized: "② Plate Pivot (\(pConf)%)"), plateGreen)
                             .position(x: min(max(72, v.x), size.width - 72), y: max(14, v.y - 22))
                     }
 
@@ -386,7 +406,7 @@ struct AILinkageResultView: View {
                             .background(Circle().fill(resistanceAccent.opacity(0.24)))
                             .frame(width: 28, height: 28)
                             .position(v)
-                        pillTag("挂片", resistanceAccent)
+                        pillTag(String(localized: "Plate"), resistanceAccent)
                             .position(x: v.x, y: min(size.height - 14, v.y + 22))
                     }
                 }
@@ -454,11 +474,11 @@ struct AILinkageResultView: View {
                         .frame(width: 14, height: 14)
                     Text(link.role.title)
                         .font(.subheadline.bold())
-                    Text(link.isFixedPivot ? "固定转轴" : "活动连杆")
+                    Text(link.isFixedPivot ? String(localized: "Fixed pivot") : String(localized: "Moving link"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("把握 \(link.confidence)%")
+                    Text("\(link.confidence)% conf.")
                         .font(.subheadline.bold())
                         .monospacedDigit()
                         .foregroundStyle(link.confidence >= 50 ? .primary : resistanceAccent)
@@ -479,14 +499,14 @@ struct AILinkageResultView: View {
     private func judgmentText(_ res: AILinkageResult) -> String {
         switch res.kind {
         case .singlePivot:
-            return "判断：单转轴，用力臂算法算。点圆点可以拖动修正。"
+            return String(localized: "Detected: Single pivot — using moment-arm analysis. Drag dots to refine.")
         case .fourBar:
             if res.chosenAlgorithm == .fourBar {
-                return "判断：四连杆，用四连杆模型算。点圆点可以拖动修正。"
+                return String(localized: "Detected: Four-bar linkage — using four-bar model. Drag dots to refine.")
             }
-            return "判断：四连杆（把握偏低），用挂片升多少 ÷ 手走多远算。点圆点可以拖动修正。"
+            return String(localized: "Detected: Four-bar linkage (low confidence) — using plate lift ÷ hand travel. Drag dots to refine.")
         case .complex:
-            return "判断：复杂连杆（六连杆等），用挂片升多少 ÷ 手走多远算。"
+            return String(localized: "Detected: Complex linkage (6-bar, etc.) — using plate lift ÷ hand travel.")
         case .unrecognized:
             return res.unrecognizedMessage ?? LinkageDetector.defaultUnrecognizedMessage
         }

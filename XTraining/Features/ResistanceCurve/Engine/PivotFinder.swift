@@ -25,10 +25,10 @@ enum MachineKinematics: String, Codable, Hashable {
 
     var title: String {
         switch self {
-        case .singlePivot: return "单转轴"
-        case .multiLink: return "多连杆"
-        case .slideOrComplex: return "带滑轨"
-        case .complexLinkage: return "复杂连杆"
+        case .singlePivot: return String(localized: "Single Pivot")
+        case .multiLink: return String(localized: "Multi-Link")
+        case .slideOrComplex: return String(localized: "Sliding Rail")
+        case .complexLinkage: return String(localized: "Complex Linkage")
         }
     }
 }

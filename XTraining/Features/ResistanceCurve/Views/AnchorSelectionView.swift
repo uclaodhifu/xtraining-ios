@@ -11,18 +11,22 @@ struct AnchorSelectionView: View {
     @State private var dragPoint: CGPoint?       // 界面坐标（放大镜位置）
     @State private var selectedWeight = 0
 
-    private let loadOptions: [Double] = [0, 5, 10, 15, 20, 25]
+    private var displayLoadOptions: [Double] {
+        WU.lb ? [0, 10, 25, 35, 45, 55] : [0, 5, 10, 15, 20, 25]
+    }
     private let hitRadius: CGFloat = 30
     private let loupeSize: CGFloat = 110
     private let zoom: CGFloat = 2.5
 
-    private let fourBarLabels = [
-        "① 手柄转轴",
-        "② 挂片转轴",
-        "③ 手柄接头",
-        "④ 挂片接头",
-        "⑤ 挂片中心",
-    ]
+    private var fourBarLabels: [String] {
+        [
+            String(localized: "① Handle Pivot"),
+            String(localized: "② Plate Pivot"),
+            String(localized: "③ Handle Joint"),
+            String(localized: "④ Plate Joint"),
+            String(localized: "⑤ Plate Center"),
+        ]
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,7 +35,7 @@ struct AnchorSelectionView: View {
                 if let img = model.firstFrame {
                     canvas(img, size: geo.size)
                 } else {
-                    Text("第一帧读不出来").foregroundStyle(.white.opacity(0.7))
+                    Text("Unable to load the first frame").foregroundStyle(.white.opacity(0.7))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -45,9 +49,9 @@ struct AnchorSelectionView: View {
 
     private var steps: [String] {
         switch model.modality {
-        case .plateLoadedLever: return ["支点", "挂片", "分析"]
-        case .plateLinkage: return model.useFourBar ? ["①", "②", "③", "④", "⑤", "分析"] : ["挂片", "分析"]
-        default: return ["滑轮", "分析"]
+        case .plateLoadedLever: return ["Pivot", "Plate", "Analyze"]
+        case .plateLinkage: return model.useFourBar ? ["①", "②", "③", "④", "⑤", "Analyze"] : ["Plate", "Analyze"]
+        default: return ["Pulley", "Analyze"]
         }
     }
 
@@ -65,26 +69,32 @@ struct AnchorSelectionView: View {
         switch model.modality {
         case .plateLoadedLever:
             if model.pivot == nil { return AnchorRole.pivot.hint }
-            if model.weights.isEmpty { return "点挂片的位置，有几个点几个" }
-            return model.weights.count < ResistanceFlowModel.maxWeights ? "还有挂片可以继续点，没有就开始分析" : "挂片点好了，可以开始分析"
+            if model.weights.isEmpty { return String(localized: "Tap each plate location (1–3 pegs)") }
+            return model.weights.count < ResistanceFlowModel.maxWeights
+                ? String(localized: "Tap more plates if any, or start analysis")
+                : String(localized: "Plates marked — ready to analyze")
         case .plateLinkage:
             if model.useFourBar {
                 let idx = model.fourBarPoints.count
-                if idx < fourBarLabels.count { return "请依次点：\(fourBarLabels[idx])" }
-                return "5 个点标好了，可以开始分析"
+                if idx < fourBarLabels.count { return String(localized: "Tap in order: \(fourBarLabels[idx])") }
+                return String(localized: "All 5 points marked — ready to analyze")
             }
-            return model.weights.isEmpty ? "点一下挂片中心，不用找转轴" : "挂片点好了，可以开始分析"
+            return model.weights.isEmpty
+                ? String(localized: "Tap the plate center — no pivot needed")
+                : String(localized: "Plate marked — ready to analyze")
         default:
-            return model.pulley == nil ? AnchorRole.pulley.hint : "点好了，可以开始分析"
+            return model.pulley == nil ? AnchorRole.pulley.hint : String(localized: "Pulley marked — ready to analyze")
         }
     }
 
     private var header: some View {
         VStack(spacing: 8) {
-            Text("第 \(stepIndex + 1) 步 / 共 \(steps.count) 步").font(.headline).foregroundStyle(.white)
+            Text("Step \(stepIndex + 1) of \(steps.count)").font(.headline).foregroundStyle(.white)
             Text(hint).font(.subheadline.bold()).foregroundStyle(.white)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(Capsule().fill(.white.opacity(0.16)))
+                .padding(.horizontal, 16)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.2))
@@ -167,8 +177,8 @@ struct AnchorSelectionView: View {
 
     private func weightLabel(_ i: Int) -> String {
         let kg = i < model.loads.count ? model.loads[i] : 0
-        let base = model.weights.count > 1 ? "挂片 \(i + 1)" : "挂片"
-        return kg > 0 ? "\(base) · \(Int(kg))kg" : base
+        let base = model.weights.count > 1 ? String(localized: "Plate \(i + 1)") : String(localized: "Plate")
+        return kg > 0 ? "\(base) · \(WU.displayText(kg))\(WU.s)" : base
     }
 
     private func marker(_ p: CGPoint, color: Color, label: String, selected: Bool = false) -> some View {
@@ -305,8 +315,11 @@ struct AnchorSelectionView: View {
                     Button {
                         model.runAILinkageDetection()
                     } label: {
-                        Text("✦ AI 连杆识别")
+                        Text("✦ AI Linkage Detection")
                             .font(.subheadline.bold())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .padding(.horizontal, 8)
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
                             .background(
@@ -320,55 +333,63 @@ struct AnchorSelectionView: View {
                             .foregroundStyle(.white)
                     }
                     .buttonStyle(.plain)
-                    Text("自动从视频里找出转轴、连杆和挂片，约 10 秒")
+                    Text("Auto-detects pivots, links, and plates from your video (~10s)")
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.65))
                 }
             }
             if model.modality == .plateLinkage {
-                Toggle("我能看到连杆（更准）", isOn: $model.useFourBar)
+                Toggle("I can see the linkage (more accurate)", isOn: $model.useFourBar)
                     .font(.footnote.bold())
                     .tint(resistanceAccent)
                     .foregroundStyle(.white)
             }
             if (model.modality == .plateLoadedLever || model.modality == .plateLinkage), !model.weights.isEmpty, selectedWeight < model.weights.count {
                 HStack(spacing: 6) {
-                    Text(model.weights.count > 1 ? "挂片 \(selectedWeight + 1) 挂了多少" : "挂了多少").font(.footnote).foregroundStyle(.white)
+                    Text(model.weights.count > 1 ? String(localized: "Plate \(selectedWeight + 1) load") : String(localized: "Plate load"))
+                        .font(.footnote).foregroundStyle(.white)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 5) {
-                            ForEach(loadOptions, id: \.self) { kg in
-                                let on = selectedWeight < model.loads.count && model.loads[selectedWeight] == kg
+                            ForEach(displayLoadOptions, id: \.self) { val in
+                                let currentKg = selectedWeight < model.loads.count ? model.loads[selectedWeight] : 0
+                                let currentDisp = currentKg > 0 ? WU.display(currentKg) : 0
+                                let on = abs(currentDisp - val) < 0.01
                                 Button {
                                     while model.loads.count < model.weights.count { model.loads.append(0) }
-                                    model.loads[selectedWeight] = kg
+                                    model.loads[selectedWeight] = val == 0 ? 0 : WU.toKg(val)
                                 } label: {
-                                    Text(kg == 0 ? "不填" : "\(Int(kg))").font(.footnote.weight(on ? .bold : .regular))
+                                    Text(val == 0 ? String(localized: "Skip") : fmtNum(val)).font(.footnote.weight(on ? .bold : .regular))
                                         .padding(.horizontal, 10).padding(.vertical, 5)
                                         .background(Capsule().fill(on ? resistanceAccent : .white.opacity(0.14)))
                                         .foregroundStyle(.white)
                                 }
                                 .buttonStyle(.plain)
                             }
-                            Text("kg").font(.footnote).foregroundStyle(.white.opacity(0.7))
+                            Text(WU.s).font(.footnote).foregroundStyle(.white.opacity(0.7))
                         }
                     }
                 }
                 if model.weights.count > 1 {
-                    Text("点一下挂片可以切换；不填就当每个挂片一样重").font(.caption).foregroundStyle(.white.opacity(0.6))
+                    Text("Tap a plate marker to switch; leave blank to assume equal weight").font(.caption).foregroundStyle(.white.opacity(0.6))
                 }
             }
-            Text("按住圆点可以拖动微调，会出现放大镜").font(.caption).foregroundStyle(.white.opacity(0.6))
+            Text("Hold and drag any dot to fine-tune with a magnifier").font(.caption).foregroundStyle(.white.opacity(0.6))
             if let e = model.error { Text(e).font(.footnote).foregroundStyle(Color(hex: 0xffa94d)) }
             HStack(spacing: 8) {
                 Button { undo() } label: {
-                    Text("撤销").font(.subheadline.bold()).frame(maxWidth: .infinity).frame(height: 48)
+                    Text("Undo").font(.subheadline.bold())
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity).frame(height: 48)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.16)))
                         .foregroundStyle(.white)
                 }
                 .buttonStyle(.plain)
-                .disabled(model.pivot == nil && model.weights.isEmpty && model.pulley == nil)
+                .disabled(model.pivot == nil && model.weights.isEmpty && model.pulley == nil && model.fourBarPoints.isEmpty)
                 Button { model.run() } label: {
-                    Text("开始分析").font(.headline).frame(maxWidth: .infinity).frame(height: 48)
+                    Text("Analyze").font(.headline)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity).frame(height: 48)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(model.anchorsComplete ? resistanceAccent : .white.opacity(0.1)))
                         .foregroundStyle(.white.opacity(model.anchorsComplete ? 1 : 0.4))
                 }

@@ -21,15 +21,22 @@ struct BodyLeverageCard: View {
     var body: some View {
         let activeImage = (phase == 1 ? (endImage ?? startImage) : startImage)
         let activeSnap = (phase == 1 ? bodyLeverage.keyEnd : bodyLeverage.keyStart)
-        let limbTitle = bodyLeverage.isLowerBody ? "大腿 : 小腿" : "大臂 : 小臂"
+        let limbTitle = bodyLeverage.isLowerBody ? String(localized: "Thigh : Shin") : String(localized: "Upper Arm : Forearm")
         let limbValue = String(format: "1 : %.2f", bodyLeverage.limbRatio)
+        let isDeviated = bodyLeverage.limbRatioLabel.contains("偏")
+            || bodyLeverage.limbRatioLabel.localizedCaseInsensitiveContains("short")
+            || bodyLeverage.limbRatioLabel.localizedCaseInsensitiveContains("long")
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("你的关节实际受力")
+                Text("Actual Joint Load")
                     .font(.headline)
-                Text("按你的身材")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text("Based on your body")
                     .font(.caption2.weight(.heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(strengthGreen)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
@@ -37,7 +44,7 @@ struct BodyLeverageCard: View {
                 Spacer()
             }
 
-            Text("机器的力离你的\(bodyLeverage.joint)越远，\(bodyLeverage.joint)越吃力")
+            Text("The farther the machine force from your \(bodyLeverage.joint), the harder your \(bodyLeverage.joint) works")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -60,9 +67,9 @@ struct BodyLeverageCard: View {
                     .background(Color(hex: 0x1d2025))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                    Picker("位置", selection: $phase) {
-                        Text("开始").tag(0)
-                        Text("结束").tag(1)
+                    Picker("Position", selection: $phase) {
+                        Text("Start").tag(0)
+                        Text("End").tag(1)
                     }
                     .pickerStyle(.segmented)
                 }
@@ -72,24 +79,30 @@ struct BodyLeverageCard: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(limbTitle).font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     Text(limbValue)
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     Text(bodyLeverage.limbRatioLabel)
                         .font(.caption2.bold())
-                        .foregroundStyle(bodyLeverage.limbRatioLabel.contains("偏") ? resistanceAccent : strengthGreen)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .foregroundStyle(isDeviated ? resistanceAccent : strengthGreen)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.tertiarySystemFill)))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(bodyLeverage.joint)的力臂").font(.caption2).foregroundStyle(.secondary)
-                    Text("结束剩 \(Int(bodyLeverage.armEndPct.rounded()))%")
+                    Text("\(bodyLeverage.joint) moment arm").font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Text("End \(Int(bodyLeverage.armEndPct.rounded()))%")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                    Text("开始 100%")
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Text("Start 100%")
                         .font(.caption2)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,13 +226,17 @@ struct BodyLeverageCard: View {
         let torque = bodyLeverage.jointTorquePct
         let strength = bodyLeverage.personalStrengthPct ?? result.points.compactMap(\.muscleForcePct)
 
+        let machineLabel = String(localized: "Machine")
+        let jointLabel = String(localized: "\(bodyLeverage.joint) load")
+        let strengthLabel = String(localized: "Your strength")
+
         return VStack(alignment: .leading, spacing: 6) {
             Chart {
                 ForEach(machine) { p in
                     LineMark(
-                        x: .value("进度", p.romPercent),
-                        y: .value("比例", p.resistancePct),
-                        series: .value("曲线", "机器阻力")
+                        x: .value("Progress", p.romPercent),
+                        y: .value("Ratio", p.resistancePct),
+                        series: .value("Curve", machineLabel)
                     )
                     .interpolationMethod(.catmullRom)
                     .foregroundStyle(Color(.systemGray))
@@ -227,9 +244,9 @@ struct BodyLeverageCard: View {
                 }
                 ForEach(Array(zip(roms, torque).enumerated()), id: \.offset) { _, pair in
                     LineMark(
-                        x: .value("进度", pair.0),
-                        y: .value("比例", pair.1),
-                        series: .value("曲线", "\(bodyLeverage.joint)实际受的")
+                        x: .value("Progress", pair.0),
+                        y: .value("Ratio", pair.1),
+                        series: .value("Curve", jointLabel)
                     )
                     .interpolationMethod(.catmullRom)
                     .foregroundStyle(resistanceAccent)
@@ -238,9 +255,9 @@ struct BodyLeverageCard: View {
                 if strength.count == roms.count {
                     ForEach(Array(zip(roms, strength).enumerated()), id: \.offset) { _, pair in
                         LineMark(
-                            x: .value("进度", pair.0),
-                            y: .value("比例", pair.1),
-                            series: .value("曲线", "你的发力")
+                            x: .value("Progress", pair.0),
+                            y: .value("Ratio", pair.1),
+                            series: .value("Curve", strengthLabel)
                         )
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(strengthGreen)
@@ -254,10 +271,10 @@ struct BodyLeverageCard: View {
             .frame(height: 165)
 
             HStack(spacing: 12) {
-                legend(Color(.systemGray), dashed: true, text: "机器阻力")
-                legend(resistanceAccent, dashed: false, text: "\(bodyLeverage.joint)实际受的")
+                legend(Color(.systemGray), dashed: true, text: machineLabel)
+                legend(resistanceAccent, dashed: false, text: jointLabel)
                 if strength.count == roms.count {
-                    legend(strengthGreen, dashed: false, text: "你的发力")
+                    legend(strengthGreen, dashed: false, text: strengthLabel)
                 }
             }
             .font(.caption2)
@@ -269,7 +286,7 @@ struct BodyLeverageCard: View {
             Path { p in p.move(to: CGPoint(x: 0, y: 2)); p.addLine(to: CGPoint(x: 14, y: 2)) }
                 .stroke(c, style: StrokeStyle(lineWidth: dashed ? 2 : 3, dash: dashed ? [3, 2] : []))
                 .frame(width: 14, height: 4)
-            Text(text).foregroundStyle(.secondary)
+            Text(text).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
         }
     }
 }
