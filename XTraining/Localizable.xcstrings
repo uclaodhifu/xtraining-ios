@@ -2324,6 +2324,22 @@
         }
       }
     },
+    "8-Week Improvement Plan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8-Week Improvement Plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8 周改善计划"
+          }
+        }
+      }
+    },
     "= Even": {
       "extractionState": "manual",
       "localizations": {
@@ -2659,6 +2675,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加关注的健身博主"
+          }
+        }
+      }
+    },
+    "Add Lab Report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Lab Report"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加体检报告"
           }
         }
       }
@@ -5033,6 +5065,22 @@
         }
       }
     },
+    "Biomarkers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biomarkers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指标"
+          }
+        }
+      }
+    },
     "Block User": {
       "extractionState": "manual",
       "localizations": {
@@ -5080,6 +5128,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "已屏蔽的用户"
+          }
+        }
+      }
+    },
+    "Blood": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blood"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "血液"
+          }
+        }
+      }
+    },
+    "Blood Age": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blood Age"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "血液年龄"
           }
         }
       }
@@ -5199,6 +5279,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "闪电"
+          }
+        }
+      }
+    },
+    "Borderline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borderline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "临界"
           }
         }
       }
@@ -6019,6 +6115,22 @@
         }
       }
     },
+    "Choose from Photos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose from Photos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从相册选择（可多张）"
+          }
+        }
+      }
+    },
     "City (optional)": {
       "extractionState": "manual",
       "localizations": {
@@ -6422,6 +6534,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "对比这两张"
+          }
+        }
+      }
+    },
+    "Compared to Last": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compared to Last"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "和上次比"
           }
         }
       }
@@ -8831,6 +8959,22 @@
         }
       }
     },
+    "Enter Manually": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter Manually"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动录入指标"
+          }
+        }
+      }
+    },
     "Enter an exercise name below (e.g. T-Bar Row) to rate how well this curve fits the target muscle.": {
       "extractionState": "manual",
       "localizations": {
@@ -8929,6 +9073,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "清空本机所有数据？"
+          }
+        }
+      }
+    },
+    "Essential": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essential"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必查"
           }
         }
       }
@@ -9884,6 +10044,22 @@
         }
       }
     },
+    "Follow-Up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow-Up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复查"
+          }
+        }
+      }
+    },
     "Following": {
       "extractionState": "manual",
       "localizations": {
@@ -10506,6 +10682,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "全球"
+          }
+        }
+      }
+    },
+    "Glucose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glucose"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "血糖"
           }
         }
       }
@@ -11172,6 +11364,38 @@
         }
       }
     },
+    "Health Checkup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Health Checkup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体检"
+          }
+        }
+      }
+    },
+    "Health Tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Health Tools"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深度工具"
+          }
+        }
+      }
+    },
     "Heart Rate": {
       "extractionState": "manual",
       "localizations": {
@@ -11597,6 +11821,22 @@
         }
       }
     },
+    "High": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏高"
+          }
+        }
+      }
+    },
     "High lengthened-position match — ideal as a primary chest compound movement.": {
       "extractionState": "manual",
       "localizations": {
@@ -12018,6 +12258,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "从文件导入备份"
+          }
+        }
+      }
+    },
+    "Import PDF Report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import PDF Report"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 PDF 体检报告"
+          }
+        }
+      }
+    },
+    "Import Report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Report"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入报告"
           }
         }
       }
@@ -12751,6 +13023,22 @@
         }
       }
     },
+    "Kidney": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kidney"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "肾脏"
+          }
+        }
+      }
+    },
     "Kilograms (kg)": {
       "extractionState": "manual",
       "localizations": {
@@ -12781,6 +13069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "膝"
+          }
+        }
+      }
+    },
+    "Lab interpretation, trends & blood age": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lab interpretation, trends & blood age"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "化验单解读 · 结合训练调优 · 趋势与血液年龄"
           }
         }
       }
@@ -13499,6 +13803,22 @@
         }
       }
     },
+    "Liver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liver"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "肝脏"
+          }
+        }
+      }
+    },
     "Load": {
       "extractionState": "manual",
       "localizations": {
@@ -13869,6 +14189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "跟丢了杠铃片。试试从侧面拍、让片子一直在画面里，或者选“看速度”"
+          }
+        }
+      }
+    },
+    "Low": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏低"
           }
         }
       }
@@ -14325,6 +14661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "一般"
+          }
+        }
+      }
+    },
+    "Metabolic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metabolic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代谢"
           }
         }
       }
@@ -15093,6 +15445,22 @@
         }
       }
     },
+    "Must Recheck": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Must Recheck"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必做"
+          }
+        }
+      }
+    },
     "My Avatar": {
       "extractionState": "manual",
       "localizations": {
@@ -15632,6 +16000,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没练过%@。记一次训练，这里就会出现表格。"
+          }
+        }
+      }
+    },
+    "No Health Reports Yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Health Reports Yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有体检报告"
           }
         }
       }
@@ -16298,6 +16682,22 @@
         }
       }
     },
+    "Normal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正常"
+          }
+        }
+      }
+    },
     "Not Now": {
       "extractionState": "manual",
       "localizations": {
@@ -16671,6 +17071,22 @@
         }
       }
     },
+    "Nutrition": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutrition"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "营养"
+          }
+        }
+      }
+    },
     "OK": {
       "extractionState": "manual",
       "localizations": {
@@ -16960,6 +17376,22 @@
         }
       }
     },
+    "Optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选"
+          }
+        }
+      }
+    },
     "Optional, e.g. 4": {
       "extractionState": "manual",
       "localizations": {
@@ -17074,6 +17506,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "渐进完成"
+          }
+        }
+      }
+    },
+    "Overview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解读"
           }
         }
       }
@@ -17652,6 +18100,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "阶段对比"
+          }
+        }
+      }
+    },
+    "PhenoAge · Levine et al., Aging 2018": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PhenoAge · Levine et al., Aging 2018"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PhenoAge · Levine et al., Aging 2018"
           }
         }
       }
@@ -18552,6 +19016,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "力量"
+          }
+        }
+      }
+    },
+    "Pre-Checkup Checklist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pre-Checkup Checklist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体检前清单"
+          }
+        }
+      }
+    },
+    "Pre-Checkup List": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pre-Checkup List"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体检前清单"
+          }
+        }
+      }
+    },
+    "Pre-Draw Preparation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pre-Draw Preparation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抽血前准备与停练时间表"
           }
         }
       }
@@ -19537,6 +20049,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "识别中…"
+          }
+        }
+      }
+    },
+    "Recommended": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议"
+          }
+        }
+      }
+    },
+    "Recommended Add-On Tests": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended Add-On Tests"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议加查项目"
           }
         }
       }
@@ -21304,6 +21848,22 @@
         }
       }
     },
+    "Saved Reports": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Reports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体检报告记录"
+          }
+        }
+      }
+    },
     "Saved to \"%@\"": {
       "extractionState": "manual",
       "localizations": {
@@ -21404,6 +21964,38 @@
         }
       }
     },
+    "Scan photos or PDF completely offline on your device, cross-referenced with your training logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan photos or PDF completely offline on your device, cross-referenced with your training logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍照、选图或导入 PDF，全部在本机离线识别，结合你的训练记录解读"
+          }
+        }
+      }
+    },
+    "Scan with Camera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan with Camera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍照识别化验单"
+          }
+        }
+      }
+    },
     "Scanning…": {
       "extractionState": "manual",
       "localizations": {
@@ -21434,6 +22026,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "赛程更新于 %@ · 下拉刷新"
+          }
+        }
+      }
+    },
+    "Screening Calendar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screening Calendar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体检筛查日历"
           }
         }
       }
@@ -24713,6 +25321,22 @@
         }
       }
     },
+    "Target Biomarkers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target Biomarkers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复查目标"
+          }
+        }
+      }
+    },
     "Target Show": {
       "extractionState": "manual",
       "localizations": {
@@ -25138,6 +25762,22 @@
         }
       }
     },
+    "Thyroid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thyroid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "甲状腺"
+          }
+        }
+      }
+    },
     "Tilted %lld° during recording — auto-corrected": {
       "extractionState": "manual",
       "localizations": {
@@ -25507,6 +26147,22 @@
         }
       }
     },
+    "Today's Tasks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's Tasks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日任务"
+          }
+        }
+      }
+    },
     "Today's Workout": {
       "extractionState": "manual",
       "localizations": {
@@ -25792,6 +26448,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近 4 周练%@不到 3 次，记多几次再来体检"
+          }
+        }
+      }
+    },
+    "Training Adjustments": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training Adjustments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练怎么调"
           }
         }
       }
@@ -26775,6 +27447,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "不规则阻力"
+          }
+        }
+      }
+    },
+    "Verify Lab Values": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify Lab Values"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数值核对表"
           }
         }
       }

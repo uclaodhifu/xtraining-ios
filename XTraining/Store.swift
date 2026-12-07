@@ -20,6 +20,9 @@ final class Store: ObservableObject {
     @Published var supplements: [Supplement] = [] { didSet { save(supplements, "supplements") } }
     @Published var intakeLogs: [IntakeLog] = [] { didSet { save(intakeLogs, "intakeLogs") } }
     @Published var supplementReminders = SupplementReminderConfig() { didSet { save(supplementReminders, "supplementReminders") } }
+    @Published var labReports: [LabReport] = [] { didSet { save(labReports, "labReports") } }
+    @Published var improvementPlan: HealthImprovementPlan? = nil { didSet { save(improvementPlan, "improvementPlan") } }
+    @Published var preCheckupProfile = PreCheckupProfile() { didSet { save(preCheckupProfile, "preCheckupProfile") } }
 
     private let ud = UserDefaults.standard
 
@@ -39,6 +42,9 @@ final class Store: ObservableObject {
         supplements = load("supplements") ?? []
         intakeLogs = load("intakeLogs") ?? []
         supplementReminders = load("supplementReminders") ?? SupplementReminderConfig()
+        labReports = load("labReports") ?? []
+        improvementPlan = load("improvementPlan")
+        preCheckupProfile = load("preCheckupProfile") ?? PreCheckupProfile()
         migrateLegacyLbStorageIfNeeded()
         backfillMissedIntakes()
     }
@@ -327,9 +333,47 @@ final class Store: ObservableObject {
         }
     }
 
-    /// 供补剂剂量页「按体检建议」读取最近一份体检报告指标值（PR 3 接入体检报告后返回真实数据）
+    /// 供补剂剂量页「按体检建议」读取最近一份体检报告指标值
     func latestLabIndicatorMap() -> [String: Double] {
-        [:]
+        guard let latest = sortedLabReports.first else { return [:] }
+        var out: [String: Double] = [:]
+        for item in latest.items {
+            out[item.indicatorId] = item.value
+        }
+        return out
+    }
+
+    // MARK: 体检报告与 8 周改善计划（PR 3，仅存本机，不进 iCloud KV 以保护医疗隐私）
+    var sortedLabReports: [LabReport] {
+        labReports.sorted { $0.date > $1.date }
+    }
+
+    func upsertLabReport(_ r: LabReport) {
+        if let i = labReports.firstIndex(where: { $0.id == r.id }) {
+            labReports[i] = r
+        } else {
+            labReports.append(r)
+        }
+    }
+
+    func deleteLabReport(id: UUID) {
+        labReports.removeAll { $0.id == id }
+    }
+
+    func startImprovementPlan(_ p: HealthImprovementPlan) {
+        improvementPlan = p
+    }
+
+    func togglePlanTask(_ taskId: String, on date: String = Day.today) {
+        guard var p = improvementPlan else { return }
+        var set = p.checkedTaskDates[date] ?? []
+        if let idx = set.firstIndex(of: taskId) {
+            set.remove(at: idx)
+        } else {
+            set.append(taskId)
+        }
+        p.checkedTaskDates[date] = set
+        improvementPlan = p
     }
 
     // MARK: 从网页版备份导入
@@ -425,6 +469,9 @@ final class Store: ObservableObject {
         supplements = []
         intakeLogs = []
         supplementReminders = SupplementReminderConfig()
+        labReports = []
+        improvementPlan = nil
+        preCheckupProfile = PreCheckupProfile()
     }
 }
 

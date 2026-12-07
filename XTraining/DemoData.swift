@@ -123,7 +123,7 @@ enum DemoData {
                 leg.parts = ["腿"]
                 leg.mood = 4
                 leg.gym = gym
-                leg.createdAt = baseTs - Double(legOffset) * 86400_000 + 3600_000
+                leg.createdAt = baseTs - Double(legOffset) * 86400_000 + 20 * 3600_000
                 let sqW = 95.0 + Double(w) * 5.0
                 let rdlW = 80.0 + bump
                 leg.exercises = [
@@ -340,9 +340,12 @@ enum DemoData {
 
         if FeatureFlags.healthLab {
             seedSupplements(store: store, today: today)
+            seedLabReports(store: store, today: today)
         } else {
             store.supplements = []
             store.intakeLogs = []
+            store.labReports = []
+            store.improvementPlan = nil
         }
     }
 
@@ -431,6 +434,118 @@ enum DemoData {
             }
         }
         store.intakeLogs = logs
+    }
+
+    @MainActor
+    static func seedLabReports(store: Store, today: String = DemoMode.fixedToday) {
+        let sex = "male"
+        struct Spec {
+            let id: String
+            let v1: Double
+            let v2: Double
+            let v3: Double
+            let lo: Double
+            let hi: Double
+        }
+        let specs: [Spec] = [
+            // 肝脏 (6)
+            .init(id: "alt", v1: 38, v2: 41, v3: 68, lo: 9, hi: 50),
+            .init(id: "ast", v1: 24, v2: 26, v3: 34, lo: 15, hi: 40),
+            .init(id: "ggt", v1: 22, v2: 21, v3: 23, lo: 10, hi: 60),
+            .init(id: "alp", v1: 72, v2: 70, v3: 68, lo: 45, hi: 125),
+            .init(id: "tbil", v1: 12.4, v2: 11.8, v3: 12.1, lo: 3.4, hi: 20.5),
+            .init(id: "albumin", v1: 46.2, v2: 46.8, v3: 47.2, lo: 40, hi: 55),
+            // 肾脏 (2)
+            .init(id: "creatinine", v1: 87, v2: 85, v3: 84, lo: 57, hi: 97),
+            .init(id: "urea", v1: 5.6, v2: 5.8, v3: 5.5, lo: 3.1, hi: 8.0),
+            // 代谢 (5)
+            .init(id: "uric_acid", v1: 410, v2: 436, v3: 458, lo: 150, hi: 420),
+            .init(id: "tc", v1: 4.6, v2: 4.7, v3: 4.8, lo: 2.8, hi: 5.19),
+            .init(id: "ldl", v1: 3.1, v2: 3.3, v3: 3.6, lo: 1.0, hi: 3.8),
+            .init(id: "hdl", v1: 1.42, v2: 1.45, v3: 1.48, lo: 1.0, hi: 2.5),
+            .init(id: "tg", v1: 1.08, v2: 1.02, v3: 0.96, lo: 0.4, hi: 1.69),
+            // 血糖 (2)
+            .init(id: "fasting_glucose", v1: 5.1, v2: 5.0, v3: 4.9, lo: 3.9, hi: 6.09),
+            .init(id: "hba1c", v1: 5.2, v2: 5.1, v3: 5.1, lo: 4.0, hi: 5.6),
+            // 血液 (7)
+            .init(id: "wbc", v1: 6.3, v2: 6.0, v3: 5.8, lo: 3.5, hi: 9.5),
+            .init(id: "hb", v1: 154, v2: 155, v3: 156, lo: 130, hi: 175),
+            .init(id: "plt", v1: 228, v2: 224, v3: 230, lo: 125, hi: 350),
+            .init(id: "lymphocyte_pct", v1: 33.2, v2: 34.1, v3: 35.0, lo: 20, hi: 50),
+            .init(id: "mcv", v1: 89.4, v2: 89.0, v3: 88.5, lo: 82, hi: 100),
+            .init(id: "rdw", v1: 12.7, v2: 12.5, v3: 12.3, lo: 11.5, hi: 14.5),
+            .init(id: "hs_crp", v1: 0.9, v2: 0.7, v3: 0.5, lo: 0.0, hi: 3.0),
+            // 营养 (3)
+            .init(id: "vit_d", v1: 21.5, v2: 17.8, v3: 14.2, lo: 30, hi: 100),
+            .init(id: "ferritin", v1: 118, v2: 112, v3: 108, lo: 30, hi: 400),
+            .init(id: "b12", v1: 480, v2: 505, v3: 520, lo: 200, hi: 900),
+        ]
+
+        let kb = HealthKB.shared
+        func buildItems(_ pick: (Spec) -> Double) -> [LabIndicatorResult] {
+            specs.compactMap { sp in
+                guard let meta = kb.byId[sp.id] else { return nil }
+                let val = pick(sp)
+                let flag: String? = val > sp.hi ? "↑" : (val < sp.lo ? "↓" : nil)
+                return LabReportParser.evaluateItem(
+                    rawName: meta.displayName,
+                    rawValue: val,
+                    rawUnit: meta.unit,
+                    printedLowRaw: sp.lo,
+                    printedHighRaw: sp.hi,
+                    printedFlag: flag,
+                    sex: sex,
+                    kb: kb
+                )
+            }
+        }
+
+        let inst = AppLang.isChinese ? "协和体检中心" : "Metro Health Lab"
+        let r1 = LabReport(
+            id: UUID(uuidString: "22222222-2222-2222-2222-222222222201")!,
+            date: "2026-05-16",
+            drawHour: 8,
+            institution: inst,
+            sex: sex,
+            age: 29,
+            items: buildItems(\.v1)
+        )
+        let r2 = LabReport(
+            id: UUID(uuidString: "22222222-2222-2222-2222-222222222202")!,
+            date: "2026-08-23",
+            drawHour: 8,
+            institution: inst,
+            sex: sex,
+            age: 29,
+            items: buildItems(\.v2)
+        )
+        // 最新报告抽血时间：today 前 1 天（2026-12-07 08:00），距 2026-12-05 20:00 练腿恰好 36 小时
+        let latestDate = Day.add(today, -1)
+        let r3 = LabReport(
+            id: UUID(uuidString: "22222222-2222-2222-2222-222222222203")!,
+            date: latestDate,
+            drawHour: 8,
+            institution: inst,
+            sex: sex,
+            age: 29,
+            items: buildItems(\.v3)
+        )
+        store.labReports = [r3, r2, r1]
+        store.preCheckupProfile = PreCheckupProfile(
+            examDate: Day.add(today, 10),
+            age: 29,
+            sex: sex,
+            vegetarian: false,
+            lowSunlight: true,
+            takingMetformin: false,
+            takingPPI: false,
+            takingOralContraceptive: false,
+            takingBiotinOrBComplex: false,
+            fatigueOrHairLoss: false,
+            heavyMenstrualFlow: false,
+            checkTestosterone: true
+        )
+        store.improvementPlan = HealthPlanner.buildImprovementPlan(from: r3, supplements: store.supplements)
     }
 
     /// 内部版大队长对话截图演示数据（真实调用 CoachKB 检索「卧推肩疼怎么办」）

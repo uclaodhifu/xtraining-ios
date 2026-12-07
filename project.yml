@@ -68,8 +68,9 @@ targets:
         NSLocationWhenInUseUsageDescription: Used to find gyms near you. Only the gym you pick is uploaded, never your own location.
         NSCameraUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe.
         NSMicrophoneUsageDescription: Video recording captures sound by default. X Training does not use or upload it.
-        NSHealthShareUsageDescription: X Training reads your workouts, active energy, steps and heart rate to show your activity calendar and heart-rate recovery between sets.
+        NSHealthShareUsageDescription: X Training reads workouts, active energy, steps, heart rate, daylight time, water intake, and sleep on your device to show your activity calendar, set recovery, and lab-report training insights.
         NSHealthUpdateUsageDescription: X Training saves your strength workouts (duration, heart rate, energy) to Apple Health.
+        NSCalendarsWriteOnlyAccessUsageDescription: Used to add health checkup follow-ups and pre-exam reminders to your Calendar when you tap Add to Calendar.
         NSBluetoothAlwaysUsageDescription: Connect a heart-rate strap or a watch broadcasting heart rate to see live heart rate and know when to start your next set.
         UIBackgroundModes: [bluetooth-central]
         LSApplicationCategoryType: public.app-category.healthcare-fitness
