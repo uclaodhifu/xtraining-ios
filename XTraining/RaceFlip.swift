@@ -22,7 +22,7 @@ struct RaceFlipCard: View {
         let m = n / 30, w = (n % 30) / 7, d = (n % 30) % 7
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(e.poster.2).font(.system(size: 11, weight: .heavy)).tracking(1)
+                Text(e.poster.2).font(.system(size: 12, weight: .heavy)).tracking(1)
                     .foregroundStyle(Color(hex: 0xff5b5b))
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0xe03131).opacity(0.18)))
@@ -139,7 +139,7 @@ struct RaceFlipCard: View {
                 Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 38, height: 38)
                     .background { if on { Circle().fill(Brand.gradient) } else { Circle().fill(.white.opacity(0.1)) } }
-                Text(t).font(.system(size: 11)).foregroundStyle(.white.opacity(0.8))
+                Text(t).font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
             }
             .frame(maxWidth: .infinity)
         }
@@ -174,7 +174,7 @@ struct FlipDigits: View {
                     .shadow(color: .black.opacity(0.5), radius: 6, y: 4)
                 }
                 .overlay { Rectangle().fill(.black).frame(height: 2) }
-            Text(label).font(.system(size: 10, weight: .heavy)).tracking(3).foregroundStyle(.white.opacity(0.5))
+            Text(label).font(.system(size: 12, weight: .heavy)).tracking(3).foregroundStyle(.white.opacity(0.5))
         }
     }
 }
@@ -192,7 +192,7 @@ struct RaceMiniRow: View {
                 if live {
                     VStack(spacing: 1) {
                         Text(verbatim: "LIVE").font(.system(size: 15, weight: .black, design: .rounded))
-                        Text("Live").font(.system(size: 9, weight: .heavy))
+                        Text("Live").font(.system(size: 12, weight: .heavy))
                     }
                     .foregroundStyle(.white)
                     .frame(width: 52, height: 48)
@@ -203,7 +203,7 @@ struct RaceMiniRow: View {
                             .font(.system(size: ended || n <= 0 ? 13 : 20, weight: .black, design: .rounded)).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(ended ? Color.secondary : Color.primary)
-                        Text(ended ? "ENDED" : n <= 0 ? "TODAY" : "DAYS").font(.system(size: 9, weight: .heavy)).tracking(1.5).foregroundStyle(.secondary)
+                        Text(ended ? "ENDED" : n <= 0 ? "TODAY" : "DAYS").font(.system(size: 12, weight: .heavy)).tracking(1.5).foregroundStyle(.secondary)
                     }
                     .frame(width: 52, height: 48)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
@@ -212,18 +212,18 @@ struct RaceMiniRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(e.displayName).font(.subheadline.bold()).lineLimit(1).foregroundStyle(ended ? Color.secondary : Color.primary)
-                    if store.follow.contains(e.id) { Image(systemName: "bell.fill").font(.caption2).foregroundStyle(Brand.pink) }
+                    if store.follow.contains(e.id) { Image(systemName: "bell.fill").font(.caption).foregroundStyle(Brand.pink) }
                 }
                 Text([e.date.map { Day.label($0) }, e.displayCity.isEmpty ? nil : e.displayCity].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if live {
-                Text("● Live").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
+                Text("● Live").font(.system(size: 12, weight: .heavy)).foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0xff3b30)))
             } else {
-                Text(e.displayLevel).font(.system(size: 11, weight: .heavy)).foregroundStyle(ended ? Color(hex: 0x8e8e93) : Color(hex: 0xe03131))
+                Text(e.displayLevel).font(.system(size: 12, weight: .heavy)).foregroundStyle(ended ? Color(hex: 0x8e8e93) : Color(hex: 0xe03131))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill((ended ? Color(hex: 0x8e8e93) : Color(hex: 0xe03131)).opacity(0.12)))
                     .lineLimit(1)
@@ -292,7 +292,7 @@ struct RaceOpenCard: View {
                     .foregroundStyle(.white.opacity(0.12)).lineLimit(1).minimumScaleFactor(0.3)
                     .offset(x: -4, y: -10)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(p.2 + " · " + e.displayLevel).font(.system(size: 11, weight: .heavy)).tracking(1).foregroundStyle(.white)
+                    Text(p.2 + " · " + e.displayLevel).font(.system(size: 12, weight: .heavy)).tracking(1).foregroundStyle(.white)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(RoundedRectangle(cornerRadius: 5).fill(.black.opacity(0.2)))
                     Spacer(minLength: 8)
@@ -328,9 +328,9 @@ struct RaceOpenCard: View {
                 Text([e.displayCity, e.displayLevel].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                 if !e.displayDivs.isEmpty { Text(e.displayDivs).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 if e.isLive, let note = e.liveNote {
-                    Text(note).font(.caption2.bold()).foregroundStyle(Color(hex: 0xff3b30))
+                    Text(note).font(.caption.bold()).foregroundStyle(Color(hex: 0xff3b30))
                 } else if !e.isEnded {
-                    Text(e.timeText).font(.caption2.bold()).foregroundStyle(Brand.pink)
+                    Text(e.timeText).font(.caption.bold()).foregroundStyle(Brand.pink)
                 }
             }
             .padding(.horizontal, 4)
@@ -425,7 +425,7 @@ struct RaceOpenCard: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.28)))
                 .overlay { Rectangle().fill(.black.opacity(0.35)).frame(height: 2) }
-            Text(label).font(.system(size: 10, weight: .heavy)).tracking(3).foregroundStyle(.white.opacity(0.85))
+            Text(label).font(.system(size: 12, weight: .heavy)).tracking(3).foregroundStyle(.white.opacity(0.85))
         }
     }
 
@@ -466,7 +466,7 @@ struct LivePill: View {
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(.white).frame(width: 7, height: 7).opacity(on ? 0.35 : 1)
-            Text("Live").font(.system(size: 11, weight: .heavy))
+            Text("Live").font(.system(size: 12, weight: .heavy))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -478,7 +478,7 @@ struct LivePill: View {
 struct EndedPill: View {
     var text: String = String(localized: "Ended")
     var body: some View {
-        Text(text).font(.system(size: 11, weight: .heavy)).foregroundStyle(Color(hex: 0xbbbbbb))
+        Text(text).font(.system(size: 12, weight: .heavy)).foregroundStyle(Color(hex: 0xbbbbbb))
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Capsule().fill(Color(hex: 0x3a3a3c)))
     }

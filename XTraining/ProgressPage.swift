@@ -33,7 +33,7 @@ struct ProgressPage: View {
                     }
                 }
             }
-            .background(Color(.systemGroupedBackground))
+            .background(PageBackground())
             .navigationTitle("Progress")
         }
     }
@@ -55,8 +55,10 @@ struct PartProgress: View {
         return ScrollView {
             VStack(spacing: 14) {
                 if ss.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("📈").font(.system(size: 44))
+                    VStack(spacing: 10) {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                            .font(.system(size: 32, weight: .medium))
+                            .foregroundStyle(.secondary)
                         Text("No \(Parts.display(part)) workouts yet").font(.headline)
                         Text("Log a few workouts to see your progress analysis here").font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -86,7 +88,7 @@ struct PartProgress: View {
                             } label: {
                                 VStack(spacing: 3) {
                                     Text(slashDate(w.date)).font(.headline).monospacedDigit()
-                                    Text(weekdayCN(w.date)).font(.caption2).opacity(0.7)
+                                    Text(weekdayCN(w.date)).font(.system(size: 12)).opacity(0.7)
                                 }
                                 .foregroundStyle(on ? Color.white : (w.date == Day.today ? Parts.color(part) : Color.primary))
                                 .frame(minWidth: 60, minHeight: 56).padding(.horizontal, 4)
@@ -261,7 +263,7 @@ struct LiftChart: View {
         }
         let shown = Array(pts.suffix(8))
         let target = targets[ex]
-        let accent = Color(hex: 0x0a84ff), good = Color(hex: 0x2f9e44)
+        let accent = Theme.accent, good = TrendColor.up
         let hit = target.map { t in shown.filter { WU.display($0.best) >= WU.display(t) }.count } ?? 0
         let bestEver = pts.map(\.best).max() ?? 0
         let exDisplay = DataVocab.exercise(ex)
@@ -284,8 +286,8 @@ struct LiftChart: View {
                 HStack(alignment: .top, spacing: 28) {
                     Button { input = target.map { WU.displayText($0) } ?? ""; editing = true } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            HStack(spacing: 3) { Text("Target").font(.caption); Image(systemName: "pencil").font(.caption2) }.foregroundStyle(.orange)
-                            if let target { kg(target).foregroundStyle(.orange) } else { Text("Tap to Set").font(.title3.bold()).foregroundStyle(.orange).padding(.vertical, 4) }
+                            HStack(spacing: 3) { Text("Target").font(.caption); Image(systemName: "pencil").font(.system(size: 12)) }.foregroundStyle(.secondary)
+                            if let target { kg(target).foregroundStyle(.primary) } else { Text("Tap to Set").font(.title3.bold()).foregroundStyle(Theme.accent).padding(.vertical, 4) }
                         }
                     }
                     .buttonStyle(.plain)
@@ -306,15 +308,15 @@ struct LiftChart: View {
                             .foregroundStyle(i == hi ? base : base.opacity(sel == nil ? 0.5 : 0.25))
                             .cornerRadius(6)
                             .annotation(position: .top) {
-                                Text(WU.displayText(p.best)).font(.caption2.weight(i == hi ? .bold : .regular)).foregroundStyle(i == hi ? base : .secondary)
+                                Text(WU.displayText(p.best)).font(.system(size: 12, weight: i == hi ? .semibold : .regular)).foregroundStyle(i == hi ? base : .secondary)
                             }
                     }
                     if let target {
                         let dispTarget = WU.display(target)
                         RuleMark(y: .value("Target", dispTarget))
-                            .foregroundStyle(Color.orange)
-                            .lineStyle(StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                            .annotation(position: .top, alignment: .leading) { Text("Target \(WU.displayText(target))").font(.caption2.bold()).foregroundStyle(.orange) }
+                            .foregroundStyle(Color.secondary)
+                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                            .annotation(position: .top, alignment: .leading) { Text("Target \(WU.displayText(target))").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary) }
                     }
                 }
                 .chartXScale(domain: (0..<8).map { "\($0)" })
@@ -322,7 +324,7 @@ struct LiftChart: View {
                     AxisMarks { v in
                         AxisValueLabel {
                             if let s = v.as(String.self), let k = Int(s), k - pad >= 0, k - pad < shown.count {
-                                Text(slashDate(shown[k - pad].date)).font(.caption2).foregroundStyle(k - pad == hi ? accent : Color.secondary)
+                                Text(slashDate(shown[k - pad].date)).font(.system(size: 12)).foregroundStyle(k - pad == hi ? accent : Color.secondary)
                             }
                         }
                     }
@@ -376,8 +378,8 @@ struct LiftChart: View {
         let dv = WU.display(v), dt = WU.display(target)
         if dv >= dt {
             return dv > dt
-                ? String(localized: "\(who) beat target by \(fmtNum(dv - dt))\(WU.s) — time to raise it 💪")
-                : String(localized: "\(who) hit target ✓")
+                ? String(localized: "\(who) beat target by \(fmtNum(dv - dt))\(WU.s) — time to raise it")
+                : String(localized: "\(who) hit target")
         }
         return String(localized: "\(who) is \(fmtNum(dt - dv))\(WU.s) shy of target")
     }
@@ -400,7 +402,7 @@ struct SetsChart: View {
     let rows: [Pt]
     @State private var sel: String? = nil
     var body: some View {
-        let blue = Color(hex: 0x0a84ff)
+        let blue = Theme.accent
         VStack(alignment: .leading, spacing: 8) {
             Text("Average Sets").font(.title3.bold())
             Text("Avg sets per \(Parts.display(part)) session by month").font(.caption).foregroundStyle(.secondary)
@@ -410,7 +412,7 @@ struct SetsChart: View {
                     .foregroundStyle(on ? blue : (sel == nil ? blue.opacity(0.45) : Color.gray.opacity(0.35)))
                     .cornerRadius(6)
                     .annotation(position: .top) {
-                        Text(r.v > 0 ? fmtNum(r.v) : "").font(.caption2.weight(on && sel != nil ? .bold : .regular))
+                        Text(r.v > 0 ? fmtNum(r.v) : "").font(.system(size: 12, weight: on && sel != nil ? .semibold : .regular))
                             .foregroundStyle(on && sel != nil ? blue : .secondary)
                     }
             }

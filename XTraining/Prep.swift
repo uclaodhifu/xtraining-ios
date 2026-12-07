@@ -129,7 +129,7 @@ struct PrepView: View {
                                 VStack(spacing: 0) {
                                     Text(n >= 0 ? "\(n)" : String(localized: "Ended")).font(.system(size: n >= 0 ? 34 : 18, weight: .heavy, design: .rounded))
                                         .foregroundStyle(Brand.gradient)
-                                    if n >= 0 { Text("days").font(.caption2).foregroundStyle(.secondary) }
+                                    if n >= 0 { Text("days").font(.caption).foregroundStyle(.secondary) }
                                 }
                             }
                         }
@@ -184,7 +184,7 @@ struct PrepView: View {
                     } header: {
                         HStack {
                             Text("Day \(i + 1) · \(d.name)")
-                            if i == ps.plan.next { Text("Next").font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Brand.pink)) }
+                            if i == ps.plan.next { Text("Next").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Brand.pink)) }
                             Spacer()
                             Button("Edit") { editingDay = d }.font(.caption.bold())
                         }
@@ -286,7 +286,7 @@ struct PrepDayEditor: View {
 
                     if day.exercises.count > 1 {
                         Label("Press and hold empty space on a card to reorder", systemImage: "hand.draw")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     ForEach(Array(day.exercises.enumerated()), id: \.element.id) { i, x in
                         exCard(i, x)
@@ -556,7 +556,7 @@ struct PrepDayEditor: View {
         return VStack(spacing: 3) {
             ForEach(0..<cfg.pegs, id: \.self) { k in
                 HStack(spacing: 4) {
-                    Text(cfg.labels[k]).font(.caption2).foregroundStyle(.secondary).frame(width: 24).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(cfg.labels[k]).font(.caption).foregroundStyle(.secondary).frame(width: 24).lineLimit(1).minimumScaleFactor(0.6)
                     Button { bump(id, r.id, k, -1, cfg) } label: { Image(systemName: "minus.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(Color(.systemGray3))
                     Text("\(k < p.count ? p[k] : 0)").font(.system(size: 16, weight: .bold, design: .rounded)).monospacedDigit()
@@ -566,7 +566,7 @@ struct PrepDayEditor: View {
                 }
                 .font(.system(size: 18))
             }
-            if r.p != nil { Text("\(WU.displayText(cfg.total(p)))\(WU.s)").font(.system(size: 9)).foregroundStyle(.secondary) }
+            if r.p != nil { Text("\(WU.displayText(cfg.total(p)))\(WU.s)").font(.system(size: 12)).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 4).frame(maxWidth: .infinity)
     }
@@ -676,7 +676,7 @@ struct PrepLogView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(DataVocab.exercise(names[i])).font(.caption.bold()).lineLimit(2).minimumScaleFactor(0.7)
                             if let x = d.exercises.first(where: { $0.name == names[i] }) {
-                                Text(Parts.of(x.name) == "有氧" ? x.reps : "\(x.sets)×\(x.reps)").font(.system(size: 9)).foregroundStyle(.secondary)
+                                Text(Parts.of(x.name) == "有氧" ? x.reps : "\(x.sets)×\(x.reps)").font(.system(size: 12)).foregroundStyle(.secondary)
                             }
                         }
                         .padding(.top, 6)
@@ -714,7 +714,7 @@ struct PrepLogView: View {
             VStack(spacing: 0) {
                 ForEach(x.sets) { s in
                     Text(x.isCardio ? (s.min.isEmpty ? "—" : String(localized: "\(s.min) min")) : prepSetLabel(s))
-                        .font(.system(size: 11, weight: t == .up || t == .down ? .semibold : .regular, design: .rounded))
+                        .font(.system(size: 12, weight: t == .up || t == .down ? .semibold : .regular, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(height: lineH)
                 }
             }

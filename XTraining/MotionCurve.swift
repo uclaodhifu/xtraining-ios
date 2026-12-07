@@ -542,7 +542,7 @@ struct MotionCurveSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Snap a Machine").font(.title2.bold())
-                    Text("Coming Soon").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 3).background(.white.opacity(0.25), in: Capsule())
+                    Text("Coming Soon").font(.caption.bold()).padding(.horizontal, 7).padding(.vertical, 3).background(.white.opacity(0.25), in: Capsule())
                     Spacer()
                     Image(systemName: "camera.fill").font(.system(size: 34))
                 }
@@ -615,7 +615,7 @@ struct MotionCurveSheet: View {
                                     }
                                 if let pv = pivotTap {
                                     Circle().fill(Color(hex: 0xe8590c)).frame(width: 18, height: 18).overlay(Circle().stroke(.white, lineWidth: 3))
-                                        .overlay(Text("Pivot").font(.caption2.bold()).foregroundStyle(.white).padding(3).background(.black.opacity(0.6), in: Capsule()).offset(y: -20))
+                                        .overlay(Text("Pivot").font(.caption.bold()).foregroundStyle(.white).padding(3).background(.black.opacity(0.6), in: Capsule()).offset(y: -20))
                                         .position(x: pv.x * g.size.width, y: pv.y * g.size.height)
                                         .allowsHitTesting(false)
                                 }
@@ -672,7 +672,7 @@ struct MotionCurveSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Resistance Profile").font(.title3.bold())
-                    Text("From Video").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 3)
+                    Text("From Video").font(.caption.bold()).padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Color(hex: 0xd3f9d8), in: RoundedRectangle(cornerRadius: 7)).foregroundStyle(Color(hex: 0x2b8a3e))
                     Spacer()
                     Text("Higher = Harder").font(.caption).foregroundStyle(.secondary)
@@ -941,13 +941,13 @@ struct VerdictCard: View {
                 }
                 Text(String(repeating: "★", count: v.stars) + String(repeating: "☆", count: 5 - v.stars)).foregroundStyle(Tone.gold)
                 Text(v.reason).font(.subheadline)
-                Text("💡 " + v.tip).font(.footnote).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                Text(v.tip).font(.footnote).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else {
                 Text("How Good Is This Exercise?").font(.headline)
                 Text("Enter an exercise name below (e.g. T-Bar Row) to rate how well this curve fits the target muscle.").font(.subheadline).foregroundStyle(.secondary)
             }
-            Text("Based on lengthened-partial hypertrophy research (see References); estimates only. Training close to failure matters most — the resistance curve is a bonus.").font(.caption2).foregroundStyle(.tertiary)
+            Text("Based on lengthened-partial hypertrophy research (see References); estimates only. Training close to failure matters most — the resistance curve is a bonus.").font(.caption).foregroundStyle(.tertiary)
         }
         .card()
     }

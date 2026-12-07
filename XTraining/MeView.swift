@@ -53,20 +53,20 @@ struct MeView: View {
                     MeGroup {
                         MeNav { HeartPage() } label: { HeartRow() }
                         if FeatureFlags.coachChat {
-                            MeDivider(inset: 58)
+                            MeDivider(inset: 52)
                             MeCoachRow()
                         }
-                        MeDivider(inset: 58)
+                        MeDivider(inset: 52)
                         MeNav { ExerciseLibView() } label: {
-                            MeLinkLabel(system: "books.vertical.fill", colors: [Color(hex: 0xffb340), Color(hex: 0xff9500)], title: String(localized: "Exercise Library"), sub: String(localized: "Form cues & target muscles"))
+                            MeLinkLabel(system: "books.vertical", colors: [], title: String(localized: "Exercise Library"), sub: String(localized: "Form cues & target muscles"))
                         }
-                        MeDivider(inset: 58)
+                        MeDivider(inset: 52)
                         MeNav { AnchorView() } label: {
-                            MeLinkLabel(system: "scope", colors: [Color(hex: 0x7d7aff), Color(hex: 0x5e5ce6)], title: String(localized: "Phase Comparison"), sub: String(localized: "Track strength shifts across bulk & cut anchors"))
+                            MeLinkLabel(system: "scope", colors: [], title: String(localized: "Phase Comparison"), sub: String(localized: "Track strength shifts across bulk & cut anchors"))
                         }
-                        MeDivider(inset: 58)
+                        MeDivider(inset: 52)
                         MeNav { CreatorsView() } label: {
-                            MeLinkLabel(system: "person.2.fill", colors: [Color(hex: 0x40a0ff), Color(hex: 0x0a84ff)], title: String(localized: "Creators"), sub: String(localized: "Your followed fitness creators"))
+                            MeLinkLabel(system: "person.2", colors: [], title: String(localized: "Creators"), sub: String(localized: "Your followed fitness creators"))
                         }
                     }
                     MeGroup {
@@ -109,9 +109,9 @@ struct MeView: View {
                             ForEach(Skin.allCases) { s in
                                 Button { withAnimation(.snappy) { skin = s.rawValue }; Haptic.tap() } label: {
                                     VStack(spacing: 6) {
-                                        Circle().fill(s.swatch).frame(width: 40, height: 40)
-                                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.15)))
-                                        Text(s.name).font(.caption.bold())
+                                        Circle().fill(s.accent).frame(width: 36, height: 36)
+                                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
+                                        Text(s.name).font(.system(size: 12, weight: .semibold))
                                     }
                                     .frame(maxWidth: .infinity).padding(.vertical, 10)
                                     .background(RoundedRectangle(cornerRadius: 14).fill(Color(.tertiarySystemFill)))
@@ -163,7 +163,7 @@ struct MeView: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
             }
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .background(PageBackground())
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 if DemoMode.screen == "privacy" {
@@ -346,19 +346,31 @@ struct MeGroup<Content: View>: View {
     var footer: String? = nil
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if let header { Text(header).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
-            VStack(spacing: 0) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-            if let footer { Text(footer).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16).fixedSize(horizontal: false, vertical: true) }
+        VStack(alignment: .leading, spacing: 8) {
+            if let header {
+                Text(header)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
+            GlassCard(cornerRadius: 28, padding: 0) {
+                VStack(spacing: 0) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let footer {
+                Text(footer)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
 
 struct MeDivider: View {
     var inset: CGFloat = 16
-    var body: some View { Divider().padding(.leading, inset) }
+    var body: some View { GlassDivider(inset: inset) }
 }
 
 extension View {

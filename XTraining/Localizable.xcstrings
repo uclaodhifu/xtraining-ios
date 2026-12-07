@@ -239,6 +239,22 @@
         }
       }
     },
+    "%@ beat target by %@%@ — time to raise it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ beat target by %2$@%3$@ — time to raise it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 超出目标 %2$@%3$@，可以上调目标"
+          }
+        }
+      }
+    },
     "%@ beat target by %@%@ — time to raise it 💪": {
       "extractionState": "manual",
       "localizations": {
@@ -269,6 +285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@还没练过"
+          }
+        }
+      }
+    },
+    "%@ hit target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hit target"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已达成目标"
           }
         }
       }
@@ -507,6 +539,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@组"
+          }
+        }
+      }
+    },
+    "%@ sets/wk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sets/wk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周 %@ 组"
           }
         }
       }
@@ -762,6 +810,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@次"
+          }
+        }
+      }
+    },
+    "%@×/wk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@×/wk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周 %@ 次"
           }
         }
       }
@@ -5810,7 +5874,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清空重来"
+            "value": "清空草稿"
           }
         }
       }
@@ -6202,6 +6266,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 Apple 健康"
+          }
+        }
+      }
+    },
+    "Connect Apple Health, or tap the heart icon on the Rest Timer while logging to pair earbuds or a band. After a few sessions you'll see your HR recovery, weekly load, and set-by-set replay.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect Apple Health, or tap the heart icon on the Rest Timer while logging to pair earbuds or a band. After a few sessions you'll see your HR recovery, weekly load, and set-by-set replay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 Apple 健康，或在记录训练时点休息计时条上的心率图标配对耳机或心率带。记录几次后即可查看心率恢复、每周负荷和逐组回放。"
           }
         }
       }
@@ -9708,6 +9788,22 @@
         }
       }
     },
+    "Friends Today": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Friends Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好友今天"
+          }
+        }
+      }
+    },
     "From HR": {
       "extractionState": "manual",
       "localizations": {
@@ -11595,6 +11691,22 @@
         }
       }
     },
+    "Improved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Improved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已进步"
+          }
+        }
+      }
+    },
     "In %lld days": {
       "extractionState": "manual",
       "localizations": {
@@ -13188,7 +13300,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "练几次就有了"
+            "value": "多记录几次训练即可解锁"
           }
         }
       }
@@ -13631,6 +13743,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "极限"
+          }
+        }
+      }
+    },
+    "Max gap %lldd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max gap %lldd"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大间隔 %lld 天"
           }
         }
       }
@@ -14804,6 +14932,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "新纪录！%@ %@%@ 🏆"
+          }
+        }
+      }
+    },
+    "New PR: %@ %@%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New PR: %1$@ %2$@%3$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新纪录：%1$@ %2$@%3$@"
           }
         }
       }
@@ -17150,6 +17294,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "重选视频"
+          }
+        }
+      }
+    },
+    "Pick Muscles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick Muscles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择部位"
           }
         }
       }
@@ -19954,7 +20114,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "休息中"
+            "value": "休息"
           }
         }
       }
@@ -20192,7 +20352,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已接上刚才没保存的记录"
+            "value": "已恢复未保存草稿"
           }
         }
       }
@@ -21472,6 +21632,22 @@
         }
       }
     },
+    "Setup Notes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup Notes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "器材设置"
+          }
+        }
+      }
+    },
     "Sexual or Explicit": {
       "extractionState": "manual",
       "localizations": {
@@ -22691,7 +22867,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "停止组间休息"
+            "value": "停止休息计时"
           }
         }
       }
@@ -23694,7 +23870,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点一下记体重"
+            "value": "点击记录体重"
           }
         }
       }
@@ -24260,6 +24436,22 @@
         }
       }
     },
+    "Time for your next set": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time for your next set"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备开始下一组"
+          }
+        }
+      }
+    },
     "Time for your next set 💪": {
       "extractionState": "manual",
       "localizations": {
@@ -24273,6 +24465,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始下一组 💪"
+          }
+        }
+      }
+    },
+    "Time for your next set: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time for your next set: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备开始下一组：%@"
           }
         }
       }
@@ -24527,7 +24735,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "今天已练"
+            "value": "今日训练"
           }
         }
       }
@@ -24987,6 +25195,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "都用系统键盘打字。\n横屏：一行一个动作、一格一组，右边手写。记录页右上角也能随时切换。"
+          }
+        }
+      }
+    },
+    "Typical %@ reps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typical %@ reps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常用 %@ 次"
           }
         }
       }
@@ -26334,6 +26558,22 @@
         }
       }
     },
+    "Well recovered before every set": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Well recovered before every set"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每组前心率均已充分恢复"
+          }
+        }
+      }
+    },
     "Well recovered before every set 👍": {
       "extractionState": "manual",
       "localizations": {
@@ -26691,6 +26931,22 @@
         }
       }
     },
+    "Workout Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练详情"
+          }
+        }
+      }
+    },
     "Workout Done": {
       "extractionState": "manual",
       "localizations": {
@@ -26823,6 +27079,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "TA 没有公开今天练的具体动作"
+          }
+        }
+      }
+    },
+    "Workout logged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout logged"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练已记录"
+          }
+        }
+      }
+    },
+    "Workout logged · %lld sets today": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout logged · %lld sets today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练已记录 · 今日 %lld 组"
           }
         }
       }
@@ -27860,6 +28148,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "关节"
+          }
+        }
+      }
+    },
+    "kcal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kcal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "千卡"
           }
         }
       }

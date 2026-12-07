@@ -119,12 +119,12 @@ struct TrainingLogTable: View {
                 VStack(spacing: 0) {
                     // 日期行：点日期打开那次训练修改，长按设本月初始重量
                     HStack(spacing: 0) {
-                        Text("Exercise").font(.caption2).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: nameW, height: headH)
+                        Text("Exercise").font(.caption).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: nameW, height: headH)
                         ForEach(Array(cols.enumerated()), id: \.offset) { _, w in
                             let isBase = Baseline.id(baseData, part: part, month: String(w.date.prefix(7))) == w.id
                             VStack(spacing: 0) {
                                 Text(Day.shortDate(w.date)).font(.caption.bold()).monospacedDigit()
-                                if isBase { Text("Base").font(.system(size: 8, weight: .heavy)).foregroundStyle(Tone.gold) }
+                                if isBase { Text("Base").font(.system(size: 12, weight: .heavy)).foregroundStyle(Tone.gold) }
                             }
                             .foregroundStyle(w.date == Day.today ? Parts.color(part) : Color.primary)
                             .frame(maxWidth: .infinity).frame(height: headH)
@@ -141,11 +141,11 @@ struct TrainingLogTable: View {
                     ForEach(Array(rows.enumerated()), id: \.element) { ri, n in
                         HStack(spacing: 0) {
                             VStack(spacing: 2) {
-                                Text("\(ri + 1)").font(.caption2.bold()).foregroundStyle(Parts.color(part))
+                                Text("\(ri + 1)").font(.caption.bold()).foregroundStyle(Parts.color(part))
                                 if let ink = inkName(n, part: part, in: cols) { InkView(id: ink, height: 16) }
-                                else { Text(DataVocab.exercise(n)).font(.caption2.bold()).lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center) }
+                                else { Text(DataVocab.exercise(n)).font(.caption.bold()).lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center) }
                                 if cols.contains(where: { $0.exercises.contains { $0.name == n && $0.isRP } }) {
-                                    Text("(RP)").font(.system(size: 8, weight: .bold)).foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.6)
+                                    Text("(RP)").font(.system(size: 12, weight: .bold)).foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.6)
                                 }
                             }
                             .frame(width: nameW, height: rowH)
@@ -179,7 +179,7 @@ struct TrainingLogTable: View {
                             .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75).tint(Brand.pink)
                     }
                 }
-                .font(.caption2)
+                .font(.caption)
             }
         }
     }
@@ -207,12 +207,12 @@ struct TrainingLogTable: View {
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     .foregroundStyle(inked ? Color.primary : (t == .up || t == .down ? c : .primary))
                 if inked {
-                    Text(setLabel(s)).font(.system(size: 10, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(setLabel(s)).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 // 器械设置跟上一次不一样（或第一次写）就显示一行小黄字
                 if let su = x.setup?.trimmingCharacters(in: .whitespaces), !su.isEmpty, su != (last?.setup ?? "").trimmingCharacters(in: .whitespaces) {
-                    Text(su).font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(hex: 0xe8a300))
+                    Text(su).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(hex: 0xe8a300))
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
             }
@@ -220,7 +220,7 @@ struct TrainingLogTable: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 if t == .up || t == .down {
-                    Image(systemName: t == .up ? "arrow.up" : "arrow.down").font(.system(size: 8, weight: .heavy))
+                    Image(systemName: t == .up ? "arrow.up" : "arrow.down").font(.system(size: 12, weight: .heavy))
                         .foregroundStyle(c).padding(3)
                 }
             }
@@ -248,7 +248,7 @@ struct HomeLog: View {
             HStack {
                 Text("Training Log").font(.title3.bold())
                 Spacer()
-                Text("Tap date to edit").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+                Text("Tap date to edit").font(.caption).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
                 Button { Haptic.tap(); prep = true } label: {
                     Label("Prep", systemImage: "trophy.fill").font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 10).frame(height: 30)
@@ -324,7 +324,7 @@ struct LogFullScreen: View {
                         Button { picking = true } label: {
                             HStack(spacing: 3) {
                                 Text(Day.date(month + "-01").formatted(.dateTime.year().month(.abbreviated))).font(.headline).monospacedDigit()
-                                Image(systemName: "chevron.down").font(.caption2.bold())
+                                Image(systemName: "chevron.down").font(.caption.bold())
                             }
                             .foregroundStyle(Color.primary)
                         }

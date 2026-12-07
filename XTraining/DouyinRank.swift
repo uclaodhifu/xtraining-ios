@@ -414,7 +414,7 @@ struct DouyinRankView: View {
             }
 
             HStack(spacing: 6) {
-                Image(systemName: "flame.fill").font(.caption2).foregroundStyle(Brand.pink)
+                Image(systemName: "flame.fill").font(.caption).foregroundStyle(Brand.pink)
                 Text(activeBoard.subtitle ?? activeBoard.title)
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
@@ -429,8 +429,8 @@ struct DouyinRankView: View {
                             withAnimation(.snappy) { sort = s }
                         } label: {
                             HStack(spacing: 2.5) {
-                                Image(systemName: s.icon).font(.system(size: 9.5, weight: .bold))
-                                Text(s.title).font(.caption2.bold())
+                                Image(systemName: s.icon).font(.system(size: 12, weight: .bold))
+                                Text(s.title).font(.caption.bold())
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
@@ -495,7 +495,7 @@ struct DouyinRankView: View {
     private var footerNote: some View {
         if !feed.updated.isEmpty {
             Text("榜单更新于 \(feed.updated) · 共 \(ranked.count) 条 · 下拉刷新")
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
@@ -610,7 +610,7 @@ private struct DouyinRankRow: View {
     private var trendBadge: some View {
         if video.isNew == true {
             Text("NEW")
-                .font(.system(size: 8, weight: .black))
+                .font(.system(size: 12, weight: .black))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
@@ -618,19 +618,19 @@ private struct DouyinRankRow: View {
         } else if let t = video.trend {
             if t > 0 {
                 HStack(spacing: 1) {
-                    Image(systemName: "arrow.up").font(.system(size: 8, weight: .bold))
-                    Text("\(t)").font(.system(size: 10, weight: .bold, design: .rounded)).monospacedDigit()
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                    Text("\(t)").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
                 }
                 .foregroundStyle(.green)
             } else if t < 0 {
                 HStack(spacing: 1) {
-                    Image(systemName: "arrow.down").font(.system(size: 8, weight: .bold))
-                    Text("\(-t)").font(.system(size: 10, weight: .bold, design: .rounded)).monospacedDigit()
+                    Image(systemName: "arrow.down").font(.system(size: 12, weight: .bold))
+                    Text("\(-t)").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
                 }
                 .foregroundStyle(.red)
             } else {
                 Text("—")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.tertiary)
             }
         }
@@ -650,7 +650,7 @@ private struct DouyinRankRow: View {
             .buttonStyle(.plain)
 
             Text(video.category)
-                .font(.caption2.bold())
+                .font(.caption.bold())
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -661,7 +661,7 @@ private struct DouyinRankRow: View {
             if !isFollowed {
                 Button(action: onFollowCreator) {
                     Text("＋关注")
-                        .font(.caption2.bold())
+                        .font(.caption.bold())
                         .foregroundStyle(Brand.pink)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2.5)
@@ -685,9 +685,9 @@ private struct DouyinRankRow: View {
     private func metricItem(icon: String, value: Int, active: Bool) -> some View {
         HStack(spacing: 2.5) {
             Image(systemName: icon)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
             Text(DouyinRankLogic.formatCount(value))
-                .font(.caption2.weight(active ? .bold : .medium))
+                .font(.caption.weight(active ? .bold : .medium))
                 .monospacedDigit()
         }
         .foregroundStyle(active ? Brand.pink : .secondary)
@@ -788,7 +788,7 @@ private struct DouyinCoverView: View {
                     HStack {
                         Spacer()
                         Text(d)
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5)

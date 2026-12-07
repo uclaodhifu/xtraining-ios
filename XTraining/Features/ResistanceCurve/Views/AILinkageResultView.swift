@@ -232,7 +232,7 @@ struct AILinkageResultView: View {
         let conv = VideoCoordinateConverter(uprightSize: CGSize(width: image.width, height: image.height))
         return VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .font(.caption2.bold())
+                .font(.caption.bold())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -292,7 +292,7 @@ struct AILinkageResultView: View {
                     .minimumScaleFactor(0.75)
                 Spacer()
                 Text("Pinch to zoom · Drag dots to adjust")
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -541,7 +541,7 @@ struct AILinkageResultView: View {
 
     private func pillTag(_ text: String, _ color: Color) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 12, weight: .bold))
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2.5)

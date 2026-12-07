@@ -170,7 +170,7 @@ struct NotesImportView: View {
                                     Text(w.displayTitle).font(.subheadline).foregroundStyle(.secondary)
                                     Spacer()
                                     if store.workouts.contains(where: { $0.id == w.id }) {
-                                        Text("Already imported").font(.caption2).foregroundStyle(.secondary)
+                                        Text("Already imported").font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                                 ForEach(w.exercises) { x in

@@ -375,7 +375,7 @@ struct RaceList: View {
                     .padding(.horizontal, 16).padding(.top, 4)
                     .frame(maxWidth: 720).frame(maxWidth: .infinity)
                     if !feed.updated.isEmpty {
-                        Text("Schedule updated \(feed.updated) · Pull to refresh").font(.caption2).foregroundStyle(.tertiary)
+                        Text("Schedule updated \(feed.updated) · Pull to refresh").font(.caption).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity).padding(.top, 14)
                     }
                     Color.clear.frame(height: 30)
@@ -386,7 +386,7 @@ struct RaceList: View {
                             ForEach(dates, id: \.self) { d in
                                 Button { withAnimation { proxy.scrollTo(d, anchor: .top) } } label: {
                                     VStack(spacing: 2) {
-                                        Text(weekday(d)).font(.caption2).foregroundStyle(.secondary)
+                                        Text(weekday(d)).font(.caption).foregroundStyle(.secondary)
                                         Text(md(d)).font(.subheadline.bold())
                                     }
                                     .padding(.horizontal, 12).padding(.vertical, 8)
@@ -420,7 +420,7 @@ struct RaceList: View {
                     .padding(.horizontal, 16)
                     .frame(maxWidth: 720).frame(maxWidth: .infinity)
                     if !feed.updated.isEmpty {
-                        Text("Schedule updated \(feed.updated) · Pull to refresh").font(.caption2).foregroundStyle(.tertiary)
+                        Text("Schedule updated \(feed.updated) · Pull to refresh").font(.caption).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity).padding(.top, 14)
                     }
                     Color.clear.frame(height: 30)
@@ -496,7 +496,7 @@ struct RaceCard: View {
                 Text(e.displayName).font(.headline).lineLimit(2).foregroundStyle(e.isPast ? Color.secondary : Color.primary)
                 Text([e.displayCity, e.displayLevel].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                 if !e.displayDivs.isEmpty { Text(e.displayDivs).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                Text(e.timeText).font(.caption2.bold()).foregroundStyle(Brand.pink)
+                Text(e.timeText).font(.caption.bold()).foregroundStyle(Brand.pink)
             }
             if open, !e.displayDesc.isEmpty {
                 Text(e.displayDesc).font(.subheadline).foregroundStyle(.secondary)
@@ -597,7 +597,7 @@ struct RaceAlert: View {
 struct PodiumView: View {
     let e: Race
     let open: Bool
-    private let medals = ["🥇", "🥈", "🥉"]
+    private let medals = ["1.", "2.", "3."]
     var body: some View {
         let res = e.res ?? []
         VStack(alignment: .leading, spacing: 8) {
@@ -609,7 +609,7 @@ struct PodiumView: View {
                         Text(DataVocab.raceDivisions(p.d)).font(.caption.bold()).foregroundStyle(Brand.pink)
                         ForEach(Array(p.t.prefix(3).enumerated()), id: \.offset) { i, n in
                             HStack(spacing: 6) {
-                                Text(medals[i]).font(.caption)
+                                Text(medals[i]).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
                                 Text(n).font(i == 0 ? .subheadline.bold() : .subheadline).lineLimit(1).minimumScaleFactor(0.7)
                             }
                         }
@@ -618,9 +618,9 @@ struct PodiumView: View {
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 if !open && res.count > 2 {
-                    Text("Tap to view all \(res.count) divisions").font(.caption2).foregroundStyle(.secondary)
+                    Text("Tap to view all \(res.count) divisions").font(.caption).foregroundStyle(.secondary)
                 }
-                if let n = e.displayResNote { Text(n).font(.caption2).foregroundStyle(.secondary) }
+                if let n = e.displayResNote { Text(n).font(.caption).foregroundStyle(.secondary) }
             }
         }
     }

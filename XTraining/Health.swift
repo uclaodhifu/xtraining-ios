@@ -188,16 +188,16 @@ struct ActivityCard: View {
         let stats = summary(days, byDay)
         VStack(spacing: 14) {
             HStack {
-                Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                Button { shift(-1) } label: { Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)) }
                 Spacer()
                 Button { picking = true } label: {
                     HStack(spacing: 4) {
-                        Label(title, systemImage: "figure.run").font(.headline)
-                        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+                        Label(title, systemImage: "calendar").font(.system(size: 17, weight: .semibold))
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
-                Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                Button { shift(1) } label: { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)) }
                     .disabled(Day.str(month).prefix(7) >= Day.today.prefix(7))
             }
             .buttonStyle(.plain)
@@ -205,61 +205,39 @@ struct ActivityCard: View {
                 big("\(stats.days)", String(localized: "d"), String(localized: "Active Days"))
                 big("\(stats.count)", AppLang.isChinese ? "次" : "", String(localized: "Workouts"))
                 big("\(Int(stats.minutes))", String(localized: "min"), String(localized: "Duration"))
-            }
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text("\(Int(stats.kcal))").font(.system(size: 34, weight: .heavy, design: .rounded))
-                            .contentTransition(.numericText()).animation(.snappy, value: Int(stats.kcal))
-                        Text("kcal").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Text("Calories Burned").font(.caption).foregroundStyle(.secondary)
+                if stats.kcal > 0 {
+                    big("\(Int(stats.kcal))", String(localized: "kcal"), String(localized: "Calories Burned"))
                 }
-                Text("≈").font(.title2.bold()).foregroundStyle(Brand.pink).padding(.horizontal, 6)
-                VStack(spacing: 4) {
-                    // 一块炸鸡大约 250 千卡
-                    let pieces = Int((stats.kcal / 250).rounded())
-                    HStack(spacing: 2) {
-                        ForEach(0..<5, id: \.self) { i in
-                            Text("🍗").font(.title3).opacity(Double(i) < Double(pieces) / 8 ? 1 : 0.25)
-                        }
-                    }
-                    Text("≈ \(pieces) fried chicken pieces").font(.caption).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
             }
             if !health.connected {
-                Button {
+                AccentCapsuleButton(title: String(localized: "Connect Apple Health"), systemImage: "heart.fill", height: 44) {
                     Task { denied = !(await health.connect()); await health.load(month: month) }
-                } label: {
-                    Label("Connect Apple Health", systemImage: "heart.fill")
-                        .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 40)
-                        .foregroundStyle(.white).background(Capsule().fill(Color.red.gradient))
                 }
-                .buttonStyle(.plain)
                 Text(denied
                      ? String(localized: "Couldn't connect. Enable permissions in Settings → Health → Data Access & Devices → X Training.")
                      : String(localized: "Connect to automatically import workouts, calories, steps, and heart rate from Apple Health. Without it, only strength logs from this app are shown."))
-                    .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             // 日历
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 HStack(spacing: 0) {
-                    ForEach(weekdayHeaders, id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
+                    ForEach(weekdayHeaders, id: \.self) {
+                        Text($0).font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    }
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 7), spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 8) {
                     ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 1) }
                     ForEach(days, id: \.self) { d in dayCell(d, byDay) }
                 }
             }
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemGroupedBackground)))
-            Button { comparing = true } label: {
-                Label("Month Comparison", systemImage: "arrow.left.arrow.right").font(.subheadline.bold())
-                    .frame(maxWidth: .infinity, minHeight: 38)
-                    .background(Capsule().fill(Color(.tertiarySystemFill)))
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.primary.opacity(0.04)))
+            GlassCapsuleButton(height: 40) { comparing = true } label: {
+                Label("Month Comparison", systemImage: "arrow.left.arrow.right")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.plain)
         }
         .sheet(isPresented: $picking) {
             MonthPicker(month: String(Day.str(month).prefix(7))) { m in
@@ -286,11 +264,13 @@ struct ActivityCard: View {
     private func big(_ v: String, _ unit: String, _ label: String) -> some View {
         VStack(spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(v).font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(Brand.gradient)
+                Text(v).font(.system(size: 26, weight: .semibold)).monospacedDigit().foregroundStyle(.primary)
                     .contentTransition(.numericText()).animation(.snappy, value: v)
-                Text(unit).font(.caption).foregroundStyle(.secondary)
+                if !unit.isEmpty {
+                    Text(unit).font(.system(size: 12)).foregroundStyle(.secondary)
+                }
             }
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
     }
@@ -314,41 +294,16 @@ struct ActivityCard: View {
         let app = byDay[d] ?? []
         let active = (h?.count ?? 0) > 0 || !app.isEmpty
         let isToday = d == Day.today
-        VStack(spacing: 3) {
-            HStack(spacing: 1) {
-                Text("\(Int(d.suffix(2)) ?? 0)").font(.caption.bold())
-                    .foregroundStyle(isToday ? Brand.pink : Color.primary)
-                if active { Image(systemName: "flame.fill").font(.system(size: 9)).foregroundStyle(.red) }
-            }
-            if let h, h.count > 0 {
-                chip("\(Int(h.kcal))kcal", .orange)
-                chip(String(localized: "\(Int(h.minutes.rounded()))m"), .blue)
-                chip(mainType(h.types), .blue)
-            } else if !app.isEmpty {
-                chip(String(localized: "\(app.reduce(0) { $0 + $1.setCount }) sets"), .orange)
-                let sortedParts = Array(Set(app.flatMap(\.parts))).sorted { (Parts.all.firstIndex(of: $0) ?? 9) < (Parts.all.firstIndex(of: $1) ?? 9) }
-                chip(DataVocab.partsJoined(sortedParts, separator: "+").ifEmpty(String(localized: "Workout")), .blue)
-                chip(Health.name(.traditionalStrengthTraining), .blue)
-            } else if let s = h?.steps, s >= 3000 {
-                chip(String(localized: "\(Int(s)) steps"), .green)
-            }
+        VStack(spacing: 4) {
+            Text("\(Int(d.suffix(2)) ?? 0)")
+                .font(.system(size: 13, weight: (isToday || active) ? .semibold : .regular))
+                .monospacedDigit()
+                .foregroundStyle(isToday ? Theme.accent : (active ? Color.primary : Color.secondary))
+            Circle()
+                .fill(active ? Theme.accent : Color.clear)
+                .frame(width: 5, height: 5)
         }
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .top)
-    }
-
-    private func mainType(_ ts: [String]) -> String {
-        let strength = Health.name(.traditionalStrengthTraining)
-        if ts.contains(strength) { return strength }
-        var c: [String: Int] = [:]
-        for t in ts { c[t, default: 0] += 1 }
-        return c.max { $0.value < $1.value }?.key ?? String(localized: "Activity")
-    }
-
-    private func chip(_ t: String, _ color: Color) -> some View {
-        Text(t).font(.system(size: 9, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity).padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 5).fill(color.opacity(0.12)))
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .center)
     }
 }
 

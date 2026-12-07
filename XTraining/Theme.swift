@@ -1,5 +1,21 @@
 import SwiftUI
 
+// 全局唯一强调色与页面底色定义（specs/ui-rules.md）
+enum Theme {
+    static var accent: Color { Skin.current.accent }
+
+    static func bg(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? .black : Color(hex: 0xF4F3F7)
+    }
+
+    // 品牌时刻唯一渐变（首页渐变 X 大卡：橙 → 粉 → 紫）
+    static let heroXGradient = LinearGradient(
+        colors: [Color(hex: 0xFF7A2F), Color(hex: 0xF43F6E), Color(hex: 0x9B2C9B)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+}
+
 // 配色主题（和白天/夜间分开选）
 enum Skin: String, CaseIterable, Identifiable {
     case ins, x, tiktok, sunset, mint, ocean
@@ -16,7 +32,7 @@ enum Skin: String, CaseIterable, Identifiable {
     }
     var colors: [Color] {
         switch self {
-        case .ins: return [Color(hex: 0xfeda75), Color(hex: 0xfa7e1e), Color(hex: 0xd62976), Color(hex: 0x962fbf), Color(hex: 0x4f5bd5)]
+        case .ins: return [Color(hex: 0xff7a2f), Color(hex: 0xf43f6e), Color(hex: 0x9b2c9b)]
         case .x: return [Color(.label), Color(.label).opacity(0.8)]
         case .tiktok: return [Color(hex: 0x25f4ee), Color(hex: 0xfe2c55)]
         case .sunset: return [Color(hex: 0xffb347), Color(hex: 0xff5e3a)]
@@ -26,7 +42,7 @@ enum Skin: String, CaseIterable, Identifiable {
     }
     var accent: Color {
         switch self {
-        case .ins: return Color(hex: 0xd62976)
+        case .ins: return Color(hex: 0xf43f6e)
         case .x: return Color(hex: 0x1d9bf0)
         case .tiktok: return Color(hex: 0xfe2c55)
         case .sunset: return Color(hex: 0xff5e3a)
@@ -34,12 +50,10 @@ enum Skin: String, CaseIterable, Identifiable {
         case .ocean: return Color(hex: 0x3a5bff)
         }
     }
-    // 渐变按钮上的字
     var ink: Color { self == .x ? Color(.systemBackground) : .white }
-    // 首页背景的三团光
     var blobs: [Color] {
         switch self {
-        case .ins: return [Color(hex: 0xfa7e1e), Color(hex: 0xd62976), Color(hex: 0x962fbf)]
+        case .ins: return [Color(hex: 0xff7a2f), Color(hex: 0xf43f6e), Color(hex: 0x9b2c9b)]
         case .x: return [Color.gray, Color.gray, Color(hex: 0x1d9bf0)]
         case .tiktok: return [Color(hex: 0x25f4ee), Color(hex: 0xfe2c55), Color(hex: 0x25f4ee)]
         case .sunset: return [Color(hex: 0xffb347), Color(hex: 0xff5e3a), Color(hex: 0xffd166)]
@@ -51,7 +65,7 @@ enum Skin: String, CaseIterable, Identifiable {
     static var current: Skin { Skin(rawValue: UserDefaults.standard.string(forKey: "skin") ?? "") ?? .ins }
 }
 
-// 标题后面的小动画
+// 兼容旧配置保留（无装饰性循环动画）
 enum BadgeFX { case bounce, pulse, wave, spin, beat, float, shake }
 
 struct BadgeDef: Identifiable {
@@ -64,71 +78,58 @@ struct BadgeDef: Identifiable {
 
 enum Badges {
     static var all: [BadgeDef] { [
-        BadgeDef(id: "fire", label: String(localized: "Fire"), symbol: "flame.fill", color: .orange, fx: .bounce),
-        BadgeDef(id: "bolt", label: String(localized: "Bolt"), symbol: "bolt.fill", color: .yellow, fx: .pulse),
-        BadgeDef(id: "bell", label: String(localized: "Iron"), symbol: "dumbbell.fill", color: Color(hex: 0x8e8e93), fx: .shake),
-        BadgeDef(id: "heart", label: String(localized: "Pulse"), symbol: "heart.fill", color: .red, fx: .beat),
-        BadgeDef(id: "star", label: String(localized: "Star"), symbol: "star.fill", color: .yellow, fx: .spin),
-        BadgeDef(id: "crown", label: String(localized: "Crown"), symbol: "crown.fill", color: Color(hex: 0xffcc00), fx: .float),
-        BadgeDef(id: "cup", label: String(localized: "Trophy"), symbol: "trophy.fill", color: Color(hex: 0xffb340), fx: .bounce),
-        BadgeDef(id: "drop", label: String(localized: "Sweat"), symbol: "drop.fill", color: .cyan, fx: .float),
-        BadgeDef(id: "run", label: String(localized: "Sprint"), symbol: "figure.run", color: .green, fx: .shake),
-        BadgeDef(id: "muscle", label: String(localized: "Power"), symbol: "figure.strengthtraining.traditional", color: .purple, fx: .bounce),
-        BadgeDef(id: "spark", label: String(localized: "Spark"), symbol: "sparkles", color: .pink, fx: .pulse),
-        BadgeDef(id: "gem", label: String(localized: "Gem"), symbol: "diamond.fill", color: .teal, fx: .spin),
-        BadgeDef(id: "wave", label: String(localized: "Rhythm"), symbol: "waveform", color: .indigo, fx: .wave),
-        BadgeDef(id: "zz", label: String(localized: "Rest"), symbol: "moon.zzz.fill", color: .indigo, fx: .float),
+        BadgeDef(id: "fire", label: String(localized: "Fire"), symbol: "flame.fill", color: .secondary, fx: .bounce),
+        BadgeDef(id: "bolt", label: String(localized: "Bolt"), symbol: "bolt.fill", color: .secondary, fx: .pulse),
+        BadgeDef(id: "bell", label: String(localized: "Iron"), symbol: "dumbbell.fill", color: .secondary, fx: .shake),
+        BadgeDef(id: "heart", label: String(localized: "Pulse"), symbol: "heart.fill", color: .secondary, fx: .beat),
+        BadgeDef(id: "star", label: String(localized: "Star"), symbol: "star.fill", color: .secondary, fx: .spin),
+        BadgeDef(id: "crown", label: String(localized: "Crown"), symbol: "crown.fill", color: .secondary, fx: .float),
+        BadgeDef(id: "cup", label: String(localized: "Trophy"), symbol: "trophy.fill", color: .secondary, fx: .bounce),
+        BadgeDef(id: "drop", label: String(localized: "Sweat"), symbol: "drop.fill", color: .secondary, fx: .float),
+        BadgeDef(id: "run", label: String(localized: "Sprint"), symbol: "figure.run", color: .secondary, fx: .shake),
+        BadgeDef(id: "muscle", label: String(localized: "Power"), symbol: "figure.strengthtraining.traditional", color: .secondary, fx: .bounce),
+        BadgeDef(id: "spark", label: String(localized: "Spark"), symbol: "sparkles", color: .secondary, fx: .pulse),
+        BadgeDef(id: "gem", label: String(localized: "Gem"), symbol: "diamond.fill", color: .secondary, fx: .spin),
+        BadgeDef(id: "wave", label: String(localized: "Rhythm"), symbol: "waveform", color: .secondary, fx: .wave),
+        BadgeDef(id: "zz", label: String(localized: "Rest"), symbol: "moon.zzz.fill", color: .secondary, fx: .float),
     ] }
     static func find(_ id: String) -> BadgeDef? { all.first { $0.id == id } }
 }
 
 struct BadgeView: View {
     let id: String
-    var size: CGFloat = 26
+    var size: CGFloat = 22
     var body: some View {
         if let b = Badges.find(id) {
-            TimelineView(.periodic(from: .now, by: 1.2)) { ctx in
-                icon(b, Int(ctx.date.timeIntervalSinceReferenceDate / 1.2))
-            }
-        }
-    }
-    @ViewBuilder private func icon(_ b: BadgeDef, _ tick: Int) -> some View {
-        let img = Image(systemName: b.symbol)
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(b.color.gradient)
-        switch b.fx {
-        case .bounce: img.symbolEffect(.bounce, value: tick)
-        case .pulse: img.symbolEffect(.pulse)
-        case .wave: img.symbolEffect(.variableColor.iterative.reversing)
-        case .spin: img.rotationEffect(.degrees(Double(tick) * 72)).animation(.spring(duration: 0.8), value: tick)
-        case .beat: img.scaleEffect(tick % 2 == 0 ? 1 : 1.2).animation(.spring(response: 0.25, dampingFraction: 0.35), value: tick)
-        case .float: img.offset(y: tick % 2 == 0 ? 0 : -5).animation(.easeInOut(duration: 1.2), value: tick)
-        case .shake: img.rotationEffect(.degrees(tick % 2 == 0 ? -12 : 12)).animation(.spring(response: 0.3, dampingFraction: 0.3), value: tick)
+            Image(systemName: b.symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(.secondary)
         }
     }
 }
 
-// 默认的 X TRAINING 字标
+// 默认的 X TRAINING 字标（静态干净，无装饰性闪烁）
 struct XLogo: View {
-    var size: CGFloat = 34
-    @State private var shine = false
+    var size: CGFloat = 28
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(verbatim: "X").font(.system(size: size * 1.15, weight: .black)).italic()
-                .foregroundStyle(Brand.gradient)
-                .hueRotation(.degrees(shine ? 25 : 0))
-            Text(verbatim: "TRAINING").font(.system(size: size * 0.78, weight: .heavy)).italic().kerning(1.5)
+            Text(verbatim: "X")
+                .font(.system(size: size * 1.12, weight: .black))
+                .italic()
+                .foregroundStyle(Theme.heroXGradient)
+            Text(verbatim: "TRAINING")
+                .font(.system(size: size * 0.82, weight: .heavy))
+                .kerning(1.2)
+                .foregroundStyle(.primary)
         }
-        .onAppear { withAnimation(.easeInOut(duration: 2.4).repeatForever()) { shine = true } }
     }
 }
 
-// 彩带
+// 完成训练时的轻量反馈层
 struct Confetti: View {
     let start = Date()
-    private let bits: [(x: Double, speed: Double, spin: Double, size: Double, color: Color, delay: Double)] = (0..<90).map { _ in
-        (Double.random(in: 0...1), Double.random(in: 260...520), Double.random(in: -6...6), Double.random(in: 6...11),
-         [Color.pink, .orange, .yellow, .green, .blue, .purple, .red].randomElement()!, Double.random(in: 0...0.5))
+    private let bits: [(x: Double, speed: Double, spin: Double, size: Double, delay: Double)] = (0..<48).map { _ in
+        (Double.random(in: 0...1), Double.random(in: 260...480), Double.random(in: -5...5), Double.random(in: 6...10), Double.random(in: 0...0.4))
     }
     var body: some View {
         TimelineView(.animation) { ctx in
@@ -139,11 +140,11 @@ struct Confetti: View {
                     guard tt > 0 else { continue }
                     let y = -20 + b.speed * tt + 120 * tt * tt
                     guard y < size.height + 20 else { continue }
-                    let x = b.x * size.width + sin(tt * 3 + b.spin) * 24
+                    let x = b.x * size.width + sin(tt * 3 + b.spin) * 20
                     var gg = g
                     gg.translateBy(x: x, y: y)
                     gg.rotate(by: .radians(tt * b.spin))
-                    gg.fill(Path(CGRect(x: -b.size / 2, y: -b.size / 4, width: b.size, height: b.size / 2)), with: .color(b.color))
+                    gg.fill(Path(CGRect(x: -b.size / 2, y: -b.size / 4, width: b.size, height: b.size / 2)), with: .color(Theme.accent))
                 }
             }
         }

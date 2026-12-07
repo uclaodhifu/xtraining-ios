@@ -52,8 +52,8 @@ struct GymPage: View {
                                         let isMe = p.uid == gs.uid
                                         VStack(spacing: 3) {
                                             PersonDot(nick: p.nick, uid: p.uid, size: 48)
-                                            Text(isMe ? String(localized: "Me") : p.nick).font(.caption2).lineLimit(1).frame(maxWidth: 56)
-                                            Text(p.parts.isEmpty ? when(p.t) : DataVocab.partsJoined(p.parts, separator: "·")).font(.system(size: 10, weight: .bold)).foregroundStyle(Brand.pink).lineLimit(1)
+                                            Text(isMe ? String(localized: "Me") : p.nick).font(.caption).lineLimit(1).frame(maxWidth: 56)
+                                            Text(p.parts.isEmpty ? when(p.t) : DataVocab.partsJoined(p.parts, separator: "·")).font(.system(size: 12, weight: .bold)).foregroundStyle(Brand.pink).lineLimit(1)
                                         }
                                         .contentShape(Rectangle())
                                         .onTapGesture {
@@ -98,7 +98,7 @@ struct GymPage: View {
                                 } label: {
                                     Circle().strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3])).foregroundStyle(Color(.tertiaryLabel))
                                         .frame(width: 62, height: 62)
-                                        .overlay { if uploading { ProgressView() } else { VStack(spacing: 1) { Image(systemName: "plus"); Text("Add Photo").font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.7) }.foregroundStyle(.secondary) } }
+                                        .overlay { if uploading { ProgressView() } else { VStack(spacing: 1) { Image(systemName: "plus"); Text("Add Photo").font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7) }.foregroundStyle(.secondary) } }
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(uploading)
@@ -214,14 +214,14 @@ struct GymPage: View {
     }
 
     private var pendingBadge: some View {
-        Text("In Review").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+        Text("In Review").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
             .padding(.horizontal, 4).background(Capsule().fill(Color.orange)).offset(y: 4)
     }
 
     private func stat(_ v: String, _ l: String) -> some View {
         VStack(spacing: 2) {
             Text(v).font(.system(size: 19, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
-            Text(l).font(.caption2).foregroundStyle(.secondary)
+            Text(l).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
@@ -305,7 +305,7 @@ struct GymDouyinCard: View {
                 Spacer(minLength: 4)
                 HStack(spacing: 3) {
                     Text(verbatim: "打开")
-                    Image(systemName: "chevron.right").font(.caption2.bold())
+                    Image(systemName: "chevron.right").font(.caption.bold())
                 }
                 .font(.subheadline.bold())
                 .foregroundStyle(.white)

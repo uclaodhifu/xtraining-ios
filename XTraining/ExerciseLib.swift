@@ -426,8 +426,8 @@ struct ExerciseDetail: View {
             VStack(alignment: .leading, spacing: 14) {
                 // 肌肉图
                 HStack(spacing: 18) {
-                    VStack(spacing: 4) { BodyFigure(back: false, level: lv).frame(width: 100, height: 200); Text("Front").font(.caption2).foregroundStyle(.secondary) }
-                    VStack(spacing: 4) { BodyFigure(back: true, level: lv).frame(width: 100, height: 200); Text("Rear").font(.caption2).foregroundStyle(.secondary) }
+                    VStack(spacing: 4) { BodyFigure(back: false, level: lv).frame(width: 100, height: 200); Text("Front").font(.caption).foregroundStyle(.secondary) }
+                    VStack(spacing: 4) { BodyFigure(back: true, level: lv).frame(width: 100, height: 200); Text("Rear").font(.caption).foregroundStyle(.secondary) }
                     VStack(alignment: .leading, spacing: 10) {
                         tag(String(localized: "Primary"), Parts.display(ex.part), Parts.color(ex.part))
                         if !ex.assist.isEmpty {
@@ -512,7 +512,7 @@ struct ExerciseDetail: View {
 
     private func tag(_ k: String, _ v: String, _ c: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(k).font(.caption2).foregroundStyle(.secondary)
+            Text(k).font(.caption).foregroundStyle(.secondary)
             Text(v).font(.subheadline.bold()).foregroundStyle(c)
         }
     }

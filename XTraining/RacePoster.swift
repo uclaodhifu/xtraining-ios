@@ -5,11 +5,11 @@ struct RacePoster: View {
     let e: Race
     var height: CGFloat = 150
 
-    private static let flags: [String: String] = [
-        "美国": "🇺🇸", "科威特": "🇰🇼", "罗马尼亚": "🇷🇴", "巴西": "🇧🇷", "西班牙": "🇪🇸", "葡萄牙": "🇵🇹",
-        "印度": "🇮🇳", "阿根廷": "🇦🇷", "南非": "🇿🇦", "奥地利": "🇦🇹", "新西兰": "🇳🇿", "沙特阿拉伯": "🇸🇦",
-        "泰国": "🇹🇭", "中国台湾": "🇨🇳", "中国": "🇨🇳", "英国": "🇬🇧", "澳大利亚": "🇦🇺", "加拿大": "🇨🇦",
-        "德国": "🇩🇪", "意大利": "🇮🇹", "法国": "🇫🇷", "日本": "🇯🇵", "韩国": "🇰🇷", "阿联酋": "🇦🇪", "墨西哥": "🇲🇽",
+    private static let countryCodes: [String: String] = [
+        "美国": "USA", "科威特": "KUW", "罗马尼亚": "ROU", "巴西": "BRA", "西班牙": "ESP", "葡萄牙": "POR",
+        "印度": "IND", "阿根廷": "ARG", "南非": "RSA", "奥地利": "AUT", "新西兰": "NZL", "沙特阿拉伯": "KSA",
+        "泰国": "THA", "中国台湾": "TPE", "中国": "CHN", "英国": "GBR", "澳大利亚": "AUS", "加拿大": "CAN",
+        "德国": "GER", "意大利": "ITA", "法国": "FRA", "日本": "JPN", "韩国": "KOR", "阿联酋": "UAE", "墨西哥": "MEX",
     ]
     // 每场比赛固定一个姿势，看起来不重复
     private static let poses = ["figure.strengthtraining.traditional", "figure.arms.open", "figure.strengthtraining.functional", "figure.cross.training", "trophy.fill"]
@@ -53,13 +53,14 @@ struct RacePoster: View {
             // 日期 + 国旗 + 名字
             HStack(alignment: .bottom, spacing: 10) {
                 VStack(spacing: 0) {
-                    Text(month).font(.caption2.bold()).foregroundStyle(.white.opacity(0.85))
+                    Text(month).font(.caption.bold()).foregroundStyle(.white.opacity(0.85))
                     Text(day).font(.system(size: 26, weight: .heavy)).foregroundStyle(.white)
                 }
                 .frame(width: 52, height: 52)
                 .background(.ultraThinMaterial.opacity(0.9), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((Self.flags[e.country ?? (e.isWorld ? "" : "中国")] ?? "🏆") + " " + p.2)
+                    let code = Self.countryCodes[e.country ?? (e.isWorld ? "" : "中国")] ?? "INTL"
+                    Text("\(code) · \(p.2)")
                         .font(.caption.weight(.heavy)).foregroundStyle(.white.opacity(0.9))
                     Text(e.displayCity.isEmpty ? e.displayOrg : e.displayCity).font(.footnote.bold()).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 }

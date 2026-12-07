@@ -23,7 +23,7 @@ on:
 
 jobs:
   capture:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -193,7 +193,7 @@ jobs:
             -resultBundlePath "$XCRESULT" \
             -only-testing:XTrainingUITests/ScreenshotTests/testCaptureAppStoreScreenshots \
             CODE_SIGNING_ALLOWED=NO \
-            "${EXTRA[@]}"
+            ${EXTRA[@]+"${EXTRA[@]}"}
 
           # 若直写目录未达预期，则从 xcresult 兜底导出并还原目录结构
           COUNT=$(find "$OUT_ROOT" -type f -name '*.png' | wc -l | tr -d ' ')
