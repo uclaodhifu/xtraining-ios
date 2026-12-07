@@ -242,7 +242,7 @@ struct SupplementsCabinetView: View {
             GlassCircleButton(systemName: "chevron.left", size: 40, iconSize: 16) {
                 dismiss()
             }
-            .accessibilityLabel("Back")
+            .accessibilityLabel("Go Back")
 
             Spacer()
 

@@ -4400,7 +4400,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "返回"
+            "value": "背"
           }
         }
       }
@@ -5266,7 +5266,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "早饭后"
+            "value": "早餐"
           }
         }
       }
@@ -7878,7 +7878,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "晚饭后"
+            "value": "晚餐"
           }
         }
       }
@@ -10523,6 +10523,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "臀"
+          }
+        }
+      }
+    },
+    "Go Back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go Back"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
           }
         }
       }
@@ -13954,7 +13970,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "午饭后"
+            "value": "午餐"
           }
         }
       }
@@ -15208,7 +15224,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "补剂名称"
+            "value": "名称"
           }
         }
       }
