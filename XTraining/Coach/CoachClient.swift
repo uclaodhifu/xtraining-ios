@@ -138,7 +138,9 @@ enum CoachClient {
         let kb = CoachKB.shared
         kb.load()
         var parts: [String] = [
-            "在 X Training App 里，你是原创虚拟 AI 运动科学教练「大队长」（不是真人）。",
+            FeatureFlags.isInternal
+                ? "在 X Training App 里，用户叫你「大队长」，你也以「大队长」自称（对外称呼自己是大队长，不主动提英文名）。"
+                : "在 X Training App 里，你是原创虚拟 AI 运动科学教练「大队长」（不是真人）。",
             kb.corePrompt,
             "\n" + mode.prompt,
             "\n【回答格式】这是手机聊天界面：先给结论，再分点讲，整体控制在 400 字内；可以用 **加粗**，不要用表格和多级标题。引用论文只能用参考里给出的出处，不得自己编造论文名或数据。",

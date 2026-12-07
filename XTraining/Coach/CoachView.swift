@@ -206,7 +206,10 @@ struct CoachView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                     } label: {
-                        Text("Referenced \(m.hits.count) studies & guidelines").font(.caption).foregroundStyle(.secondary)
+                        Text(FeatureFlags.isInternal
+                             ? String(localized: "Referenced \(m.hits.count) quotes & studies")
+                             : String(localized: "Referenced \(m.hits.count) studies & guidelines"))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     .tint(.secondary)
                 }

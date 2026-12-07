@@ -120,12 +120,14 @@ final class CoachKB: @unchecked Sendable {
         return nil
     }
 
-    // 第一次用的时候在后台读（主 App 排除 coach-kb.json 时静默返回空，绝不崩）
+    // 第一次用的时候在后台读（内部版优先读完整知识库；送审版主 App 排除 coach-kb.json 时静默返回空，绝不崩）
     func load() {
         lock.lock(); defer { lock.unlock() }
         if loaded { return }
         loaded = true
-        guard let url = Self.resourceURL(name: "coach-kb", ext: "json"),
+        let name = (FeatureFlags.isInternal && Self.resourceURL(name: "coach-kb-internal", ext: "json") != nil)
+            ? "coach-kb-internal" : "coach-kb"
+        guard let url = Self.resourceURL(name: name, ext: "json"),
               let data = try? Data(contentsOf: url),
               let f = try? JSONDecoder().decode(File.self, from: data) else { return }
         corePrompt = f.corePrompt ?? ""

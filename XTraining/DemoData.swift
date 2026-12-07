@@ -339,6 +339,19 @@ enum DemoData {
         gs.lastGym = GymRef(id: "demo-sh-1", name: "Iron Lab", city: "上海", lat: 31.2304, lon: 121.4737)
     }
 
+    /// 内部版大队长对话截图演示数据（真实调用 CoachKB 检索「卧推肩疼怎么办」）
+    @MainActor
+    static func seedCoachDemoChat() {
+        let hits = CoachKB.shared.search("卧推肩疼怎么办", topK: 5)
+        let answer = AppLang.isChinese
+            ? "**先停掉让你疼的行程与握距，无痛训练永远排第一。**\n\n1. **检查大臂外展角与肩胛位置**：平板杠铃卧推大臂别架成 90°，收回到约 45°–60°，下放时让前臂垂直地面，减少肩峰下撞击与肩前侧剪切。\n2. **换更友好的器械或角度**：先试上斜 15°–30° 哑铃卧推（对握或半对握）或收敛轨迹推胸机，底部留 1–2 指安全余量，不必强求触胸。\n3. **容量先减半观察 1–2 周**：保留无痛角度做 2–3 组高质量组；如果空杆或抬手就有刺痛，先去骨科/运动医学科排查肩袖与二头长头腱。"
+            : "**Stop forcing the painful range or grip width—pain-free training always comes first.**\n\n1. **Check humerus angle & scapular path**: Tuck elbows to ~45°–60° instead of flaring to 90°, keeping forearms stacked vertically at the bottom.\n2. **Switch to joint-friendly variations**: Try a 15°–30° low-incline neutral-grip dumbbell press or converging chest press, stopping 1–2 cm shy of painful end-range.\n3. **Halve pressing volume for 1–2 weeks**: Keep 2–3 crisp pain-free sets; if sharp pain persists even unloaded, see a sports-medicine clinician."
+        CoachChat.shared.msgs = [
+            CoachMsg(role: "user", content: AppLang.isChinese ? "卧推肩疼怎么办" : "How do I fix shoulder pain on bench press?"),
+            CoachMsg(role: "assistant", content: answer, hits: hits),
+        ]
+    }
+
     /// 用于“正在录入一组”演示截图的训练草稿
     static func activeLogWorkout(from storeWorkouts: [Workout]) -> Workout {
         if var w = storeWorkouts.last(where: { $0.date == DemoMode.fixedToday }) {

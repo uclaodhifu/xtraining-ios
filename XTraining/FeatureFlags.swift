@@ -1,8 +1,19 @@
 import Foundation
 
-// 上架 App Store 功能开关（代码保留，后续版本需要时再开启）
+// 送审版（默认）全关；只有 testflight.yml 选 internal=true 编译时才打开。
+// 以后只上 TF 的功能都加在这里的 #if INTERNAL 里。
 enum FeatureFlags {
-    static let hotTab = false      // 抖音「热门」页（第三方内容，上架版关闭）
-    static let coachChat = false   // 大队长 AI 对话（保留训练页像素小人，对话暂关）
-    static let webSync = false     // 网页版同步码/网站密码找回（审核员无法使用）
+#if INTERNAL
+    static let isInternal = true
+    static let hotTab = true       // 抖音「热门」页
+    static let coachChat = true    // 大队长 AI 对话（用完整知识库 v6）
+    static let webSync = true      // 网页版同步码找回
+    static let coach2 = true       // 二队长（还没做，先占位；没做之前不要引用）
+#else
+    static let isInternal = false
+    static let hotTab = false
+    static let coachChat = false
+    static let webSync = false
+    static let coach2 = false
+#endif
 }

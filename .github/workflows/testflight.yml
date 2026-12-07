@@ -2,7 +2,12 @@
 name: TestFlight
 
 on:
-  workflow_dispatch:      # 只手动触发：在 Actions 页面点 “Run workflow” 才编译、上传 TestFlight
+  workflow_dispatch:
+    inputs:
+      internal:
+        description: "内部版（热门 + 大队长，只发内部测试组，不送审）"
+        type: boolean
+        default: false
 
 concurrency:
   group: testflight
@@ -24,6 +29,10 @@ jobs:
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           xcodebuild -version
+
+      - name: 准备内部版资源
+        if: ${{ inputs.internal }}
+        run: bash scripts/prepare_internal.sh
 
       - name: 生成 Xcode 工程
         run: |
@@ -48,7 +57,13 @@ jobs:
           python3 .github/scripts/cleanup_dev_certs.py
 
       - name: 编译打包
+        env:
+          INTERNAL: ${{ inputs.internal }}
         run: |
+          EXTRA=()
+          if [ "$INTERNAL" = "true" ]; then
+            EXTRA+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) INTERNAL')
+          fi
           xcodebuild archive \
             -project XTraining.xcodeproj -scheme XTraining \
             -configuration Release -destination 'generic/platform=iOS' \
@@ -58,7 +73,23 @@ jobs:
             -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
             -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}" \
             DEVELOPMENT_TEAM="$TEAM_ID" APP_BUNDLE_ID="$APP_BUNDLE_ID" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            "${EXTRA[@]}"
+
+      - name: 检查包内容（送审版不能有史蒂夫内容）
+        env:
+          INTERNAL: ${{ inputs.internal }}
+        run: |
+          APP="$RUNNER_TEMP/XTraining.xcarchive/Products/Applications/XTraining.app"
+          if [ "$INTERNAL" = "true" ]; then
+            test -f "$APP/coach-kb-internal.json" || { echo "::error::内部版缺少完整知识库"; exit 1; }
+          else
+            if [ -f "$APP/coach-kb-internal.json" ] || [ -f "$APP/coach-kb.json" ]; then
+              echo "::error::送审版不能打包大队长知识库"; exit 1; fi
+            # 二进制和资源里都不能有这些词（赛事名 Steve Karr 除外）
+            if grep -rIl -a -E "史蒂夫|狼窝|WOLF'S DEN|肌肉播客|Steve 张" "$APP"; then
+              echo "::error::送审版里发现史蒂夫相关内容"; exit 1; fi
+          fi
 
       - name: 上传到 TestFlight
         run: |
@@ -78,14 +109,27 @@ jobs:
           ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey.p8
           BUILD_NO: ${{ github.run_number }}
           BEFORE: ${{ github.event.before }}
+          INTERNAL: ${{ inputs.internal }}
         run: |
-          # 优先用中文更新说明（testflight-notes.txt，每次发版前写好）
-          if [ -s testflight-notes.txt ]; then
-            NOTES=$(cat testflight-notes.txt)
-          elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
-            NOTES=$(git log --no-merges --pretty='• %s' "$BEFORE..HEAD" | head -15)
+          if [ "$INTERNAL" = "true" ]; then
+            if [ -s testflight-notes-internal.txt ]; then
+              NOTES=$(cat testflight-notes-internal.txt)
+            else
+              NOTES="【内部版】日常内部测试更新"
+            fi
+            case "$NOTES" in
+              【内部版】*) ;;
+              *) NOTES=$(printf '【内部版】\n%s' "$NOTES") ;;
+            esac
           else
-            NOTES=$(git log --no-merges --pretty='• %s' -1)
+            # 优先用中文更新说明（testflight-notes.txt，每次发版前写好）
+            if [ -s testflight-notes.txt ]; then
+              NOTES=$(cat testflight-notes.txt)
+            elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+              NOTES=$(git log --no-merges --pretty='• %s' "$BEFORE..HEAD" | head -15)
+            else
+              NOTES=$(git log --no-merges --pretty='• %s' -1)
+            fi
           fi
           export NOTES
           python3 -m pip install --quiet --break-system-packages pyjwt cryptography || python3 -m pip install --quiet --user pyjwt cryptography
