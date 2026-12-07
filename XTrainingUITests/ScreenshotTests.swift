@@ -86,6 +86,9 @@ final class ScreenshotTests: XCTestCase {
             "me": "07-me",
             "privacy": "08-privacy",
             "coach": "09-coach",
+            "supplements": "10-supplements",
+            "supplement-scan": "11-supplement-scan",
+            "supplement-dose": "12-supplement-dose",
         ]
 
         print("ScreenshotTests: outRoot=\(outRoot ?? "nil") batches=\(batches.count)")

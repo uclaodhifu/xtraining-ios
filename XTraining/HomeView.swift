@@ -123,6 +123,9 @@ struct HomeView: View {
                         showPlanPicker = false
                         Haptic.success()
                         withAnimation(.spring) { store.setDone(true) }
+                        if !DemoMode.active {
+                            SupplementNotifier.notifyPostWorkoutIfNeeded(store: store)
+                        }
                         celebrate = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { celebrate = false }
                     }

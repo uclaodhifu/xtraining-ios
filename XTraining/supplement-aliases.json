@@ -1,0 +1,167 @@
+{
+  "version": "2026.12",
+  "items": [
+    {
+      "key": "vitD",
+      "nameZh": "维生素 D3",
+      "nameEn": "Vitamin D3",
+      "defaultUnit": "IU",
+      "defaultAmount": 1000,
+      "defaultPerServing": "粒",
+      "aliases": [
+        "维生素d3", "维生素d", "维d3", "维d", "胆钙化醇",
+        "vitamin d3", "vitamin d", "vit d3", "vit d", "cholecalciferol", "d3"
+      ]
+    },
+    {
+      "key": "iron",
+      "nameZh": "铁",
+      "nameEn": "Iron",
+      "defaultUnit": "mg",
+      "defaultAmount": 18,
+      "defaultPerServing": "粒",
+      "aliases": [
+        "富马酸亚铁", "甘氨酸亚铁", "硫酸亚铁", "琥珀酸亚铁", "葡萄糖酸亚铁", "多糖铁", "铁片", "补铁", "铁剂", "铁",
+        "ferrous fumarate", "iron bisglycinate", "ferrous bisglycinate", "ferrous sulfate", "gentle iron", "iron"
+      ]
+    },
+    {
+      "key": "calcium",
+      "nameZh": "钙",
+      "nameEn": "Calcium",
+      "defaultUnit": "mg",
+      "defaultAmount": 300,
+      "defaultPerServing": "片",
+      "aliases": [
+        "碳酸钙", "柠檬酸钙", "液体钙", "钙片", "螯合钙", "钙",
+        "calcium citrate", "calcium carbonate", "calcium"
+      ]
+    },
+    {
+      "key": "magnesium",
+      "nameZh": "甘氨酸镁",
+      "nameEn": "Magnesium Glycinate",
+      "defaultUnit": "mg",
+      "defaultAmount": 200,
+      "defaultPerServing": "粒",
+      "aliases": [
+        "甘氨酸镁", "苏糖酸镁", "柠檬酸镁", "氧化镁", "螯合镁", "镁片", "镁",
+        "magnesium glycinate", "magnesium bisglycinate", "magnesium citrate", "magnesium l-threonate", "magnesium oxide", "magnesium"
+      ]
+    },
+    {
+      "key": "zinc",
+      "nameZh": "锌",
+      "nameEn": "Zinc",
+      "defaultUnit": "mg",
+      "defaultAmount": 15,
+      "defaultPerServing": "片",
+      "aliases": [
+        "葡萄糖酸锌", "甘氨酸锌", "吡啶甲酸锌", "柠檬酸锌", "锌片", "锌",
+        "zinc picolinate", "zinc gluconate", "zinc glycinate", "zinc citrate", "zinc"
+      ]
+    },
+    {
+      "key": "fishOil",
+      "nameZh": "鱼油",
+      "nameEn": "Fish Oil",
+      "defaultUnit": "mg",
+      "defaultAmount": 1000,
+      "defaultPerServing": "粒",
+      "aliases": [
+        "深海鱼油", "高纯度鱼油", "鱼油", "欧米伽3", "奥米伽3",
+        "fish oil", "omega-3", "omega 3", "epa", "dha", "krill oil"
+      ]
+    },
+    {
+      "key": "creatine",
+      "nameZh": "肌酸",
+      "nameEn": "Creatine",
+      "defaultUnit": "g",
+      "defaultAmount": 5,
+      "defaultPerServing": "勺",
+      "aliases": [
+        "一水肌酸", "微粉肌酸", "肌酸粉", "肌酸",
+        "creatine monohydrate", "micronized creatine", "creatine"
+      ]
+    },
+    {
+      "key": "vitC",
+      "nameZh": "维生素 C",
+      "nameEn": "Vitamin C",
+      "defaultUnit": "mg",
+      "defaultAmount": 500,
+      "defaultPerServing": "片",
+      "aliases": [
+        "维生素c", "维c", "抗坏血酸", "酯化c",
+        "vitamin c", "vit c", "ascorbic acid", "ester-c"
+      ]
+    },
+    {
+      "key": "b12",
+      "nameZh": "维生素 B12",
+      "nameEn": "Vitamin B12",
+      "defaultUnit": "μg",
+      "defaultAmount": 500,
+      "defaultPerServing": "片",
+      "aliases": [
+        "维生素b12", "维b12", "甲钴胺", "氰钴胺", "钴胺素",
+        "vitamin b12", "vitamin b-12", "methylcobalamin", "cyanocobalamin", "b12", "b-12"
+      ]
+    },
+    {
+      "key": "folate",
+      "nameZh": "叶酸",
+      "nameEn": "Folate",
+      "defaultUnit": "μg",
+      "defaultAmount": 400,
+      "defaultPerServing": "片",
+      "aliases": [
+        "活性叶酸", "5-甲基四氢叶酸", "叶酸片", "叶酸",
+        "folic acid", "methylfolate", "5-mthf", "l-methylfolate", "folate"
+      ]
+    },
+    {
+      "key": "b6",
+      "nameZh": "维生素 B6",
+      "nameEn": "Vitamin B6",
+      "defaultUnit": "mg",
+      "defaultAmount": 10,
+      "defaultPerServing": "片",
+      "aliases": [
+        "维生素b6", "维b6", "吡哆醇", "磷酸吡哆醛",
+        "vitamin b6", "vitamin b-6", "pyridoxine", "p-5-p", "b6"
+      ]
+    },
+    {
+      "key": "vitA",
+      "nameZh": "维生素 A",
+      "nameEn": "Vitamin A",
+      "defaultUnit": "μg",
+      "defaultAmount": 800,
+      "defaultPerServing": "粒",
+      "aliases": [
+        "维生素a", "维a", "视黄醇",
+        "vitamin a", "vit a", "retinol", "retinyl"
+      ]
+    },
+    {
+      "key": "bComplex",
+      "nameZh": "复合维生素 B",
+      "nameEn": "Vitamin B Complex",
+      "defaultUnit": "mg",
+      "defaultAmount": 25,
+      "defaultPerServing": "片",
+      "isComplex": true,
+      "defaultNutrients": [
+        { "key": "b6", "amount": 10, "unit": "mg" },
+        { "key": "folate", "amount": 400, "unit": "μg" },
+        { "key": "b12", "amount": 50, "unit": "μg" }
+      ],
+      "aliases": [
+        "复合维生素b", "b族维生素", "复合b族", "维生素b族", "b族",
+        "vitamin b complex", "b-complex", "b complex", "super b-complex"
+      ]
+    }
+  ]
+}

@@ -337,6 +337,100 @@ enum DemoData {
         gs.failed = false
         gs.loading = false
         gs.lastGym = GymRef(id: "demo-sh-1", name: "Iron Lab", city: "上海", lat: 31.2304, lon: 121.4737)
+
+        if FeatureFlags.healthLab {
+            seedSupplements(store: store, today: today)
+        } else {
+            store.supplements = []
+            store.intakeLogs = []
+        }
+    }
+
+    @MainActor
+    static func seedSupplements(store: Store, today: String = DemoMode.fixedToday) {
+        let iron = Supplement(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111101")!,
+            name: AppLang.isChinese ? "铁" : "Iron",
+            nutrients: [Nutrient(key: "iron", amount: 18, unit: "mg")],
+            perServing: "粒",
+            dose: 1,
+            slot: .wake,
+            doseSource: .custom,
+            remaining: 6,
+            active: true
+        )
+        let vitD = Supplement(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111102")!,
+            name: AppLang.isChinese ? "维生素 D3" : "Vitamin D3",
+            nutrients: [Nutrient(key: "vitD", amount: 1000, unit: "IU")],
+            perServing: "粒",
+            dose: 2,
+            slot: .breakfast,
+            doseSource: .custom,
+            remaining: 96,
+            active: true
+        )
+        let fishOil = Supplement(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111103")!,
+            name: AppLang.isChinese ? "鱼油" : "Fish Oil",
+            nutrients: [Nutrient(key: "fishOil", amount: 1000, unit: "mg")],
+            perServing: "粒",
+            dose: 2,
+            slot: .breakfast,
+            doseSource: .custom,
+            remaining: 80,
+            active: true
+        )
+        let creatine = Supplement(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111104")!,
+            name: AppLang.isChinese ? "肌酸" : "Creatine",
+            nutrients: [Nutrient(key: "creatine", amount: 1, unit: "g")],
+            perServing: "g",
+            dose: 5,
+            slot: .postWorkout,
+            doseSource: .custom,
+            remaining: 200,
+            active: true
+        )
+        let magnesium = Supplement(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111105")!,
+            name: AppLang.isChinese ? "甘氨酸镁" : "Magnesium Glycinate",
+            nutrients: [Nutrient(key: "magnesium", amount: 200, unit: "mg")],
+            perServing: "粒",
+            dose: 1,
+            slot: .bedtime,
+            doseSource: .custom,
+            remaining: 54,
+            active: true
+        )
+        let calcium = Supplement(
+            id: UUID(uuidString: "11111111-1111-1111-1111-111111111106")!,
+            name: AppLang.isChinese ? "钙" : "Calcium",
+            nutrients: [Nutrient(key: "calcium", amount: 300, unit: "mg")],
+            perServing: "片",
+            dose: 2,
+            slot: .bedtime,
+            doseSource: .custom,
+            remaining: 72,
+            active: true
+        )
+        let list = [iron, vitD, fishOil, creatine, magnesium, calcium]
+        store.supplements = list
+
+        var logs: [IntakeLog] = [
+            IntakeLog(date: today, supplementId: iron.id, status: .taken),
+            IntakeLog(date: today, supplementId: vitD.id, status: .taken),
+            IntakeLog(date: today, supplementId: fishOil.id, status: .taken),
+        ]
+        // 过去 6 天打卡历史（使本周按时率约为 86%）
+        for back in 1...6 {
+            let d = Day.add(today, -back)
+            for (idx, s) in list.enumerated() {
+                let st: IntakeLog.Status = (back == 3 && idx >= 4) ? .missed : .taken
+                logs.append(IntakeLog(date: d, supplementId: s.id, status: st))
+            }
+        }
+        store.intakeLogs = logs
     }
 
     /// 内部版大队长对话截图演示数据（真实调用 CoachKB 检索「卧推肩疼怎么办」）
