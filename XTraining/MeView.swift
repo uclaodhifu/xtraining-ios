@@ -56,6 +56,10 @@ struct MeView: View {
                                 MeLinkLabel(system: "pill", colors: [], title: String(localized: "Supplements Cabinet"), sub: String(localized: "Daily schedule, bottle scan & reminders"))
                             }
                             MeDivider(inset: 52)
+                            MeNav { HealthLabRootView() } label: {
+                                MeLinkLabel(system: "waveform.path.ecg.rectangle", colors: [], title: String(localized: "Health Checkup"), sub: String(localized: "Lab interpretation, trends & blood age"))
+                            }
+                            MeDivider(inset: 52)
                         }
                         MeNav { HeartPage() } label: { HeartRow() }
                         if FeatureFlags.coachChat {

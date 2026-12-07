@@ -19,10 +19,22 @@ final class Health: ObservableObject {
     @Published var loading = false
     var available: Bool { HKHealthStore.isHealthDataAvailable() }
 
+    private var readTypes: Set<HKObjectType> {
+        [
+            HKObjectType.workoutType(),
+            HKQuantityType(.activeEnergyBurned),
+            HKQuantityType(.stepCount),
+            HKQuantityType(.heartRate),
+            HKQuantityType(.restingHeartRate),
+            HKQuantityType(.timeInDaylight),
+            HKQuantityType(.dietaryWater),
+            HKCategoryType(.sleepAnalysis),
+        ]
+    }
+
     func connect() async -> Bool {
         guard available else { return false }
-        let read: Set<HKObjectType> = [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned), HKQuantityType(.stepCount),
-                                       HKQuantityType(.heartRate), HKQuantityType(.restingHeartRate)]
+        let read = readTypes
         // 在 iPhone 上开始训练读耳机心率时，练完要把这次训练存进 Apple 健康
         let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
         do {
@@ -38,8 +50,7 @@ final class Health: ObservableObject {
     func ensureHeart() async -> Bool {
         guard available else { return false }
         let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
-        let read: Set<HKObjectType> = [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned), HKQuantityType(.stepCount),
-                                       HKQuantityType(.heartRate), HKQuantityType(.restingHeartRate)]
+        let read = readTypes
         if let st = try? await hk.statusForAuthorizationRequest(toShare: share, read: read), st == .unnecessary {
             if !connected { connected = true; UserDefaults.standard.set(true, forKey: "xt.health") }
             return true
@@ -133,6 +144,74 @@ final class Health: ObservableObject {
         guard connected, available else { return [] }
         let wq = HKSampleQueryDescriptor(predicates: [.workout(HKQuery.predicateForSamples(withStart: a, end: b))], sortDescriptors: [SortDescriptor(\.startDate)])
         return ((try? await wq.result(for: hk)) ?? []).map { ($0.startDate, $0.endDate, Health.name($0.workoutActivityType)) }
+    }
+
+    // 近 7 天日照时间、饮水量、睡眠时长快照（PR 3 体检解读与 8 周改善计划本地使用，不上传）
+    func fetchHealthLabSnapshot() async -> HealthKitSnapshot {
+        if DemoMode.active && FeatureFlags.healthLab {
+            return HealthKitSnapshot(avgDaylightMinutes7d: 12, avgWaterML7d: 1450, avgSleepHours7d: 6.8)
+        }
+        guard connected, available else { return HealthKitSnapshot() }
+        let cal = Calendar.current
+        let end = Day.nowDate
+        let start = cal.startOfDay(for: end.addingTimeInterval(-7 * 86400))
+        let pred = HKQuery.predicateForSamples(withStart: start, end: end)
+
+        var snap = HealthKitSnapshot()
+
+        // 1. 日照时间（分钟/天）
+        let sunQ = HKStatisticsCollectionQueryDescriptor(
+            predicate: .quantitySample(type: HKQuantityType(.timeInDaylight), predicate: pred),
+            options: .cumulativeSum,
+            anchorDate: start,
+            intervalComponents: DateComponents(day: 1)
+        )
+        if let coll = try? await sunQ.result(for: hk) {
+            var vals: [Double] = []
+            coll.enumerateStatistics(from: start, to: end) { s, _ in
+                if let m = s.sumQuantity()?.doubleValue(for: .minute()), m > 0 { vals.append(m) }
+            }
+            if !vals.isEmpty {
+                snap.avgDaylightMinutes7d = vals.reduce(0, +) / 7.0
+            }
+        }
+
+        // 2. 饮水量（mL/天）
+        let waterQ = HKStatisticsCollectionQueryDescriptor(
+            predicate: .quantitySample(type: HKQuantityType(.dietaryWater), predicate: pred),
+            options: .cumulativeSum,
+            anchorDate: start,
+            intervalComponents: DateComponents(day: 1)
+        )
+        if let coll = try? await waterQ.result(for: hk) {
+            var vals: [Double] = []
+            coll.enumerateStatistics(from: start, to: end) { s, _ in
+                if let ml = s.sumQuantity()?.doubleValue(for: .literUnit(with: .milli)), ml > 0 { vals.append(ml) }
+            }
+            if !vals.isEmpty {
+                snap.avgWaterML7d = vals.reduce(0, +) / Double(vals.count)
+            }
+        }
+
+        // 3. 睡眠时长（小时/天）
+        let sleepQ = HKSampleQueryDescriptor(
+            predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: pred)],
+            sortDescriptors: [SortDescriptor(\.startDate)]
+        )
+        if let samples = try? await sleepQ.result(for: hk), !samples.isEmpty {
+            let asleepSet = HKCategoryValueSleepAnalysis.allAsleepValues
+            var sec = 0.0
+            for s in samples {
+                if let val = HKCategoryValueSleepAnalysis(rawValue: s.value), asleepSet.contains(val) {
+                    sec += max(0, s.endDate.timeIntervalSince(s.startDate))
+                }
+            }
+            if sec > 0 {
+                snap.avgSleepHours7d = (sec / 3600.0) / 7.0
+            }
+        }
+
+        return snap
     }
 
     static func name(_ t: HKWorkoutActivityType) -> String {
