@@ -1,68 +1,38 @@
 import SwiftUI
 import Charts
 
-// MARK: - 首页「身体数据」四张液态玻璃小卡（标题 13 灰 + 单色 SF Symbol，数字 30 中粗，四张都能点进去）
+// MARK: - 首页「身体数据」可编辑液态玻璃小卡（2–6 张按用户保存顺序两列排，每张都能点进去）
 struct DataWall: View {
     @EnvironmentObject var store: Store
     var onWeight: () -> Void
     var onProgress: (() -> Void)? = nil
+    var initialShowEditor: Bool = false
 
+    @State private var showEditor = false
     @State private var showPRList = false
     @State private var showProgressPush = false
     @State private var showStreakSheet = false
     @State private var showSupplements = false
+    @State private var demoEditorOpened = false
 
     var body: some View {
+        let tiles = store.visibleHomeTiles
         VStack(alignment: .leading, spacing: 12) {
             SectionHeaderRow(
                 title: String(localized: "Body Stats"),
                 actionTitle: String(localized: "Edit"),
-                action: { Haptic.tap(); onWeight() }
+                action: { Haptic.tap(); showEditor = true }
             )
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                Button {
-                    Haptic.tap()
-                    onWeight()
-                } label: {
-                    WeightTile()
-                }
-                .buttonStyle(PressScale())
-
-                Button {
-                    Haptic.tap()
-                    if let onProgress {
-                        onProgress()
-                    } else {
-                        showProgressPush = true
-                    }
-                } label: {
-                    VolumeTile()
-                }
-                .buttonStyle(PressScale())
-
-                Button {
-                    Haptic.tap()
-                    showPRList = true
-                } label: {
-                    PRTile()
-                }
-                .buttonStyle(PressScale())
-
-                if FeatureFlags.healthLab && !store.activeSupplements.isEmpty {
-                    SupplementHomeTile {
-                        showSupplements = true
-                    }
-                } else {
-                    Button {
-                        Haptic.tap()
-                        showStreakSheet = true
-                    } label: {
-                        StreakTile()
-                    }
-                    .buttonStyle(PressScale())
+                ForEach(tiles, id: \.self) { id in
+                    tileView(for: id)
                 }
             }
+        }
+        .sheet(isPresented: $showEditor) {
+            DataWallEditor()
+                .presentationDetents([.medium, .large])
         }
         .navigationDestination(isPresented: $showPRList) {
             PRListView()
@@ -75,6 +45,60 @@ struct DataWall: View {
         }
         .navigationDestination(isPresented: $showSupplements) {
             SupplementsCabinetView()
+        }
+        .onAppear {
+            if initialShowEditor && !demoEditorOpened {
+                demoEditorOpened = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    showEditor = true
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tileView(for id: String) -> some View {
+        switch id {
+        case "weight":
+            Button {
+                Haptic.tap()
+                onWeight()
+            } label: {
+                WeightTile()
+            }
+            .buttonStyle(PressScale())
+        case "volume":
+            Button {
+                Haptic.tap()
+                if let onProgress {
+                    onProgress()
+                } else {
+                    showProgressPush = true
+                }
+            } label: {
+                VolumeTile()
+            }
+            .buttonStyle(PressScale())
+        case "pr":
+            Button {
+                Haptic.tap()
+                showPRList = true
+            } label: {
+                PRTile()
+            }
+            .buttonStyle(PressScale())
+        case "supplements":
+            SupplementHomeTile {
+                showSupplements = true
+            }
+        default:
+            Button {
+                Haptic.tap()
+                showStreakSheet = true
+            } label: {
+                StreakTile()
+            }
+            .buttonStyle(PressScale())
         }
     }
 }

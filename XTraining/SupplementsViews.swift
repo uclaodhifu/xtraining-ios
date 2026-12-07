@@ -24,6 +24,7 @@ struct SupplementHomeTile: View {
     }
 
     var body: some View {
+        let isEmpty = active.isEmpty
         let total = max(1, active.count)
         let done = takenCount
         let next = nextSlotItems
@@ -34,37 +35,47 @@ struct SupplementHomeTile: View {
                     Image(systemName: "pill")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
-                    Text(AppLang.isChinese ? "补剂 · \(done)/\(active.count)" : "Supplements · \(done)/\(active.count)")
-                        .font(.system(size: 13, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(
+                        isEmpty
+                            ? (AppLang.isChinese ? "补剂" : String(localized: "Supplements"))
+                            : (AppLang.isChinese ? "补剂 · \(done)/\(active.count)" : "Supplements · \(done)/\(active.count)")
+                    )
+                    .font(.system(size: 13, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                     Spacer(minLength: 4)
-                    // 右上角小圆圈：一键把「下一顿」全部打勾
+                    // 右上角小圆圈：有待吃补剂时一键把「下一顿」全部打勾；为空时点进补剂柜添加
                     Button {
-                        Haptic.success()
                         if let next {
+                            Haptic.success()
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
                                 store.markSlot(next.slot, status: .taken, on: Day.today)
                             }
                         } else {
+                            Haptic.tap()
                             onOpenCabinet()
                         }
                     } label: {
                         ZStack {
+                            let allCompleted = !isEmpty && next == nil
                             Circle()
-                                .fill(next == nil ? Theme.accent : Color.clear)
+                                .fill(allCompleted ? Theme.accent : Color.clear)
                                 .frame(width: 22, height: 22)
                                 .overlay(
                                     Circle().strokeBorder(
-                                        next == nil ? Theme.accent : Color.primary.opacity(0.25),
+                                        allCompleted ? Theme.accent : Color.primary.opacity(0.25),
                                         lineWidth: 1.5
                                     )
                                 )
-                            if next == nil {
+                            if allCompleted {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 12, weight: .bold))
                                     .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : .white)
+                            } else if isEmpty {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         .frame(width: 26, height: 26)
@@ -74,7 +85,16 @@ struct SupplementHomeTile: View {
                     .accessibilityLabel(AppLang.isChinese ? "勾选下一顿补剂" : "Mark Next Slot Taken")
                 }
 
-                if let next {
+                if isEmpty {
+                    Text(AppLang.isChinese ? "添加补剂" : String(localized: "Add Supplements"))
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(AppLang.isChinese ? "拍瓶子自动识别" : String(localized: "Scan bottle to add"))
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if let next {
                     let firstNames = next.items.prefix(2).map(\.name).joined(separator: " ")
                     Text("\(next.slot.shortTitle) \(firstNames)")
                         .font(.system(size: 20, weight: .bold))
@@ -101,8 +121,8 @@ struct SupplementHomeTile: View {
 
                 // N 段迷你进度条（已吃强调色）
                 HStack(spacing: 4) {
-                    let segs = min(total, 10)
-                    let filledSegs = Int(round(Double(done) / Double(total) * Double(segs)))
+                    let segs = isEmpty ? 4 : min(total, 10)
+                    let filledSegs = isEmpty ? 0 : Int(round(Double(done) / Double(total) * Double(segs)))
                     ForEach(0..<segs, id: \.self) { i in
                         Capsule()
                             .fill(i < filledSegs ? Theme.accent : Color.primary.opacity(0.12))

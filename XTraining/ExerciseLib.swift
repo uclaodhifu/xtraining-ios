@@ -421,93 +421,123 @@ struct ExerciseDetail: View {
     }
 
     var body: some View {
-        let lv: (String) -> Double = { p in p == ex.part ? 1 : (ex.assist.contains(p) ? 0.35 : 0) }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                // 肌肉图
-                HStack(spacing: 18) {
-                    VStack(spacing: 4) { BodyFigure(back: false, level: lv).frame(width: 100, height: 200); Text("Front").font(.caption).foregroundStyle(.secondary) }
-                    VStack(spacing: 4) { BodyFigure(back: true, level: lv).frame(width: 100, height: 200); Text("Rear").font(.caption).foregroundStyle(.secondary) }
-                    VStack(alignment: .leading, spacing: 10) {
-                        tag(String(localized: "Primary"), Parts.display(ex.part), Parts.color(ex.part))
-                        if !ex.assist.isEmpty {
-                            tag(String(localized: "Secondary"), DataVocab.partsJoined(ex.assist, separator: AppLang.isChinese ? "、" : ", "), .secondary)
-                        }
-                        tag(String(localized: "Equipment"), ex.displayEquip, .secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity).card()
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("How to Perform").font(.title3.bold())
-                    ForEach(Array(ex.displaySteps.enumerated()), id: \.offset) { i, s in
-                        HStack(alignment: .top, spacing: 10) {
-                            Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white)
-                                .frame(width: 22, height: 22).background(Circle().fill(Parts.color(ex.part)))
-                            Text(s).font(.subheadline)
-                        }
-                    }
-                    if !ex.displayTips.isEmpty {
-                        Divider()
-                        ForEach(ex.displayTips, id: \.self) { t in
-                            Label(t, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
-                                .symbolRenderingMode(.multicolor)
-                        }
-                    }
-                }
-                .card()
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("My History").font(.title3.bold())
-                    if mine.isEmpty {
-                        Text("You haven't logged this exercise yet").font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        let best = mine.map { $0.1.best }.max() ?? 0
-                        HStack {
-                            StatTile(value: WU.displayText(best) + WU.s, label: String(localized: "Best Lift"))
-                            StatTile(value: "\(mine.count)", label: String(localized: "Sessions"))
-                            StatTile(value: Day.shortDate(mine[0].0), label: String(localized: "Last"))
-                        }
-                        ForEach(mine.prefix(3), id: \.0) { d, x in
-                            HStack {
-                                Text(Day.shortDate(d)).font(.subheadline.bold()).monospacedDigit().frame(width: 56, alignment: .leading)
-                                Text(setsText(x)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                    }
-                }
-                .card()
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Form Videos").font(.title3.bold())
-                    if AppLang.isChinese {
-                        Text(verbatim: "跳到抖音或 B 站搜这个动作的教学视频").font(.caption).foregroundStyle(.secondary)
-                        HStack(spacing: 10) {
-                            videoButton("抖音", "play.rectangle.fill", .black,
-                                        app: "snssdk1128://search?keyword=", web: "https://www.douyin.com/search/")
-                            videoButton("B 站", "tv.fill", Color(hex: 0xfb7299),
-                                        app: "bilibili://search?keyword=", web: "https://search.bilibili.com/all?keyword=")
-                        }
-                    } else {
-                        Text("Search YouTube for form guides on this exercise").font(.caption).foregroundStyle(.secondary)
-                        if let yt = DataVocab.youtubeSearchURL(for: ex.name) {
-                            Button { openURL(yt) } label: {
-                                Label("Search on YouTube", systemImage: "play.rectangle.fill")
-                                    .font(.subheadline.bold()).foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity, minHeight: 40)
-                                    .background(Capsule().fill(Color(hex: 0xff0000)))
-                            }
-                            .buttonStyle(PressScale())
-                        }
-                    }
-                }
-                .card()
+                muscleCard
+                howToCard
+                historyCard
+                formVideosCard
             }
             .padding(16)
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(ex.displayName)
+    }
+
+    private var muscleCard: some View {
+        let lv: (String) -> Double = { p in p == ex.part ? 1 : (ex.assist.contains(p) ? 0.35 : 0) }
+        return HStack(spacing: 18) {
+            VStack(spacing: 4) { BodyFigure(back: false, level: lv).frame(width: 100, height: 200); Text("Front").font(.caption).foregroundStyle(.secondary) }
+            VStack(spacing: 4) { BodyFigure(back: true, level: lv).frame(width: 100, height: 200); Text("Rear").font(.caption).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 10) {
+                tag(String(localized: "Primary"), Parts.display(ex.part), Parts.color(ex.part))
+                if !ex.assist.isEmpty {
+                    tag(String(localized: "Secondary"), DataVocab.partsJoined(ex.assist, separator: AppLang.isChinese ? "、" : ", "), .secondary)
+                }
+                tag(String(localized: "Equipment"), ex.displayEquip, .secondary)
+            }
+        }
+        .frame(maxWidth: .infinity).card()
+    }
+
+    private var howToCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("How to Perform").font(.title3.bold())
+            ForEach(Array(ex.displaySteps.enumerated()), id: \.offset) { i, s in
+                HStack(alignment: .top, spacing: 10) {
+                    Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white)
+                        .frame(width: 22, height: 22).background(Circle().fill(Parts.color(ex.part)))
+                    Text(s).font(.subheadline)
+                }
+            }
+            if !ex.displayTips.isEmpty {
+                Divider()
+                ForEach(ex.displayTips, id: \.self) { t in
+                    Label(t, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
+                        .symbolRenderingMode(.multicolor)
+                }
+            }
+        }
+        .card()
+    }
+
+    private var historyCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("My History").font(.title3.bold())
+            if mine.isEmpty {
+                Text("You haven't logged this exercise yet").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                let best = mine.map { $0.1.best }.max() ?? 0
+                HStack {
+                    StatTile(value: WU.displayText(best) + WU.s, label: String(localized: "Best Lift"))
+                    StatTile(value: "\(mine.count)", label: String(localized: "Sessions"))
+                    StatTile(value: Day.shortDate(mine[0].0), label: String(localized: "Last"))
+                }
+                ForEach(mine.prefix(3), id: \.0) { d, x in
+                    HStack {
+                        Text(Day.shortDate(d)).font(.subheadline.bold()).monospacedDigit().frame(width: 56, alignment: .leading)
+                        Text(setsText(x)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+        }
+        .card()
+    }
+
+    private var formVideosCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Form Videos").font(.title3.bold())
+            if AppLang.isChinese {
+                Text(verbatim: "跳到抖音或 B 站搜这个动作的教学视频").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    douyinSearchButton
+                    videoButton("B 站", "tv.fill", Color(hex: 0xfb7299),
+                                app: "bilibili://search?keyword=", web: "https://search.bilibili.com/all?keyword=")
+                }
+            } else {
+                Text("Search YouTube for form guides on this exercise").font(.caption).foregroundStyle(.secondary)
+                if let yt = DataVocab.youtubeSearchURL(for: ex.name) {
+                    Button { openURL(yt) } label: {
+                        Label("Search on YouTube", systemImage: "play.rectangle.fill")
+                            .font(.subheadline.bold()).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(Capsule().fill(Color(hex: 0xff0000)))
+                    }
+                    .buttonStyle(PressScale())
+                }
+            }
+        }
+        .card()
+    }
+
+    private var douyinSearchButton: some View {
+        let query = ex.name + " 教学"
+        let fallback = "https://www.douyin.com/search/" + (query.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")
+        return Button {
+            Haptic.tap()
+            DouyinLink.open(raw: fallback, name: query)
+        } label: {
+            Label {
+                Text(verbatim: "抖音")
+            } icon: {
+                Image(systemName: "play.rectangle.fill")
+            }
+            .font(.subheadline.bold()).foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(Capsule().fill(Color.black))
+        }
+        .buttonStyle(PressScale())
     }
 
     private func tag(_ k: String, _ v: String, _ c: Color) -> some View {

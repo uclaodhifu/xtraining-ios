@@ -93,6 +93,7 @@ final class ScreenshotTests: XCTestCase {
             "health-indicators": "14-health-indicators",
             "health-precheck": "15-health-precheck",
             "health-phenoage": "16-health-phenoage",
+            "datawall-edit": "17-datawall-edit",
         ]
 
         print("ScreenshotTests: outRoot=\(outRoot ?? "nil") batches=\(batches.count)")
@@ -125,7 +126,7 @@ final class ScreenshotTests: XCTestCase {
                 app.launchArguments = args
                 app.launch()
 
-                let waitSeconds: TimeInterval = (screen == "globe" || screen == "progress" || screen == "resistance" || screen.hasPrefix("health-")) ? 2.6 : 1.8
+                let waitSeconds: TimeInterval = (screen == "globe" || screen == "progress" || screen == "resistance" || screen.hasPrefix("health-") || screen == "datawall-edit") ? 2.6 : 1.8
                 Thread.sleep(forTimeInterval: waitSeconds)
 
                 let fileBase = nameMap[screen] ?? String(format: "%02d-%@", index + 1, screen)

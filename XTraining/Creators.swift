@@ -75,7 +75,7 @@ struct CreatorsView: View {
                     }
                     Spacer()
                     Button {
-                        Haptic.tap(); open(c.link)
+                        Haptic.tap(); openCreator(c.link, name: c.name, openURL)
                     } label: {
                         Label(AppLang.isChinese ? "抖音看" : "Watch", systemImage: "play.rectangle.fill").font(.footnote.bold())
                             .padding(.horizontal, 12).padding(.vertical, 7)
@@ -210,19 +210,22 @@ func readDouyinCard(_ cg: CGImage) -> DouyinCard? {
     return card
 }
 
-// 链接就直接打开；非链接时中文走抖音搜索，英文走 YouTube 搜索
-func openCreator(_ s: String, _ openURL: OpenURLAction) {
-    let t = s.trimmingCharacters(in: .whitespaces)
-    if t.hasPrefix("http"), let u = URL(string: t) { openURL(u); return }
-    let q = t.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-    if AppLang.isChinese {
-        // 只跳一次：装了抖音就用 App 搜，没装才开网页
-        if let app = URL(string: "snssdk1128://search?keyword=\(q)"), UIApplication.shared.canOpenURL(app) {
-            openURL(app)
-        } else if let web = URL(string: "https://www.douyin.com/search/\(q)") {
-            openURL(web)
+// 链接就直接打开（抖音链接统一走 DouyinLink）；非链接时中文走抖音搜索，英文走 YouTube 搜索
+func openCreator(_ s: String, name: String? = nil, _ openURL: OpenURLAction) {
+    let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !t.isEmpty else { return }
+    if t.hasPrefix("http") {
+        if DouyinLink.isDouyinURL(t) {
+            DouyinLink.open(raw: t, name: name)
+        } else if let u = URL(string: t) {
+            openURL(u)
         }
+        return
+    }
+    if AppLang.isChinese {
+        DouyinLink.open(raw: nil, name: t)
     } else {
+        let q = t.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         let ytq = q.replacingOccurrences(of: "%20", with: "+")
         if let web = URL(string: "https://www.youtube.com/results?search_query=\(ytq)") {
             openURL(web)
@@ -246,7 +249,7 @@ struct CreatorStrip: View {
                 .foregroundStyle(.primary)
             } else {
                 ForEach(cs.list.prefix(5)) { c in
-                    Button { Haptic.tap(); openCreator(c.link, openURL) } label: {
+                    Button { Haptic.tap(); openCreator(c.link, name: c.name, openURL) } label: {
                         VStack(spacing: 4) {
                             CreatorAvatar(c: c, size: 50)
                                 .overlay(Circle().strokeBorder(Brand.gradient, lineWidth: 2).padding(-3))

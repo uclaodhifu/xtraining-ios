@@ -29,6 +29,7 @@ final class GlobeGymDouyinTests: XCTestCase {
         XCTAssertEqual(g.name, "铁馆健身（望京店）")
         XCTAssertNil(g.dy)
         XCTAssertNil(g.dyu)
+        XCTAssertNil(g.dyuid)
         XCTAssertNil(g.dyn)
         XCTAssertNil(g.dya)
         XCTAssertNil(g.dyf)
@@ -55,6 +56,7 @@ final class GlobeGymDouyinTests: XCTestCase {
           "recent": [],
           "dy": "https://v.douyin.com/abc123/",
           "dyu": "MS4wLjABAAAAxyz",
+          "dyuid": "2742641269176064",
           "dyn": "铁馆Gym",
           "dya": "https://p3.douyinpic.com/avatar.jpg",
           "dyf": 12000
@@ -63,6 +65,7 @@ final class GlobeGymDouyinTests: XCTestCase {
         let g = try JSONDecoder().decode(GymInfo.self, from: Data(json.utf8))
         XCTAssertEqual(g.dy, "https://v.douyin.com/abc123/")
         XCTAssertEqual(g.dyu, "MS4wLjABAAAAxyz")
+        XCTAssertEqual(g.dyuid, "2742641269176064")
         XCTAssertEqual(g.dyn, "铁馆Gym")
         XCTAssertEqual(g.dya, "https://p3.douyinpic.com/avatar.jpg")
         XCTAssertEqual(g.dyf, 12000)
@@ -108,13 +111,67 @@ final class GlobeGymDouyinTests: XCTestCase {
         XCTAssertEqual(GymDouyinCard.subtitle(dyn: "铁馆健身望京", dyf: nil), "@铁馆健身望京")
     }
 
-    func testDouyinProfileURL() {
-        let sec = "MS4wLjABAAAAIIN_C1oBl6DohXRwXMq1DQ"
-        XCTAssertEqual(GymDouyinCard.profileURL(dy: "https://v.douyin.com/abc/", dyu: sec)?.absoluteString,
-                       "https://www.douyin.com/user/\(sec)")
-        XCTAssertEqual(GymDouyinCard.profileURL(dy: "https://v.douyin.com/abc/", dyu: nil)?.absoluteString,
-                       "https://v.douyin.com/abc/")
-        XCTAssertEqual(GymDouyinCard.profileURL(dy: " https://v.douyin.com/abc/ ", dyu: "123456")?.absoluteString,
-                       "https://v.douyin.com/abc/")
+    func testGlobeHomeCardRecentPeopleCarryGymIDAndFilterBlocked() {
+        let now: Double = 1_700_000_000
+        let gymA = GymInfo(
+            id: "gym-alpha",
+            name: "Alpha Iron",
+            city: "北京",
+            lat: 39.9,
+            lon: 116.4,
+            by: "Kai",
+            uid: "u1",
+            total: 10,
+            checkins: 20,
+            week: 4,
+            month: 9,
+            top: ["胸"],
+            cover: nil,
+            photos: [],
+            pending: [],
+            recent: [
+                GymPerson(uid: "u-blocked", nick: "BlockedGuy", parts: ["腿"], t: now - 300),
+                GymPerson(uid: "u-kai", nick: "Kai", parts: ["胸"], t: now - 600),
+            ]
+        )
+        let gymB = GymInfo(
+            id: "gym-beta",
+            name: "Beta Barbell",
+            city: "上海",
+            lat: 31.2,
+            lon: 121.4,
+            by: "Mia",
+            uid: "u2",
+            total: 8,
+            checkins: 15,
+            week: 3,
+            month: 7,
+            top: ["背"],
+            cover: nil,
+            photos: [],
+            pending: [],
+            recent: [
+                GymPerson(uid: "u-mia", nick: "Mia", parts: ["背"], t: now - 1200),
+            ]
+        )
+        let world = GymWorld(
+            t: now,
+            weekPeople: 7,
+            weekGyms: 2,
+            monthPeople: 16,
+            monthGyms: 2,
+            allPeople: 18,
+            gyms: [gymA, gymB]
+        )
+
+        let rows = GlobeHomeCard.buildRecentPeople(world: world, now: now) { uid in
+            uid == "u-blocked"
+        }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertFalse(rows.contains { $0.id == "u-blocked" })
+        XCTAssertEqual(rows[0].id, "u-kai")
+        XCTAssertEqual(rows[0].gymID, "gym-alpha")
+        XCTAssertEqual(rows[1].id, "u-mia")
+        XCTAssertEqual(rows[1].gymID, "gym-beta")
     }
 }

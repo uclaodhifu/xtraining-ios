@@ -884,6 +884,7 @@ struct Stars: View {
 struct GlobeHomeCard: View {
     @ObservedObject private var gs = GymStore.shared
     @State private var show = false
+    @State private var openGym: GymRef? = nil
 
     static func subtitle(world: GymWorld?, hasLastGym: Bool, myGymWeek: Int) -> String {
         guard let world else { return String(localized: "See where others train") }
@@ -891,20 +892,25 @@ struct GlobeHomeCard: View {
         return String(localized: "\(world.weekPeople) checked in this week · \(myGymWeek) at my gym")
     }
 
-    private struct FriendFeedItem: Identifiable {
+    struct FriendFeedItem: Identifiable, Equatable {
         let id: String
+        let gymID: String
         let nick: String
         let detail: String
         let timeAgo: String
     }
 
-    private var recentPeople: [FriendFeedItem] {
-        guard let world = gs.world else { return [] }
-        let now = DemoMode.active ? world.t : Date().timeIntervalSince1970
+    static func buildRecentPeople(
+        world: GymWorld?,
+        now overrideNow: TimeInterval? = nil,
+        isBlocked: (String) -> Bool
+    ) -> [FriendFeedItem] {
+        guard let world else { return [] }
+        let now = overrideNow ?? (DemoMode.active ? world.t : Date().timeIntervalSince1970)
         var seen = Set<String>()
         var all: [(person: GymPerson, gym: GymInfo)] = []
         for g in world.gyms {
-            for p in g.recent where !gs.isBlocked(p.uid) && !p.nick.trimmingCharacters(in: .whitespaces).isEmpty {
+            for p in g.recent where !isBlocked(p.uid) && !p.nick.trimmingCharacters(in: .whitespaces).isEmpty {
                 if seen.insert(p.uid).inserted {
                     all.append((p, g))
                 }
@@ -924,8 +930,12 @@ struct GlobeHomeCard: View {
                 let hrs = max(1, mins / 60)
                 ago = AppLang.isChinese ? "\(hrs) 小时前" : "\(hrs)h ago"
             }
-            return FriendFeedItem(id: p.uid, nick: p.nick, detail: detail, timeAgo: ago)
+            return FriendFeedItem(id: p.uid, gymID: pair.gym.id, nick: p.nick, detail: detail, timeAgo: ago)
         }
+    }
+
+    private var recentPeople: [FriendFeedItem] {
+        Self.buildRecentPeople(world: gs.world) { gs.isBlocked($0) }
     }
 
     var body: some View {
@@ -937,9 +947,9 @@ struct GlobeHomeCard: View {
                 action: { Haptic.tap(); show = true }
             )
 
-            Button { Haptic.tap(); show = true } label: {
-                GlassCard(cornerRadius: 28, padding: 16) {
-                    if rows.isEmpty {
+            if rows.isEmpty {
+                Button { Haptic.tap(); show = true } label: {
+                    GlassCard(cornerRadius: 28, padding: 16) {
                         HStack(spacing: 12) {
                             Image(systemName: "globe.asia.australia")
                                 .font(.system(size: 20, weight: .medium))
@@ -958,12 +968,25 @@ struct GlobeHomeCard: View {
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.tertiary)
                         }
-                    } else {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
-                                if idx > 0 {
-                                    GlassDivider().padding(.vertical, 12)
+                    }
+                }
+                .buttonStyle(PressScale())
+                .accessibilityLabel("Gym Globe")
+            } else {
+                GlassCard(cornerRadius: 28, padding: 16) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
+                            if idx > 0 {
+                                GlassDivider().padding(.vertical, 12)
+                            }
+                            Button {
+                                Haptic.tap()
+                                if let g = gs.gym(item.gymID) {
+                                    openGym = g.ref
+                                } else {
+                                    openGym = GymRef(id: item.gymID, name: "", city: "", lat: 0, lon: 0)
                                 }
+                            } label: {
                                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(item.nick)
@@ -981,13 +1004,17 @@ struct GlobeHomeCard: View {
                                         .monospacedDigit()
                                         .foregroundStyle(.secondary)
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(PressScale())
                         }
                     }
                 }
             }
-            .buttonStyle(PressScale())
-            .accessibilityLabel("Gym Globe")
+        }
+        .navigationDestination(item: $openGym) { g in
+            GymPage(gymID: g.id)
         }
         .fullScreenCover(isPresented: $show) { GlobeScreen() }
         .task { await gs.refresh() }
