@@ -114,10 +114,10 @@ struct XLogo: View {
     @State private var shine = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text("X").font(.system(size: size * 1.15, weight: .black)).italic()
+            Text(verbatim: "X").font(.system(size: size * 1.15, weight: .black)).italic()
                 .foregroundStyle(Brand.gradient)
                 .hueRotation(.degrees(shine ? 25 : 0))
-            Text("TRAINING").font(.system(size: size * 0.78, weight: .heavy)).italic().kerning(1.5)
+            Text(verbatim: "TRAINING").font(.system(size: size * 0.78, weight: .heavy)).italic().kerning(1.5)
         }
         .onAppear { withAnimation(.easeInOut(duration: 2.4).repeatForever()) { shine = true } }
     }

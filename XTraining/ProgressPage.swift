@@ -16,11 +16,8 @@ struct ProgressPage: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Muscle Group", selection: $part.animation(.snappy)) {
-                    ForEach(Parts.strength, id: \.self) { Text(Parts.display($0)).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16).padding(.bottom, 8)
+                PartSegmentPicker(selection: $part)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
                 TabView(selection: $part) {
                     ForEach(Parts.strength, id: \.self) { p in
                         PartProgress(part: p).tag(p)

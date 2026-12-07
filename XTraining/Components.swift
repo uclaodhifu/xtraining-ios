@@ -51,15 +51,16 @@ struct PartChips: View {
     let parts: [String]
     @Binding var selected: [String]
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: min(parts.count, 6)), spacing: 8) {
+        let cols = AppLang.isChinese ? min(parts.count, 6) : min(parts.count, 4)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: cols), spacing: 8) {
             ForEach(parts, id: \.self) { p in
                 let on = selected.contains(p)
                 Button {
                     if on { selected.removeAll { $0 == p } } else { selected = parts.filter { $0 == p || selected.contains($0) } }
                 } label: {
                     Text(Parts.display(p)).font(.subheadline.bold())
-                        .lineLimit(1).minimumScaleFactor(0.65)
-                        .padding(.horizontal, 4)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .foregroundStyle(on ? Color.white : Color.primary)
                         .background(on ? Parts.color(p) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -70,6 +71,92 @@ struct PartChips: View {
             }
         }
         .sensoryFeedback(.selection, trigger: selected)
+    }
+}
+
+// 6 部位分段栏：中文保持系统等宽分段，英文按内容自适应宽度避免 Shoulders 截断
+struct PartSegmentPicker: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var scheme
+    @Binding var selection: String
+    var showTodayDots: Bool = false
+    @Namespace private var pillNS
+
+    private var doneToday: Set<String> {
+        guard showTodayDots else { return [] }
+        var d = Set<String>()
+        for w in store.workouts where w.date == Day.today {
+            d.formUnion(w.parts)
+            for x in w.exercises where !x.sets.isEmpty { if let p = Parts.of(x.name) { d.insert(p) } }
+        }
+        return d
+    }
+
+    var body: some View {
+        if AppLang.isChinese {
+            Picker("Muscle Group", selection: $selection.animation(.snappy)) {
+                ForEach(Parts.strength, id: \.self) { Text(Parts.display($0)).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .overlay(alignment: .bottom) { if showTodayDots { TodayPartDots() } }
+        } else {
+            let done = doneToday
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(Parts.strength, id: \.self) { p in
+                        segmentButton(p, done: done.contains(p), expand: true)
+                    }
+                }
+                .padding(3)
+                .background(Capsule().fill(Color(.tertiarySystemFill)))
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 2) {
+                        ForEach(Parts.strength, id: \.self) { p in
+                            segmentButton(p, done: done.contains(p), expand: false)
+                        }
+                    }
+                    .padding(3)
+                }
+                .background(Capsule().fill(Color(.tertiarySystemFill)))
+                .clipShape(Capsule())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func segmentButton(_ p: String, done: Bool, expand: Bool) -> some View {
+        let active = selection == p
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { selection = p }
+        } label: {
+            VStack(spacing: 2) {
+                Text(Parts.display(p))
+                    .font(.footnote.weight(active ? .semibold : .medium))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                if showTodayDots {
+                    Circle()
+                        .fill(Color(hex: 0xff3b30))
+                        .frame(width: 4, height: 4)
+                        .opacity(done ? 1 : 0)
+                }
+            }
+            .foregroundStyle(active ? Color.primary : Color.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, showTodayDots ? 4 : 6)
+            .frame(maxWidth: expand ? .infinity : nil)
+            .background {
+                if active {
+                    Capsule()
+                        .fill(scheme == .dark ? Color(.secondarySystemFill) : Color(.systemBackground))
+                        .shadow(color: .black.opacity(scheme == .dark ? 0.22 : 0.08), radius: 2, y: 1)
+                        .matchedGeometryEffect(id: "partSegPill", in: pillNS)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 

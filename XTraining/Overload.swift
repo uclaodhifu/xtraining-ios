@@ -213,10 +213,7 @@ struct OverloadPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                Picker("Muscle Group", selection: $part.animation(.snappy)) {
-                    ForEach(Parts.strength, id: \.self) { Text(Parts.display($0)).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                PartSegmentPicker(selection: $part)
                 OverloadBody(part: part).id(part)
             }
             .padding(.horizontal, 16).padding(.bottom, 30)

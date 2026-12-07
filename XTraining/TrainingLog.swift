@@ -263,11 +263,10 @@ struct HomeLog: View {
                 .buttonStyle(PressScale())
                 .accessibilityLabel("Full-Screen Monthly Log")
             }
-            Picker("Muscle", selection: Binding(get: { p }, set: { v in withAnimation(.snappy) { part = v } })) {
-                ForEach(Parts.strength, id: \.self) { Text(DataVocab.part($0)).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .overlay(alignment: .bottom) { TodayPartDots() }
+            PartSegmentPicker(
+                selection: Binding(get: { p }, set: { v in withAnimation(.snappy) { part = v } }),
+                showTodayDots: true
+            )
             TrainingLogTable(part: p, onOpen: onOpen, onExpand: { Haptic.tap(); full = true })
                 .id("\(p)-\(store.rev)")   // 改完训练回来马上刷新（不用切部位）
                 .transition(.opacity)
@@ -299,11 +298,7 @@ struct LogFullScreen: View {
         NavigationStack {
             // 表格自己上下滚，日期行固定在表格顶上
             VStack(spacing: 12) {
-                Picker("Muscle", selection: $part.animation(.snappy)) {
-                    ForEach(Parts.strength, id: \.self) { Text(DataVocab.part($0)).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .overlay(alignment: .bottom) { TodayPartDots() }
+                PartSegmentPicker(selection: $part, showTodayDots: true)
                 if landscape {
                     MonthLogTable(part: part, month: month) { w in editing = w }
                         .id(part + month)   // 不要跟着数据刷新重建，不然横着滑会被弹回去
