@@ -12,11 +12,11 @@ enum HomeTileKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .weight: return String(localized: "Weight")
+        case .weight: return String(localized: "Body Weight")
         case .volume: return String(localized: "Weekly Sets")
         case .pr: return String(localized: "Personal Record")
         case .streak: return String(localized: "Streak")
-        case .supplements: return String(localized: "Supplements")
+        case .supplements: return AppLang.isChinese ? "补剂" : String(localized: "Supplements")
         }
     }
 

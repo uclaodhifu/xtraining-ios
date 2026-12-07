@@ -37,7 +37,7 @@ struct SupplementHomeTile: View {
                         .foregroundStyle(.secondary)
                     Text(
                         isEmpty
-                            ? String(localized: "Supplements")
+                            ? (AppLang.isChinese ? "补剂" : String(localized: "Supplements"))
                             : (AppLang.isChinese ? "补剂 · \(done)/\(active.count)" : "Supplements · \(done)/\(active.count)")
                     )
                     .font(.system(size: 13, weight: .medium))
