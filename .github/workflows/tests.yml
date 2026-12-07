@@ -1,4 +1,4 @@
-# 云端 Mac 上编译整个 App 并在 iPhone 模拟器里跑单元测试（阻力曲线物理引擎等）
+# 云端 Mac 上编译整个 App 并在 iPhone 模拟器里跑单元测试（同时校验送审默认版与 INTERNAL 内部版）
 name: 单元测试
 
 on:
@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
       - name: 选最新的 Xcode
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
@@ -23,7 +25,7 @@ jobs:
         run: |
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           echo "id=$ID" >> "$GITHUB_OUTPUT"
-      - name: 编译 + 跑测试
+      - name: 编译 + 跑测试（送审默认构建）
         run: |
           set -o pipefail
           xcodebuild test \
@@ -32,9 +34,25 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|warning: .*ResistanceCurve|Test Case|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" test.log
+      - name: 编译 + 跑测试（INTERNAL 内部版构建）
+        run: |
+          set -euo pipefail
+          bash scripts/prepare_internal.sh
+          xcodegen generate
+          xcodebuild test \
+            -project XTraining.xcodeproj -scheme XTraining \
+            -destination "id=${{ steps.sim.outputs.id }}" \
+            -derivedDataPath build-internal \
+            -only-testing:XTrainingTests/InternalBuildTests \
+            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) INTERNAL' \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test-internal.log | grep -E "error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" test-internal.log
+          rm -rf XTraining/Internal
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: test-log
-          path: test.log
+          path: |
+            test.log
+            test-internal.log
           retention-days: 3

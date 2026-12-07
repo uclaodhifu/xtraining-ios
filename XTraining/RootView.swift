@@ -8,6 +8,7 @@ struct RootView: View {
     @State private var demoLog: Workout? = nil
     @State private var demoGlobe = false
     @State private var demoResistance = false
+    @State private var demoCoach = false
     @State private var demoOpened = false
 
     private static func initialTab() -> Int {
@@ -59,6 +60,9 @@ struct RootView: View {
                 demoMachineName: DataVocab.exercise("挂片上斜推胸")
             )
         }
+        .sheet(isPresented: $demoCoach) {
+            CoachView()
+        }
         // 每次打开/回到 App 都拉一下最新比赛清单
         .task(id: phase) {
             if phase == .active { await RaceFeed.shared.refresh(follow: store.follow) }
@@ -80,6 +84,11 @@ struct RootView: View {
             demoGlobe = true
         case "resistance":
             demoResistance = true
+        case "coach":
+            if FeatureFlags.coachChat {
+                DemoData.seedCoachDemoChat()
+                demoCoach = true
+            }
         default:
             break
         }

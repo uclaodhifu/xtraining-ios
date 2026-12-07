@@ -4,9 +4,21 @@ import XCTest
 final class AppStoreReleaseTests: XCTestCase {
 
     func testFeatureFlagsDisabledForAppStoreRelease() {
+        XCTAssertFalse(FeatureFlags.isInternal)
         XCTAssertFalse(FeatureFlags.hotTab)
         XCTAssertFalse(FeatureFlags.coachChat)
         XCTAssertFalse(FeatureFlags.webSync)
+        XCTAssertFalse(FeatureFlags.coach2)
+    }
+
+    func testDefaultBuildExcludesInternalKBAndRealPersonPrompt() {
+        XCTAssertNil(Bundle.main.url(forResource: "coach-kb-internal", withExtension: "json"))
+        XCTAssertNil(Bundle.main.url(forResource: "coach-kb", withExtension: "json"))
+        let prompt = CoachClient.systemPrompt(mode: .coach, profile: [], hits: [])
+        XCTAssertTrue(prompt.contains("不是真人"), "送审版 systemPrompt 应声明虚拟教练（不是真人）")
+        for banned in ["史蒂夫", "Steve 张", "狼窝"] {
+            XCTAssertFalse(prompt.contains(banned), "送审版 systemPrompt 不应包含 \(banned)")
+        }
     }
 
     func testNickFilterAcceptsValidAndRejectsInvalidNames() {
