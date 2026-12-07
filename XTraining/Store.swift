@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 // 所有数据存在本机（UserDefaults），改了就自动保存
 @MainActor
@@ -16,6 +17,9 @@ final class Store: ObservableObject {
     @Published var nickname: String = "" { didSet { ud.set(nickname, forKey: "xt.nickname") } }
     @Published var plateCfg: [String: PlateCfg] = [:] { didSet { save(plateCfg, "plateCfg") } }
     @Published var hero: [HeroItem] = HeroItem.defaults { didSet { save(hero, "hero") } }
+    @Published var supplements: [Supplement] = [] { didSet { save(supplements, "supplements") } }
+    @Published var intakeLogs: [IntakeLog] = [] { didSet { save(intakeLogs, "intakeLogs") } }
+    @Published var supplementReminders = SupplementReminderConfig() { didSet { save(supplementReminders, "supplementReminders") } }
 
     private let ud = UserDefaults.standard
 
@@ -32,7 +36,11 @@ final class Store: ObservableObject {
         nickname = ud.string(forKey: "xt.nickname") ?? ""
         plateCfg = load("plateCfg") ?? [:]
         hero = load("hero") ?? HeroItem.defaults
+        supplements = load("supplements") ?? []
+        intakeLogs = load("intakeLogs") ?? []
+        supplementReminders = load("supplementReminders") ?? SupplementReminderConfig()
         migrateLegacyLbStorageIfNeeded()
+        backfillMissedIntakes()
     }
 
     /// 兼容老版本：若老用户此前在旧版“把记录原地转成 lb”模式下存过数据，一次性无损迁移回内部 kg 存储
@@ -201,6 +209,129 @@ final class Store: ObservableObject {
         else { follow.append(e.id); Reminders.schedule(e, confirm: true) }
     }
 
+    // MARK: 补剂柜与打卡（PR 2）
+    var activeSupplements: [Supplement] {
+        supplements.filter(\.active)
+    }
+
+    func upsertSupplement(_ s: Supplement) {
+        if let i = supplements.firstIndex(where: { $0.id == s.id }) {
+            supplements[i] = s
+        } else {
+            supplements.append(s)
+        }
+        if !DemoMode.active {
+            SupplementNotifier.rescheduleAll(store: self)
+            SupplementNotifier.notifyLowStockIfNeeded(s)
+        }
+    }
+
+    func deleteSupplement(id: UUID) {
+        supplements.removeAll { $0.id == id }
+        intakeLogs.removeAll { $0.supplementId == id }
+        if !DemoMode.active {
+            SupplementNotifier.rescheduleAll(store: self)
+        }
+    }
+
+    func moveSupplement(id: UUID, to slot: Supplement.Slot) {
+        guard let i = supplements.firstIndex(where: { $0.id == id }) else { return }
+        supplements[i].slot = slot
+        if !DemoMode.active {
+            SupplementNotifier.rescheduleAll(store: self)
+        }
+    }
+
+    func intakeStatus(for supplementId: UUID, on date: String = Day.today) -> IntakeLog.Status? {
+        intakeLogs.last(where: { $0.date == date && $0.supplementId == supplementId })?.status
+    }
+
+    func setIntake(for supplementId: UUID, status: IntakeLog.Status?, on date: String = Day.today) {
+        let oldStatus = intakeStatus(for: supplementId, on: date)
+        guard oldStatus != status else { return }
+
+        intakeLogs.removeAll { $0.date == date && $0.supplementId == supplementId }
+        if let status {
+            intakeLogs.append(IntakeLog(date: date, supplementId: supplementId, status: status))
+        }
+
+        if let idx = supplements.firstIndex(where: { $0.id == supplementId }),
+           let rem = supplements[idx].remaining {
+            let delta = max(1, Int(ceil(supplements[idx].dose)))
+            if status == .taken && oldStatus != .taken {
+                supplements[idx].remaining = max(0, rem - delta)
+                if !DemoMode.active {
+                    SupplementNotifier.notifyLowStockIfNeeded(supplements[idx])
+                }
+            } else if oldStatus == .taken && status != .taken {
+                supplements[idx].remaining = rem + delta
+            }
+        }
+
+        if date == Day.today,
+           let slot = supplements.first(where: { $0.id == supplementId })?.slot {
+            let slotItems = activeSupplements.filter { $0.slot == slot }
+            if slotItems.allSatisfy({ intakeStatus(for: $0.id, on: date) != nil }) {
+                UNUserNotificationCenter.current().removePendingNotificationRequests(
+                    withIdentifiers: ["xt.supp.followup.\(slot.rawValue)"]
+                )
+            }
+        }
+    }
+
+    func markSlot(_ slot: Supplement.Slot, status: IntakeLog.Status, on date: String = Day.today) {
+        for s in activeSupplements where s.slot == slot {
+            setIntake(for: s.id, status: status, on: date)
+        }
+    }
+
+    func weeklySupplementAdherenceRate() -> Double {
+        let active = activeSupplements
+        guard !active.isEmpty else { return 0 }
+        let today = Day.today
+        var taken = 0
+        var scheduled = 0
+        for back in 0..<7 {
+            let d = Day.add(today, -back)
+            for s in active {
+                if let st = intakeStatus(for: s.id, on: d) {
+                    if st == .skipped { continue }
+                    scheduled += 1
+                    if st == .taken { taken += 1 }
+                } else if d == today {
+                    scheduled += 1
+                }
+            }
+        }
+        guard scheduled > 0 else { return 1.0 }
+        return min(1.0, max(0.0, Double(taken) / Double(scheduled)))
+    }
+
+    /// 当天结束仍未处理的固定时段补剂，在次日启动时记为 missed
+    func backfillMissedIntakes() {
+        let activeFixed = activeSupplements.filter { $0.slot != .postWorkout }
+        guard !activeFixed.isEmpty else { return }
+        let today = Day.today
+        guard intakeLogs.contains(where: { $0.date < today }) else { return }
+        let yesterday = Day.add(today, -1)
+        var appended = false
+        var updated = intakeLogs
+        for s in activeFixed {
+            if !updated.contains(where: { $0.date == yesterday && $0.supplementId == s.id }) {
+                updated.append(IntakeLog(date: yesterday, supplementId: s.id, status: .missed))
+                appended = true
+            }
+        }
+        if appended {
+            intakeLogs = updated
+        }
+    }
+
+    /// 供补剂剂量页「按体检建议」读取最近一份体检报告指标值（PR 3 接入体检报告后返回真实数据）
+    func latestLabIndicatorMap() -> [String: Double] {
+        [:]
+    }
+
     // MARK: 从网页版备份导入
     // 宽松读取：整个备份 / 只有训练数组 都行；某一条读不了就跳过，不让整份失败
     func importBackup(_ raw: Data) throws -> (Int, Int) {
@@ -291,6 +422,9 @@ final class Store: ObservableObject {
         nickname = ""
         plateCfg = [:]
         hero = HeroItem.defaults
+        supplements = []
+        intakeLogs = []
+        supplementReminders = SupplementReminderConfig()
     }
 }
 

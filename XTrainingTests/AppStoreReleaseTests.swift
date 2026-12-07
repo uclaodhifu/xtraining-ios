@@ -9,6 +9,7 @@ final class AppStoreReleaseTests: XCTestCase {
         XCTAssertFalse(FeatureFlags.coachChat)
         XCTAssertFalse(FeatureFlags.webSync)
         XCTAssertFalse(FeatureFlags.coach2)
+        XCTAssertFalse(FeatureFlags.healthLab)
     }
 
     func testDefaultBuildExcludesInternalKBAndRealPersonPrompt() {

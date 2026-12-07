@@ -1901,6 +1901,22 @@
         }
       }
     },
+    "+ Add Nutrient": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ Add Nutrient"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ 添加成分"
+          }
+        }
+      }
+    },
     "+ Cycle": {
       "extractionState": "manual",
       "localizations": {
@@ -2275,6 +2291,22 @@
         }
       }
     },
+    "7:30 AM Daily Overview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7:30 AM Daily Overview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "早上 7:30 今日总览（可选）"
+          }
+        }
+      }
+    },
     "7d %lld sets": {
       "extractionState": "manual",
       "localizations": {
@@ -2598,6 +2630,22 @@
         }
       }
     },
+    "Add First Supplement": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add First Supplement"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加第一种补剂"
+          }
+        }
+      }
+    },
     "Add Fitness Creators": {
       "extractionState": "manual",
       "localizations": {
@@ -2611,6 +2659,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加关注的健身博主"
+          }
+        }
+      }
+    },
+    "Add Manually": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Manually"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动添加"
           }
         }
       }
@@ -2679,6 +2743,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "加一组"
+          }
+        }
+      }
+    },
+    "Add Supplement": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Supplement"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加补剂"
           }
         }
       }
@@ -2836,6 +2916,22 @@
         }
       }
     },
+    "Add to Cabinet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Cabinet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放进补剂柜"
+          }
+        }
+      }
+    },
     "Add to Calendar": {
       "extractionState": "manual",
       "localizations": {
@@ -2917,6 +3013,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "高级"
+          }
+        }
+      }
+    },
+    "After Breakfast": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After Breakfast"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "早饭后"
+          }
+        }
+      }
+    },
+    "After Dinner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After Dinner"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "晚饭后"
+          }
+        }
+      }
+    },
+    "After Lunch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After Lunch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "午饭后"
+          }
+        }
+      }
+    },
+    "After Workout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After Workout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "练完提醒"
           }
         }
       }
@@ -3036,6 +3196,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 个点标好了，可以开始分析"
+          }
+        }
+      }
+    },
+    "All Done Today": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Done Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日已吃完"
           }
         }
       }
@@ -3614,6 +3790,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "问大队长"
+          }
+        }
+      }
+    },
+    "Ask Coach 2 (Coming Soon)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Coach 2 (Coming Soon)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问二队长（即将上线）"
           }
         }
       }
@@ -4634,6 +4826,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "批量导入博主"
+          }
+        }
+      }
+    },
+    "Bedtime": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bedtime"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "睡前"
           }
         }
       }
@@ -6117,6 +6325,22 @@
         }
       }
     },
+    "Combined Daily Intake": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combined Daily Intake"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有补剂同成分合计"
+          }
+        }
+      }
+    },
     "Coming Soon": {
       "extractionState": "manual",
       "localizations": {
@@ -6249,6 +6473,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部在手机上算，不联网"
+          }
+        }
+      }
+    },
+    "Confirm Supplement": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Supplement"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别结果确认"
           }
         }
       }
@@ -6711,6 +6951,22 @@
         }
       }
     },
+    "Count per Bottle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count per Bottle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一瓶数量（可选）"
+          }
+        }
+      }
+    },
     "Coupler Link": {
       "extractionState": "manual",
       "localizations": {
@@ -7030,6 +7286,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "哑铃侧平举是上升阻力（下面没劲），换身后绳索侧平举"
+          }
+        }
+      }
+    },
+    "Daily Dose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Dose"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日用量"
+          }
+        }
+      }
+    },
+    "Daily schedule, bottle scan & reminders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily schedule, bottle scan & reminders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按时段排好每天吃什么 · 拍瓶识别 · 到点提醒"
           }
         }
       }
@@ -7680,6 +7968,22 @@
         }
       }
     },
+    "Dose & Timing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dose & Timing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剂量与时段"
+          }
+        }
+      }
+    },
     "Down": {
       "extractionState": "manual",
       "localizations": {
@@ -8105,6 +8409,22 @@
         }
       }
     },
+    "Edit Supplement": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Supplement"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑补剂"
+          }
+        }
+      }
+    },
     "Edit Workout": {
       "extractionState": "manual",
       "localizations": {
@@ -8190,6 +8510,22 @@
         }
       }
     },
+    "Empty Stomach": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Stomach"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起床空腹"
+          }
+        }
+      }
+    },
     "Empty bar calibration (optional)": {
       "extractionState": "manual",
       "localizations": {
@@ -8220,6 +8556,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已扣除空杆自重（已算进空杆 %@ %@）"
+          }
+        }
+      }
+    },
+    "Enable Supplement Reminders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Supplement Reminders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启补剂按时提醒"
           }
         }
       }
@@ -9516,6 +9868,22 @@
         }
       }
     },
+    "Follow your physician's dosing advice · Not medical diagnosis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow your physician's dosing advice · Not medical diagnosis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剂量请遵医嘱 · 仅供参考，不替代医生诊断"
+          }
+        }
+      }
+    },
     "Following": {
       "extractionState": "manual",
       "localizations": {
@@ -9580,6 +9948,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "像 Prime 这类挂片器械：记录时点 + − 加减片数，训练本里显示成 2/1×8，自动算总重量来比进步。"
+          }
+        }
+      }
+    },
+    "For reference only; not a substitute for medical diagnosis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For reference only; not a substitute for medical diagnosis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅供参考，不替代医生诊断"
           }
         }
       }
@@ -9817,6 +10201,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "按心率算"
+          }
+        }
+      }
+    },
+    "From Lab Report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From Lab Report"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按体检建议"
           }
         }
       }
@@ -10123,6 +10523,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "臀"
+          }
+        }
+      }
+    },
+    "Go Back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go Back"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
           }
         }
       }
@@ -11737,6 +12153,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "还有 %lld 天"
+          }
+        }
+      }
+    },
+    "In 30 min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 30 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 分钟后"
           }
         }
       }
@@ -13730,6 +14162,38 @@
         }
       }
     },
+    "Mark Next Slot Taken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark Next Slot Taken"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "勾选下一顿补剂"
+          }
+        }
+      }
+    },
+    "Mark Taken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark Taken"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记已吃"
+          }
+        }
+      }
+    },
     "Max": {
       "extractionState": "manual",
       "localizations": {
@@ -14371,6 +14835,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "下降为主，上升补充"
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键改时段"
           }
         }
       }
@@ -15186,6 +15666,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有转轴（插片、绳索）"
+          }
+        }
+      }
+    },
+    "No Supplements Yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Supplements Yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补剂柜还是空的"
           }
         }
       }
@@ -16159,6 +16655,22 @@
         }
       }
     },
+    "Nutrients per Serving": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutrients per Serving"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每份成分含量"
+          }
+        }
+      }
+    },
     "OK": {
       "extractionState": "manual",
       "localizations": {
@@ -16512,6 +17024,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他杆"
+          }
+        }
+      }
+    },
+    "Overdue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overdue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漏吃"
           }
         }
       }
@@ -18980,6 +19508,22 @@
         }
       }
     },
+    "Recognize from Photo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognize from Photo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从相册选图识别"
+          }
+        }
+      }
+    },
     "Recognizing...": {
       "extractionState": "manual",
       "localizations": {
@@ -19333,6 +19877,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "参考文献"
+          }
+        }
+      }
+    },
+    "Remaining Stock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remaining Stock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余存量"
+          }
+        }
+      }
+    },
+    "Remind Me": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind Me"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒我买"
+          }
+        }
+      }
+    },
+    "Reminder Schedule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder Schedule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒时间设置"
           }
         }
       }
@@ -20425,6 +21017,22 @@
         }
       }
     },
+    "Right after logging a workout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right after logging a workout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次保存/完成训练后立即提醒"
+          }
+        }
+      }
+    },
     "Right vs. left: green is higher, red is lower. Tap a month to change.": {
       "extractionState": "manual",
       "localizations": {
@@ -20540,6 +21148,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "对着镜子过一遍全部规定动作"
+          }
+        }
+      }
+    },
+    "Running Low": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running Low"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快吃完了"
           }
         }
       }
@@ -20731,6 +21355,22 @@
         }
       }
     },
+    "Scan Bottle with Camera": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Bottle with Camera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍照识别补剂瓶"
+          }
+        }
+      }
+    },
     "Scan QR Code Screenshot": {
       "extractionState": "manual",
       "localizations": {
@@ -20744,6 +21384,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "识别主页二维码卡片截图"
+          }
+        }
+      }
+    },
+    "Scan a supplement bottle to recognize nutrients and schedule daily reminders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan a supplement bottle to recognize nutrients and schedule daily reminders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍一下补剂瓶自动认出成分和含量，按时段提醒"
           }
         }
       }
@@ -22175,6 +22831,38 @@
         }
       }
     },
+    "Skip Today": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天跳过"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过"
+          }
+        }
+      }
+    },
     "Slider": {
       "extractionState": "manual",
       "localizations": {
@@ -23195,6 +23883,38 @@
         }
       }
     },
+    "Supplements": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supplements"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补剂柜"
+          }
+        }
+      }
+    },
+    "Supplements Cabinet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supplements Cabinet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补剂柜"
+          }
+        }
+      }
+    },
     "Support": {
       "extractionState": "manual",
       "localizations": {
@@ -23412,6 +24132,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在抖音打开“我 → 关注”，往下滑一屏截一张。识别在手机上完成，图片不会上传。"
+          }
+        }
+      }
+    },
+    "Taken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taken"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "吃了"
           }
         }
       }
@@ -24436,6 +25172,22 @@
         }
       }
     },
+    "Time Slot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time Slot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服用时段"
+          }
+        }
+      }
+    },
     "Time for your next set": {
       "localizations": {
         "en": {
@@ -24689,6 +25441,22 @@
         }
       }
     },
+    "Today · All taken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today · All taken"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 · 已全部吃完"
+          }
+        }
+      }
+    },
     "Today · Weight × Reps": {
       "extractionState": "manual",
       "localizations": {
@@ -24719,6 +25487,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "今天练什么"
+          }
+        }
+      }
+    },
+    "Today's Supplements": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's Supplements"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日补剂计划"
           }
         }
       }
@@ -25453,6 +26237,22 @@
         }
       }
     },
+    "Unit per Dose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit per Dose"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计量单位"
+          }
+        }
+      }
+    },
     "Units: weights with kg or lb are converted automatically to your current unit (%@). Numbers without units follow the Unit setting above (Auto infers from your text).\nYear: dates without a year use the selected year, or Auto to infer the most recent past date.\nExamples: Dec 8 Push / Bench Press 135lb x 8 x 3 / Squat 225 lbs 5x5 / Lat Pulldown 3x10 55kg / Running 30min / Weight 165lb.": {
       "extractionState": "manual",
       "localizations": {
@@ -25636,6 +26436,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "上传记录"
+          }
+        }
+      }
+    },
+    "Upload a health report to unlock lab-guided dosing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload a health report to unlock lab-guided dosing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传体检报告后可用「按体检建议」"
           }
         }
       }
@@ -26167,6 +26983,22 @@
         }
       }
     },
+    "Wake": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wake"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起床"
+          }
+        }
+      }
+    },
     "Walk": {
       "extractionState": "manual",
       "localizations": {
@@ -26350,6 +27182,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "本周负荷"
+          }
+        }
+      }
+    },
+    "Weekly On-Time Rate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly On-Time Rate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本周按时率"
           }
         }
       }

@@ -1,0 +1,1596 @@
+{
+  "version": "2026.12",
+  "checkedAt": "2026-12-07",
+  "supplements": [
+    {
+      "key": "vitD",
+      "nameZh": "维生素 D",
+      "nameEn": "Vitamin D",
+      "unit": "IU",
+      "ulAdult": 4000,
+      "ulAge51Plus": 4000,
+      "defaultSlot": "breakfast",
+      "tipZh": "脂溶性，跟有油的一餐",
+      "tipEn": "Fat-soluble; take with a meal containing fat",
+      "conflictsWith": [],
+      "suggestedAltSlot": "lunch",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/"
+        },
+        {
+          "name": "Endocrine Society Clinical Practice Guideline",
+          "year": "2024",
+          "url": "https://academic.oup.com/jcem/article/109/8/1907/7685305"
+        }
+      ],
+      "labRules": [
+        {
+          "indicatorId": "vit_d",
+          "maxVal": 20.0,
+          "minDose": 1000,
+          "maxDose": 2000,
+          "defaultDose": 2000,
+          "recheckMonths": 3,
+          "summaryZh": "25-羟维 D < 20 ng/mL → 建议 1000–2000 IU/天，3 个月后复查",
+          "summaryEn": "25(OH)D < 20 ng/mL → 1000–2000 IU/day, recheck in 3 months",
+          "basisZh": "NIH 补剂办公室 · 美国内分泌学会 2024",
+          "basisEn": "NIH ODS · Endocrine Society 2024"
+        },
+        {
+          "indicatorId": "vit_d",
+          "minVal": 20.0,
+          "maxVal": 30.0,
+          "minDose": 800,
+          "maxDose": 1000,
+          "defaultDose": 1000,
+          "recheckMonths": 3,
+          "summaryZh": "25-羟维 D 20–30 ng/mL → 建议 800–1000 IU/天维持，3 个月后复查",
+          "summaryEn": "25(OH)D 20–30 ng/mL → 800–1000 IU/day, recheck in 3 months",
+          "basisZh": "NIH 补剂办公室 · 美国内分泌学会 2024",
+          "basisEn": "NIH ODS · Endocrine Society 2024"
+        }
+      ]
+    },
+    {
+      "key": "iron",
+      "nameZh": "铁",
+      "nameEn": "Iron",
+      "unit": "mg",
+      "ulAdult": 45,
+      "ulAge51Plus": 45,
+      "defaultSlot": "wake",
+      "tipZh": "空腹吸收最好，配维 C，1 小时内别喝咖啡茶",
+      "tipEn": "Best absorbed empty stomach with Vit C; avoid coffee/tea for 1h",
+      "conflictsWith": [
+        "calcium",
+        "zinc"
+      ],
+      "suggestedAltSlot": "wake",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"
+        }
+      ],
+      "labRules": [
+        {
+          "indicatorId": "ferritin",
+          "maxVal": 30.0,
+          "minDose": 18,
+          "maxDose": 45,
+          "defaultDose": 18,
+          "recheckMonths": 2,
+          "summaryZh": "铁蛋白 < 30 ng/mL → 建议元素铁 18–45 mg/天（或隔日服用），8–12 周复查",
+          "summaryEn": "Ferritin < 30 ng/mL → 18–45 mg/day elemental iron, recheck in 8–12 weeks",
+          "basisZh": "NIH 补剂办公室 · 运动营养缺铁共识",
+          "basisEn": "NIH ODS · Sports Iron Consensus"
+        }
+      ]
+    },
+    {
+      "key": "calcium",
+      "nameZh": "钙",
+      "nameEn": "Calcium",
+      "unit": "mg",
+      "ulAdult": 2500,
+      "ulAge51Plus": 2000,
+      "defaultSlot": "bedtime",
+      "tipZh": "和铁隔开 ≥2 小时；单次 ≤500 mg 吸收好",
+      "tipEn": "Separate from iron by ≥2h; ≤500 mg per dose absorbs best",
+      "conflictsWith": [
+        "iron",
+        "zinc"
+      ],
+      "suggestedAltSlot": "bedtime",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/Calcium-HealthProfessional/"
+        }
+      ],
+      "labRules": []
+    },
+    {
+      "key": "magnesium",
+      "nameZh": "镁（补剂来源）",
+      "nameEn": "Magnesium (Supplemental)",
+      "unit": "mg",
+      "ulAdult": 350,
+      "ulAge51Plus": 350,
+      "defaultSlot": "bedtime",
+      "tipZh": "睡前服用温和不伤胃，注意补剂来源上限 350 mg",
+      "tipEn": "Gentle before bed; supplemental UL is 350 mg/day",
+      "conflictsWith": [],
+      "suggestedAltSlot": "bedtime",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/Magnesium-HealthProfessional/"
+        }
+      ],
+      "labRules": []
+    },
+    {
+      "key": "zinc",
+      "nameZh": "锌",
+      "nameEn": "Zinc",
+      "unit": "mg",
+      "ulAdult": 40,
+      "ulAge51Plus": 40,
+      "defaultSlot": "dinner",
+      "tipZh": "和铁、钙隔开，随晚饭吃减少胃部不适",
+      "tipEn": "Separate from iron and calcium; take with dinner to avoid nausea",
+      "conflictsWith": [
+        "iron",
+        "calcium"
+      ],
+      "suggestedAltSlot": "dinner",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/Zinc-HealthProfessional/"
+        }
+      ],
+      "labRules": []
+    },
+    {
+      "key": "vitC",
+      "nameZh": "维生素 C",
+      "nameEn": "Vitamin C",
+      "unit": "mg",
+      "ulAdult": 2000,
+      "ulAge51Plus": 2000,
+      "defaultSlot": "wake",
+      "tipZh": "促进铁吸收，可跟铁同服或随早饭",
+      "tipEn": "Enhances iron absorption; pair with iron or breakfast",
+      "conflictsWith": [],
+      "suggestedAltSlot": "breakfast",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/VitaminC-HealthProfessional/"
+        }
+      ],
+      "labRules": []
+    },
+    {
+      "key": "folate",
+      "nameZh": "叶酸（合成）",
+      "nameEn": "Folate (Synthetic)",
+      "unit": "μg",
+      "ulAdult": 1000,
+      "ulAge51Plus": 1000,
+      "defaultSlot": "breakfast",
+      "tipZh": "补前先排除 B12 缺乏",
+      "tipEn": "Rule out B12 deficiency before high-dose folate",
+      "conflictsWith": [],
+      "suggestedAltSlot": "lunch",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/Folate-HealthProfessional/"
+        }
+      ],
+      "labRules": [
+        {
+          "indicatorId": "folate",
+          "maxVal": 4.0,
+          "minDose": 400,
+          "maxDose": 800,
+          "defaultDose": 400,
+          "recheckMonths": 3,
+          "summaryZh": "血清叶酸 < 4.0 ng/mL → 建议 400 μg/天（需先确认 B12 正常）",
+          "summaryEn": "Serum folate < 4.0 ng/mL → 400 μg/day (verify B12 first)",
+          "basisZh": "NIH 补剂办公室",
+          "basisEn": "NIH ODS"
+        }
+      ]
+    },
+    {
+      "key": "b6",
+      "nameZh": "维生素 B6",
+      "nameEn": "Vitamin B6",
+      "unit": "mg",
+      "ulAdult": 100,
+      "ulAge51Plus": 100,
+      "defaultSlot": "breakfast",
+      "tipZh": "避免长期超大剂量（>100 mg/天）以防周围神经症状",
+      "tipEn": "Stay below 100 mg/day UL to avoid sensory neuropathy",
+      "conflictsWith": [],
+      "suggestedAltSlot": "lunch",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/VitaminB6-HealthProfessional/"
+        }
+      ],
+      "labRules": []
+    },
+    {
+      "key": "vitA",
+      "nameZh": "维生素 A",
+      "nameEn": "Vitamin A",
+      "unit": "μg",
+      "ulAdult": 3000,
+      "ulAge51Plus": 3000,
+      "defaultSlot": "breakfast",
+      "tipZh": "脂溶性，长期不超 3000 μg RAE/天",
+      "tipEn": "Fat-soluble; keep under 3000 μg RAE/day",
+      "conflictsWith": [],
+      "suggestedAltSlot": "lunch",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/VitaminA-HealthProfessional/"
+        }
+      ],
+      "labRules": []
+    },
+    {
+      "key": "fishOil",
+      "nameZh": "鱼油",
+      "nameEn": "Fish Oil",
+      "unit": "mg",
+      "ulAdult": null,
+      "ulAge51Plus": null,
+      "defaultSlot": "breakfast",
+      "tipZh": "跟餐吃减少反胃",
+      "tipEn": "Take with meals to reduce fishy reflux",
+      "conflictsWith": [],
+      "suggestedAltSlot": "dinner",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/"
+        }
+      ],
+      "labRules": []
+    },
+    {
+      "key": "creatine",
+      "nameZh": "肌酸",
+      "nameEn": "Creatine",
+      "unit": "g",
+      "ulAdult": null,
+      "ulAge51Plus": null,
+      "defaultSlot": "postWorkout",
+      "tipZh": "每天吃比时间重要，练后好记",
+      "tipEn": "Daily consistency matters most; post-workout is easy to remember",
+      "conflictsWith": [],
+      "suggestedAltSlot": "breakfast",
+      "sources": [
+        {
+          "name": "ISSN Position Stand: Creatine",
+          "year": "2017",
+          "url": "https://doi.org/10.1186/s12970-017-0173-z"
+        }
+      ],
+      "labRules": []
+    },
+    {
+      "key": "b12",
+      "nameZh": "维生素 B12",
+      "nameEn": "Vitamin B12",
+      "unit": "μg",
+      "ulAdult": null,
+      "ulAge51Plus": null,
+      "defaultSlot": "breakfast",
+      "tipZh": "水溶性，早饭后吃即可",
+      "tipEn": "Water-soluble; take after breakfast",
+      "conflictsWith": [],
+      "suggestedAltSlot": "lunch",
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/VitaminB12-HealthProfessional/"
+        }
+      ],
+      "labRules": [
+        {
+          "indicatorId": "b12",
+          "maxVal": 300.0,
+          "minDose": 500,
+          "maxDose": 1000,
+          "defaultDose": 500,
+          "recheckMonths": 3,
+          "summaryZh": "血清 B12 < 300 pg/mL → 建议 500–1000 μg/天，3 个月后复查",
+          "summaryEn": "Serum B12 < 300 pg/mL → 500–1000 μg/day, recheck in 3 months",
+          "basisZh": "NIH 补剂办公室",
+          "basisEn": "NIH ODS"
+        }
+      ]
+    }
+  ],
+  "indicators": [
+    {
+      "id": "alt",
+      "system": "liver",
+      "nameZh": "谷丙转氨酶",
+      "nameEn": "ALT",
+      "unit": "U/L",
+      "aliases": [
+        "谷丙转氨酶",
+        "丙氨酸氨基转移酶",
+        "alt",
+        "gpt",
+        "谷丙转氨酶(alt)",
+        "丙氨酸氨基转移酶(alt)"
+      ],
+      "maleRange": [
+        9.0,
+        50.0
+      ],
+      "femaleRange": [
+        7.0,
+        40.0
+      ],
+      "borderlineHigh": 65.0,
+      "whatZh": "主要存在于肝细胞内的酶，骨骼肌剧烈破损时也会少量释放入血。",
+      "whatEn": "An enzyme concentrated in liver cells; heavy muscle damage can also release modest amounts.",
+      "actionZh": "若抽血前 3 天练过大重量（尤其练腿），停练 3–5 天空腹复查；持续升高需排查脂肪肝、药物或病毒性肝炎。",
+      "actionEn": "If you lifted heavy within 72h, rest 3–5 days and retest fasting; persistent elevation warrants liver ultrasound.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 4,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.1 临床常用生化检验项目参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "ast",
+      "system": "liver",
+      "nameZh": "谷草转氨酶",
+      "nameEn": "AST",
+      "unit": "U/L",
+      "aliases": [
+        "谷草转氨酶",
+        "天门冬氨酸氨基转移酶",
+        "天冬氨酸氨基转移酶",
+        "ast",
+        "got",
+        "谷草转氨酶(ast)"
+      ],
+      "maleRange": [
+        15.0,
+        40.0
+      ],
+      "femaleRange": [
+        13.0,
+        35.0
+      ],
+      "borderlineHigh": 55.0,
+      "whatZh": "广泛存在于肝脏、心肌和骨骼肌中，大强度抗阻训练后比 ALT 更容易短暂升高。",
+      "whatEn": "Present in liver, heart, and skeletal muscle; rises more readily than ALT after intense lifting.",
+      "actionZh": "结合 CK 和 ALT 一起看；若训练后抽血偏高，休息 3–5 天后复查肝功与 CK。",
+      "actionEn": "Interpret alongside ALT and CK; rest 3–5 days from heavy training before retesting.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 4,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.1 临床常用生化检验项目参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "ggt",
+      "system": "liver",
+      "nameZh": "γ-谷氨酰转移酶",
+      "nameEn": "GGT",
+      "unit": "U/L",
+      "aliases": [
+        "γ-谷氨酰转移酶",
+        "谷氨酰转肽酶",
+        "γ-谷氨酰基转移酶",
+        "ggt",
+        "γ-gt",
+        "r-gt"
+      ],
+      "maleRange": [
+        10.0,
+        60.0
+      ],
+      "femaleRange": [
+        7.0,
+        45.0
+      ],
+      "whatZh": "反映肝胆系统与酒精/脂肪代谢压力的敏感酶，几乎不受肌肉训练影响。",
+      "whatEn": "A liver/biliary enzyme sensitive to alcohol and fatty liver, unaffected by muscle soreness.",
+      "actionZh": "偏高且伴随 ALT 升高往往提示真实肝脏负担（如饮酒、脂肪肝），建议控酒减重并做肝脏超声。",
+      "actionEn": "Elevation points to true hepatic/biliary stress rather than exercise; limit alcohol and consider liver ultrasound.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 6,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.1 临床常用生化检验项目参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "alp",
+      "system": "liver",
+      "nameZh": "碱性磷酸酶",
+      "nameEn": "ALP",
+      "unit": "U/L",
+      "aliases": [
+        "碱性磷酸酶",
+        "alp",
+        "akp",
+        "碱性磷酸酶(alp)"
+      ],
+      "maleRange": [
+        45.0,
+        125.0
+      ],
+      "femaleRange": [
+        35.0,
+        100.0
+      ],
+      "whatZh": "主要来自肝脏胆管和骨骼，也是 PhenoAge 血液年龄的 9 项核心指标之一。",
+      "whatEn": "Derived mainly from bile ducts and bone; one of the 9 core PhenoAge biomarkers.",
+      "actionZh": "轻度波动常见于餐后或骨骼代谢活跃；明显偏高需结合 GGT 和维生素 D/钙磷代谢排查。",
+      "actionEn": "Check alongside GGT (liver) and Vitamin D/calcium (bone) if noticeably elevated.",
+      "recheckPriority": "optional",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.1 临床常用生化检验项目参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "tbil",
+      "system": "liver",
+      "nameZh": "总胆红素",
+      "nameEn": "Total Bilirubin",
+      "unit": "μmol/L",
+      "aliases": [
+        "总胆红素",
+        "tbil",
+        "t-bil",
+        "总胆红素(tbil)"
+      ],
+      "maleRange": [
+        3.4,
+        20.5
+      ],
+      "femaleRange": [
+        3.4,
+        20.5
+      ],
+      "borderlineHigh": 25.0,
+      "whatZh": "红细胞正常分解的代谢产物，经肝脏处理排出。",
+      "whatEn": "A breakdown product of red blood cells processed by the liver.",
+      "actionZh": "单纯轻度升高且肝酶正常多为良性吉尔伯特体质（空腹过久更明显）；伴转氨酶升高需就医。",
+      "actionEn": "Isolated mild elevation when fasting is often benign Gilbert trait; consult a doctor if liver enzymes also rise.",
+      "recheckPriority": "optional",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.4 总胆红素与直接胆红素参考区间",
+          "year": "2018",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201805/2fa2b0f6c1134a628d70fd4ca70df246.shtml"
+        }
+      ]
+    },
+    {
+      "id": "albumin",
+      "system": "liver",
+      "nameZh": "白蛋白",
+      "nameEn": "Albumin",
+      "unit": "g/L",
+      "aliases": [
+        "白蛋白",
+        "血清白蛋白",
+        "alb",
+        "白蛋白(alb)"
+      ],
+      "maleRange": [
+        40.0,
+        55.0
+      ],
+      "femaleRange": [
+        40.0,
+        55.0
+      ],
+      "whatZh": "肝脏合成的主要血浆蛋白，反映蛋白质营养与肝脏合成能力，也是血液年龄指标。",
+      "whatEn": "Main plasma protein made by the liver, reflecting protein nutrition and liver synthesis (used in PhenoAge).",
+      "actionZh": "略高多与抽血前轻度脱水有关；偏低需检查蛋白质摄入及肝肾功能。",
+      "actionEn": "Slight highs usually reflect mild dehydration; lows warrant checking protein intake and liver/kidney status.",
+      "recheckPriority": "optional",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.2 总蛋白与白蛋白参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "ck",
+      "system": "liver",
+      "nameZh": "肌酸激酶",
+      "nameEn": "Creatine Kinase",
+      "unit": "U/L",
+      "aliases": [
+        "肌酸激酶",
+        "磷酸肌酸激酶",
+        "ck",
+        "cpk",
+        "肌酸激酶(ck)"
+      ],
+      "maleRange": [
+        50.0,
+        310.0
+      ],
+      "femaleRange": [
+        40.0,
+        200.0
+      ],
+      "whatZh": "骨骼肌与心肌细胞内的能量代谢酶，力量训练后升高几倍甚至上千都很常见。",
+      "whatEn": "Muscle energy enzyme; commonly spikes several-fold for 3–5 days after resistance training.",
+      "actionZh": "无胸痛且近期练过力量时多为运动后反应；若超过上限 5 倍或尿色变深茶色，立即补水就医排查横纹肌溶解。",
+      "actionEn": "Expected after lifting; seek urgent care if >5× ULN with dark tea-colored urine or severe muscle swelling.",
+      "recheckPriority": "optional",
+      "recheckWeeks": 2,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.9 肌酸激酶参考区间",
+          "year": "2018",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201805/2fa2b0f6c1134a628d70fd4ca70df246.shtml"
+        }
+      ]
+    },
+    {
+      "id": "creatinine",
+      "system": "kidney",
+      "nameZh": "肌酐",
+      "nameEn": "Creatinine",
+      "unit": "μmol/L",
+      "aliases": [
+        "肌酐",
+        "血肌酐",
+        "血清肌酐",
+        "crea",
+        "cr",
+        "scr",
+        "肌酐(cr)",
+        "肌酐(crea)"
+      ],
+      "maleRange": [
+        57.0,
+        97.0
+      ],
+      "femaleRange": [
+        41.0,
+        73.0
+      ],
+      "borderlineHigh": 111.0,
+      "whatZh": "肌肉中磷酸肌酸的代谢产物，由肾脏滤过排出；肌肉量大、高蛋白饮食或吃肌酸都会让它偏高。",
+      "whatEn": "Byproduct of muscle creatine filtered by kidneys; higher muscle mass, protein intake, or creatine raises baseline.",
+      "actionZh": "健身人群肌酐轻度偏高时，建议加查不受肌肉量和肌酸干扰的「胱抑素 C」及尿常规来评估真实肾功能。",
+      "actionEn": "For lifters or creatine users, order Cystatin C and urinalysis to evaluate true kidney filtration accurately.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 4,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.5 尿素与肌酐参考区间",
+          "year": "2015",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201505/f4a7b5c5b4b24e5b9c0f1b5c1a2e3d4f.shtml"
+        }
+      ]
+    },
+    {
+      "id": "urea",
+      "system": "kidney",
+      "nameZh": "尿素",
+      "nameEn": "Urea",
+      "unit": "mmol/L",
+      "aliases": [
+        "尿素",
+        "尿素氮",
+        "血尿素氮",
+        "urea",
+        "bun",
+        "尿素(urea)"
+      ],
+      "maleRange": [
+        3.1,
+        8.0
+      ],
+      "femaleRange": [
+        2.6,
+        7.5
+      ],
+      "whatZh": "蛋白质代谢的终产物，受每日蛋白质摄入量和饮水量影响明显。",
+      "whatEn": "End product of protein metabolism, heavily influenced by high-protein diets and hydration.",
+      "actionZh": "高蛋白饮食或空腹缺水常致轻度偏高；保证每日充足饮水，若肌酐与胱抑素 C 正常通常无需担心。",
+      "actionEn": "Mild highs often reflect high protein intake or dehydration; hydrate well and check alongside creatinine.",
+      "recheckPriority": "optional",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 404.5 尿素与肌酐参考区间",
+          "year": "2015",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201505/f4a7b5c5b4b24e5b9c0f1b5c1a2e3d4f.shtml"
+        }
+      ]
+    },
+    {
+      "id": "cystatin_c",
+      "system": "kidney",
+      "nameZh": "胱抑素 C",
+      "nameEn": "Cystatin C",
+      "unit": "mg/L",
+      "aliases": [
+        "胱抑素c",
+        "胱抑素-c",
+        "cysc",
+        "cys-c",
+        "cystatin c"
+      ],
+      "maleRange": [
+        0.51,
+        1.09
+      ],
+      "femaleRange": [
+        0.51,
+        1.09
+      ],
+      "whatZh": "所有有核细胞恒定产生的小分子蛋白，不受肌肉量、吃肉多少或肌酸补剂影响，适合健身者评估肾功能。",
+      "whatEn": "A kidney filtration marker unaffected by muscle mass, meat intake, or creatine supplementation.",
+      "actionZh": "若胱抑素 C 在正常范围内，说明此前肌酐轻度偏高多半与肌肉量或肌酸有关；偏高则需肾内科就诊。",
+      "actionEn": "Normal Cystatin C reassures that mild creatinine elevation is muscle/creatine-related; see nephrology if elevated.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 4,
+      "sources": [
+        {
+          "name": "KDIGO Clinical Practice Guideline for CKD",
+          "year": "2024",
+          "url": "https://kdigo.org/guidelines/ckd-evaluation-and-management/"
+        }
+      ]
+    },
+    {
+      "id": "uric_acid",
+      "system": "metabolic",
+      "nameZh": "尿酸",
+      "nameEn": "Uric Acid",
+      "unit": "μmol/L",
+      "aliases": [
+        "尿酸",
+        "血尿酸",
+        "血清尿酸",
+        "ua",
+        "uric acid",
+        "尿酸(ua)"
+      ],
+      "maleRange": [
+        150.0,
+        420.0
+      ],
+      "femaleRange": [
+        150.0,
+        420.0
+      ],
+      "borderlineHigh": 480.0,
+      "whatZh": "嘌呤代谢终产物，长期高于 420 μmol/L 会增加尿酸盐结晶与痛风、肾结石风险。",
+      "whatEn": "Purine breakdown product; sustained levels >420 μmol/L raise gout and kidney stone risk.",
+      "actionZh": "每天保证 2000–2500 mL 饮水，少喝啤酒、含果糖饮料和浓肉汤；大强度无氧后乳酸会短暂抑制尿酸排泄，注意练后补水。",
+      "actionEn": "Drink 2–2.5 L water daily, cut beer and sugary drinks, and hydrate after intense lifting; consult a doctor if >540 or symptomatic.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "中国高尿酸血症与痛风诊疗指南",
+          "year": "2019",
+          "url": "https://rs.yiigle.com/CN112182202001/1179628.htm"
+        }
+      ]
+    },
+    {
+      "id": "tc",
+      "system": "metabolic",
+      "nameZh": "总胆固醇",
+      "nameEn": "Total Cholesterol",
+      "unit": "mmol/L",
+      "aliases": [
+        "总胆固醇",
+        "胆固醇",
+        "tc",
+        "chol",
+        "t-cho",
+        "总胆固醇(tc)"
+      ],
+      "maleRange": [
+        2.8,
+        5.19
+      ],
+      "femaleRange": [
+        2.8,
+        5.19
+      ],
+      "borderlineHigh": 6.19,
+      "whatZh": "血液中所有脂蛋白所含胆固醇总和，需拆开看低密度（LDL-C）和高密度（HDL-C）才准确。",
+      "whatEn": "Sum of cholesterol across lipoproteins; interpret primarily through LDL-C and HDL-C.",
+      "actionZh": "5.2–6.19 mmol/L 为边缘升高：减少黄油、肥肉、酥皮点心等饱和脂肪，增加燕麦、豆类与规律有氧，8–12 周复查。",
+      "actionEn": "5.2–6.19 mmol/L is borderline high: swap saturated fats for unsaturated fats and soluble fiber, then recheck in 8–12 weeks.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "中国血脂管理指南（2023 年）",
+          "year": "2023",
+          "url": "https://rs.yiigle.com/CN112148202303/1453184.htm"
+        }
+      ]
+    },
+    {
+      "id": "ldl",
+      "system": "metabolic",
+      "nameZh": "低密度脂蛋白胆固醇",
+      "nameEn": "LDL Cholesterol",
+      "unit": "mmol/L",
+      "aliases": [
+        "低密度脂蛋白胆固醇",
+        "低密度脂蛋白",
+        "ldl-c",
+        "ldl",
+        "ldlc",
+        "低密度脂蛋白胆固醇(ldl-c)"
+      ],
+      "maleRange": [
+        1.0,
+        3.39
+      ],
+      "femaleRange": [
+        1.0,
+        3.39
+      ],
+      "borderlineHigh": 4.09,
+      "whatZh": "动脉粥样硬化性心血管病的核心致病因子，一般成人建议 < 3.4 mmol/L。",
+      "whatEn": "Primary atherogenic lipid fraction; general adult target is < 3.4 mmol/L.",
+      "actionZh": "3.4–4.09 为边缘升高，≥4.1 为升高：控制动物油脂、棕榈油及内脏摄入，每周累计 150 分钟中等强度有氧；≥4.9 建议心内科评估。",
+      "actionEn": "3.4–4.09 is borderline, ≥4.1 is high: cut saturated fat, add aerobic work, and consult a physician especially if ≥4.9 mmol/L.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "中国血脂管理指南（2023 年）",
+          "year": "2023",
+          "url": "https://rs.yiigle.com/CN112148202303/1453184.htm"
+        }
+      ]
+    },
+    {
+      "id": "hdl",
+      "system": "metabolic",
+      "nameZh": "高密度脂蛋白胆固醇",
+      "nameEn": "HDL Cholesterol",
+      "unit": "mmol/L",
+      "aliases": [
+        "高密度脂蛋白胆固醇",
+        "高密度脂蛋白",
+        "hdl-c",
+        "hdl",
+        "hdlc",
+        "高密度脂蛋白胆固醇(hdl-c)"
+      ],
+      "maleRange": [
+        1.0,
+        2.5
+      ],
+      "femaleRange": [
+        1.0,
+        2.5
+      ],
+      "whatZh": "负责将外周胆固醇转运回肝脏代谢的脂蛋白，< 1.0 mmol/L 属于偏低。",
+      "whatEn": "Reverse-transport lipoprotein; levels < 1.0 mmol/L are considered low.",
+      "actionZh": "规律有氧运动、戒烟、减掉多余内脏脂肪、摄入鱼类和坚果有助于提升 HDL-C。",
+      "actionEn": "Regular cardio, smoking cessation, visceral fat loss, and healthy fats help improve HDL-C.",
+      "recheckPriority": "optional",
+      "recheckWeeks": 12,
+      "sources": [
+        {
+          "name": "中国血脂管理指南（2023 年）",
+          "year": "2023",
+          "url": "https://rs.yiigle.com/CN112148202303/1453184.htm"
+        }
+      ]
+    },
+    {
+      "id": "tg",
+      "system": "metabolic",
+      "nameZh": "甘油三酯",
+      "nameEn": "Triglycerides",
+      "unit": "mmol/L",
+      "aliases": [
+        "甘油三酯",
+        "三酰甘油",
+        "tg",
+        "trig",
+        "甘油三酯(tg)"
+      ],
+      "maleRange": [
+        0.4,
+        1.69
+      ],
+      "femaleRange": [
+        0.4,
+        1.69
+      ],
+      "borderlineHigh": 2.25,
+      "whatZh": "血液中的脂肪能量储备，受前一天晚餐油腻程度、饮酒和精制糖摄入影响极大。",
+      "whatEn": "Circulating blood fat strongly affected by recent meals, alcohol, and refined sugar.",
+      "actionZh": "1.7–2.25 为边缘升高，≥2.26 为升高：控酒、减少含糖饮料与精制碳水，抽血前严格空腹 10–12 小时复查；≥5.6 需防急性胰腺炎。",
+      "actionEn": "Cut alcohol and added sugars, fast 10–12h before retesting; seek medical care promptly if ≥5.6 mmol/L.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "中国血脂管理指南（2023 年）",
+          "year": "2023",
+          "url": "https://rs.yiigle.com/CN112148202303/1453184.htm"
+        }
+      ]
+    },
+    {
+      "id": "fasting_glucose",
+      "system": "glucose",
+      "nameZh": "空腹血糖",
+      "nameEn": "Fasting Glucose",
+      "unit": "mmol/L",
+      "aliases": [
+        "空腹血糖",
+        "血糖",
+        "葡萄糖",
+        "血清葡萄糖",
+        "glu",
+        "fpg",
+        "fbg",
+        "葡萄糖(glu)"
+      ],
+      "maleRange": [
+        3.9,
+        6.09
+      ],
+      "femaleRange": [
+        3.9,
+        6.09
+      ],
+      "borderlineHigh": 6.99,
+      "whatZh": "空腹至少 8 小时后的血液葡萄糖水平，也是 PhenoAge 血液年龄指标之一。",
+      "whatEn": "Blood glucose after ≥8h fast; also an input to PhenoAge.",
+      "actionZh": "6.1–6.99 为空腹血糖受损（临界），≥7.0 需加查糖化血红蛋白（HbA1c）与餐后 2 小时血糖。力量训练增加肌肉量能显著改善胰岛素敏感性。",
+      "actionEn": "6.1–6.99 mmol/L is impaired fasting glucose; ≥7.0 warrants HbA1c and 2h OGTT evaluation.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 4,
+      "sources": [
+        {
+          "name": "中国 2 型糖尿病防治指南（2020 年版）",
+          "year": "2020",
+          "url": "https://rs.yiigle.com/CN115791202104/1315489.htm"
+        }
+      ]
+    },
+    {
+      "id": "hba1c",
+      "system": "glucose",
+      "nameZh": "糖化血红蛋白",
+      "nameEn": "HbA1c",
+      "unit": "%",
+      "aliases": [
+        "糖化血红蛋白",
+        "糖化血红蛋白a1c",
+        "hba1c",
+        "ghb"
+      ],
+      "maleRange": [
+        4.0,
+        5.6
+      ],
+      "femaleRange": [
+        4.0,
+        5.6
+      ],
+      "borderlineHigh": 6.4,
+      "whatZh": "反映过去 2–3 个月平均血糖水平，不受当天抽血前吃没吃饭影响。",
+      "whatEn": "Reflects 2–3 month average blood sugar, unaffected by acute fasting state.",
+      "actionZh": "5.7%–6.4% 提示糖尿病前期风险，建议减掉 5%–7% 多余体重、力量配合有氧训练，3 个月后复查；≥6.5% 请内分泌科就诊。",
+      "actionEn": "5.7%–6.4% indicates prediabetes range; ≥6.5% warrants endocrinology evaluation.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 12,
+      "sources": [
+        {
+          "name": "中国 2 型糖尿病防治指南（2020 年版）",
+          "year": "2020",
+          "url": "https://rs.yiigle.com/CN115791202104/1315489.htm"
+        }
+      ]
+    },
+    {
+      "id": "wbc",
+      "system": "blood",
+      "nameZh": "白细胞计数",
+      "nameEn": "WBC",
+      "unit": "10^9/L",
+      "aliases": [
+        "白细胞计数",
+        "白细胞",
+        "wbc",
+        "白细胞计数(wbc)"
+      ],
+      "maleRange": [
+        3.5,
+        9.5
+      ],
+      "femaleRange": [
+        3.5,
+        9.5
+      ],
+      "whatZh": "免疫防御主力细胞，也是 PhenoAge 血液年龄的炎症相关指标。",
+      "whatEn": "Immune defense cell count and an inflammation component of PhenoAge.",
+      "actionZh": "轻微升高常见于近期感冒、熬夜或大强度运动应激；明显异常或伴随发热乏力需复查血常规。",
+      "actionEn": "Mild shifts often follow minor colds, poor sleep, or acute exercise stress; recheck if persistent.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 4,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "hb",
+      "system": "blood",
+      "nameZh": "血红蛋白",
+      "nameEn": "Hemoglobin",
+      "unit": "g/L",
+      "aliases": [
+        "血红蛋白",
+        "血红蛋白浓度",
+        "hb",
+        "hgb",
+        "血红蛋白(hgb)",
+        "血红蛋白(hb)"
+      ],
+      "maleRange": [
+        130.0,
+        175.0
+      ],
+      "femaleRange": [
+        115.0,
+        150.0
+      ],
+      "whatZh": "红细胞内负责向全身肌肉和大脑输送氧气的蛋白。",
+      "whatEn": "Oxygen-carrying protein in red blood cells essential for endurance and recovery.",
+      "actionZh": "耐力或大训练量人群血浆容量扩张会出现轻微「运动性稀释」，建议加查铁蛋白与转铁蛋白饱和度区分真性缺铁。",
+      "actionEn": "High-volume cardio can cause benign plasma dilution; check serum ferritin to rule out true iron deficiency.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 4,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "plt",
+      "system": "blood",
+      "nameZh": "血小板计数",
+      "nameEn": "Platelets",
+      "unit": "10^9/L",
+      "aliases": [
+        "血小板计数",
+        "血小板",
+        "plt",
+        "血小板计数(plt)"
+      ],
+      "maleRange": [
+        125.0,
+        350.0
+      ],
+      "femaleRange": [
+        125.0,
+        350.0
+      ],
+      "whatZh": "负责止血与凝血修复的血细胞片段。",
+      "whatEn": "Cell fragments responsible for clotting and vascular repair.",
+      "actionZh": "缺铁或近期感染时血小板可反应性轻度偏高；明显低于 100 或高于 450 建议血液科复查。",
+      "actionEn": "Mild reactive highs can accompany iron deficiency or infection; consult hematology if <100 or >450.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 4,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "lymphocyte_pct",
+      "system": "blood",
+      "nameZh": "淋巴细胞百分比",
+      "nameEn": "Lymphocyte %",
+      "unit": "%",
+      "aliases": [
+        "淋巴细胞百分比",
+        "淋巴细胞比率",
+        "淋巴细胞%",
+        "lym%",
+        "lymph%",
+        "ly%"
+      ],
+      "maleRange": [
+        20.0,
+        50.0
+      ],
+      "femaleRange": [
+        20.0,
+        50.0
+      ],
+      "whatZh": "白细胞中淋巴细胞所占比例，也是 PhenoAge 血液年龄的 9 项指标之一。",
+      "whatEn": "Percentage of white blood cells that are lymphocytes; one of the 9 PhenoAge biomarkers.",
+      "actionZh": "白细胞总数正常时的轻微比例波动通常临床意义不大；近期病毒感冒后可短暂偏高。",
+      "actionEn": "Minor percentage shifts with normal total WBC are usually benign, often post-viral.",
+      "recheckPriority": "optional",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "mcv",
+      "system": "blood",
+      "nameZh": "平均红细胞体积",
+      "nameEn": "MCV",
+      "unit": "fL",
+      "aliases": [
+        "平均红细胞体积",
+        "红细胞平均体积",
+        "mcv",
+        "平均红细胞体积(mcv)"
+      ],
+      "maleRange": [
+        82.0,
+        100.0
+      ],
+      "femaleRange": [
+        82.0,
+        100.0
+      ],
+      "whatZh": "单个红细胞的平均大小（偏小常见于缺铁或地中海贫血，偏大常见于缺 B12/叶酸），也用于计算血液年龄。",
+      "whatEn": "Average red blood cell size (low in iron deficiency, high in B12/folate deficiency); used in PhenoAge.",
+      "actionZh": "偏低建议查铁蛋白；偏高建议查血清维生素 B12 和叶酸。",
+      "actionEn": "Check ferritin if low; check serum Vitamin B12 and folate if high.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 6,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "rdw",
+      "system": "blood",
+      "nameZh": "红细胞分布宽度",
+      "nameEn": "RDW",
+      "unit": "%",
+      "aliases": [
+        "红细胞分布宽度",
+        "红细胞分布宽度变异系数",
+        "红细胞体积分布宽度",
+        "rdw",
+        "rdw-cv"
+      ],
+      "maleRange": [
+        11.5,
+        14.5
+      ],
+      "femaleRange": [
+        11.5,
+        14.5
+      ],
+      "whatZh": "红细胞大小是否均匀的指标，对早期缺铁/缺 B12 很敏感，在 PhenoAge 血液年龄中权重较高。",
+      "whatEn": "Measures variation in red cell size; sensitive to early nutrient gaps and weighted heavily in PhenoAge.",
+      "actionZh": "偏高时结合 MCV、血红蛋白、铁蛋白和 B12/叶酸一起看，补足营养素后红细胞更新约需 8–12 周。",
+      "actionEn": "Evaluate alongside MCV, ferritin, B12, and folate; red cell turnover takes ~8–12 weeks.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "year": "2012",
+          "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
+        }
+      ]
+    },
+    {
+      "id": "hs_crp",
+      "system": "blood",
+      "nameZh": "超敏 C 反应蛋白",
+      "nameEn": "hs-CRP",
+      "unit": "mg/L",
+      "aliases": [
+        "超敏c反应蛋白",
+        "高敏c反应蛋白",
+        "超敏crp",
+        "hs-crp",
+        "hscrp",
+        "c反应蛋白",
+        "crp"
+      ],
+      "maleRange": [
+        0.0,
+        3.0
+      ],
+      "femaleRange": [
+        0.0,
+        3.0
+      ],
+      "borderlineHigh": 10.0,
+      "whatZh": "低度慢性炎症与恢复压力的敏感指标，也是计算 PhenoAge 血液年龄的关键一项（公式内换算为 mg/dL）。",
+      "whatEn": "Sensitive marker of systemic inflammation and recovery stress; required for PhenoAge (converted to mg/dL).",
+      "actionZh": "< 1.0 mg/L 理想；1–3 中等；> 3 若刚练完大重量、睡眠不足或轻微感冒可短暂升高，建议休息好后间隔 2 周复查。",
+      "actionEn": "<1.0 mg/L is optimal; acute heavy training, poor sleep, or minor infection can transiently raise levels—retest after 2 weeks rested.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 3,
+      "sources": [
+        {
+          "name": "AHA/CDC Scientific Statement on Inflammatory Markers",
+          "year": "2003",
+          "url": "https://doi.org/10.1161/01.CIR.0000052939.59093.45"
+        }
+      ]
+    },
+    {
+      "id": "vit_d",
+      "system": "nutrition",
+      "nameZh": "25-羟基维生素 D",
+      "nameEn": "25-OH Vitamin D",
+      "unit": "ng/mL",
+      "aliases": [
+        "25-羟基维生素d",
+        "25-羟维生素d",
+        "25羟基维生素d",
+        "25羟维生素d",
+        "25(oh)d",
+        "25-oh-vd",
+        "25-oh-d",
+        "总25-羟基维生素d",
+        "维生素d",
+        "25-hydroxyvitamin d"
+      ],
+      "maleRange": [
+        30.0,
+        100.0
+      ],
+      "femaleRange": [
+        30.0,
+        100.0
+      ],
+      "borderlineLow": 20.0,
+      "whatZh": "体内维生素 D 储备的金标准指标，关系钙吸收、骨骼强度、肌肉力量和免疫功能（1 ng/mL = 2.496 nmol/L）。",
+      "whatEn": "Gold-standard measure of Vitamin D status supporting bone density, muscle function, and immunity (1 ng/mL = 2.496 nmol/L).",
+      "actionZh": "< 20 ng/mL 为缺乏，20–29.9 为不足：可随有油的一餐补充维生素 D3 1000–2000 IU/天（上限 4000 IU/天），增加适度日照，3 个月后复查。",
+      "actionEn": "<20 ng/mL is deficient, 20–29.9 insufficient: consider 1000–2000 IU/day Vitamin D3 with a fat-containing meal and recheck in 3 months.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 12,
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/"
+        },
+        {
+          "name": "Endocrine Society Clinical Practice Guideline",
+          "year": "2024",
+          "url": "https://academic.oup.com/jcem/article/109/8/1907/7685305"
+        }
+      ]
+    },
+    {
+      "id": "ferritin",
+      "system": "nutrition",
+      "nameZh": "铁蛋白",
+      "nameEn": "Ferritin",
+      "unit": "ng/mL",
+      "aliases": [
+        "铁蛋白",
+        "血清铁蛋白",
+        "fer",
+        "sf",
+        "ferritin"
+      ],
+      "maleRange": [
+        30.0,
+        400.0
+      ],
+      "femaleRange": [
+        15.0,
+        150.0
+      ],
+      "borderlineLow": 30.0,
+      "whatZh": "反映身体「铁仓库」余量最灵敏的指标，往往在血红蛋白掉下来之前就已经偏低。",
+      "whatEn": "Most sensitive marker of iron stores, dropping well before hemoglobin falls into anemia.",
+      "actionZh": "运动人群铁蛋白 < 30 ng/mL 就容易出现训练易疲劳、心率偏高和恢复慢；建议多吃瘦红肉，或在医生指导下空腹配维 C 补铁，8–12 周复查。",
+      "actionEn": "Athletes with ferritin <30 ng/mL often feel fatigued early; increase heme iron foods or discuss iron + Vit C supplementation with a doctor.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 8,
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"
+        }
+      ]
+    },
+    {
+      "id": "b12",
+      "system": "nutrition",
+      "nameZh": "维生素 B12",
+      "nameEn": "Vitamin B12",
+      "unit": "pg/mL",
+      "aliases": [
+        "维生素b12",
+        "血清维生素b12",
+        "钴胺素",
+        "vitb12",
+        "vb12",
+        "vitamin b12"
+      ],
+      "maleRange": [
+        200.0,
+        900.0
+      ],
+      "femaleRange": [
+        200.0,
+        900.0
+      ],
+      "borderlineLow": 300.0,
+      "whatZh": "神经髓鞘和红细胞合成必需维生素，吃素、长期吃二甲双胍或抑酸药（奥美拉唑类）人群容易偏低。",
+      "whatEn": "Essential for nerve function and red cell production; often low in vegans or long-term metformin/PPI users.",
+      "actionZh": "< 200 pg/mL 为缺乏，200–300 临界时建议加查同型半胱氨酸；可通过肉蛋奶或 B12 补剂补充。",
+      "actionEn": "<200 pg/mL is deficient; if 200–300 pg/mL, check homocysteine and supplement B12 as needed.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 12,
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/VitaminB12-HealthProfessional/"
+        }
+      ]
+    },
+    {
+      "id": "folate",
+      "system": "nutrition",
+      "nameZh": "血清叶酸",
+      "nameEn": "Serum Folate",
+      "unit": "ng/mL",
+      "aliases": [
+        "血清叶酸",
+        "叶酸",
+        "folate",
+        "folic acid"
+      ],
+      "maleRange": [
+        4.0,
+        20.0
+      ],
+      "femaleRange": [
+        4.0,
+        20.0
+      ],
+      "whatZh": "参与 DNA 合成与同型半胱氨酸代谢的水溶性维生素。",
+      "whatEn": "Water-soluble B vitamin required for DNA synthesis and homocysteine metabolism.",
+      "actionZh": "多吃深绿色叶菜和豆类；补充叶酸前务必确认维生素 B12 不缺。",
+      "actionEn": "Eat dark leafy greens and legumes; confirm normal B12 before starting folic acid supplements.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 12,
+      "sources": [
+        {
+          "name": "NIH Office of Dietary Supplements (ODS)",
+          "year": "2024",
+          "url": "https://ods.od.nih.gov/factsheets/Folate-HealthProfessional/"
+        }
+      ]
+    },
+    {
+      "id": "homocysteine",
+      "system": "nutrition",
+      "nameZh": "同型半胱氨酸",
+      "nameEn": "Homocysteine",
+      "unit": "μmol/L",
+      "aliases": [
+        "同型半胱氨酸",
+        "血同型半胱氨酸",
+        "hcy",
+        "homocysteine"
+      ],
+      "maleRange": [
+        5.0,
+        15.0
+      ],
+      "femaleRange": [
+        5.0,
+        15.0
+      ],
+      "whatZh": "蛋氨酸代谢中间产物，升高与叶酸、B12、B6 不足及血管健康风险相关。",
+      "whatEn": "Amino acid intermediate elevated when folate, B12, or B6 is insufficient.",
+      "actionZh": "> 15 μmol/L 建议同时查叶酸与维生素 B12，增加绿叶蔬菜并在医生指导下针对性补充活性叶酸/B 族。",
+      "actionEn": "If >15 μmol/L, check folate and B12 levels and optimize leafy greens and B-vitamin intake.",
+      "recheckPriority": "recommended",
+      "recheckWeeks": 12,
+      "sources": [
+        {
+          "name": "中国高血压防治指南（H 型高血压管理）",
+          "year": "2023",
+          "url": "https://ods.od.nih.gov/factsheets/Folate-HealthProfessional/"
+        }
+      ]
+    },
+    {
+      "id": "tsh",
+      "system": "thyroid",
+      "nameZh": "促甲状腺激素",
+      "nameEn": "TSH",
+      "unit": "mIU/L",
+      "aliases": [
+        "促甲状腺激素",
+        "超敏促甲状腺激素",
+        "tsh",
+        "促甲状腺激素(tsh)"
+      ],
+      "maleRange": [
+        0.27,
+        4.2
+      ],
+      "femaleRange": [
+        0.27,
+        4.2
+      ],
+      "whatZh": "调控甲状腺代谢快慢最灵敏的信号指标，影响静息心率、体重变化和精力。",
+      "whatEn": "Primary pituitary signal regulating thyroid metabolism, resting heart rate, and energy.",
+      "actionZh": "偏高提示甲减倾向，偏低提示甲亢倾向；异常时需结合游离 T3、游离 T4 及甲状腺抗体在内分泌科复查。",
+      "actionEn": "Pair abnormal TSH with Free T4, Free T3, and thyroid antibodies at an endocrinology clinic.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 6,
+      "sources": [
+        {
+          "name": "成人甲状腺功能减退症诊治指南",
+          "year": "2017",
+          "url": "https://rs.yiigle.com/CN311282201703/973672.htm"
+        }
+      ]
+    },
+    {
+      "id": "ft4",
+      "system": "thyroid",
+      "nameZh": "游离甲状腺素",
+      "nameEn": "Free T4",
+      "unit": "pmol/L",
+      "aliases": [
+        "游离甲状腺素",
+        "游离t4",
+        "ft4",
+        "游离甲状腺素(ft4)"
+      ],
+      "maleRange": [
+        12.0,
+        22.0
+      ],
+      "femaleRange": [
+        12.0,
+        22.0
+      ],
+      "whatZh": "血液中直接发挥代谢调节作用的活性甲状腺激素。",
+      "whatEn": "Circulating unbound thyroid hormone directly regulating metabolic rate.",
+      "actionZh": "与 TSH 联合解读；若有明显怕冷乏力、莫名掉秤或心慌手抖，请内分泌科评估。",
+      "actionEn": "Interpret together with TSH; consult endocrinology if abnormal or symptomatic.",
+      "recheckPriority": "mandatory",
+      "recheckWeeks": 6,
+      "sources": [
+        {
+          "name": "成人甲状腺功能减退症诊治指南",
+          "year": "2017",
+          "url": "https://rs.yiigle.com/CN311282201703/973672.htm"
+        }
+      ]
+    }
+  ],
+  "riskToTests": [
+    {
+      "id": "low_vitd_or_sun",
+      "trigger": "lowVitDOrLowSun",
+      "priority": "mandatory",
+      "hospitalNameZh": "血清 25-羟基维生素 D",
+      "hospitalNameEn": "Serum 25-OH Vitamin D",
+      "fasting": false,
+      "whyZh": "上次维 D 偏低或日常日照偏少，普通套餐大多不含此项，需单独勾选确认储备。",
+      "whyEn": "Previous Vitamin D was low or daily sunlight is limited; rarely included in basic panels."
+    },
+    {
+      "id": "frequent_training",
+      "trigger": "frequentTraining",
+      "priority": "mandatory",
+      "hospitalNameZh": "血清铁蛋白 + 转铁蛋白饱和度 + 超敏 C 反应蛋白（hs-CRP）",
+      "hospitalNameEn": "Serum Ferritin + Transferrin Saturation + hs-CRP",
+      "fasting": true,
+      "whyZh": "每周训练 ≥ 4 次会增加铁损耗与恢复负荷，光看血红蛋白容易漏掉运动人群早期缺铁。",
+      "whyEn": "Training ≥4×/week increases iron turnover; ferritin catches iron depletion before hemoglobin drops."
+    },
+    {
+      "id": "vegan_metformin_ppi",
+      "trigger": "b12Risk",
+      "priority": "mandatory",
+      "hospitalNameZh": "血清维生素 B12 + 叶酸 + 同型半胱氨酸（Hcy）",
+      "hospitalNameEn": "Serum Vitamin B12 + Folate + Homocysteine",
+      "fasting": true,
+      "whyZh": "吃素、长期服用二甲双胍或奥美拉唑类抑酸药会显著降低 B12 吸收。",
+      "whyEn": "Plant-based diets, metformin, and PPI acid reducers impair Vitamin B12 absorption."
+    },
+    {
+      "id": "creatine_kidney",
+      "trigger": "takingCreatine",
+      "priority": "optional",
+      "hospitalNameZh": "血清胱抑素 C（Cystatin C）",
+      "hospitalNameEn": "Serum Cystatin C",
+      "fasting": true,
+      "whyZh": "在吃肌酸或肌肉量大容易让普通血肌酐假性偏高，加查胱抑素 C 能避免误判。",
+      "whyEn": "Creatine and high muscle mass elevate serum creatinine; Cystatin C reflects true kidney filtration."
+    },
+    {
+      "id": "phenoage_missing",
+      "trigger": "phenoAgeGap",
+      "priority": "recommended",
+      "hospitalNameZh": "超敏 C 反应蛋白（hs-CRP）+ 血常规（含 RDW、MCV）+ 肝肾功血糖",
+      "hospitalNameEn": "hs-CRP + Complete Blood Count (with RDW, MCV) + CMP",
+      "fasting": true,
+      "whyZh": "补齐计算 Levine PhenoAge 血液年龄所需的全部 9 项血检指标。",
+      "whyEn": "Completes all 9 biomarkers needed to compute Levine PhenoAge blood age."
+    },
+    {
+      "id": "heavy_period_or_fatigue",
+      "trigger": "ironLossOrFatigue",
+      "priority": "mandatory",
+      "hospitalNameZh": "血常规 + 血清铁蛋白 + 甲功三项（TSH、FT3、FT4）",
+      "hospitalNameEn": "CBC + Serum Ferritin + Thyroid Panel (TSH, FT3, FT4)",
+      "fasting": true,
+      "whyZh": "容易疲劳、掉发或经量偏多时，缺铁和甲功波动是最常见且可纠正的两大原因。",
+      "whyEn": "Iron depletion and thyroid shifts are top reversible causes of persistent fatigue or heavy menstrual loss."
+    },
+    {
+      "id": "contraceptive_or_lipid",
+      "trigger": "oralContraceptive",
+      "priority": "recommended",
+      "hospitalNameZh": "血脂四项 + 肝功能 + 凝血功能",
+      "hospitalNameEn": "Lipid Panel + Liver Function + Coagulation",
+      "fasting": true,
+      "whyZh": "长期服用口服避孕药建议定期复核血脂、肝酶与凝血指标。",
+      "whyEn": "Oral contraceptives can influence triglycerides, liver enzymes, and coagulation markers."
+    }
+  ],
+  "screening": [
+    {
+      "id": "annual_base",
+      "minAge": 18,
+      "sex": "all",
+      "intervalMonths": 12,
+      "titleZh": "年度基础体检（血常规、肝肾功、空腹血糖、尿常规）",
+      "titleEn": "Annual Physical (CBC, Liver/Kidney, Fasting Glucose, Urinalysis)",
+      "noteZh": "每年固定月份空腹复核一次，建立个人长期基线。",
+      "noteEn": "Check annually in the same month to track your personal baseline.",
+      "source": "健康中国行动成人预防体检建议"
+    },
+    {
+      "id": "annual_lipids",
+      "minAge": 20,
+      "sex": "all",
+      "intervalMonths": 12,
+      "titleZh": "血脂四项（TC、LDL-C、HDL-C、TG）",
+      "titleEn": "Fasting Lipid Panel (TC, LDL-C, HDL-C, TG)",
+      "noteZh": "40 岁以下每 1–2 年、40 岁以上或有异常每年一次。",
+      "noteEn": "Every 1–2 years under 40; annually if ≥40 or previously elevated.",
+      "source": "中国血脂管理指南 2023"
+    },
+    {
+      "id": "diabetes_screen",
+      "minAge": 35,
+      "sex": "all",
+      "intervalMonths": 12,
+      "titleZh": "糖尿病筛查（空腹血糖 + 糖化血红蛋白 HbA1c）",
+      "titleEn": "Glucose & HbA1c Screening",
+      "noteZh": "35 岁起建议常规把 HbA1c 纳入年度体检。",
+      "noteEn": "Recommended starting at age 35 alongside fasting glucose.",
+      "source": "中国 2 型糖尿病防治指南 2020 / USPSTF"
+    },
+    {
+      "id": "colonoscopy",
+      "minAge": 45,
+      "sex": "all",
+      "intervalMonths": 60,
+      "titleZh": "结直肠癌筛查（肠镜或每年粪便潜血/FIT）",
+      "titleEn": "Colorectal Screening (Colonoscopy or annual FIT)",
+      "noteZh": "45 岁起启动筛查；有直系亲属病史需提前至 40 岁。",
+      "noteEn": "Begin at age 45 (or 40 with first-degree family history).",
+      "source": "中国结直肠癌筛查专家共识 / USPSTF"
+    },
+    {
+      "id": "cervical_screen",
+      "minAge": 21,
+      "sex": "female",
+      "intervalMonths": 36,
+      "titleZh": "宫颈筛查（TCT / HPV 联合筛查）",
+      "titleEn": "Cervical Screening (Pap / HPV)",
+      "noteZh": "21–29 岁每 3 年细胞学；30–65 岁每 3–5 年 HPV/联合筛查。",
+      "noteEn": "Every 3 years ages 21–29; HPV/co-testing every 3–5 years ages 30–65.",
+      "source": "中国子宫颈癌筛查指南 2023 / USPSTF"
+    },
+    {
+      "id": "breast_screen",
+      "minAge": 40,
+      "sex": "female",
+      "intervalMonths": 12,
+      "titleZh": "乳腺筛查（乳腺超声 / 钼靶）",
+      "titleEn": "Breast Screening (Ultrasound / Mammography)",
+      "noteZh": "40 岁起建议每年至每两年定期影像筛查（致密型乳腺配合超声）。",
+      "noteEn": "Annual to biennial breast imaging starting at age 40.",
+      "source": "中国女性乳腺癌筛查指南 / USPSTF"
+    }
+  ]
+}

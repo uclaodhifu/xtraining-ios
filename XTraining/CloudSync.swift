@@ -32,6 +32,8 @@ final class CloudSync: ObservableObject {
         var nickname: String
         var plateCfg: [String: PlateCfg]
         var deleted: [String]
+        var supplements: [Supplement]? = nil
+        var intakeLogs: [IntakeLog]? = nil
     }
 
     // 删掉的训练记个编号，免得别的设备又同步回来
@@ -60,7 +62,9 @@ final class CloudSync: ObservableObject {
     private func blob(_ s: Store, t: Double) -> Blob {
         Blob(t: t, workouts: s.workouts, weights: s.weights, food: s.food, restDays: s.restDays, doneDays: s.doneDays,
              cycle: s.cycle, liftCharts: s.liftCharts, follow: s.follow, nickname: s.nickname, plateCfg: s.plateCfg,
-             deleted: Array(deleted).sorted())
+             deleted: Array(deleted).sorted(),
+             supplements: s.supplements.isEmpty ? nil : s.supplements,
+             intakeLogs: s.intakeLogs.isEmpty ? nil : s.intakeLogs)
     }
     private func hash(_ b: Blob) -> Int {
         var c = b; c.t = 0
@@ -108,6 +112,8 @@ final class CloudSync: ObservableObject {
         if r.follow != s.follow { s.follow = r.follow }
         if !r.nickname.isEmpty && r.nickname != s.nickname { s.nickname = r.nickname }
         if r.plateCfg != s.plateCfg { s.plateCfg = r.plateCfg }
+        if let supps = r.supplements, supps != s.supplements { s.supplements = supps }
+        if let logs = r.intakeLogs, logs != s.intakeLogs { s.intakeLogs = logs }
         if let a = try? JSONEncoder().encode(r.cycle), let b = try? JSONEncoder().encode(s.cycle), a != b { s.cycle = r.cycle }
         lastHash = hash(r)
         ud.set(r.t, forKey: "xt.syncLocalT")

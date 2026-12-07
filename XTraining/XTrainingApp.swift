@@ -5,13 +5,30 @@ import UserNotifications
 // iPhone 平时锁竖屏，只有训练日志全屏时转横屏；iPad 随便转
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     static var lock: UIInterfaceOrientationMask = .portrait
+    static weak var sharedStore: Store?
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        if FeatureFlags.healthLab {
+            SupplementNotifier.registerCategories()
+        }
         return true
     }
     // App 开着的时候，休息结束也弹横幅、响提示音
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .list]
+    }
+    // 通知快捷按钮（补剂柜「吃了 / 30 分钟后 / 今天跳过」无需打开界面即可后台记账）
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let actionId = response.actionIdentifier
+        let info = response.notification.request.content.userInfo
+        await MainActor.run {
+            SupplementNotifier.handleNotificationAction(
+                actionIdentifier: actionId,
+                userInfo: info,
+                store: AppDelegate.sharedStore
+            )
+        }
     }
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         UIDevice.current.userInterfaceIdiom == .pad ? .all : AppDelegate.lock
@@ -47,6 +64,7 @@ struct XTrainingApp: App {
         if DemoMode.active {
             DemoData.seed(store: s)
         }
+        AppDelegate.sharedStore = s
         _store = StateObject(wrappedValue: s)
     }
 

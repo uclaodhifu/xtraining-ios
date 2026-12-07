@@ -987,6 +987,9 @@ struct EntryView: View {
         }
         store.upsert(workout)
         EntryDraft.clear()
+        if workout.date == Day.today && !DemoMode.active {
+            SupplementNotifier.notifyPostWorkoutIfNeeded(store: store)
+        }
         let n = workout.setCount
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
             PetBus.shared.cheer(n > 0 ? String(localized: "Workout logged · \(n) sets today") : String(localized: "Workout logged"), seconds: 4)

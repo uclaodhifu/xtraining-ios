@@ -10,6 +10,7 @@ struct DataWall: View {
     @State private var showPRList = false
     @State private var showProgressPush = false
     @State private var showStreakSheet = false
+    @State private var showSupplements = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -48,13 +49,19 @@ struct DataWall: View {
                 }
                 .buttonStyle(PressScale())
 
-                Button {
-                    Haptic.tap()
-                    showStreakSheet = true
-                } label: {
-                    StreakTile()
+                if FeatureFlags.healthLab && !store.activeSupplements.isEmpty {
+                    SupplementHomeTile {
+                        showSupplements = true
+                    }
+                } else {
+                    Button {
+                        Haptic.tap()
+                        showStreakSheet = true
+                    } label: {
+                        StreakTile()
+                    }
+                    .buttonStyle(PressScale())
                 }
-                .buttonStyle(PressScale())
             }
         }
         .navigationDestination(isPresented: $showPRList) {
@@ -65,6 +72,9 @@ struct DataWall: View {
         }
         .navigationDestination(isPresented: $showStreakSheet) {
             StreakDetailView()
+        }
+        .navigationDestination(isPresented: $showSupplements) {
+            SupplementsCabinetView()
         }
     }
 }

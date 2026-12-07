@@ -9,6 +9,7 @@ struct RootView: View {
     @State private var demoGlobe = false
     @State private var demoResistance = false
     @State private var demoCoach = false
+    @State private var demoSupplementsModal: IdentDemoMode? = nil
     @State private var demoOpened = false
 
     private static func initialTab() -> Int {
@@ -63,6 +64,11 @@ struct RootView: View {
         .sheet(isPresented: $demoCoach) {
             CoachView()
         }
+        .fullScreenCover(item: $demoSupplementsModal) { item in
+            NavigationStack {
+                SupplementsCabinetView(initialDemoModal: item.modal)
+            }
+        }
         // 每次打开/回到 App 都拉一下最新比赛清单
         .task(id: phase) {
             if phase == .active { await RaceFeed.shared.refresh(follow: store.follow) }
@@ -90,6 +96,12 @@ struct RootView: View {
                 DemoData.seedCoachDemoChat()
                 demoCoach = true
             }
+        case "supplements":
+            demoSupplementsModal = IdentDemoMode(modal: nil)
+        case "supplement-scan":
+            demoSupplementsModal = IdentDemoMode(modal: "scan")
+        case "supplement-dose":
+            demoSupplementsModal = IdentDemoMode(modal: "dose")
         default:
             break
         }
@@ -107,4 +119,9 @@ struct RootView: View {
         }
         BugLog.add(s)
     }
+}
+
+struct IdentDemoMode: Identifiable {
+    let id = UUID()
+    let modal: String?
 }

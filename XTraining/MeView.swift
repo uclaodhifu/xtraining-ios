@@ -51,6 +51,12 @@ struct MeView: View {
                         MeLifterRow()
                     }
                     MeGroup {
+                        if FeatureFlags.healthLab {
+                            MeNav { SupplementsCabinetView() } label: {
+                                MeLinkLabel(system: "pill", colors: [], title: String(localized: "Supplements Cabinet"), sub: String(localized: "Daily schedule, bottle scan & reminders"))
+                            }
+                            MeDivider(inset: 52)
+                        }
                         MeNav { HeartPage() } label: { HeartRow() }
                         if FeatureFlags.coachChat {
                             MeDivider(inset: 52)
