@@ -83,14 +83,26 @@ extension View {
 }
 
 struct GlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = 28
-    var padding: CGFloat = 16
-    var alignment: Alignment = .leading
-    @ViewBuilder var content: () -> Content
+    var cornerRadius: CGFloat
+    var padding: CGFloat
+    var alignment: Alignment
+    let content: Content
+
+    init(
+        cornerRadius: CGFloat = 28,
+        padding: CGFloat = 16,
+        alignment: Alignment = .leading,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.cornerRadius = cornerRadius
+        self.padding = padding
+        self.alignment = alignment
+        self.content = content()
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        content()
+        content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: alignment)
             .glassSurface(in: shape)
@@ -131,14 +143,26 @@ struct GlassCircleButton: View {
 }
 
 struct GlassCapsuleButton<Label: View>: View {
-    var height: CGFloat = 38
-    var horizontalPadding: CGFloat = 16
+    var height: CGFloat
+    var horizontalPadding: CGFloat
     let action: () -> Void
-    @ViewBuilder var label: () -> Label
+    let label: Label
+
+    init(
+        height: CGFloat = 38,
+        horizontalPadding: CGFloat = 16,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) {
+        self.height = height
+        self.horizontalPadding = horizontalPadding
+        self.action = action
+        self.label = label()
+    }
 
     var body: some View {
         Button(action: action) {
-            label()
+            label
                 .padding(.horizontal, horizontalPadding)
                 .frame(minHeight: height)
                 .contentShape(Capsule())
@@ -153,11 +177,9 @@ extension GlassCapsuleButton where Label == Text {
         self.height = height
         self.horizontalPadding = horizontalPadding
         self.action = action
-        self.label = {
-            Text(title)
-                .font(.system(size: 15, weight: weight))
-                .foregroundStyle(tint)
-        }
+        self.label = Text(title)
+            .font(.system(size: 15, weight: weight))
+            .foregroundStyle(tint)
     }
 }
 
@@ -205,13 +227,19 @@ struct AccentCapsuleButton: View {
 /// 记录页重量/次数玻璃输入小方格（圆角 14，高 44）
 struct GlassInputBox<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
-    var active: Bool = false
-    var height: CGFloat = 44
-    @ViewBuilder var content: () -> Content
+    var active: Bool
+    var height: CGFloat
+    let content: Content
+
+    init(active: Bool = false, height: CGFloat = 44, @ViewBuilder content: () -> Content) {
+        self.active = active
+        self.height = height
+        self.content = content()
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        content()
+        content
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .background(
