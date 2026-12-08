@@ -55,6 +55,8 @@ struct HomeView: View {
     @ObservedObject private var gs = GymStore.shared
     @State private var showWeight = false
     @State private var isScrolled = false
+    @State private var didPulseStart = false
+    @State private var startPulseScale: CGFloat = 1.0
 
     private var cycleOn: Bool { store.cycle.on && !store.cycle.start.isEmpty }
     private var cycleIndex: Int { store.cycle.index() }
@@ -220,6 +222,7 @@ struct HomeView: View {
                 if FeatureFlags.coachChat {
                     CoachHomeCard()
                 }
+                GlobeHomeCard()
                 RaceAlert()
                 DataWall(
                     onWeight: { showWeight = true },
@@ -227,7 +230,7 @@ struct HomeView: View {
                     initialShowEditor: DemoMode.screen == "datawall-edit"
                 )
                 .id("bodyStatsSection")
-                GlobeHomeCard()
+                FriendsTodayCard()
                 HomeLog { w in editing = w }
             }
             .padding(.horizontal, 16)
@@ -671,20 +674,39 @@ struct HomeView: View {
                 ? newWorkout(chosen.wrappedValue)
                 : (store.todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(chosen.wrappedValue))
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Image(systemName: "play.fill")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 16, weight: .black))
                 Text(title)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 19, weight: .heavy))
                     .lineLimit(1)
             }
             .foregroundStyle(Color.black)
-            .padding(.horizontal, 20)
-            .frame(height: 48)
-            .background(Capsule().fill(Color.white))
-            .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background {
+                ZStack {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.24), lineWidth: 8)
+                    Capsule()
+                        .fill(Color.white)
+                }
+                .shadow(color: Theme.accent.opacity(0.38), radius: 16, y: 6)
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(PressScale())
+        .scaleEffect(startPulseScale)
+        .onAppear {
+            guard !didPulseStart else { return }
+            didPulseStart = true
+            guard !Motion.reduce else { return }
+            startPulseScale = 0.94
+            withAnimation(.spring(response: 0.44, dampingFraction: 0.58)) {
+                startPulseScale = 1.0
+            }
+        }
     }
 
     private func heroStatItem(value: String, label: String) -> some View {

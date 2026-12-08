@@ -880,17 +880,77 @@ struct Stars: View {
     }
 }
 
-// MARK: - 首页「好友今天 / 打卡地球」液态玻璃卡片（保留 subtitle 静态方法兼容单测）
+// MARK: - 首页「打卡地球」大横条（放在「问大队长」下方，点开全屏打卡地球）
 struct GlobeHomeCard: View {
     @ObservedObject private var gs = GymStore.shared
     @State private var show = false
-    @State private var openGym: GymRef? = nil
 
     static func subtitle(world: GymWorld?, hasLastGym: Bool, myGymWeek: Int) -> String {
         guard let world else { return String(localized: "See where others train") }
         guard hasLastGym else { return String(localized: "\(world.weekPeople) checked in this week · Explore") }
         return String(localized: "\(world.weekPeople) checked in this week · \(myGymWeek) at my gym")
     }
+
+    var body: some View {
+        Button {
+            Haptic.tap()
+            show = true
+        } label: {
+            GlassCard(cornerRadius: 24, padding: 0) {
+                HStack(spacing: 12) {
+                    TimelineView(.animation(minimumInterval: 1 / 15, paused: Motion.calm)) { tl in
+                        let spin = Motion.calm ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 8
+                        GlobeBall(
+                            proj: GlobeProj(lon0: 112 - spin, lat0: 25, r: 26, c: CGPoint(x: 26, y: 26)),
+                            dots: (gs.world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) },
+                            small: true
+                        )
+                    }
+                    .frame(width: 52, height: 52)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                    .shadow(color: Color(hex: 0x8134af).opacity(0.45), radius: 6)
+                    .overlay(alignment: .topTrailing) {
+                        if gs.hasNew {
+                            Circle().fill(Color.red).frame(width: 11, height: 11)
+                                .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                                .offset(x: 1, y: -1)
+                        }
+                    }
+                    .frame(width: 56, height: 56)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Gym Globe")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text(Self.subtitle(world: gs.world, hasLastGym: gs.lastGym != nil, myGymWeek: gs.myGymWeek))
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "globe.asia.australia.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(Theme.accent.opacity(0.12)))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+        }
+        .buttonStyle(PressScale())
+        .accessibilityLabel("Gym Globe")
+        .fullScreenCover(isPresented: $show) { GlobeScreen() }
+        .task { await gs.refresh() }
+    }
+}
+
+// MARK: - 首页「好友今天」独立卡片（身体数据下方；有打卡才显示，点某个人进对应健身房主页）
+struct FriendsTodayCard: View {
+    @ObservedObject private var gs = GymStore.shared
+    @State private var show = false
+    @State private var openGym: GymRef? = nil
 
     struct FriendFeedItem: Identifiable, Equatable {
         let id: String
@@ -940,39 +1000,14 @@ struct GlobeHomeCard: View {
 
     var body: some View {
         let rows = recentPeople
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderRow(
-                title: String(localized: "Friends Today"),
-                actionTitle: String(localized: "All"),
-                action: { Haptic.tap(); show = true }
-            )
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeaderRow(
+                    title: String(localized: "Friends Today"),
+                    actionTitle: String(localized: "All"),
+                    action: { Haptic.tap(); show = true }
+                )
 
-            if rows.isEmpty {
-                Button { Haptic.tap(); show = true } label: {
-                    GlassCard(cornerRadius: 28, padding: 16) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "globe.asia.australia")
-                                .font(.system(size: 20, weight: .medium))
-                                .foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Gym Globe")
-                                    .font(.system(size: 17, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                Text(Self.subtitle(world: gs.world, hasLastGym: gs.lastGym != nil, myGymWeek: gs.myGymWeek))
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-                .buttonStyle(PressScale())
-                .accessibilityLabel("Gym Globe")
-            } else {
                 GlassCard(cornerRadius: 28, padding: 16) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
@@ -1012,12 +1047,11 @@ struct GlobeHomeCard: View {
                     }
                 }
             }
+            .navigationDestination(item: $openGym) { g in
+                GymPage(gymID: g.id)
+            }
+            .fullScreenCover(isPresented: $show) { GlobeScreen() }
         }
-        .navigationDestination(item: $openGym) { g in
-            GymPage(gymID: g.id)
-        }
-        .fullScreenCover(isPresented: $show) { GlobeScreen() }
-        .task { await gs.refresh() }
     }
 }
 

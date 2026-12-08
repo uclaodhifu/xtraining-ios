@@ -315,7 +315,7 @@ enum DemoData {
         UserDefaults.standard.removeObject(forKey: WU.key)
         UserDefaults.standard.set(true, forKey: WU.storageV2Key)
         var workouts = buildWorkouts(today: today)
-        if DemoMode.screen == "home-untrained" {
+        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" {
             workouts.removeAll { $0.date == today }
         }
         store.workouts = workouts

@@ -93,6 +93,13 @@ struct RootView: View {
         case "log":
             RestTimer.shared.seedDemo(remaining: 84, preset: 120)
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
+        case "log-empty":
+            var w = Workout()
+            w.id = "demo-empty-log"
+            w.date = DemoMode.fixedToday
+            w.parts = ["胸"]
+            w.createdAt = Day.date(DemoMode.fixedToday).timeIntervalSince1970 * 1000
+            demoLog = w
         case "globe":
             demoGlobe = true
         case "resistance":

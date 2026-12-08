@@ -1,16 +1,16 @@
 import SwiftUI
 
-// 保留基础色调辅助与涨跌计算（已按 specs/ui-rules.md 去除彩色底块与 emoji，字号 ≥12）
+// 本子风格（供记录训练页 EntryView / HandPad / GymLocationCard 使用）+ 涨跌计算
 enum Paper {
     private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
-    static let bg = dyn(UIColor(red: 0.957, green: 0.953, blue: 0.969, alpha: 1), UIColor(white: 0.08, alpha: 1))
-    static let rule = dyn(UIColor(white: 0, alpha: 0.07), UIColor(white: 1, alpha: 0.09))
-    static let margin = dyn(UIColor(white: 0, alpha: 0.08), UIColor(white: 1, alpha: 0.10))
-    static let ink = dyn(.label, .label)
-    static let pencil = dyn(.secondaryLabel, .secondaryLabel)
-    static func hand(_ size: CGFloat) -> Font { .system(size: max(12, size), weight: .semibold) }
+    static let bg = dyn(UIColor(red: 0.984, green: 0.973, blue: 0.945, alpha: 1), UIColor(red: 0.15, green: 0.145, blue: 0.135, alpha: 1))
+    static let rule = dyn(UIColor(red: 0.85, green: 0.89, blue: 0.94, alpha: 1), UIColor(white: 1, alpha: 0.09))
+    static let margin = dyn(UIColor(red: 0.95, green: 0.65, blue: 0.65, alpha: 1), UIColor(red: 0.75, green: 0.35, blue: 0.35, alpha: 0.8))
+    static let ink = dyn(UIColor(red: 0.114, green: 0.227, blue: 0.431, alpha: 1), UIColor(red: 0.62, green: 0.75, blue: 1, alpha: 1))
+    static let pencil = dyn(UIColor(red: 0.62, green: 0.6, blue: 0.56, alpha: 1), UIColor(white: 0.58, alpha: 1))
+    static func hand(_ size: CGFloat) -> Font { .custom("Noteworthy-Bold", size: size) }
 }
 
 enum Tone {
@@ -111,11 +111,12 @@ struct Stripes: View {
 
 struct PaperCard: ViewModifier {
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         content
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassSurface(in: shape)
+            .background(Paper.bg, in: shape)
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.1)))
     }
 }
 

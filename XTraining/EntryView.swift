@@ -1,36 +1,36 @@
 import SwiftUI
 import PencilKit
 
-// 记录一次训练：液态玻璃风格（顶部玻璃「取消」「完成」胶囊、大标题「今天」、玻璃输入小方格、纯文字涨跌、底部玻璃休息条）
+// 记录一次训练：训练本样式。左边动作和组，中间是以前几次，最右一列今天填
 struct EntryView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State var workout: Workout
     @State private var newName = ""
     @State private var confirmDelete = false
-    @State private var original: Workout
-    @State private var closed = false
-    @State private var showMetaSheet = false
+    @State private var original: Workout          // 打开时的样子，用来判断改没改
+    @State private var closed = false            // 已经保存或删除了
+    @State private var showMore = false
     @State private var plateFor: String? = nil
     @State private var infoFor: LibEx? = nil
     @State private var dragging: UUID? = nil
-    @State private var writing: WriteCell? = nil
-    @State private var addingByHand = false
+    @State private var writing: WriteCell? = nil   // 正在手写的格子
+    @State private var addingByHand = false        // 全部手写模式：手写加动作
     @State private var nameInk: PKDrawing? = nil
     @State private var inkTick = 0
     @AppStorage(InputMode.key) private var inputMode = 0
     @State private var restored: Bool
     @Environment(\.scenePhase) private var phase
     @Environment(\.verticalSizeClass) private var vClass
-    @AppStorage("xt.entryLandscape") private var alwaysLand = false
-    @State private var land = false
+    @AppStorage("xt.entryLandscape") private var alwaysLand = false   // 我 → 记录时总是横屏
+    @State private var land = false            // 横屏记录
     @State private var prevLock: UIInterfaceOrientationMask = .portrait
-    @State private var askName = false
+    @State private var askName = false         // 横屏里加动作：弹个输入框
     @State private var editingSetupID: UUID? = nil
-    @FocusState private var setupFocus: UUID?
-    @AppStorage(PetBus.enabledKey) private var petOn = true
-    @State private var doneSets = 0
-    @State private var prNames: Set<String> = []
+    @FocusState private var setupFocus: UUID?  // 正在写哪个动作的器械设置
+    @AppStorage(PetBus.enabledKey) private var petOn = true   // 像素大队长陪练
+    @State private var doneSets = 0                // 写了次数的组数：变多了 = 刚做完一组
+    @State private var prNames: Set<String> = []   // 已经庆祝过新纪录的动作
 
     init(workout: Workout) {
         _workout = State(initialValue: workout)
@@ -42,118 +42,79 @@ struct EntryView: View {
     private var dateBinding: Binding<Date> {
         Binding(get: { Day.date(workout.date) }, set: { workout.date = Day.str($0) })
     }
+    // 以前两次练同样部位的训练（做表格的日期列）
+    private var history: [Workout] {
+        let ps = Set(workout.parts.filter { $0 != "有氧" })
+        guard !ps.isEmpty else { return [] }
+        return Array(store.sorted.filter { $0.id != workout.id && $0.date <= workout.date && !ps.isDisjoint(with: $0.parts) }.prefix(2).reversed())
+    }
+    private let labelW: CGFloat = 40
+    private let histW: CGFloat = 68
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                Group {
-                    if wide {
-                        landBody
-                    } else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 16) {
-                                portraitTopBar
-                                portraitHeader
-                                if restored && isNew {
-                                    draftBanner
-                                }
-                                exercisesList
-                                addCard
-                                GymLocationCard(gym: $workout.gym)
-                                noteCard
-                                if !isNew {
-                                    Button("Delete Workout", role: .destructive) { confirmDelete = true }
-                                        .font(.system(size: 15, weight: .medium))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.top, 4)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.top, 12)
-                            .padding(.bottom, 40)
-                            .frame(maxWidth: 720)
-                            .frame(maxWidth: .infinity)
-                        }
-                        .scrollDismissesKeyboard(.interactively)
-                        .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
+            Group {
+            if wide { landBody } else {
+            ScrollView {
+                VStack(spacing: 14) {
+                    if restored && isNew { draftBanner }
+                    topCard
+                    notebook
+                    addCard
+                    GymLocationCard(gym: $workout.gym)
+                    noteCard
+                    if !isNew {
+                        Button("Delete Workout", role: .destructive) { confirmDelete = true }
+                            .padding(.top, 4)
                     }
                 }
-                .overlay {
-                    if petOn && !wide && !DemoMode.active {
-                        FloatingPet(topInset: 64, bottomInset: 16)
-                    }
-                }
-                .safeAreaInset(edge: .bottom) {
-                    if wide {
-                        EmptyView()
-                    } else if addingByHand {
-                        HandPad(
-                            value: $newName,
-                            title: String(localized: "Handwrite Exercise"),
-                            textMode: true,
-                            nextLabel: String(localized: "Add Exercise"),
-                            onInk: { nameInk = $0 },
-                            onNext: { addByHand() },
-                            onClose: { withAnimation(.snappy) { addingByHand = false } }
-                        )
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    } else if let c = writing {
-                        HandPad(
-                            value: cellBinding(c),
-                            title: cellTitle(c),
-                            plus: !c.weight,
-                            onInk: { saveInk(c, $0) },
-                            onNext: { nextCell(c) },
-                            onClose: { withAnimation(.snappy) { writing = nil } }
-                        )
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    } else {
-                        RestBar(exercise: workout.exercises.last?.name ?? "")
-                    }
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                    if PadFix.editing { return }
-                    if writing != nil || addingByHand {
-                        BugLog.add("键盘弹出，收起手写板")
-                        withAnimation(.snappy) { writing = nil; addingByHand = false }
-                    }
-                }
-                .onChange(of: writing) { _, c in
-                    if let c { withAnimation(.snappy) { proxy.scrollTo(c.set, anchor: .center) } }
-                }
+                .padding(.horizontal, 14).padding(.bottom, 40)
+                .frame(maxWidth: 720).frame(maxWidth: .infinity)
             }
-            .background(PageBackground())
-            .toolbar(wide ? .visible : .hidden, for: .navigationBar)
-            .toolbar {
+            .scrollDismissesKeyboard(.interactively)
+            // 卡片拖到空白处松手，也要把“正在拖”的状态清掉，免得卡片一直是高亮的
+            .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
+            }
+            }
+            .overlay {
+                if petOn && !wide && !DemoMode.active { FloatingPet(topInset: 4, bottomInset: 8) }
+            }
+            .safeAreaInset(edge: .bottom) {
+                // 写重量/次数时，底下换成手写板；写完收起来又是休息计时
                 if wide {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(isNew ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() }
-                    }
-                    if UIDevice.current.userInterfaceIdiom == .phone {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button { setLand(false) } label: {
-                                Label("Portrait", systemImage: "rectangle.portrait.rotate")
-                                    .font(.system(size: 14))
-                            }
-                        }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { save() }
-                            .bold()
-                            .foregroundStyle(Theme.accent)
-                            .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
-                    }
-                }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { hideKeyboard() }
-                        .foregroundStyle(Theme.accent)
+                    EmptyView()   // 横屏：手写板在右边
+                } else if addingByHand {
+                    HandPad(value: $newName, title: String(localized: "Handwrite Exercise"), textMode: true, nextLabel: String(localized: "Add Exercise"),
+                            onInk: { nameInk = $0 }, onNext: { addByHand() },
+                            onClose: { withAnimation(.snappy) { addingByHand = false } })
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let c = writing {
+                    HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight,
+                            onInk: { saveInk(c, $0) },   // 只要是手写，就留原样笔迹
+                            onNext: { nextCell(c) },
+                            onClose: { withAnimation(.snappy) { writing = nil } })
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    RestBar(exercise: workout.exercises.last?.name ?? "")
                 }
             }
+            // 打字（动作名、备注）时用系统键盘，手写板先收起
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if PadFix.editing { return }   // 在手写板上改数字，手写板留着
+                if writing != nil || addingByHand { BugLog.add("键盘弹出，收起手写板"); withAnimation(.snappy) { writing = nil; addingByHand = false } }
+            }
+            .onChange(of: writing) { _, c in
+                if let c { withAnimation(.snappy) { proxy.scrollTo(c.set, anchor: .center) } }
+            }
+            }
+            .background(Color(.systemGroupedBackground))
+            // 新的训练边记边存草稿，退出再进来还在
             .onChange(of: workout) { _, w in
                 guard isNew else { return }
                 if w.exercises.isEmpty && w.note.isEmpty { EntryDraft.clear() } else { EntryDraft.save(w) }
             }
+            // 切到后台（来电话、锁屏、被系统关掉之前）再存一次草稿
             .onChange(of: workout) { _, w in petReact(w) }
             .onChange(of: phase) { _, p in
                 if p != .active, isNew, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
@@ -164,8 +125,9 @@ struct EntryView: View {
                 doneSets = Self.filledSets(workout)
                 prNames = currentPRs(workout)
                 HeartLive.shared.inEntry = true
-                HeartLive.shared.start()
+                HeartLive.shared.start()      // 连上打开了的心率来源（耳机/手表/手环）
                 if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
+                // 新训练：人在上次那家健身房附近就自动选上
                 if isNew && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
             }
             .onReceive(GymStore.shared.$location) { _ in
@@ -177,12 +139,28 @@ struct EntryView: View {
                 HeartLive.shared.stopLater()
                 if land { Orientation.set(prevLock) }
                 autoSave()
+                // 新训练没点保存就关掉了：再存一次草稿，首页显示「继续训练」
                 if isNew, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
             }
+            // 新训练记了东西就不能下滑关掉（手写往下划、滚到顶再往下拉，容易误关）
             .interactiveDismissDisabled(isNew && !workout.exercises.isEmpty)
-            .sheet(isPresented: $showMetaSheet) {
-                EntryMetaSheet(workout: $workout, dateBinding: dateBinding)
-                    .presentationDetents([.medium])
+            .navigationTitle(isNew ? String(localized: "Log Workout") : String(localized: "Edit Workout"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(isNew ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() } }
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { setLand(!land) } label: {
+                            Label(land ? String(localized: "Portrait") : String(localized: "Landscape"), systemImage: land ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
+                                .labelStyle(.titleAndIcon).font(.subheadline)
+                        }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }.bold()
+                        .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
+                }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } }
             }
             .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
             .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
@@ -199,128 +177,167 @@ struct EntryView: View {
         }
     }
 
-    // MARK: - 顶部玻璃「取消」「完成」胶囊
-    private var portraitTopBar: some View {
-        HStack(spacing: 10) {
-            GlassCapsuleButton(
-                isNew ? String(localized: "Cancel") : String(localized: "Close"),
-                tint: .primary,
-                weight: .medium,
-                height: 38,
-                horizontalPadding: 18
-            ) {
-                dismiss()
-            }
-
-            Spacer()
-
-            if UIDevice.current.userInterfaceIdiom == .phone && !DemoMode.active {
-                GlassCircleButton(systemName: "rectangle.landscape.rotate", size: 38, iconSize: 14, tint: .secondary) {
-                    setLand(true)
-                }
-                .accessibilityLabel("Landscape")
-            }
-
-            GlassCapsuleButton(
-                String(localized: "Done"),
-                tint: (workout.exercises.isEmpty && workout.parts.isEmpty) ? .secondary : Theme.accent,
-                weight: .semibold,
-                height: 38,
-                horizontalPadding: 18
-            ) {
-                guard !(workout.exercises.isEmpty && workout.parts.isEmpty) else { return }
-                save()
-            }
-        }
-    }
-
-    // MARK: - 顶部副标题 + 34 粗大标题「今天」
-    private var portraitHeader: some View {
-        Button {
-            Haptic.tap()
-            showMetaSheet = true
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
-                    Text(headerSubtitle)
-                        .font(.system(size: 14))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                Text(workout.date == Day.today ? String(localized: "Today") : Day.label(workout.date))
-                    .font(.system(size: 34, weight: .bold))
-                    .foregroundStyle(.primary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var headerSubtitle: String {
-        let partsStr: String = {
-            if !workout.title.trimmingCharacters(in: .whitespaces).isEmpty {
-                return workout.title
-            }
-            if !workout.parts.isEmpty {
-                return DataVocab.partsJoined(workout.parts, separator: " + ")
-            }
-            return String(localized: "Pick Muscles")
-        }()
-        let elapsedMin: Int = {
-            let nowSec = DemoMode.active ? (workout.createdAt / 1000 + 38 * 60) : Date().timeIntervalSince1970
-            if workout.createdAt > 0, workout.date == Day.today {
-                let m = Int(((nowSec - workout.createdAt / 1000) / 60).rounded())
-                if (1...300).contains(m) { return m }
-            }
-            return max(0, workout.setCount * 4)
-        }()
-        if elapsedMin > 0 {
-            return AppLang.isChinese ? "\(partsStr) · 已练 \(elapsedMin) 分钟" : "\(partsStr) · \(elapsedMin) min"
-        }
-        return partsStr
-    }
-
+    // 接着上次没保存的记录
     private var draftBanner: some View {
-        GlassCard(cornerRadius: 22, padding: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.clockwise")
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.clockwise.circle.fill").font(.title3).foregroundStyle(Color(hex: 0x0a84ff))
+            Text("Resumed unsaved draft").font(.subheadline.bold())
+            Spacer()
+            Button("Clear Draft") {
+                EntryDraft.clear()
+                var w = Workout(); w.parts = workout.parts
+                withAnimation(.snappy) { workout = w; restored = false }
+            }
+            .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .paperCard()
+    }
+
+    // 日期 + 部位 + 空状态下的醒目「照着上次练」
+    private var topCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                DatePicker("", selection: dateBinding, in: ...max(Date(), Day.nowDate), displayedComponents: .date).labelsHidden()
+                Spacer()
+                TextField("Split name (optional)", text: $workout.title).multilineTextAlignment(.trailing).font(.subheadline)
+            }
+            PartChips(parts: Parts.all, selected: $workout.parts)
+            if workout.exercises.isEmpty {
+                topCopyLastSection
+            }
+        }
+        .paperCard()
+    }
+
+    @ViewBuilder
+    private var topCopyLastSection: some View {
+        let strengthParts = workout.parts.filter { $0 != "有氧" }
+        if strengthParts.isEmpty {
+            HStack {
+                Text("Pick a muscle group above to copy last session")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Text("Resumed unsaved draft")
-                    .font(.system(size: 15, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer()
-                Button("Clear Draft") {
-                    EntryDraft.clear()
-                    var w = Workout(); w.parts = workout.parts
-                    withAnimation(.snappy) { workout = w; restored = false }
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+            )
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(strengthParts, id: \.self) { p in
+                    let sessions = store.sorted.filter {
+                        $0.id != workout.id && $0.date <= workout.date && $0.parts.contains(p) && !$0.exercises(of: p).isEmpty
+                    }
+                    if let last = sessions.first {
+                        let todo = last.exercises(of: p).filter { x in !workout.exercises.contains { $0.name == x.name } }
+                        if !todo.isEmpty {
+                            Button {
+                                Haptic.tap(.medium)
+                                for x in todo { add(x.name, sets: x.sets.count) }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text("Copy Last \(DataVocab.part(p))")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(Theme.accent)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                    Spacer(minLength: 6)
+                                    HStack(spacing: 3) {
+                                        Text("\(Day.shortDate(last.date)) · \(todo.count) exercises")
+                                            .font(.system(size: 13))
+                                            .monospacedDigit()
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 11, weight: .semibold))
+                                    }
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .fill(Theme.accent.opacity(0.08))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .strokeBorder(Theme.accent, lineWidth: 1.5)
+                                )
+                            }
+                            .buttonStyle(PressScale())
+
+                            if let earlier = sessions.dropFirst().first(where: { $0.date != last.date }) ?? (sessions.count > 1 ? sessions[1] : nil) {
+                                let earlierTodo = earlier.exercises(of: p).filter { x in !workout.exercises.contains { $0.name == x.name } }
+                                if !earlierTodo.isEmpty {
+                                    Button {
+                                        Haptic.tap()
+                                        for x in earlierTodo { add(x.name, sets: x.sets.count) }
+                                    } label: {
+                                        HStack(spacing: 3) {
+                                            Text(
+                                                AppLang.isChinese
+                                                    ? "或者 照着 \(Day.shortDate(earlier.date)) 练\(DataVocab.part(p))"
+                                                    : "Or copy \(Day.shortDate(earlier.date)) \(DataVocab.part(p))"
+                                            )
+                                            .font(.system(size: 13))
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 11, weight: .semibold))
+                                        }
+                                        .foregroundStyle(.secondary)
+                                        .padding(.leading, 4)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
                 }
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Theme.accent)
             }
         }
     }
 
-    // MARK: - 动作液态玻璃卡片列表（支持长按拖动排序）
-    private var exercisesList: some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        return VStack(spacing: 16) {
-            if workout.exercises.isEmpty {
-                GlassCard(cornerRadius: 28, padding: 24, alignment: .center) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "dumbbell")
-                            .font(.system(size: 26, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Text("Add exercises below or tap \"Copy Last Session\"")
-                            .font(.system(size: 15))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+    // 训练本抬头（旧版） + 动作玻璃卡片（TF 86 卡片外观 + 每组涨跌渐变底色）
+    private var notebook: some View {
+        let paper = Paper.bg
+        let headerShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let cardShape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return VStack(spacing: 12) {
+            VStack(spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(Day.shortDate(workout.date)).font(Paper.hand(26))
+                    Text(workout.title.isEmpty ? (workout.parts.isEmpty ? String(localized: "What's Today's Plan?") : DataVocab.partsJoined(workout.parts)) : workout.title)
+                        .font(.system(size: 20, weight: .heavy))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer()
+                    Text("Workout Log").font(.caption.bold()).foregroundStyle(Paper.pencil)
+                }
+                .foregroundStyle(Paper.ink)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                if workout.exercises.isEmpty {
+                    Rectangle().fill(Paper.rule).frame(height: 1)
+                    VStack(spacing: 6) {
+                        Image(systemName: "square.and.pencil").font(.title).foregroundStyle(Brand.gradient)
+                        Text("Add exercises below or tap \"Copy Last Session\"").font(.subheadline).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center).padding(.horizontal, 12)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity).padding(.vertical, 28)
+                } else if workout.exercises.count > 1 {
+                    Rectangle().fill(Paper.rule).frame(height: 1)
+                    Label("Press and hold an exercise card to reorder", systemImage: "hand.draw")
+                        .font(.caption2).foregroundStyle(.secondary).padding(.vertical, 6)
                 }
             }
+            .background(paper)
+            .clipShape(headerShape)
+            .overlay(headerShape.strokeBorder(Color.primary.opacity(0.12)))
 
             ForEach(Array(workout.exercises.enumerated()), id: \.element.id) { i, ex in
                 let lifting = dragging == ex.id
@@ -328,9 +345,9 @@ struct EntryView: View {
                     exerciseBlock(i, exBinding(ex.id))
                 }
                 .overlay(
-                    shape.strokeBorder(lifting ? Theme.accent : .clear, lineWidth: 1.5)
+                    cardShape.strokeBorder(lifting ? Theme.accent : .clear, lineWidth: 1.5)
                 )
-                .contentShape(.dragPreview, shape)
+                .contentShape(.dragPreview, cardShape)
                 .draggable(beginDrag(ex.id)) {
                     HStack(spacing: 8) {
                         Text(ex.displayName).font(.system(size: 17, weight: .semibold))
@@ -353,10 +370,12 @@ struct EntryView: View {
                     }
                     Haptic.tap()
                 }
+                .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
             }
         }
     }
 
+    // 开始拖的时候记下是哪张卡（draggable 的内容在按住拖起时才取值）
     private func beginDrag(_ id: UUID) -> CardDrag {
         DispatchQueue.main.async {
             dragging = id; Haptic.tap(.medium)
@@ -374,7 +393,6 @@ struct EntryView: View {
         let prev = prevWorkout?.exercises.first { $0.name == name }
 
         VStack(alignment: .leading, spacing: 12) {
-            // 卡片顶部：左 动作名 20 粗，右 上次日期 13 灰 + 更多操作菜单
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let ink = InkStore.has(exVal.inkName) {
                     InkView(id: ink, height: 26).frame(maxWidth: .infinity, alignment: .leading)
@@ -483,7 +501,7 @@ struct EntryView: View {
                 }
             } else {
                 let lastSets = prev?.sets
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     ForEach(Array(exVal.sets.enumerated()), id: \.element.id) { si, s in
                         let ps: SetRow? = lastSets.flatMap { si < $0.count ? $0[si] : nil }
                         setLine(x, si, s, ps, prev, name)
@@ -509,72 +527,82 @@ struct EntryView: View {
         }
     }
 
-    private func setLine(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ ps: SetRow?, _ prev: Exercise?, _ name: String) -> some View {
-        let d = setDelta(s, ps)
-        let isPR = (Double(s.w) ?? 0) > 0 && !(s.r.trimmingCharacters(in: .whitespaces).isEmpty) && allBest(name).map { (Double(s.w) ?? 0) > $0 + 0.001 } == true
-
-        let prevText: String = {
-            guard let ps else { return "—" }
-            let pw = WU.displayString(fromStoredKg: ps.w)
-            if pw.isEmpty && ps.r.isEmpty { return "—" }
-            return "\(pw.isEmpty ? "0" : pw) × \(ps.r.isEmpty ? "0" : ps.r)"
-        }()
-
-        return HStack(spacing: 8) {
-            Text("\(si + 1)")
-                .font(.system(size: 13, weight: .regular))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 16, alignment: .leading)
-
-            Text(prevText)
-                .font(.system(size: 14, weight: .regular))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(width: 68, alignment: .leading)
-
-            HStack(spacing: 6) {
-                if let cfg = store.plateCfg[name] {
-                    plateSteppers(x, s, cfg)
-                } else {
-                    cellField(
-                        prevHint(prev, si, \.w, "0"),
-                        setBinding(x, s.id, \.w),
-                        WriteCell(ex: x.wrappedValue.id, set: s.id, weight: true),
-                        ink: InkStore.has(s.inkW)
-                    )
-                }
-                Text("×")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(.secondary)
-                cellField(
-                    prevHint(prev, si, \.r, "0"),
-                    setBinding(x, s.id, \.r),
-                    WriteCell(ex: x.wrappedValue.id, set: s.id, weight: false),
-                    ink: InkStore.has(s.inkR)
-                )
-                .frame(maxWidth: store.plateCfg[name] != nil ? 64 : .infinity)
+    // 按 id 找，删掉某一行时不会越界
+    private func exBinding(_ id: UUID) -> Binding<Exercise> {
+        Binding(get: { workout.exercises.first { $0.id == id } ?? Exercise(name: "") },
+                set: { v in if let k = workout.exercises.firstIndex(where: { $0.id == id }) { workout.exercises[k] = v } })
+    }
+    private func setBinding(_ x: Binding<Exercise>, _ id: UUID, _ k: WritableKeyPath<SetRow, String>) -> Binding<String> {
+        Binding(get: {
+            let raw = x.wrappedValue.sets.first { $0.id == id }?[keyPath: k] ?? ""
+            return k == \.w ? WU.displayString(fromStoredKg: raw) : raw
+        }, set: { v in
+            // 只收数字和小数点，别的东西（比如拖进来的文字）一律不要
+            let n = v.filter { (k == \.w ? "0123456789." : "0123456789.+").contains($0) }   // + 是组内暂停（10+5）
+            if let i = x.wrappedValue.sets.firstIndex(where: { $0.id == id }) {
+                x.wrappedValue.sets[i][keyPath: k] = k == \.w ? WU.storedKgString(fromInput: n) : n
             }
-            .frame(maxWidth: .infinity)
-
-            Group {
-                if isPR && ps != nil {
-                    Text("PR")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(TrendColor.up)
-                } else if let d {
-                    DeltaTag(text: d.0, t: d.1, pr: false)
-                } else {
-                    Text("")
-                }
-            }
-            .frame(width: 56, alignment: .trailing)
-        }
+        })
     }
 
-    private func cellField(_ hint: String, _ text: Binding<String>, _ cell: WriteCell, ink: String?) -> some View {
+    private func plateSteppers(_ x: Binding<Exercise>, _ s: SetRow, _ cfg: PlateCfg) -> some View {
+        let p = s.p ?? Array(repeating: 0, count: cfg.pegs)
+        return VStack(spacing: 3) {
+            ForEach(0..<cfg.pegs, id: \.self) { k in
+                HStack(spacing: 4) {
+                    Text(cfg.labels[k]).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: 34)
+                    Button { bump(x, s.id, k, -1, cfg) } label: { Image(systemName: "minus.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(Color(.systemGray3))
+                    Text("\(k < p.count ? p[k] : 0)").font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(.primary).frame(minWidth: 18)
+                    Button { bump(x, s.id, k, 1, cfg) } label: { Image(systemName: "plus.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.primary)
+                }
+                .font(.system(size: 17))
+            }
+            if s.p != nil {
+                Text("\(WU.displayText(cfg.total(p))) \(WU.s)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func bump(_ x: Binding<Exercise>, _ id: UUID, _ k: Int, _ d: Int, _ cfg: PlateCfg) {
+        guard let i = x.wrappedValue.sets.firstIndex(where: { $0.id == id }) else { return }
+        var p = x.wrappedValue.sets[i].p ?? []
+        if p.count < cfg.pegs { p += Array(repeating: 0, count: cfg.pegs - p.count) }
+        p[k] = max(0, p[k] + d)
+        x.wrappedValue.sets[i].p = p
+        x.wrappedValue.sets[i].w = WU.storeKgString(cfg.total(p))
+        Haptic.tap()
+    }
+
+    private func prevHint(_ prev: Exercise?, _ i: Int, _ k: KeyPath<SetRow, String>, _ fallback: String) -> String {
+        guard let p = prev, !p.sets.isEmpty else { return fallback }
+        let v = p.sets[min(i, p.sets.count - 1)][keyPath: k]
+        if v.isEmpty { return fallback }
+        return k == \.w ? WU.displayString(fromStoredKg: v) : v
+    }
+
+    // 这个动作最近练过的两个不同日期（同一天重复的记录只算一次），旧的在左
+    private func recent(_ name: String) -> [Workout] {
+        var seen = Set<String>(), out: [Workout] = []
+        for w in store.sorted where w.id != workout.id && w.date <= workout.date && w.exercises.contains(where: { $0.name == name }) {
+            if seen.insert(w.date).inserted { out.append(w) }
+            if out.count == 2 { break }
+        }
+        return out.reversed()
+    }
+
+    // 重量和次数分别跟上次同一组比：多了绿，少了红，一样黑
+    private func cmp(_ cur: String, _ prev: Exercise?, _ i: Int, _ k: KeyPath<SetRow, String>) -> Trend {
+        guard let a = SetRow.total(cur), let p = prev, !p.sets.isEmpty, let b = SetRow.total(p.sets[min(i, p.sets.count - 1)][keyPath: k]) else { return .none }
+        return a > b ? .up : a < b ? .down : .same
+    }
+
+    private func cellField(_ hint: String, _ text: Binding<String>, _ cell: WriteCell, ink: String?, tint: Color? = nil) -> some View {
+        let _ = tint
         let on = writing == cell
         return GlassInputBox(active: on, height: 44) {
             if inputMode == 2 {
@@ -632,73 +660,7 @@ struct EntryView: View {
         }
     }
 
-    // 挂片步进器（字号 ≥12）
-    private func plateSteppers(_ x: Binding<Exercise>, _ s: SetRow, _ cfg: PlateCfg) -> some View {
-        let p = s.p ?? Array(repeating: 0, count: cfg.pegs)
-        return VStack(spacing: 3) {
-            ForEach(0..<cfg.pegs, id: \.self) { k in
-                HStack(spacing: 4) {
-                    Text(cfg.labels[k]).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: 34)
-                    Button { bump(x, s.id, k, -1, cfg) } label: { Image(systemName: "minus.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(Color(.systemGray3))
-                    Text("\(k < p.count ? p[k] : 0)").font(.system(size: 16, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(.primary).frame(minWidth: 18)
-                    Button { bump(x, s.id, k, 1, cfg) } label: { Image(systemName: "plus.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.primary)
-                }
-                .font(.system(size: 17))
-            }
-            if s.p != nil {
-                Text("\(WU.displayText(cfg.total(p))) \(WU.s)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func bump(_ x: Binding<Exercise>, _ id: UUID, _ k: Int, _ d: Int, _ cfg: PlateCfg) {
-        guard let i = x.wrappedValue.sets.firstIndex(where: { $0.id == id }) else { return }
-        var p = x.wrappedValue.sets[i].p ?? []
-        if p.count < cfg.pegs { p += Array(repeating: 0, count: cfg.pegs - p.count) }
-        p[k] = max(0, p[k] + d)
-        x.wrappedValue.sets[i].p = p
-        x.wrappedValue.sets[i].w = WU.storeKgString(cfg.total(p))
-        Haptic.tap()
-    }
-
-    private func exBinding(_ id: UUID) -> Binding<Exercise> {
-        Binding(get: { workout.exercises.first { $0.id == id } ?? Exercise(name: "") },
-                set: { v in if let k = workout.exercises.firstIndex(where: { $0.id == id }) { workout.exercises[k] = v } })
-    }
-
-    private func setBinding(_ x: Binding<Exercise>, _ id: UUID, _ k: WritableKeyPath<SetRow, String>) -> Binding<String> {
-        Binding(get: {
-            let raw = x.wrappedValue.sets.first { $0.id == id }?[keyPath: k] ?? ""
-            return k == \.w ? WU.displayString(fromStoredKg: raw) : raw
-        }, set: { v in
-            let n = v.filter { (k == \.w ? "0123456789." : "0123456789.+").contains($0) }
-            if let i = x.wrappedValue.sets.firstIndex(where: { $0.id == id }) {
-                x.wrappedValue.sets[i][keyPath: k] = k == \.w ? WU.storedKgString(fromInput: n) : n
-            }
-        })
-    }
-
-    private func prevHint(_ prev: Exercise?, _ i: Int, _ k: KeyPath<SetRow, String>, _ fallback: String) -> String {
-        guard let p = prev, !p.sets.isEmpty else { return fallback }
-        let v = p.sets[min(i, p.sets.count - 1)][keyPath: k]
-        if v.isEmpty { return fallback }
-        return k == \.w ? WU.displayString(fromStoredKg: v) : v
-    }
-
-    private func recent(_ name: String) -> [Workout] {
-        var seen = Set<String>(), out: [Workout] = []
-        for w in store.sorted where w.id != workout.id && w.date <= workout.date && w.exercises.contains(where: { $0.name == name }) {
-            if seen.insert(w.date).inserted { out.append(w) }
-            if out.count == 2 { break }
-        }
-        return out.reversed()
-    }
-
+    // 全部手写：把这一格的笔迹存起来（数字照样存着，统计照常算）
     private func saveInk(_ c: WriteCell, _ d: PKDrawing) {
         guard let i = workout.exercises.firstIndex(where: { $0.id == c.ex }),
               let k = workout.exercises[i].sets.firstIndex(where: { $0.id == c.set }) else { return }
@@ -706,12 +668,11 @@ struct EntryView: View {
         let id = old ?? UUID().uuidString
         InkStore.save(d, id: id)
         if c.weight { workout.exercises[i].sets[k].inkW = id } else { workout.exercises[i].sets[k].inkR = id }
-        inkTick += 1
+        inkTick += 1   // 同一格重写时让笔迹图刷新
     }
-
     private func addByHand() {
         var n = newName.trimmingCharacters(in: .whitespaces)
-        if n.isEmpty && nameInk != nil { n = String(localized: "Handwritten") }
+        if n.isEmpty && nameInk != nil { n = String(localized: "Handwritten") }   // 没认出来也照样加，显示的是笔迹
         guard !n.isEmpty else { return }
         add(n)
         if let d = nameInk, let i = workout.exercises.lastIndex(where: { $0.name == n }) {
@@ -736,7 +697,7 @@ struct EntryView: View {
             if cleaned.isEmpty && !PadFix.editing { if c.weight { workout.exercises[i].sets[k].inkW = nil } else { workout.exercises[i].sets[k].inkR = nil } }
         })
     }
-
+    // 这个动作上次写的器械设置
     private func lastSetup(_ name: String) -> String? {
         for w in store.sorted where w.id != workout.id {
             if let su = w.exercises.first(where: { $0.name == name })?.setup, !su.isEmpty { return su }
@@ -789,6 +750,7 @@ struct EntryView: View {
         }
     }
 
+    // 加一组：照着上一组抄一行，输入直接跳到新这组的重量（挂片的动作跳到次数）
     private func addSet(_ x: Binding<Exercise>) {
         let new = x.wrappedValue.sets.last.map { SetRow(w: $0.w, r: $0.r, p: $0.p) } ?? SetRow()
         withAnimation(.snappy) { x.wrappedValue.sets.append(new) }
@@ -798,14 +760,13 @@ struct EntryView: View {
         if inputMode == 2 { NumField.focus(cellTitle(c)) }
         else { hideKeyboard(); withAnimation(.snappy) { addingByHand = false; writing = c } }
     }
-
     private func cellTitle(_ c: WriteCell) -> String {
         guard let x = workout.exercises.first(where: { $0.id == c.ex }) else { return "" }
         let n = (x.sets.firstIndex { $0.id == c.set } ?? 0) + 1
         let field = c.weight ? String(localized: "Weight (\(WU.s))") : String(localized: "Reps")
         return String(localized: "\(x.displayName) · Set \(n) · \(field)")
     }
-
+    // 重量写完跳到次数；次数写完跳到下一组的重量（挂片的动作跳过重量）；最后一格写完收起
     private func nextCell(_ c: WriteCell) {
         guard let xi = workout.exercises.firstIndex(where: { $0.id == c.ex }),
               let si = workout.exercises[xi].sets.firstIndex(where: { $0.id == c.set }) else { writing = nil; return }
@@ -822,10 +783,107 @@ struct EntryView: View {
         withAnimation(.snappy) { writing = next }
     }
 
+    // TF 86 动作卡组行 + 每组涨跌渐变底色（涨/PR：左 4pt 绿条 + 28% systemGreen 渐隐；跌：左 4pt 红条 + 24% systemRed 渐隐；持平/无上次：无底色）
+    private func setLine(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ ps: SetRow?, _ prev: Exercise?, _ name: String) -> some View {
+        let d = setDelta(s, ps)
+        let isPR = (Double(s.w) ?? 0) > 0 && !(s.r.trimmingCharacters(in: .whitespaces).isEmpty) && allBest(name).map { (Double(s.w) ?? 0) > $0 + 0.001 } == true
+        let isUpRow = (isPR && ps != nil) || d?.1 == .up
+        let isDownRow = !isUpRow && d?.1 == .down
+        let rowShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
+        let prevText: String = {
+            guard let ps else { return "—" }
+            let pw = WU.displayString(fromStoredKg: ps.w)
+            if pw.isEmpty && ps.r.isEmpty { return "—" }
+            return "\(pw.isEmpty ? "0" : pw) × \(ps.r.isEmpty ? "0" : ps.r)"
+        }()
+
+        return HStack(spacing: 8) {
+            Text("\(si + 1)")
+                .font(.system(size: 13, weight: .regular))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 16, alignment: .leading)
+
+            Text(prevText)
+                .font(.system(size: 14, weight: .regular))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 64, alignment: .leading)
+
+            HStack(spacing: 6) {
+                if let cfg = store.plateCfg[name] {
+                    plateSteppers(x, s, cfg)
+                } else {
+                    cellField(
+                        prevHint(prev, si, \.w, "0"),
+                        setBinding(x, s.id, \.w),
+                        WriteCell(ex: x.wrappedValue.id, set: s.id, weight: true),
+                        ink: InkStore.has(s.inkW)
+                    )
+                }
+                Text("×")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(.secondary)
+                cellField(
+                    prevHint(prev, si, \.r, "0"),
+                    setBinding(x, s.id, \.r),
+                    WriteCell(ex: x.wrappedValue.id, set: s.id, weight: false),
+                    ink: InkStore.has(s.inkR)
+                )
+                .frame(maxWidth: store.plateCfg[name] != nil ? 64 : .infinity)
+            }
+            .frame(maxWidth: .infinity)
+
+            Group {
+                if isPR && ps != nil {
+                    Text("PR")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(TrendColor.up)
+                } else if let d {
+                    DeltaTag(text: d.0, t: d.1, pr: false)
+                } else {
+                    Text("")
+                }
+            }
+            .frame(width: 54, alignment: .trailing)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .background {
+            if isUpRow {
+                LinearGradient(
+                    colors: [Color(.systemGreen).opacity(0.28), Color(.systemGreen).opacity(0.0)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            } else if isDownRow {
+                LinearGradient(
+                    colors: [Color(.systemRed).opacity(0.24), Color(.systemRed).opacity(0.0)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            }
+        }
+        .overlay(alignment: .leading) {
+            if isUpRow {
+                Rectangle().fill(Color(.systemGreen)).frame(width: 4)
+            } else if isDownRow {
+                Rectangle().fill(Color(.systemRed)).frame(width: 4)
+            }
+        }
+        .clipShape(rowShape)
+        .animation(.snappy, value: d?.0)
+    }
+
+    // MARK: 像素大队长：做完一组 / 破纪录时举铁加油
     private static func filledSets(_ w: Workout) -> Int {
         w.exercises.filter { !$0.isCardio }.reduce(0) { $0 + $1.sets.filter { !$0.r.isEmpty }.count }
     }
-
+    // 这次里已经超过以前最重的动作（重量和次数都写了才算）
     private func currentPRs(_ w: Workout) -> Set<String> {
         var out = Set<String>()
         for x in w.exercises where !x.isCardio {
@@ -834,7 +892,6 @@ struct EntryView: View {
         }
         return out
     }
-
     private func petReact(_ w: Workout) {
         let n = Self.filledSets(w)
         let prs = currentPRs(w)
@@ -844,121 +901,112 @@ struct EntryView: View {
             let top = w.exercises.first { $0.name == name }?.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
             Haptic.success()
             PetBus.shared.touch()
-            PetBus.shared.cheer(String(localized: "New PR: \(DataVocab.exercise(name)) \(WU.displayText(top))\(WU.s)"), seconds: 4)
+            PetBus.shared.cheer(String(localized: "New PR! \(DataVocab.exercise(name)) \(WU.displayText(top))\(WU.s) 🏆"), seconds: 4)
         } else if n > doneSets {
             PetBus.shared.touch()
             PetBus.shared.cheer(n % 5 == 0 ? String(localized: "\(n) sets done — quality over quantity") : PetBus.setLines[n % PetBus.setLines.count])
         }
     }
 
+    // 这个动作以前（今天以前）最重的一次，用来判断新纪录
     private func allBest(_ name: String) -> Double? {
         store.workouts.filter { $0.id != workout.id && $0.date <= workout.date }
             .compactMap { $0.exercises.first { $0.name == name } }.map(\.best).filter { $0 > 0 }.max()
     }
 
-    // MARK: - 加动作 + 「照着上次练…」（玻璃按钮 + 强调色文字，无紫蓝背景）
+    // 加动作 + 照着上次练
     private var addCard: some View {
-        GlassCard(cornerRadius: 28, padding: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                if inputMode == 1 {
-                    GlassCapsuleButton(height: 42) {
-                        hideKeyboard(); writing = nil
-                        withAnimation(.snappy) { addingByHand = true }
-                    } label: {
-                        Label("Handwrite Exercise", systemImage: "pencil.and.scribble")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Theme.accent)
-                            .frame(maxWidth: .infinity)
-                    }
+        VStack(alignment: .leading, spacing: 10) {
+            if inputMode == 1 {
+                Button {
+                    hideKeyboard(); writing = nil
+                    withAnimation(.snappy) { addingByHand = true }
+                } label: {
+                    Label("Handwrite Exercise", systemImage: "pencil.and.scribble").font(.subheadline.bold())
+                        .foregroundStyle(Paper.ink).frame(maxWidth: .infinity, minHeight: 40)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Paper.ink.opacity(0.06)))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Paper.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 }
-
-                HStack(spacing: 10) {
-                    TextField("Add exercise, e.g. Bench Press", text: $newName)
-                        .font(.system(size: 16))
-                        .onSubmit { add(newName); newName = "" }
-                    Button {
-                        add(newName); newName = ""
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 24))
-                            .foregroundStyle(newName.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary.opacity(0.4) : Theme.accent)
-                    }
+                .buttonStyle(.plain)
+            }
+            HStack {
+                TextField("Add exercise, e.g. Bench Press", text: $newName).onSubmit { add(newName); newName = "" }
+                Button { add(newName); newName = "" } label: { Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Paper.ink) }
                     .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-
-                let suggest = suggestions
-                if !suggest.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(suggest, id: \.self) { n in
-                                Button {
-                                    add(n); newName = ""
-                                } label: {
-                                    Text(DataVocab.exercise(n))
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 7)
-                                        .background(Capsule().fill(Color.primary.opacity(0.06)))
+            }
+            let suggest = suggestions
+            if !suggest.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(suggest, id: \.self) { n in
+                            Button { add(n); newName = "" } label: {
+                                HStack(spacing: 6) {
+                                    Circle().fill(Parts.of(n).map(Parts.color) ?? .gray).frame(width: 7, height: 7)
+                                    Text(DataVocab.exercise(n)).font(.footnote.weight(.medium)).foregroundStyle(Color.primary)
                                 }
-                                .buttonStyle(PressScale())
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(Capsule().fill(Paper.ink.opacity(0.06)))
                             }
-                        }
-                    }
-                }
-
-                ForEach(workout.parts.filter { $0 != "有氧" }, id: \.self) { p in
-                    if let last = store.lastSession(p, before: workout.date, skip: workout.id) {
-                        let todo = last.exercises(of: p).filter { x in !workout.exercises.contains { $0.name == x.name } }
-                        if !todo.isEmpty {
-                            GlassDivider()
-                            GlassCapsuleButton(height: 44, horizontalPadding: 14) {
-                                for x in todo { add(x.name, sets: x.sets.count) }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Text("Copy Last \(DataVocab.part(p))")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Theme.accent)
-                                        .lineLimit(1)
-                                    Text("\(Day.shortDate(last.date)) · \(todo.count)")
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: "arrow.uturn.backward")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Theme.accent)
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
+                            .buttonStyle(PressScale())
                         }
                     }
                 }
             }
+            ForEach(workout.parts.filter { $0 != "有氧" }, id: \.self) { p in
+                if let last = store.lastSession(p, before: workout.date, skip: workout.id) {
+                    let todo = last.exercises(of: p).filter { x in !workout.exercises.contains { $0.name == x.name } }
+                    if !todo.isEmpty {
+                        Button {
+                            for x in todo { add(x.name, sets: x.sets.count) }
+                        } label: {
+                            // 不再用整块部位色，统一成本子里的墨蓝描边，部位色只留一个小圆点
+                            HStack(spacing: 8) {
+                                Circle().fill(Parts.color(p)).frame(width: 8, height: 8)
+                                Text("Copy Last \(DataVocab.part(p))").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                                Text("\(Day.shortDate(last.date)) · \(todo.count) exercises").font(.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Paper.pencil)
+                                Spacer()
+                                Image(systemName: "arrow.uturn.backward").font(.footnote.bold())
+                            }
+                            .foregroundStyle(Paper.ink)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Paper.ink.opacity(0.06)))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Paper.ink.opacity(0.18)))
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+            }
         }
+        .paperCard()
     }
 
+    // 备注
     private var noteCard: some View {
-        GlassCard(cornerRadius: 28, padding: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Notes")
-                        .font(.system(size: 17, weight: .semibold))
-                    Spacer()
-                    Text("How did it feel?")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
+        VStack(spacing: 0) {
+            HStack {
+                Text("Notes").font(.system(size: 17, weight: .heavy))
+                Spacer()
+                Text("How did it feel?").font(.caption.bold()).foregroundStyle(Paper.pencil)
+            }
+            .foregroundStyle(Paper.ink)
+            .padding(.horizontal, 14).padding(.top, 12)
+            VStack(alignment: .leading, spacing: 10) {
                 Picker("Mood", selection: Binding(get: { workout.mood ?? -1 }, set: { workout.mood = $0 < 0 ? nil : $0 })) {
                     Text("None").tag(-1)
                     ForEach(Parts.moods.indices, id: \.self) { i in Text(Parts.moods[i]).tag(i) }
                 }
                 .pickerStyle(.segmented)
-                TextField("Energy, form, any discomfort…", text: $workout.note, axis: .vertical)
-                    .font(.system(size: 15))
-                    .lineLimit(2...6)
+                TextField("Energy, form, any discomfort…", text: $workout.note, axis: .vertical).lineLimit(3...6)
+                    .background(alignment: .top) {
+                        VStack(spacing: 22) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Paper.rule).frame(height: 1) } }
+                            .padding(.top, 21)
+                    }
             }
+            .padding(12)
         }
+        .background(Paper.bg)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
     }
 
     private func save() {
@@ -966,20 +1014,21 @@ struct EntryView: View {
         Haptic.success()
         dismiss()
     }
-
+    // 修改以前的训练：关掉（下滑、点关闭）也自动保存，手写改的数字和笔迹不会丢
     private func autoSave() {
         guard !closed, !isNew, workout != original else { return }
         commit()
     }
-
     private func commit() {
         closed = true
         for i in workout.exercises.indices {
             workout.exercises[i].name = workout.exercises[i].name.trimmingCharacters(in: .whitespaces)
         }
         workout.exercises.removeAll { $0.name.isEmpty }
+        // 动作里认出来的部位也补进去
         for x in workout.exercises { if let p = Parts.of(x.name), !workout.parts.contains(p) { workout.parts.append(p) } }
         workout.parts = Parts.all.filter { workout.parts.contains($0) }
+        // 动作全删光了、也没写备注：这次训练就删掉，首页不再显示「完成今天训练 · 0 组」
         if workout.exercises.isEmpty && workout.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             if store.workouts.contains(where: { $0.id == workout.id }) { store.delete(workout) }
             EntryDraft.clear()
@@ -990,10 +1039,10 @@ struct EntryView: View {
         if workout.date == Day.today && !DemoMode.active {
             SupplementNotifier.notifyPostWorkoutIfNeeded(store: store)
         }
+        // 回到首页：首页卡片上的大队长举铁庆祝打卡
         let n = workout.setCount
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-            PetBus.shared.cheer(n > 0 ? String(localized: "Workout logged · \(n) sets today") : String(localized: "Workout logged"), seconds: 4)
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { PetBus.shared.cheer(n > 0 ? String(localized: "Workout logged! \(n) sets today 💪") : String(localized: "Workout logged!"), seconds: 4) }
+        // 选了健身房：打卡到地球（公开才传，只传当天的）
         if let g = workout.gym {
             GymStore.shared.checkin(workoutID: workout.id, gym: g, parts: workout.parts, date: workout.date)
             GymStore.shared.shareToday(workout)
@@ -1005,8 +1054,8 @@ struct EntryView: View {
         guard !n.isEmpty else { return }
         let cardio = Parts.of(n) == "有氧"
         var x = Exercise(name: n, sets: (0..<(cardio ? 1 : max(1, sets))).map { _ in SetRow() })
-        x.setup = lastSetup(n)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        x.setup = lastSetup(n)   // 器械设置照上次的带过来
+        withAnimation {
             workout.exercises.append(x)
         }
         Haptic.tap()
@@ -1030,46 +1079,11 @@ struct EntryView: View {
     }
 }
 
-// 点击记录页顶部副标题弹出的日期/部位面板
-struct EntryMetaSheet: View {
-    @Binding var workout: Workout
-    var dateBinding: Binding<Date>
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    GlassCard(cornerRadius: 28, padding: 16) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            DatePicker("Date", selection: dateBinding, in: ...max(Date(), Day.nowDate), displayedComponents: .date)
-                                .font(.system(size: 16))
-                            GlassDivider()
-                            TextField("Split name (optional)", text: $workout.title)
-                                .font(.system(size: 16))
-                            GlassDivider()
-                            PartChips(parts: Parts.all, selected: $workout.parts)
-                        }
-                    }
-                }
-                .padding(16)
-            }
-            .background(PageBackground(showGlow: false))
-            .navigationTitle("Workout Details")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.foregroundStyle(Theme.accent)
-                }
-            }
-        }
-    }
-}
-
 func hideKeyboard() {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
 
+// 挂片设置：几根挂杆、每片多重、器械本身多重（内部一律存 kg，显示和输入按 WU 换算）
 struct PlateSettings: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
@@ -1125,7 +1139,10 @@ struct PlateSettings: View {
 
 struct StrID: Identifiable { let id: String }
 
-// UIKit 数字输入格（兼容 iOS 27 中文键盘防吞字）
+
+// 键盘输入格：自己存一份文字，打字时不被外面的数据刷新打断（iOS 27.3 打 120 会吞 0）
+// 用 UIKit 的输入框：iOS 27.3 上 SwiftUI 的 TextField 打字会丢字（打不出 12、120），所以所有数字格都用这个
+// 每一下按键、格子变化、弹出收起都记进问题日志
 struct NumField: UIViewRepresentable {
     @Binding var value: String
     var decimal: Bool
@@ -1134,26 +1151,30 @@ struct NumField: UIViewRepresentable {
     var font: UIFont? = nil
     var color: UIColor? = nil
     var align: NSTextAlignment = .center
-    var allowPlus = false
+    var allowPlus = false      // 次数格：可以写 10+5（组内暂停），键盘上面多一个「＋ 再做几次」
     var onFocus: ((Bool) -> Void)? = nil
 
     @MainActor static var editingLabel: String? = nil
+    // 按格子名找输入框（加一组后跳到新的重量格用）
     @MainActor static var all: [String: WeakField] = [:]
     final class WeakField { weak var f: UITextField?; init(_ f: UITextField) { self.f = f } }
     @MainActor static func focus(_ label: String, tries: Int = 6) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             if let f = all[label]?.f, f.window != nil {
                 f.becomeFirstResponder()
-                f.selectAll(nil)
+                f.selectAll(nil)      // 抄来的数字整个选中，直接打就替换掉
             } else if tries > 0 { focus(label, tries: tries - 1) }
         }
     }
+    // 打字中输入框被换掉（页面刷新把它重建了）：记下刚才打到哪，新的输入框接着打，键盘不收
     @MainActor static var lost: (label: String, text: String, at: Date)? = nil
 
     func makeUIView(context: Context) -> UITextField {
+        if let e = NumField.editingLabel { BugLog.add("⚠ 输入框重建：「\(e)」正在打字时又建了一个「\(label)」") }
         let f = UITextField()
         if let l = NumField.lost, l.label == label, Date().timeIntervalSince(l.at) < 1 {
             NumField.lost = nil
+            BugLog.add("⚠ 接着打：「\(label)」恢复成 \"\(l.text)\"")
             DispatchQueue.main.async {
                 f.text = l.text
                 f.becomeFirstResponder()
@@ -1163,12 +1184,13 @@ struct NumField: UIViewRepresentable {
         f.textContentType = nil
         f.keyboardType = decimal ? .decimalPad : .asciiCapableNumberPad
         f.textAlignment = align
-        f.font = font ?? .monospacedDigitSystemFont(ofSize: 24, weight: .semibold)
-        f.textColor = color ?? .label
-        f.tintColor = UIColor(Theme.accent)
+        f.font = font ?? UIFont(name: "Noteworthy-Bold", size: 24) ?? .systemFont(ofSize: 24, weight: .bold)
+        f.textColor = color ?? UIColor(Paper.ink)
+        f.tintColor = color ?? UIColor(Paper.ink)
         f.placeholder = placeholder.isEmpty ? nil : placeholder
+        // 格子窄、手写字体大：三位数（120）放不下会被挤掉最后一位，看起来像没打进去。放不下就自动缩小字
         f.adjustsFontSizeToFitWidth = true
-        f.minimumFontSize = 14
+        f.minimumFontSize = 11
         f.autocorrectionType = .no
         f.spellCheckingType = .no
         f.smartInsertDeleteType = .no
@@ -1177,11 +1199,12 @@ struct NumField: UIViewRepresentable {
         f.addTarget(context.coordinator, action: #selector(Coord.changed(_:)), for: .editingChanged)
         f.setContentHuggingPriority(.defaultLow, for: .horizontal)
         f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // 键盘上面的「完成」
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
         var items = [UIBarButtonItem(systemItem: .flexibleSpace)]
         if allowPlus {
             let plus = UIBarButtonItem(title: String(localized: "+ Rest-Pause"), style: .plain, target: context.coordinator, action: #selector(Coord.addPlus))
-            plus.tintColor = UIColor(Theme.accent)
+            plus.tintColor = .systemOrange
             items.append(plus)
         }
         items.append(UIBarButtonItem(title: String(localized: "Done"), style: .done, target: f, action: #selector(UIResponder.resignFirstResponder)))
@@ -1192,26 +1215,26 @@ struct NumField: UIViewRepresentable {
         NumField.all[label] = WeakField(f)
         return f
     }
-
     func updateUIView(_ f: UITextField, context: Context) {
         context.coordinator.parent = self
         if f.text != value {
             if f.isFirstResponder, allowPlus, value.hasSuffix("+"), value == (f.text ?? "") + "+" {
+                // 键盘开着时点了手写板上的「＋」：格子里也补上 +，接着打的数字跟在后面
                 f.text = value
-            } else if !f.isFirstResponder {
-                f.text = value
-            }
+                BugLog.add("键盘 \(label) 补上 +，现在是 \"\(value)\"")
+            } else if f.isFirstResponder {
+                if (f.text ?? "") != value { BugLog.add("键盘 \(label) 外面的值是 \"\(value)\"，格子里是 \"\(f.text ?? "")\"（打字中，不覆盖）") }
+            } else { f.text = value }
         }
     }
-
     static func dismantleUIView(_ f: UITextField, coordinator: Coord) {
         if f.isFirstResponder {
+            BugLog.add("⚠ 输入框被拆掉：「\(coordinator.parent.label)」打字中，格子里是 \"\(f.text ?? "")\"")
             NumField.editingLabel = nil
             NumField.lost = (coordinator.parent.label, f.text ?? "", Date())
             coordinator.dismantled = true
         }
     }
-
     func makeCoordinator() -> Coord { Coord(self) }
 
     final class Coord: NSObject, UITextFieldDelegate {
@@ -1221,24 +1244,24 @@ struct NumField: UIViewRepresentable {
         weak var field: UITextField?
         init(_ p: NumField) { parent = p }
         var allowed: String { parent.allowPlus ? "0123456789.+" : "0123456789." }
-
+        // 组内暂停：10 后面加个 +，接着打 5
         @objc func addPlus() {
             guard let f = field else { return }
             let t = f.text ?? ""
             guard !t.isEmpty, !t.hasSuffix("+") else { return }
             f.text = t + "+"
+            BugLog.add("按键 \(parent.label) \"+\"（组内暂停）")
             changed(f)
         }
-
         func textFieldShouldBeginEditing(_ f: UITextField) -> Bool {
-            parent.onFocus?(true)
+            parent.onFocus?(true)      // 在键盘弹出之前就通知（手写板上的「认成」靠这个不被关掉）
             return true
         }
-
         func textFieldDidBeginEditing(_ f: UITextField) {
             NumField.editingLabel = parent.label
+            BugLog.add("键盘 \(parent.label) 弹出，格子里是 \"\(f.text ?? "")\"，格子宽 \(Int(f.bounds.width))")
         }
-
+        // 全角数字、中文句号这些换成普通的
         private func ascii(_ s: String) -> String {
             String(s.map { c -> Character in
                 if let v = c.unicodeScalars.first?.value, c.unicodeScalars.count == 1, (0xFF10...0xFF19).contains(v) {
@@ -1247,21 +1270,26 @@ struct NumField: UIViewRepresentable {
                 switch c { case "。", "．": return "."; case "＋": return "+"; default: return c }
             })
         }
-
         func textField(_ f: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+            BugLog.add("按键 \(parent.label) " + (string.isEmpty ? "⌫ 删除" : "\"\(string)\"") + "（原来 \"\(f.text ?? "")\"，位置 \(range.location)/\(range.length)）")
             if string.isEmpty { return true }
             let clean = ascii(string).filter { allowed.contains($0) }
+            // iOS 27.3 中文键盘：打完 12 再按 0，会先送来一个「一」把 12 整个换掉，结果格子被清空。不是数字的一律不收，原来的数字留着
             if clean.isEmpty {
+                BugLog.add("  ⚠ 不是数字，忽略「\(string)」，格子还是 \"\(f.text ?? "")\"")
                 skipped = true
                 return false
             }
             if skipped {
+                // 刚忽略过怪字：键盘以为格子已经被换掉了，它给的位置不可信，直接接在后面
                 skipped = false
                 f.text = (f.text ?? "") + clean
+                BugLog.add("  接在后面：\"\(f.text ?? "")\"")
                 changed(f)
                 return false
             }
             if clean != string {
+                // 混着别的字：只把数字插进去
                 let t = (f.text ?? "") as NSString
                 guard range.location + range.length <= t.length else { return false }
                 f.text = t.replacingCharacters(in: range, with: clean)
@@ -1270,29 +1298,31 @@ struct NumField: UIViewRepresentable {
             }
             return true
         }
-
         @objc func changed(_ f: UITextField) {
-            if f.markedTextRange != nil { return }
+            if f.markedTextRange != nil { return }   // 键盘还在拼字（候选中），等它定下来再说
             let t = ascii(f.text ?? "")
             let n = t.filter { allowed.contains($0) }
             if n != (f.text ?? "") { f.text = n }
+            BugLog.add("  → 格子 \(parent.label) \"\(n)\"")
             if parent.value != n { parent.value = n }
         }
-
         func textFieldDidEndEditing(_ f: UITextField) {
-            if dismantled { return }
-            if f.window == nil {
+            if dismantled { return }    // 被拆掉引起的收起：交给新的输入框接着打，别把半截数字写回去
+            if f.window == nil {        // 输入框已经不在页面上了（被刷新掉）
+                BugLog.add("⚠ 输入框被移走：「\(parent.label)」打字中，格子里是 \"\(f.text ?? "")\"")
                 NumField.lost = (parent.label, f.text ?? "", Date())
             }
             let n = (f.text ?? "").filter { allowed.contains($0) }
             if parent.value != n { parent.value = n }
             NumField.editingLabel = nil
+            BugLog.add("键盘 \(parent.label) 收起，最后是 \"\(n)\"，存进去的是 \"\(parent.value)\"，字要 \(Int((f.text ?? "" as String).size(withAttributes: [.font: f.font ?? UIFont.systemFont(ofSize: 24)]).width)) 宽 / 格子 \(Int(f.bounds.width))")
             parent.onFocus?(false)
         }
     }
 }
 
-// MARK: - 横屏记录模式
+
+// MARK: - 横屏记录：一行一个动作，一格一组，右边是手写板
 extension EntryView {
     private var wide: Bool { land && vClass == .compact }
 
@@ -1309,11 +1339,8 @@ extension EntryView {
                 VStack(alignment: .leading, spacing: 0) {
                     landHeader
                     if workout.exercises.isEmpty {
-                        Text("Tap \"+ Add Exercise\" below to start")
-                            .font(.system(size: 15))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
+                        Text("Tap \"+ Add Exercise\" below to start").font(.subheadline).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 24)
                     }
                     ForEach(Array(workout.exercises.enumerated()), id: \.element.id) { i, ex in
                         landRow(i, exBinding(ex.id))
@@ -1323,136 +1350,113 @@ extension EntryView {
                 .padding(.horizontal, 12).padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(PageBackground(showGlow: false))
-
+            .background(Paper.bg)
             if inputMode != 2 {
                 Group {
                     if let c = writing {
-                        HandPad(
-                            value: cellBinding(c),
-                            title: cellTitle(c),
-                            plus: !c.weight,
-                            padHeight: 150,
-                            onInk: { saveInk(c, $0) },
-                            onNext: { nextCell(c) },
-                            onClose: { withAnimation(.snappy) { writing = nil } }
-                        )
+                        HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight, padHeight: 150,
+                                onInk: { saveInk(c, $0) },
+                                onNext: { nextCell(c) },
+                                onClose: { withAnimation(.snappy) { writing = nil } })
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "hand.draw").font(.title).foregroundStyle(.secondary)
-                            Text("Tap a cell on the left to handwrite here")
-                                .font(.system(size: 14))
-                                .foregroundStyle(.secondary)
+                            Image(systemName: "hand.draw").font(.title).foregroundStyle(Paper.pencil)
+                            Text("Tap a cell on the left to handwrite here").font(.subheadline).foregroundStyle(Paper.pencil)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
                 .frame(width: 300)
-                .background(Color(.secondarySystemBackground))
+                .background(Color(.systemGroupedBackground))
             }
         }
     }
 
     private var landHeader: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(Day.shortDate(workout.date)).font(.system(size: 20, weight: .semibold)).monospacedDigit()
-            Text(workout.parts.isEmpty ? String(localized: "Today's Plan") : DataVocab.partsJoined(workout.parts))
-                .font(.system(size: 18, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            Text(Day.shortDate(workout.date)).font(Paper.hand(24))
+            Text(workout.parts.isEmpty ? String(localized: "What's Today's Plan?") : DataVocab.partsJoined(workout.parts))
+                .font(.system(size: 18, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer()
-            Text("\(workout.setCount) sets logged").font(.system(size: 13)).monospacedDigit().foregroundStyle(.secondary)
+            Text("\(workout.setCount) sets logged").font(.caption.bold()).foregroundStyle(Paper.pencil)
         }
+        .foregroundStyle(Paper.ink)
         .padding(.vertical, 8)
-        .overlay(alignment: .bottom) { GlassDivider() }
+        .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
     }
 
-    @ViewBuilder
-    private func landRow(_ i: Int, _ x: Binding<Exercise>) -> some View {
+    @ViewBuilder private func landRow(_ i: Int, _ x: Binding<Exercise>) -> some View {
         let name = x.wrappedValue.name
+        let color = Parts.of(name).map(Parts.color) ?? Brand.pink
         let prev = store.sorted.first { $0.id != workout.id && $0.date <= workout.date && $0.exercises.contains { $0.name == name } }?
             .exercises.first { $0.name == name }
         HStack(alignment: .center, spacing: 8) {
             HStack(spacing: 6) {
-                Text("\(i + 1)").font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
+                Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white)
+                    .frame(width: 20, height: 20).background(Circle().fill(color))
                 VStack(alignment: .leading, spacing: 1) {
-                    if let ink = InkStore.has(x.wrappedValue.inkName) {
-                        InkView(id: ink, height: 22)
-                    } else {
-                        Text(x.wrappedValue.displayName)
-                            .font(.system(size: 15, weight: .semibold))
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.75)
-                    }
-                    if x.wrappedValue.isRP {
-                        Text("(Rest-Pause)").font(.system(size: 12)).foregroundStyle(.secondary)
-                    }
+                    if let ink = InkStore.has(x.wrappedValue.inkName) { InkView(id: ink, height: 22) }
+                    else { Text(x.wrappedValue.displayName).font(.subheadline.bold()).foregroundStyle(Paper.ink).lineLimit(2).minimumScaleFactor(0.7) }
+                    if x.wrappedValue.isRP { Text("(Rest-Pause)").font(.caption2.bold()).foregroundStyle(.orange) }
                 }
             }
             .frame(width: 118, alignment: .leading)
-
             if x.wrappedValue.isCardio {
-                GlassInputBox(height: 40) {
-                    NumField(
-                        value: Binding(
-                            get: { x.wrappedValue.sets.first?.min ?? "" },
-                            set: { v in
-                                if x.wrappedValue.sets.isEmpty { x.wrappedValue.sets = [SetRow()] }
-                                x.wrappedValue.sets[0].min = v.filter { "0123456789.".contains($0) }
-                            }
-                        ),
-                        decimal: true,
-                        label: String(localized: "\(x.wrappedValue.displayName) Duration"),
-                        placeholder: "0"
-                    )
-                }
-                .frame(width: 76)
-                Text("min").font(.system(size: 13)).foregroundStyle(.secondary)
+                NumField(value: Binding(get: { x.wrappedValue.sets.first?.min ?? "" }, set: { v in
+                    if x.wrappedValue.sets.isEmpty { x.wrappedValue.sets = [SetRow()] }
+                    x.wrappedValue.sets[0].min = v.filter { "0123456789.".contains($0) }
+                }), decimal: true, label: String(localized: "\(x.wrappedValue.displayName) Duration"), placeholder: "0")
+                .frame(width: 70, height: 36)
+                .overlay(alignment: .bottom) { Rectangle().fill(Paper.ink.opacity(0.3)).frame(height: 1.5) }
+                Text("min").font(.caption).foregroundStyle(Paper.pencil)
                 Spacer()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         ForEach(Array(x.wrappedValue.sets.enumerated()), id: \.element.id) { si, s in
                             landCell(x, si, s, prev, name)
                         }
-                        GlassCircleButton(systemName: "plus", size: 38, iconSize: 14, tint: Theme.accent) {
+                        Button {
                             addSet(x)
+                        } label: {
+                            Image(systemName: "plus").font(.headline).foregroundStyle(Paper.pencil)
+                                .frame(width: 40, height: 52)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Paper.ink.opacity(0.2), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                         }
+                        .buttonStyle(.plain)
                     }
                     .padding(.vertical, 6)
                 }
             }
         }
         .padding(.vertical, 4)
-        .overlay(alignment: .bottom) { GlassDivider() }
+        .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
     }
 
     private func landCell(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ prev: Exercise?, _ name: String) -> some View {
         let ps: SetRow? = prev.flatMap { si < $0.sets.count ? $0.sets[si] : nil }
         let exID = x.wrappedValue.id
-        return VStack(spacing: 3) {
-            HStack(spacing: 4) {
+        return VStack(spacing: 0) {
+            HStack(spacing: 1) {
                 if store.plateCfg[name] != nil {
-                    GlassInputBox(height: 40) {
-                        Text(s.w.isEmpty ? String(localized: "Plates") : WU.displayString(fromStoredKg: s.w))
-                            .font(.system(size: 18, weight: .semibold))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                    }
-                    .onTapGesture { plateFor = name }
+                    // 挂片的动作：重量按挂片算，点一下去调挂片
+                    Text(s.w.isEmpty ? String(localized: "Plates") : WU.displayString(fromStoredKg: s.w)).font(Paper.hand(20)).foregroundStyle(Paper.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .onTapGesture { plateFor = name }
                 } else {
-                    cellField(prevHint(prev, si, \.w, "0"), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
+                    cellField(prevHint(prev, si, \.w, WU.s), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
                 }
-                Text("×").font(.system(size: 13)).foregroundStyle(.secondary)
-                cellField(prevHint(prev, si, \.r, "0"), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
+                Text("×").font(Paper.hand(16)).foregroundStyle(Paper.ink.opacity(0.6))
+                cellField(prevHint(prev, si, \.r, String(localized: "Reps")), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
             }
             Text(ps.map { String(localized: "Last \($0.w.isEmpty ? "—" : WU.displayString(fromStoredKg: $0.w))×\($0.r.isEmpty ? "—" : $0.r)") } ?? String(localized: "Set \(si + 1)"))
-                .font(.system(size: 12))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
+                .foregroundStyle(Paper.pencil).lineLimit(1)
         }
-        .frame(width: 136)
+        .frame(width: 112)
+        .padding(.horizontal, 4).padding(.bottom, 3)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Paper.ink.opacity(0.04)))
         .id(s.id)
         .contextMenu {
             Button("Delete Set", role: .destructive) { withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } } }
@@ -1469,15 +1473,13 @@ extension EntryView {
                 }
             }
         } label: {
-            Label("Add Exercise", systemImage: "plus")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .glassSurface(in: Capsule())
+            Label("Add Exercise", systemImage: "plus").font(.subheadline.bold()).foregroundStyle(Paper.ink)
+                .frame(width: 150, height: 38)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Paper.ink.opacity(0.2), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         }
     }
 
+    // 加了新动作，手写板直接跳到它的第一格
     private func focusFirstEmpty() {
         guard wide, inputMode != 2, let x = workout.exercises.last, !x.isCardio, let s = x.sets.first else { return }
         withAnimation(.snappy) { writing = WriteCell(ex: x.id, set: s.id, weight: store.plateCfg[x.name] == nil) }
