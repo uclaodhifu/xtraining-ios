@@ -9769,6 +9769,23 @@
         }
       }
     },
+    "Finish Workout · %lld sets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish Workout · %lld sets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成今天训练 · %lld 组"
+          }
+        }
+      }
+    },
     "Fire": {
       "extractionState": "manual",
       "localizations": {
@@ -23686,6 +23703,23 @@
         }
       }
     },
+    "Split Cycle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split Cycle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分化周期"
+          }
+        }
+      }
+    },
     "Split name (optional)": {
       "extractionState": "manual",
       "localizations": {
@@ -24055,7 +24089,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开始训练 · %@"
+            "value": "开始 · %@"
           }
         }
       }

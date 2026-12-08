@@ -55,4 +55,40 @@ final class TodayTrainingTests: XCTestCase {
         XCTAssertEqual(TodayTraining.chip(SetRow(w: "", r: "12"), cardio: false), "0×12")
         XCTAssertEqual(TodayTraining.chip(SetRow(min: "20"), cardio: true), String(localized: "20 min"))
     }
+
+    func testHomeChosenChestUpdatesStartButtonTitleAndNewWorkoutParts() {
+        let chosen = HomeView.resolvedChosen(
+            picked: ["胸"],
+            cycleOn: false,
+            cycleStep: [],
+            todaysParts: []
+        )
+        XCTAssertEqual(chosen, ["胸"])
+
+        // 选中「胸」后：中文按钮为「开始 · 胸」、大卡标题为「今天练胸」；英文为「Start · Chest」与「Today: Chest」
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: false, chosen: chosen, isChinese: true),
+            "开始 · 胸"
+        )
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: false, chosen: chosen, isChinese: false),
+            "Start · Chest"
+        )
+        XCTAssertEqual(
+            HomeView.heroTitleText(isRestOnly: false, todaysParts: [], chosen: chosen, isChinese: true),
+            "今天练胸"
+        )
+
+        // 新建训练的部位与选中部位一致（现有部位 id 为 ["胸"]）
+        let created = HomeView.makeWorkout(parts: chosen, draft: nil, existingWorkoutIDs: [])
+        XCTAssertEqual(created.parts, ["胸"])
+
+        // 多选部位同样保持 Parts.all 顺序与按钮文案
+        let multi = ["胸", "肩"]
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: false, chosen: multi, isChinese: true),
+            "开始 · 胸 + 肩"
+        )
+        XCTAssertEqual(HomeView.makeWorkout(parts: multi, draft: nil, existingWorkoutIDs: []).parts, ["胸", "肩"])
+    }
 }

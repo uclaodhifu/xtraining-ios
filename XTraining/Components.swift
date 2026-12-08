@@ -31,31 +31,63 @@ extension View {
     func rise(_ i: Int) -> some View { modifier(Rise(index: i)) }
 }
 
-// 部位按钮（可多选）：选中项统一使用 Theme.accent，其余使用玻璃/浅灰填充
+// 部位按钮（可多选）：玻璃胶囊，选中项统一使用 Theme.accent + 白字，未选中灰字（字号 ≥15，间距 8 的倍数）
 struct PartChips: View {
+    @Environment(\.colorScheme) private var scheme
     let parts: [String]
     @Binding var selected: [String]
+
     var body: some View {
-        let cols = AppLang.isChinese ? min(parts.count, 6) : min(parts.count, 4)
+        let cols = min(max(parts.count, 1), 4)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: cols), spacing: 8) {
             ForEach(parts, id: \.self) { p in
                 let on = selected.contains(p)
                 Button {
-                    if on { selected.removeAll { $0 == p } } else { selected = parts.filter { $0 == p || selected.contains($0) } }
+                    if on {
+                        selected.removeAll { $0 == p }
+                    } else {
+                        selected = parts.filter { $0 == p || selected.contains($0) }
+                    }
                 } label: {
                     Text(Parts.display(p))
                         .font(.system(size: 15, weight: on ? .semibold : .medium))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.8)
                         .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .foregroundStyle(on ? (Skin.current == .x ? Color(.systemBackground) : Color.white) : Color.primary)
-                        .background(
-                            on ? Theme.accent : Color(.tertiarySystemFill),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .foregroundStyle(
+                            on
+                                ? (Skin.current == .x ? Color(.systemBackground) : Color.white)
+                                : Color.secondary
                         )
+                        .background {
+                            if on {
+                                Capsule()
+                                    .fill(Theme.accent)
+                                    .overlay(
+                                        Capsule().strokeBorder(
+                                            LinearGradient(
+                                                colors: [.white.opacity(0.40), .white.opacity(0.05)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            ),
+                                            lineWidth: 0.8
+                                        )
+                                    )
+                            } else {
+                                Capsule()
+                                    .fill(scheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.72))
+                                    .overlay(
+                                        Capsule().strokeBorder(
+                                            scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
+                                            lineWidth: 0.5
+                                        )
+                                    )
+                            }
+                        }
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressScale())
                 .animation(.spring(response: 0.28, dampingFraction: 0.78), value: on)
             }
         }
