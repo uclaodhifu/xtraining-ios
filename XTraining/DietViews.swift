@@ -694,7 +694,7 @@ struct DietView: View {
                                     .monospacedDigit()
                                     .foregroundStyle(item.edited.contains("kcal") ? Theme.accent : .primary)
                             }
-                            .padding(.vertical, 3)
+                            .padding(.vertical, 1)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -837,8 +837,9 @@ struct DietView: View {
             .listRowBackground(cardRowBackground)
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(12)
         .scrollContentBackground(.hidden)
-        .contentMargins(.top, 4, for: .scrollContent)
+        .contentMargins(.top, 2, for: .scrollContent)
         .accessibilityIdentifier("dietLibraryView")
     }
 
@@ -1303,20 +1304,9 @@ struct DietScanResultSheet: View {
                             .padding(.vertical, 12)
                             GlassDivider(inset: 16)
                             HStack(alignment: .firstTextBaseline) {
-                                Menu {
-                                    ForEach(DietMeal.allCases) { m in
-                                        Button(m.title) {
-                                            Haptic.tap()
-                                            meal = m
-                                        }
-                                    }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Text(AppLang.isChinese ? "本次" : "This meal")
-                                            .font(.system(size: 15))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
+                                Text(AppLang.isChinese ? "本次" : "This meal")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.secondary)
                                 Spacer()
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                                     Text("\(Int(currentTotal.kcal.rounded()))")

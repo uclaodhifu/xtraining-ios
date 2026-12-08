@@ -142,15 +142,17 @@ final class ScreenshotTests: XCTestCase {
                     app.launch()
                     Thread.sleep(forTimeInterval: 2.0)
 
-                    // 1. 首页适度上滑，完整展示「身体数据」中的「饮食」与「补剂」小卡并截图
-                    let scrollStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
-                    let scrollEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.26))
-                    scrollStart.press(forDuration: 0.02, thenDragTo: scrollEnd)
-                    Thread.sleep(forTimeInterval: 0.8)
+                    // 1. 首页平稳上滑至「身体数据」居中，保证白天/夜间 5 张小卡（含饮食与补剂）都完整露出
                     let dietTile = app.buttons["dietHomeTile"].firstMatch
-                    if !dietTile.exists || !dietTile.isHittable {
-                        app.swipeUp()
-                        Thread.sleep(forTimeInterval: 0.6)
+                    let screenH = app.frame.height
+                    for _ in 0..<4 {
+                        if dietTile.exists && dietTile.frame.maxY > 0 && dietTile.frame.maxY < screenH * 0.68 {
+                            break
+                        }
+                        let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+                        let e = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+                        s.press(forDuration: 0.02, thenDragTo: e)
+                        Thread.sleep(forTimeInterval: 0.65)
                     }
                     XCTAssertTrue(dietTile.waitForExistence(timeout: 5), "Missing dietHomeTile in INTERNAL build")
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "01-diet-home")
