@@ -53,7 +53,9 @@ struct CoachContext {
                     let cardioStr = m > 0 ? String(localized: "\(fmtNum(m)) min") : String(localized: "not logged yet")
                     lines.append("\(exDisp) \(cardioStr)")
                 } else {
-                    let s = filled.map { setText($0, u) }.joined(separator: AppLang.isChinese ? "，" : ", ")
+                    let exLb = WU.lb(for: x.name)
+                    let exUnit = WU.symbol(for: x.name)
+                    let s = filled.map { setText($0, exUnit, inLb: exLb) }.joined(separator: AppLang.isChinese ? "，" : ", ")
                     let setPart = s.isEmpty ? String(localized: "not started") : s
                     let setupPart = x.setup.map { $0.isEmpty ? "" : String(localized: " (Setup: \($0))") } ?? ""
                     lines.append("\(exDisp): \(setPart)\(setupPart)")
@@ -120,13 +122,15 @@ struct CoachContext {
                 .filter { $0.1.best > 0 }
                 .prefix(3)
             guard !past.isEmpty else { continue }
+            let exLb = WU.lb(for: name)
+            let exUnit = WU.symbol(for: name)
             let s = past.map { p -> String in
                 let x: Exercise = p.1
-                let top = x.sets.max(by: { $0.weight < $1.weight }).map { setText($0, u) } ?? ""
+                let top = x.sets.max(by: { $0.weight < $1.weight }).map { setText($0, exUnit, inLb: exLb) } ?? ""
                 return String(localized: "\(Day.label(p.0)) \(x.sets.count) sets, top \(top)")
             }.joined(separator: sep)
             let best = store.workouts.compactMap { $0.exercises.first(where: { $0.name == name })?.best }.max() ?? 0
-            let bestStr = WU.displayText(best) + u
+            let bestStr = WU.displayText(best, inLb: exLb) + exUnit
             hist.append(String(localized: "\(DataVocab.exercise(name)) (PR \(bestStr)): \(s)"))
         }
         if !hist.isEmpty { c.items.append((String(localized: "Recent Lifts"), hist.joined(separator: "\n  "))) }
@@ -168,8 +172,8 @@ struct CoachContext {
         return c
     }
 
-    private static func setText(_ s: SetRow, _ u: String) -> String {
-        let wDisp = WU.displayString(fromStoredKg: s.w)
+    private static func setText(_ s: SetRow, _ u: String, inLb: Bool = WU.lb) -> String {
+        let wDisp = WU.displayString(fromStoredKg: s.w, inLb: inLb)
         let w = wDisp.isEmpty ? "" : wDisp + u
         let r = s.r.isEmpty ? "" : String(localized: "\(s.r) reps")
         if w.isEmpty { return r.isEmpty ? "—" : String(localized: "BW × \(r)") }

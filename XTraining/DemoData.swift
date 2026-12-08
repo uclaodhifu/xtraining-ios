@@ -313,7 +313,14 @@ enum DemoData {
         let today = DemoMode.fixedToday
         // 让演示模式自动遵循当前语言/地区的默认单位（en_US → lb，zh_CN → kg）
         UserDefaults.standard.removeObject(forKey: WU.key)
+        UserDefaults.standard.set(false, forKey: WU.perExerciseKey)
+        UserDefaults.standard.removeObject(forKey: WU.exerciseUnitsKey)
         UserDefaults.standard.set(true, forKey: WU.storageV2Key)
+        if DemoMode.screen == "ex-unit-me" || DemoMode.screen == "ex-unit-log" {
+            WU.perExerciseEnabled = true
+            WU.setUnit("lb", for: "上斜卧推")
+            WU.setUnit("lb", for: "蝴蝶机夹胸")
+        }
         var workouts = buildWorkouts(today: today)
         if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" {
             workouts.removeAll { $0.date == today }

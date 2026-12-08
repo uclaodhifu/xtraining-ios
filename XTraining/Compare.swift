@@ -67,11 +67,11 @@ func diffText(_ a: Double, _ b: Double, _ unit: String = "") -> String {
     return (d > 0 ? "+" : "") + fmtNum((d * 10).rounded() / 10) + unit
 }
 
-private func compareSetLabel(_ s: SetRow) -> String {
+private func compareSetLabel(_ s: SetRow, inLb: Bool = WU.lb) -> String {
     if let pt = s.platesText {
         return s.r.isEmpty ? String(localized: "\(pt) plates") : "\(pt)×\(s.r)"
     }
-    let w = WU.displayString(fromStoredKg: s.w)
+    let w = WU.displayString(fromStoredKg: s.w, inLb: inLb)
     return w.isEmpty ? (s.r.isEmpty ? "—" : String(localized: "\(s.r) reps")) : (s.r.isEmpty ? w : "\(w)×\(s.r)")
 }
 
@@ -192,9 +192,10 @@ struct MonthCompare: View {
                         HStack {
                             Text(DataVocab.exercise(n)).font(.subheadline.bold()).lineLimit(1)
                             Spacer()
-                            Text(compareSetLabel(x)).foregroundStyle(.secondary).monospacedDigit()
+                            let exLb = WU.lb(for: n)
+                            Text(compareSetLabel(x, inLb: exLb)).foregroundStyle(.secondary).monospacedDigit()
                             Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
-                            Text(compareSetLabel(y)).bold().monospacedDigit()
+                            Text(compareSetLabel(y, inLb: exLb)).bold().monospacedDigit()
                                 .foregroundStyle(y.weight != x.weight ? diffColor(y.weight, x.weight) : diffColor(y.reps, x.reps))
                         }
                     }
@@ -212,16 +213,20 @@ struct MonthCompare: View {
 
     // 一个动作两个月最好的一组：上面小字是上个月，下面大字是这个月，再盖个涨跌小章
     private func exTile(_ i: Int, _ name: String, _ old: SetRow?, _ new: SetRow?) -> some View {
+        let exLb = WU.lb(for: name)
+        let exUnit = WU.symbol(for: name)
         let t: Trend = {
             guard let o = old, let n = new else { return .none }
-            let dw = WU.display(n.weight) - WU.display(o.weight)
-            if abs(dw) >= 0.01 { return dw > 0 ? .up : .down }
+            if abs(n.weight - o.weight) > 0.001 { return n.weight > o.weight ? .up : .down }
             return n.reps > o.reps ? .up : n.reps < o.reps ? .down : .same
         }()
         let tag: String = {
             guard let o = old, let n = new else { return new == nil ? String(localized: "Not Trained") : String(localized: "New") }
-            let dw = WU.display(n.weight) - WU.display(o.weight)
-            if abs(dw) >= 0.01 { return (dw > 0 ? "+" : "−") + fmtNum(abs(dw)) + WU.s }
+            if abs(n.weight - o.weight) > 0.001 {
+                let dw = ((WU.display(n.weight, inLb: exLb) - WU.display(o.weight, inLb: exLb)) * 100).rounded() / 100
+                let mag = abs(dw) >= 0.01 ? fmtNum(abs(dw)) : WU.deltaText(n.weight - o.weight, inLb: exLb)
+                return (n.weight > o.weight ? "+" : "−") + mag + exUnit
+            }
             if n.reps != o.reps {
                 let dr = fmtNum(abs(n.reps - o.reps))
                 return n.reps > o.reps ? String(localized: "+\(dr) reps") : String(localized: "−\(dr) reps")
@@ -245,8 +250,8 @@ struct MonthCompare: View {
                 }
                 .foregroundStyle(Color.primary)
             }
-            Text(old.map(compareSetLabel) ?? "—").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            Text(new.map(compareSetLabel) ?? "—").font(.system(size: 19, weight: .heavy, design: .rounded)).monospacedDigit()
+            Text(old.map { compareSetLabel($0, inLb: exLb) } ?? "—").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(new.map { compareSetLabel($0, inLb: exLb) } ?? "—").font(.system(size: 19, weight: .heavy, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Tone.text(t)).lineLimit(1).minimumScaleFactor(0.6)
             Text(t == .same ? String(localized: "= Even") : tag)
                 .font(.system(size: 12, weight: .heavy, design: .rounded))
@@ -444,25 +449,28 @@ struct AnchorView: View {
     // 每次练这个动作，跟锚点比：
     // 做到锚点重量 → 比次数；没到锚点重量但次数够 → 比重量；都不够 → 只显示
     private func hits(_ a: Anchor) -> [Hit] {
+        let exLb = WU.lb(for: a.name)
         let kg = Double(a.kg) ?? 0, reps = Double(a.reps) ?? 0
-        let targetDisp = WU.display(kg)
+        let targetDisp = WU.display(kg, inLb: exLb)
         var out: [Hit] = []
         for w in store.sorted where phase?.contains(w.date) ?? true {
             guard let x = w.exercises.first(where: { $0.name == a.name }), !x.sets.isEmpty else { continue }
             let sets = x.sets.filter { $0.weight > 0 || $0.reps > 0 }
             guard !sets.isEmpty else { continue }
-            if let s = sets.filter({ abs(WU.display($0.weight) - targetDisp) < 0.01 }).max(by: { $0.reps < $1.reps }) {
-                out.append(Hit(date: w.date, label: compareSetLabel(s), dReps: s.reps - reps, dDisp: nil))
+            if let s = sets.filter({ abs(WU.display($0.weight, inLb: exLb) - targetDisp) < 0.01 }).max(by: { $0.reps < $1.reps }) {
+                out.append(Hit(date: w.date, label: compareSetLabel(s, inLb: exLb), dReps: s.reps - reps, dDisp: nil))
             } else if let s = sets.filter({ $0.reps >= reps }).max(by: { $0.weight < $1.weight }) {
-                out.append(Hit(date: w.date, label: compareSetLabel(s), dReps: nil, dDisp: WU.display(s.weight) - targetDisp))
+                out.append(Hit(date: w.date, label: compareSetLabel(s, inLb: exLb), dReps: nil, dDisp: WU.display(s.weight, inLb: exLb) - targetDisp))
             } else if let s = sets.max(by: { $0.weight < $1.weight }) {
-                out.append(Hit(date: w.date, label: compareSetLabel(s), dReps: nil, dDisp: WU.display(s.weight) - targetDisp))
+                out.append(Hit(date: w.date, label: compareSetLabel(s, inLb: exLb), dReps: nil, dDisp: WU.display(s.weight, inLb: exLb) - targetDisp))
             }
         }
         return out
     }
 
     @ViewBuilder private func anchorSection(_ a: Anchor) -> some View {
+        let exLb = WU.lb(for: a.name)
+        let exUnit = WU.symbol(for: a.name)
         let hs = hits(a)
         let up = hs.filter { ($0.dReps ?? $0.dDisp ?? 0) > 0 }.count
         let down = hs.filter { ($0.dReps ?? $0.dDisp ?? 0) < 0 }.count
@@ -483,13 +491,13 @@ struct AnchorView: View {
                     if let d = h.dReps {
                         Text(d == 0 ? String(localized: "Reps Even") : String(localized: "Reps \(diffText(d, 0))")).font(.caption.bold()).foregroundStyle(diffColor(d, 0))
                     } else if let d = h.dDisp {
-                        Text(abs(d) < 0.01 ? String(localized: "Weight Even") : String(localized: "Weight \(diffText(d, 0, WU.s))")).font(.caption.bold()).foregroundStyle(diffColor(d, 0))
+                        Text(abs(d) < 0.01 ? String(localized: "Weight Even") : String(localized: "Weight \(diffText(d, 0, exUnit))")).font(.caption.bold()).foregroundStyle(diffColor(d, 0))
                     }
                 }
             }
         } header: {
             HStack {
-                Text("\(DataVocab.exercise(a.name)) · Anchor \(WU.displayString(fromStoredKg: a.kg))\(WU.s) × \(a.reps)")
+                Text("\(DataVocab.exercise(a.name)) · Anchor \(WU.displayString(fromStoredKg: a.kg, inLb: exLb))\(exUnit) × \(a.reps)")
                 Spacer()
                 Menu {
                     Button("Edit") { editAnchor = a }
@@ -570,7 +578,19 @@ struct AnchorEditor: View {
         }).prefix(12))
     }
 
+    private var resolvedAnchorName: String {
+        let trimmed = nameInput.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return a.name }
+        if trimmed == DataVocab.exercise(a.name) { return a.name }
+        if let mapped = DataVocab.englishToChineseExercise[trimmed.lowercased()], store.allExerciseNames.contains(mapped) {
+            return mapped
+        }
+        return trimmed
+    }
+
     var body: some View {
+        let exLb = WU.lb(for: resolvedAnchorName)
+        let exUnit = WU.symbol(for: resolvedAnchorName)
         NavigationStack {
             Form {
                 Section {
@@ -589,7 +609,7 @@ struct AnchorEditor: View {
                     HStack {
                         NumField(value: $weightInput, decimal: true, label: "Anchor Weight", placeholder: String(localized: "Weight"),
                                  font: .systemFont(ofSize: 20, weight: .bold), color: .label)
-                        Text("\(WU.s) ×").foregroundStyle(.secondary)
+                        Text("\(exUnit) ×").foregroundStyle(.secondary)
                         NumField(value: $a.reps, decimal: false, label: "Anchor Reps", placeholder: String(localized: "Reps"),
                                  font: .systemFont(ofSize: 20, weight: .bold), color: .label)
                         Text("reps").foregroundStyle(.secondary)
@@ -604,13 +624,9 @@ struct AnchorEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let trimmed = nameInput.trimmingCharacters(in: .whitespaces)
-                        if trimmed != DataVocab.exercise(a.name) {
-                            let mapped = DataVocab.englishToChineseExercise[trimmed.lowercased()]
-                            if let mapped, store.allExerciseNames.contains(mapped) { a.name = mapped }
-                            else { a.name = trimmed }
-                        }
-                        a.kg = WU.storedKgString(fromInput: weightInput)
+                        let targetName = resolvedAnchorName
+                        a.name = targetName
+                        a.kg = WU.storedKgString(fromInput: weightInput, fromLb: WU.lb(for: targetName))
                         if let i = st.anchors.firstIndex(where: { $0.id == a.id }) { st.anchors[i] = a } else { st.anchors.append(a) }
                         Haptic.success(); dismiss()
                     }
@@ -619,7 +635,7 @@ struct AnchorEditor: View {
             }
             .onAppear {
                 nameInput = DataVocab.exercise(a.name)
-                weightInput = WU.displayString(fromStoredKg: a.kg)
+                weightInput = WU.displayString(fromStoredKg: a.kg, inLb: WU.lb(for: a.name))
             }
         }
     }
@@ -630,7 +646,7 @@ struct AnchorEditor: View {
         nameInput = DataVocab.exercise(n)
         if weightInput.isEmpty, let x = store.sorted.lazy.compactMap({ $0.exercises.first { $0.name == n } }).first,
            let s = x.sets.filter({ $0.weight > 0 }).max(by: { $0.weight < $1.weight }) {
-            weightInput = WU.displayString(fromStoredKg: s.w); a.reps = s.r
+            weightInput = WU.displayString(fromStoredKg: s.w, inLb: WU.lb(for: n)); a.reps = s.r
         }
     }
 }

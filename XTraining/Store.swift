@@ -122,6 +122,26 @@ final class Store: ObservableObject {
         setUnit(toLb: toLb)
     }
 
+    func setPerExerciseUnitEnabled(_ on: Bool) {
+        WU.perExerciseEnabled = on
+        objectWillChange.send()
+    }
+
+    func setExerciseUnit(_ u: String, for exercise: String) {
+        WU.setUnit(u, for: exercise)
+        objectWillChange.send()
+    }
+
+    func clearExerciseUnit(for exercise: String) {
+        WU.clearUnit(for: exercise)
+        objectWillChange.send()
+    }
+
+    func renameExerciseUnit(from oldName: String, to newName: String) {
+        WU.renameExercise(from: oldName, to: newName)
+        objectWillChange.send()
+    }
+
     func setPart(_ name: String, _ p: String) {
         Parts.setCustom(name, p)
         var ws = workouts

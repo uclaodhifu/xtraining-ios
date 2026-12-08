@@ -31,14 +31,14 @@ enum Overload {
         return .miss
     }
 
-    // 下次目标：次数到 12 就加重（加 2.5%~5%，按当前显示单位的杠铃片取整，再存回 kg），次数回到 8；没到 12 就同重量多做 1 次
-    static func next(after p: Pt, lower: Bool) -> (w: Double, r: Double) {
+    // 下次目标：次数到 12 就加重（加 2.5%~5%，按该动作显示单位的杠铃片取整，再存回 kg），次数回到 8；没到 12 就同重量多做 1 次
+    static func next(after p: Pt, lower: Bool, inLb: Bool = WU.lb) -> (w: Double, r: Double) {
         if p.r >= 12 {
-            let curDisp = WU.display(p.w)
-            let step = WU.lb ? 5.0 : 2.5
+            let curDisp = WU.display(p.w, inLb: inLb)
+            let step = inLb ? 5.0 : 2.5
             let upDisp = max(step, (curDisp * (lower ? 0.05 : 0.025) / step).rounded() * step)
             let nextDisp = max(curDisp + step, ((curDisp + upDisp) / step).rounded() * step)
-            return (WU.toKg(nextDisp), 8)
+            return (WU.toKg(nextDisp, fromLb: inLb), 8)
         }
         return (p.w, p.r + 1)
     }
@@ -333,9 +333,10 @@ private struct ExerciseRow: View {
     let pts: [Overload.Pt]
     let lower: Bool
     var body: some View {
+        let exLb = WU.lb(for: name)
         let cur = pts.last!, prev = pts.count >= 2 ? pts[pts.count - 2] : nil
         let st = Overload.state(cur, prev)
-        let target = prev.map { Overload.next(after: $0, lower: lower) }
+        let target = prev.map { Overload.next(after: $0, lower: lower, inLb: exLb) }
         let misses = missStreak
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -358,7 +359,7 @@ private struct ExerciseRow: View {
                     box(String(localized: "Est. 1RM"), String(format: "+%.0f%%", (cur.e1 / prev.e1 - 1) * 100), Tone.up)
                 }
             }
-            if pts.count >= 3 { MiniBars(pts: Array(pts.suffix(8))) }
+            if pts.count >= 3 { MiniBars(pts: Array(pts.suffix(8)), inLb: exLb) }
             if let t = tip(st, misses, cur, prev) {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: t.0)
@@ -381,7 +382,7 @@ private struct ExerciseRow: View {
         while i >= 1, Overload.state(pts[i], pts[i - 1]) == .miss { n += 1; i -= 1 }
         return n
     }
-    private func txt(_ w: Double, _ r: Double) -> String { "\(WU.displayText(w)) × \(fmtNum(r))" }
+    private func txt(_ w: Double, _ r: Double) -> String { "\(WU.displayText(w, inLb: WU.lb(for: name))) × \(fmtNum(r))" }
     private var arrow: some View { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary) }
     private func box(_ l: String, _ v: String, _ c: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -410,12 +411,14 @@ private struct ExerciseRow: View {
     }
     // (SF Symbol, 文字, 是不是好消息)
     private func tip(_ s: Overload.State, _ misses: Int, _ cur: Overload.Pt, _ prev: Overload.Pt?) -> (String, String, Bool)? {
+        let exLb = WU.lb(for: name)
+        let exUnit = WU.symbol(for: name)
         if pts.count >= 2, pts.suffix(2).allSatisfy({ $0.r >= 12 }) {
-            let n = Overload.next(after: cur, lower: lower)
-            return ("arrow.up.right", String(localized: "Time to add weight: hit 12+ reps twice in a row. Try \(WU.displayText(n.w))\(WU.s) × 8 next time."), true)
+            let n = Overload.next(after: cur, lower: lower, inLb: exLb)
+            return ("arrow.up.right", String(localized: "Time to add weight: hit 12+ reps twice in a row. Try \(WU.displayText(n.w, inLb: exLb))\(exUnit) × 8 next time."), true)
         }
         if misses >= 2, let base = pts.dropLast(misses).last {
-            return ("lightbulb", String(localized: "Missed \(misses) sessions in a row. Drop back to \(WU.displayText(base.w))\(WU.s) and build reps back up."), false)
+            return ("lightbulb", String(localized: "Missed \(misses) sessions in a row. Drop back to \(WU.displayText(base.w, inLb: exLb))\(exUnit) and build reps back up."), false)
         }
         if s == .done, let prev, cur.w > prev.w, cur.r < prev.r {
             return ("checkmark.circle", String(localized: "Heavier load with fewer reps still counts as progress — adding load or reps both drive overload."), true)
@@ -426,13 +429,14 @@ private struct ExerciseRow: View {
 
 private struct MiniBars: View {
     let pts: [Overload.Pt]
+    var inLb: Bool = WU.lb
     var body: some View {
-        let lo = (pts.map { WU.display($0.e1) }.min() ?? 0) * 0.85, hi = (pts.map { WU.display($0.e1) }.max() ?? 1) * 1.02
+        let lo = (pts.map { WU.display($0.e1, inLb: inLb) }.min() ?? 0) * 0.85, hi = (pts.map { WU.display($0.e1, inLb: inLb) }.max() ?? 1) * 1.02
         Chart {
             ForEach(Array(pts.enumerated()), id: \.offset) { i, p in
                 let st = i == 0 ? Overload.State.none : Overload.state(p, pts[i - 1])
                 // 柱子从图的底边开始画（不是从 0），不会画到卡片外面
-                BarMark(x: .value("d", "\(i)"), yStart: .value("lo", lo), yEnd: .value("e", WU.display(p.e1)), width: .ratio(0.5))
+                BarMark(x: .value("d", "\(i)"), yStart: .value("lo", lo), yEnd: .value("e", WU.display(p.e1, inLb: inLb)), width: .ratio(0.5))
                     .foregroundStyle(st == .done ? Theme.accent : st == .miss ? Tone.down.opacity(0.55) : Color.secondary.opacity(0.30))
                     .cornerRadius(4)
             }

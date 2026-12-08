@@ -174,9 +174,10 @@ struct NotesImportView: View {
                                     }
                                 }
                                 ForEach(w.exercises) { x in
+                                    let exLb = WU.lb(for: x.name)
                                     let detail = x.isCardio
                                         ? String(localized: "\(x.sets.first?.min ?? "") min")
-                                        : x.sets.map(setLabel).joined(separator: "  ")
+                                        : x.sets.map { setLabel($0, inLb: exLb) }.joined(separator: "  ")
                                     Text("\(x.displayName)  \(detail)")
                                         .font(.caption).lineLimit(2)
                                 }

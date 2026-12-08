@@ -182,13 +182,15 @@ struct PartProgress: View {
                 if let first = hist.first, let last = hist.last {
                     let pct = first.1 > 0 ? (last.1 - first.1) / first.1 * 100 : 0
                     let pr = hist.map { $0.1 }.max() ?? 0
+                    let exLb = WU.lb(for: n)
+                    let exUnit = WU.symbol(for: n)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(DataVocab.exercise(n)).font(.subheadline.bold())
-                            Text("\(hist.count) sessions · Best \(WU.displayText(pr))\(WU.s)").font(.caption).foregroundStyle(.secondary)
+                            Text("\(hist.count) sessions · Best \(WU.displayText(pr, inLb: exLb))\(exUnit)").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text("\(WU.displayText(first.1)) → \(WU.displayText(last.1))\(WU.s)").font(.caption).monospacedDigit()
+                        Text("\(WU.displayText(first.1, inLb: exLb)) → \(WU.displayText(last.1, inLb: exLb))\(exUnit)").font(.caption).monospacedDigit()
                         Text(pct >= 0 ? "+\(Int(pct.rounded()))%" : "\(Int(pct.rounded()))%")
                             .font(.caption.bold())
                             .foregroundStyle(pct > 0 ? Color.green : pct < 0 ? Color.orange : Color.secondary)
@@ -257,6 +259,8 @@ struct LiftChart: View {
 
     var body: some View {
         let ex = resolved
+        let exLb = WU.lb(for: ex)
+        let exUnit = WU.symbol(for: ex)
         let pts: [(date: String, best: Double)] = sessions.compactMap { w in
             let ws = w.exercises.filter { $0.name == ex }.flatMap(\.sets).map(\.weight).filter { $0 > 0 }
             return ws.max().map { (w.date, $0) }
@@ -264,7 +268,7 @@ struct LiftChart: View {
         let shown = Array(pts.suffix(8))
         let target = targets[ex]
         let accent = Theme.accent, good = TrendColor.up
-        let hit = target.map { t in shown.filter { WU.display($0.best) >= WU.display(t) }.count } ?? 0
+        let hit = target.map { t in shown.filter { WU.display($0.best, inLb: exLb) >= WU.display(t, inLb: exLb) }.count } ?? 0
         let bestEver = pts.map(\.best).max() ?? 0
         let exDisplay = DataVocab.exercise(ex)
 
@@ -281,19 +285,19 @@ struct LiftChart: View {
             }
             if let latest = shown.last {
                 let cur = sel.flatMap { $0 < shown.count ? shown[$0] : nil } ?? latest
-                Text(verdict(cur.best, target, sel == nil ? String(localized: "Latest") : slashDate(cur.date))).font(.subheadline.bold())
+                Text(verdict(cur.best, target, sel == nil ? String(localized: "Latest") : slashDate(cur.date), inLb: exLb)).font(.subheadline.bold())
                 Divider()
                 HStack(alignment: .top, spacing: 28) {
-                    Button { input = target.map { WU.displayText($0) } ?? ""; editing = true } label: {
+                    Button { input = target.map { WU.displayText($0, inLb: exLb) } ?? ""; editing = true } label: {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 3) { Text("Target").font(.caption); Image(systemName: "pencil").font(.system(size: 12)) }.foregroundStyle(.secondary)
-                            if let target { kg(target).foregroundStyle(.primary) } else { Text("Tap to Set").font(.title3.bold()).foregroundStyle(Theme.accent).padding(.vertical, 4) }
+                            if let target { kg(target, inLb: exLb).foregroundStyle(.primary) } else { Text("Tap to Set").font(.title3.bold()).foregroundStyle(Theme.accent).padding(.vertical, 4) }
                         }
                     }
                     .buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(sel != nil ? slashDate(cur.date) : (latest.date == Day.today ? String(localized: "Today") : String(localized: "Latest"))).font(.caption).foregroundStyle(accent)
-                        kg(cur.best).foregroundStyle(target.map { WU.display(cur.best) >= WU.display($0) } == true ? good : accent)
+                        kg(cur.best, inLb: exLb).foregroundStyle(target.map { WU.display(cur.best, inLb: exLb) >= WU.display($0, inLb: exLb) } == true ? good : accent)
                     }
                     Spacer()
                 }
@@ -301,22 +305,22 @@ struct LiftChart: View {
                 let hi = sel ?? (shown.count - 1)
                 Chart {
                     ForEach(Array(shown.enumerated()), id: \.offset) { i, p in
-                        let ok = target.map { WU.display(p.best) >= WU.display($0) } == true
+                        let ok = target.map { WU.display(p.best, inLb: exLb) >= WU.display($0, inLb: exLb) } == true
                         let base = ok ? good : accent
-                        let disp = WU.display(p.best)
+                        let disp = WU.display(p.best, inLb: exLb)
                         BarMark(x: .value("Session", "\(i + pad)"), y: .value("Heaviest", disp), width: .ratio(0.45))
                             .foregroundStyle(i == hi ? base : base.opacity(sel == nil ? 0.5 : 0.25))
                             .cornerRadius(6)
                             .annotation(position: .top) {
-                                Text(WU.displayText(p.best)).font(.system(size: 12, weight: i == hi ? .semibold : .regular)).foregroundStyle(i == hi ? base : .secondary)
+                                Text(WU.displayText(p.best, inLb: exLb)).font(.system(size: 12, weight: i == hi ? .semibold : .regular)).foregroundStyle(i == hi ? base : .secondary)
                             }
                     }
                     if let target {
-                        let dispTarget = WU.display(target)
+                        let dispTarget = WU.display(target, inLb: exLb)
                         RuleMark(y: .value("Target", dispTarget))
                             .foregroundStyle(Color.secondary)
                             .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                            .annotation(position: .top, alignment: .leading) { Text("Target \(WU.displayText(target))").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary) }
+                            .annotation(position: .top, alignment: .leading) { Text("Target \(WU.displayText(target, inLb: exLb))").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary) }
                     }
                 }
                 .chartXScale(domain: (0..<8).map { "\($0)" })
@@ -330,7 +334,7 @@ struct LiftChart: View {
                     }
                 }
                 .chartYAxis(.hidden)
-                .chartYScale(domain: 0...(max(WU.display(bestEver), target.map { WU.display($0) } ?? 0) * 1.15 + 1))
+                .chartYScale(domain: 0...(max(WU.display(bestEver, inLb: exLb), target.map { WU.display($0, inLb: exLb) } ?? 0) * 1.15 + 1))
                 .chartOverlay { proxy in
                     GeometryReader { g in
                         Rectangle().fill(.clear).contentShape(Rectangle())
@@ -348,10 +352,10 @@ struct LiftChart: View {
                 Divider()
                 HStack {
                     StatTile(value: target == nil ? "—" : "\(hit)/\(shown.count)", label: String(localized: "Hit Rate"))
-                    StatTile(value: WU.displayText(bestEver) + WU.s, label: String(localized: "Best Ever"))
+                    StatTile(value: WU.displayText(bestEver, inLb: exLb) + exUnit, label: String(localized: "Best Ever"))
                     StatTile(value: target.map { t in
-                        let gap = WU.display(t) - WU.display(latest.best)
-                        return gap <= 0 ? String(localized: "Reached") : String(localized: "\(fmtNum(gap))\(WU.s) to go")
+                        let gap = WU.display(t, inLb: exLb) - WU.display(latest.best, inLb: exLb)
+                        return gap <= 0 ? String(localized: "Reached") : String(localized: "\(fmtNum(gap))\(exUnit) to go")
                     } ?? "—", label: String(localized: "To Target"))
                 }
             } else {
@@ -360,28 +364,29 @@ struct LiftChart: View {
         }
         .card()
         .alert(String(localized: "Target Weight for \(exDisplay)"), isPresented: $editing) {
-            TextField(WU.lb ? String(localized: "e.g. 135") : String(localized: "e.g. 60"), text: $input).keyboardType(.decimalPad)
-            Button("Save") { if let v = Double(input.replacingOccurrences(of: ",", with: ".")), v > 0 { setTarget((WU.toKg(v) * 100).rounded() / 100) } }
+            TextField(exLb ? String(localized: "e.g. 135") : String(localized: "e.g. 60"), text: $input).keyboardType(.decimalPad)
+            Button("Save") { if let v = Double(input.replacingOccurrences(of: ",", with: ".")), v > 0 { setTarget((WU.toKg(v, fromLb: exLb) * 100).rounded() / 100) } }
             if target != nil { Button("Clear Target", role: .destructive) { setTarget(nil) } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Your heaviest set each session is compared against this weight.") }
     }
 
-    private func kg(_ v: Double) -> some View {
+    private func kg(_ v: Double, inLb: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 1) {
-            Text(WU.displayText(v)).font(.system(size: 30, weight: .bold, design: .rounded))
-            Text(WU.s).font(.subheadline.bold())
+            Text(WU.displayText(v, inLb: inLb)).font(.system(size: 30, weight: .bold, design: .rounded))
+            Text(inLb ? "lb" : "kg").font(.subheadline.bold())
         }
     }
-    private func verdict(_ v: Double, _ target: Double?, _ who: String) -> String {
-        guard let target else { return String(localized: "\(who) \(WU.displayText(v))\(WU.s) · Set a target weight to track every session") }
-        let dv = WU.display(v), dt = WU.display(target)
+    private func verdict(_ v: Double, _ target: Double?, _ who: String, inLb: Bool) -> String {
+        let u = inLb ? "lb" : "kg"
+        guard let target else { return String(localized: "\(who) \(WU.displayText(v, inLb: inLb))\(u) · Set a target weight to track every session") }
+        let dv = WU.display(v, inLb: inLb), dt = WU.display(target, inLb: inLb)
         if dv >= dt {
             return dv > dt
-                ? String(localized: "\(who) beat target by \(fmtNum(dv - dt))\(WU.s) — time to raise it")
+                ? String(localized: "\(who) beat target by \(fmtNum(dv - dt))\(u) — time to raise it")
                 : String(localized: "\(who) hit target")
         }
-        return String(localized: "\(who) is \(fmtNum(dt - dv))\(WU.s) shy of target")
+        return String(localized: "\(who) is \(fmtNum(dt - dv))\(u) shy of target")
     }
     private func current() -> [String] {
         if let c = store.liftCharts[part], !c.isEmpty { return c }

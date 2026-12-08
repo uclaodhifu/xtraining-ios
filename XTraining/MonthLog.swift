@@ -271,9 +271,10 @@ struct MonthLogTable: View {
             let t = prev == nil ? Trend.up : trend(x, prev)
             let pr = older.last != nil && x.best > 0 && x.best > (older.map(\.best).max() ?? 0)
             // 格子底色表示涨跌，下面写差了多少
+            let exLb = WU.lb(for: name)
             VStack(spacing: 0) {
                 ForEach(x.sets) { s in
-                    SetInkLabel(s: s, h: lineH - 2, font: .system(size: 12, weight: .semibold, design: .rounded), num: true)   // 手写的组显示原样笔迹 + 小字数字
+                    SetInkLabel(s: s, h: lineH - 2, font: .system(size: 12, weight: .semibold, design: .rounded), num: true, inLb: exLb)   // 手写的组显示原样笔迹 + 小字数字
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                         .frame(height: lineH)
                 }
