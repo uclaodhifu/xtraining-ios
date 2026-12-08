@@ -716,12 +716,9 @@ struct HomeView: View {
                             .strokeBorder(Color.white.opacity(0.14), lineWidth: 4)
                             .padding(-4)
                         Capsule()
-                            .fill(.ultraThinMaterial)
-                            .environment(\.colorScheme, .dark)
+                            .fill(Color.white.opacity(0.16))
                         Capsule()
-                            .fill(Color.white.opacity(0.18))
-                        Capsule()
-                            .strokeBorder(Color.white.opacity(0.5), lineWidth: 0.5)
+                            .strokeBorder(Color.white.opacity(0.45), lineWidth: 0.5)
                     }
                 } else {
                     ZStack {
