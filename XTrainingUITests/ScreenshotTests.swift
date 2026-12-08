@@ -110,7 +110,55 @@ final class ScreenshotTests: XCTestCase {
                 try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
             }
 
+            func saveShot(_ shot: XCUIScreenshot, fileBase: String) {
+                let attachName = batch.subdir.isEmpty ? fileBase : "\(batch.subdir.replacingOccurrences(of: "/", with: "__"))__\(fileBase)"
+                let attachment = XCTAttachment(screenshot: shot)
+                attachment.name = attachName
+                attachment.lifetime = .keepAlways
+                add(attachment)
+
+                if let targetDir {
+                    let dst = targetDir.appendingPathComponent("\(fileBase).png")
+                    try? shot.pngRepresentation.write(to: dst, options: .atomic)
+                }
+            }
+
             for (index, screen) in batch.screens.enumerated() {
+                if screen == "home-rest-flow" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "home-untrained"]
+                    if let theme = batch.theme, !theme.isEmpty {
+                        args += ["-demoTheme", theme]
+                    }
+                    if let lang = batch.lang, !lang.isEmpty {
+                        args += ["-AppleLanguages", "(\(lang))"]
+                    }
+                    if let locale = batch.locale, !locale.isEmpty {
+                        args += ["-AppleLocale", locale]
+                    }
+                    if batch.doubleLength {
+                        args += ["-NSDoubleLocalizedStrings", "YES"]
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 1.8)
+
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01c-home-normal")
+
+                    let restBtn = app.buttons["homeRestToggleButton"]
+                    XCTAssertTrue(restBtn.waitForExistence(timeout: 5), "Missing homeRestToggleButton")
+                    restBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01d-home-rest")
+
+                    let heroBtn = app.buttons["homeHeroActionButton"]
+                    XCTAssertTrue(heroBtn.waitForExistence(timeout: 5), "Missing homeHeroActionButton")
+                    heroBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01e-home-resumed")
+                    continue
+                }
+
                 let app = XCUIApplication()
                 var args = ["-demoData", "YES", "-demoScreen", screen]
                 if let theme = batch.theme, !theme.isEmpty {
@@ -132,18 +180,7 @@ final class ScreenshotTests: XCTestCase {
                 Thread.sleep(forTimeInterval: waitSeconds)
 
                 let fileBase = nameMap[screen] ?? String(format: "%02d-%@", index + 1, screen)
-                let shot = XCUIScreen.main.screenshot()
-
-                let attachName = batch.subdir.isEmpty ? fileBase : "\(batch.subdir.replacingOccurrences(of: "/", with: "__"))__\(fileBase)"
-                let attachment = XCTAttachment(screenshot: shot)
-                attachment.name = attachName
-                attachment.lifetime = .keepAlways
-                add(attachment)
-
-                if let targetDir {
-                    let dst = targetDir.appendingPathComponent("\(fileBase).png")
-                    try? shot.pngRepresentation.write(to: dst, options: .atomic)
-                }
+                saveShot(XCUIScreen.main.screenshot(), fileBase: fileBase)
             }
         }
     }
