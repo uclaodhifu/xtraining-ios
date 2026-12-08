@@ -15,6 +15,8 @@ struct DataWall: View {
     @State private var showSupplements = false
     @State private var showSleepDetail = false
     @State private var showStepsDetail = false
+    @State private var showDiet = false
+    @State private var triggerDietCamera = false
     @State private var demoEditorOpened = false
 
     var body: some View {
@@ -57,6 +59,10 @@ struct DataWall: View {
         .navigationDestination(isPresented: $showStepsDetail) {
             StepsDetailView()
         }
+        .navigationDestination(isPresented: $showDiet) {
+            DietView()
+        }
+        .modifier(DietQuickScanCoordinator(triggerCamera: $triggerDietCamera))
         .onAppear {
             if initialShowEditor && !demoEditorOpened {
                 demoEditorOpened = true
@@ -98,6 +104,11 @@ struct DataWall: View {
                 PRTile()
             }
             .buttonStyle(PressScale())
+        case "diet":
+            DietHomeTile(
+                onOpenDiet: { showDiet = true },
+                onCamera: { triggerDietCamera = true }
+            )
         case "supplements":
             SupplementHomeTile {
                 showSupplements = true
@@ -498,6 +509,7 @@ struct ProgressDetailDestination: View {
         .background(PageBackground())
         .navigationTitle("Progress")
         .navigationBarTitleDisplayMode(.inline)
+        .fullSwipeBack(enabled: part == Parts.strength.first)
     }
 }
 

@@ -8042,6 +8042,23 @@
         }
       }
     },
+    "Diet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "饮食"
+          }
+        }
+      }
+    },
     "Dinner": {
       "extractionState": "manual",
       "localizations": {
@@ -23601,6 +23618,23 @@
         }
       }
     },
+    "Sleep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "睡眠"
+          }
+        }
+      }
+    },
     "Slider": {
       "extractionState": "manual",
       "localizations": {
@@ -24260,6 +24294,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %lld 步 / 共 %lld 步"
+          }
+        }
+      }
+    },
+    "Steps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "步数"
           }
         }
       }
@@ -30697,40 +30748,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "✦ AI 连杆识别"
-          }
-        }
-      }
-    },
-    "Sleep": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sleep"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "睡眠"
-          }
-        }
-      }
-    },
-    "Steps": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steps"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "步数"
           }
         }
       }

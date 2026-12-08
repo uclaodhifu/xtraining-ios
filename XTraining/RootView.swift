@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var demoHealthLab: IdentHealthDemoMode? = nil
     @State private var demoSleepDetail = false
     @State private var demoStepsDetail = false
+    @State private var demoDietScan = false
     @State private var demoOpened = false
 
     private static func initialTab() -> Int {
@@ -87,6 +88,29 @@ struct RootView: View {
                 StepsDetailView()
             }
         }
+        .sheet(isPresented: $demoDietScan) {
+            DietScanResultSheet(
+                payload: DietDemoSupport.sampleScanPayload(),
+                onRetake: { demoDietScan = false },
+                onSave: { food, grams, meal, saveToLibrary in
+                    if saveToLibrary { store.upsertFood(food) }
+                    store.addMealEntry(
+                        MealEntry(
+                            day: Day.today,
+                            meal: meal,
+                            name: food.name,
+                            grams: grams,
+                            total: food.per.scaled(grams: grams),
+                            foodId: saveToLibrary ? food.id : nil,
+                            source: food.source,
+                            createdAt: Date()
+                        )
+                    )
+                    Haptic.success()
+                }
+            )
+            .presentationDetents([.large])
+        }
         // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠
         .task(id: phase) {
             if phase == .active {
@@ -142,6 +166,10 @@ struct RootView: View {
             demoSleepDetail = true
         case "steps-detail":
             demoStepsDetail = true
+        case "diet-scan":
+            if FeatureFlags.diet {
+                demoDietScan = true
+            }
         default:
             break
         }

@@ -97,6 +97,7 @@ final class ScreenshotTests: XCTestCase {
             "health-phenoage": "16-health-phenoage",
             "datawall-edit": "17-datawall-edit",
             "me-calendar": "04-me-calendar",
+            "diet-scan": "04-diet-scan",
         ]
 
         print("ScreenshotTests: outRoot=\(outRoot ?? "nil") batches=\(batches.count)")
@@ -125,6 +126,66 @@ final class ScreenshotTests: XCTestCase {
             }
 
             for (index, screen) in batch.screens.enumerated() {
+                if screen == "diet-flow" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "diet-flow"]
+                    if let theme = batch.theme, !theme.isEmpty {
+                        args += ["-demoTheme", theme]
+                    }
+                    if let lang = batch.lang, !lang.isEmpty {
+                        args += ["-AppleLanguages", "(\(lang))"]
+                    }
+                    if let locale = batch.locale, !locale.isEmpty {
+                        args += ["-AppleLocale", locale]
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+
+                    // 1. 首页适度上滑，完整展示「身体数据」中的「饮食」与「补剂」小卡并截图
+                    let scrollStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+                    let scrollEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.26))
+                    scrollStart.press(forDuration: 0.02, thenDragTo: scrollEnd)
+                    Thread.sleep(forTimeInterval: 0.8)
+                    let dietTile = app.buttons["dietHomeTile"].firstMatch
+                    if !dietTile.exists || !dietTile.isHittable {
+                        app.swipeUp()
+                        Thread.sleep(forTimeInterval: 0.6)
+                    }
+                    XCTAssertTrue(dietTile.waitForExistence(timeout: 5), "Missing dietHomeTile in INTERNAL build")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-diet-home")
+
+                    // 2. 点饮食卡进饮食页（「今日」分栏）并截图
+                    dietTile.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+                    let seg = app.segmentedControls["dietSegmentPicker"].firstMatch
+                    XCTAssertTrue(seg.waitForExistence(timeout: 5), "Missing dietSegmentPicker in DietView")
+                    XCTAssertTrue(seg.buttons.element(boundBy: 0).isSelected, "DietView should start on Today tab")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-diet-today")
+
+                    // 3. 切到「我的食物库」分栏并截图
+                    seg.buttons.element(boundBy: 1).tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    XCTAssertTrue(seg.buttons.element(boundBy: 1).isSelected, "Should switch to Food Library tab")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-diet-library")
+
+                    // 4. 在「我的食物库」页右滑 → 应回到「今日」分栏（而非退出到首页）
+                    let libStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.55))
+                    let libEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.55))
+                    libStart.press(forDuration: 0.02, thenDragTo: libEnd)
+                    Thread.sleep(forTimeInterval: 1.0)
+                    XCTAssertTrue(seg.waitForExistence(timeout: 4), "Swiping right on Food Library should stay in DietView")
+                    XCTAssertTrue(seg.buttons.element(boundBy: 0).isSelected, "Swiping right on Food Library should return to Today tab")
+
+                    // 5. 在「今日」页屏幕中间往右滑 → 应返回首页
+                    let backStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.52))
+                    let backEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.52))
+                    backStart.press(forDuration: 0.02, thenDragTo: backEnd)
+                    Thread.sleep(forTimeInterval: 1.2)
+                    XCTAssertTrue(dietTile.waitForExistence(timeout: 5), "Full-screen swipe back on Today tab should return to Home")
+                    continue
+                }
+
                 if screen == "sleep-steps-flow" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "sleep-steps-flow"]

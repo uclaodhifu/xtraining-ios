@@ -363,6 +363,15 @@ enum DemoData {
             Health.shared.connected = true
         }
 
+        if FeatureFlags.diet {
+            seedDiet(store: store, today: today)
+            UserDefaults.standard.set(true, forKey: "xt.homeTilesAutoDietDone")
+        } else {
+            store.foods = []
+            store.mealLog = []
+            store.dietGoal = DietGoal()
+        }
+
         if FeatureFlags.healthLab {
             seedSupplements(store: store, today: today)
             seedLabReports(store: store, today: today)
@@ -372,6 +381,10 @@ enum DemoData {
                 store.homeTiles = ["weight", "volume", "sleep", "steps", "pr", "supplements"]
             } else if DemoMode.screen == "sleep-steps-flow" {
                 store.homeTiles = DataWallConfig.defaults
+            } else if DemoMode.screen == "diet-home" || DemoMode.screen == "diet-flow" || DemoMode.screen == "diet-scan" {
+                store.homeTiles = FeatureFlags.diet
+                    ? ["weight", "volume", "pr", "diet", "supplements"]
+                    : ["weight", "volume", "pr", "supplements"]
             } else {
                 store.homeTiles = ["weight", "volume", "pr", "supplements"]
             }
@@ -387,6 +400,112 @@ enum DemoData {
                 store.homeTiles = DataWallConfig.defaults
             }
         }
+    }
+
+    @MainActor
+    static func seedDiet(store: Store, today: String = DemoMode.fixedToday) {
+        let baseDate = Day.date(today)
+        let chicken = FoodItem(
+            id: UUID(uuidString: "33333333-3333-3333-3333-333333333301")!,
+            name: AppLang.isChinese ? "鸡胸肉饭" : "Chicken Breast Bowl",
+            per: Nutrition(kcal: 205, protein: 14.7, fat: 3.3, carb: 25.8),
+            unitName: AppLang.isChinese ? "份" : "serving",
+            unitGrams: 380,
+            source: AppLang.isChinese ? "食堂热量表" : "Canteen Menu"
+        )
+        let cracker = FoodItem(
+            id: UUID(uuidString: "33333333-3333-3333-3333-333333333302")!,
+            name: AppLang.isChinese ? "全麦苏打饼干" : "Whole Wheat Crackers",
+            per: Nutrition(kcal: 402, protein: 8.0, fat: 16.5, carb: 52.0),
+            source: AppLang.isChinese ? "拍照" : "Scan",
+            edited: ["name", "fat"]
+        )
+        let oatMilk = FoodItem(
+            id: UUID(uuidString: "33333333-3333-3333-3333-333333333303")!,
+            name: AppLang.isChinese ? "燕麦牛奶" : "Oat Milk",
+            per: Nutrition(kcal: 112, protein: 4.4, fat: 3.8, carb: 14.8),
+            unitName: "ml",
+            unitGrams: 250,
+            source: AppLang.isChinese ? "拍照" : "Scan"
+        )
+        let egg = FoodItem(
+            id: UUID(uuidString: "33333333-3333-3333-3333-333333333304")!,
+            name: AppLang.isChinese ? "鸡蛋" : "Boiled Egg",
+            per: Nutrition(kcal: 150, protein: 13.0, fat: 10.5, carb: 1.2),
+            unitName: AppLang.isChinese ? "个" : "egg",
+            unitGrams: 60,
+            source: AppLang.isChinese ? "我的食物库" : "Food Library"
+        )
+        store.foods = [chicken, cracker, oatMilk, egg]
+        store.dietGoal = DietGoal(kcal: 2200, protein: 140, carb: 250, fat: 70)
+
+        var entries: [MealEntry] = [
+            // 今日早餐 460 kcal
+            MealEntry(
+                id: UUID(uuidString: "44444444-4444-4444-4444-444444444401")!,
+                day: today,
+                meal: .breakfast,
+                name: AppLang.isChinese ? "燕麦牛奶" : "Oat Milk",
+                grams: 250,
+                total: Nutrition(kcal: 280, protein: 11.0, fat: 9.5, carb: 37.0),
+                foodId: oatMilk.id,
+                source: AppLang.isChinese ? "拍照" : "Scan",
+                createdAt: baseDate.addingTimeInterval(8 * 3600)
+            ),
+            MealEntry(
+                id: UUID(uuidString: "44444444-4444-4444-4444-444444444402")!,
+                day: today,
+                meal: .breakfast,
+                name: AppLang.isChinese ? "鸡蛋 ×2" : "Eggs ×2",
+                grams: 120,
+                total: Nutrition(kcal: 180, protein: 15.6, fat: 12.6, carb: 1.4),
+                foodId: egg.id,
+                source: AppLang.isChinese ? "我的食物库" : "Food Library",
+                createdAt: baseDate.addingTimeInterval(8 * 3600 + 300)
+            ),
+            // 今日午餐 960 kcal → 今日合计 1420 kcal，蛋白 86g，碳水 160g，脂肪 42g
+            MealEntry(
+                id: UUID(uuidString: "44444444-4444-4444-4444-444444444403")!,
+                day: today,
+                meal: .lunch,
+                name: AppLang.isChinese ? "鸡胸肉饭" : "Chicken Breast Bowl",
+                grams: 380,
+                total: Nutrition(kcal: 779, protein: 55.8, fat: 12.5, carb: 98.2),
+                foodId: chicken.id,
+                source: AppLang.isChinese ? "食堂热量表 · 1 份" : "Canteen Menu · 1 serving",
+                createdAt: baseDate.addingTimeInterval(12 * 3600)
+            ),
+            MealEntry(
+                id: UUID(uuidString: "44444444-4444-4444-4444-444444444404")!,
+                day: today,
+                meal: .lunch,
+                name: AppLang.isChinese ? "全麦苏打饼干" : "Whole Wheat Crackers",
+                grams: 45,
+                total: Nutrition(kcal: 181, protein: 3.6, fat: 7.4, carb: 23.4),
+                foodId: cracker.id,
+                source: AppLang.isChinese ? "拍照" : "Scan",
+                createdAt: baseDate.addingTimeInterval(12 * 3600 + 600)
+            ),
+        ]
+
+        // 过去 6 天历史记录，用于「记录」柱状图
+        let pastKcals: [Double] = [2080, 2260, 1960, 2180, 2320, 2110]
+        for back in 1...6 {
+            let d = Day.add(today, -back)
+            let kc = pastKcals[back - 1]
+            entries.append(
+                MealEntry(
+                    day: d,
+                    meal: .lunch,
+                    name: AppLang.isChinese ? "当日主餐汇总" : "Daily Meals",
+                    grams: 500,
+                    total: Nutrition(kcal: kc, protein: 138, fat: 64, carb: 240),
+                    source: AppLang.isChinese ? "我的食物库" : "Food Library",
+                    createdAt: Day.date(d).addingTimeInterval(13 * 3600)
+                )
+            )
+        }
+        store.mealLog = entries
     }
 
     @MainActor

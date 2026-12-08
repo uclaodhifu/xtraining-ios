@@ -10,6 +10,7 @@ enum FeatureFlags {
     static let webSync = true      // 网页版同步码找回
     static let coach2 = true       // 二队长（还没做，先占位；没做之前不要引用）
     static let healthLab = true    // 补剂柜 + 体检解读（TF 内部版启用，上架版保持 false）
+    static let diet = true         // 饮食热量记录（TF 内部版启用，上架版保持 false）
 #else
     static let isInternal = false
     static let hotTab = false
@@ -17,5 +18,6 @@ enum FeatureFlags {
     static let webSync = false
     static let coach2 = false
     static let healthLab = false
+    static let diet = false
 #endif
 }

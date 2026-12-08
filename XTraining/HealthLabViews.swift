@@ -86,6 +86,7 @@ struct HealthLabRootView: View {
         }
         .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)
+        .fullSwipeBack(enabled: tab == 0)
         .onAppear {
             tab = initialTab
             if selectedReportId == nil { selectedReportId = reports.first?.id }
