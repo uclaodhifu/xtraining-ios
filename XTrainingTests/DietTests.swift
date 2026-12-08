@@ -250,4 +250,68 @@ final class DietTests: XCTestCase {
             "超出 120 · 蛋白 142g"
         )
     }
+
+    // MARK: 手动填写（不拍照也能直接填）
+
+    func testManualEditFillsBlankFoodWithoutScan() {
+        var item = FoodItem(name: "未命名食物", per: .zero, source: "手动")
+        XCTAssertTrue(item.applyManualEdit(.name, text: "  鸡胸肉 "))
+        XCTAssertTrue(item.applyManualEdit(.kcal, text: "133.4"))
+        XCTAssertTrue(item.applyManualEdit(.protein, text: "24,56"))
+        XCTAssertTrue(item.applyManualEdit(.fat, text: "1.94"))
+        XCTAssertFalse(item.applyManualEdit(.carb, text: "0"))  // 本来就是 0，不算改动
+        XCTAssertEqual(item.name, "鸡胸肉")
+        XCTAssertEqual(item.per.kcal, 133)
+        XCTAssertEqual(item.per.protein, 24.6, accuracy: 0.001)
+        XCTAssertEqual(item.per.fat, 1.9, accuracy: 0.001)
+        XCTAssertEqual(item.per.carb, 0)
+        XCTAssertEqual(item.edited, ["name", "kcal", "protein", "fat"])
+        XCTAssertEqual(item.per.scaled(grams: 150).kcal, 200)
+    }
+
+    func testManualEditIgnoresEmptyNegativeAndInvalid() {
+        var item = FoodItem(name: "米饭", per: Nutrition(kcal: 116, protein: 2.6, fat: 0.3, carb: 25.9), source: "手动")
+        XCTAssertFalse(item.applyManualEdit(.name, text: "   "))
+        XCTAssertFalse(item.applyManualEdit(.kcal, text: ""))
+        XCTAssertFalse(item.applyManualEdit(.kcal, text: "-5"))
+        XCTAssertFalse(item.applyManualEdit(.protein, text: "abc"))
+        XCTAssertFalse(item.applyManualEdit(.fat, text: "0.3"))
+        XCTAssertEqual(item.per.kcal, 116)
+        XCTAssertTrue(item.edited.isEmpty)
+    }
+
+    func testNumberParseAcceptsCommaAndFullWidth() {
+        XCTAssertEqual(DietNumberParse.parse("12,5"), 12.5)
+        XCTAssertEqual(DietNumberParse.parse("12，5"), 12.5)
+        XCTAssertEqual(DietNumberParse.parse(" 8 "), 8)
+        XCTAssertNil(DietNumberParse.parse(""))
+        XCTAssertNil(DietNumberParse.parse("x"))
+    }
+
+    func testManualFoodLibraryFormBuildsItem() {
+        let item = FoodItem.manual(
+            name: " 燕麦 ", kcal: "389,4", protein: "16.9", fat: "6.9", carb: "66.3",
+            unitName: "碗", unitGrams: "40", source: "手动"
+        )
+        XCTAssertNotNil(item)
+        XCTAssertEqual(item?.name, "燕麦")
+        XCTAssertEqual(item?.per.kcal, 389)
+        XCTAssertEqual(item?.unitName, "碗")
+        XCTAssertEqual(item?.unitGrams, 40)
+        XCTAssertEqual(item?.displayRefKcal, 156)
+        XCTAssertNil(FoodItem.manual(name: "  ", kcal: "100", protein: "", fat: "", carb: "", source: "手动"))
+        let noServing = FoodItem.manual(name: "苹果", kcal: "", protein: "", fat: "", carb: "", unitName: " ", unitGrams: "0", source: "手动")
+        XCTAssertEqual(noServing?.per, .zero)
+        XCTAssertNil(noServing?.unitName)
+        XCTAssertNil(noServing?.unitGrams)
+    }
+
+    func testManualStoreRoundTrip() {
+        let store = Store()
+        guard let item = FoodItem.manual(name: "鸡蛋", kcal: "144", protein: "13.3", fat: "8.8", carb: "2.8", unitName: "个", unitGrams: "50", source: "手动") else {
+            return XCTFail("manual item should build")
+        }
+        store.upsertFood(item)
+        XCTAssertTrue(store.foods.contains { $0.name == "鸡蛋" && $0.per.kcal == 144 })
+    }
 }
