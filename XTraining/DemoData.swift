@@ -314,7 +314,10 @@ enum DemoData {
         // 让演示模式自动遵循当前语言/地区的默认单位（en_US → lb，zh_CN → kg）
         UserDefaults.standard.removeObject(forKey: WU.key)
         UserDefaults.standard.set(true, forKey: WU.storageV2Key)
-        let workouts = buildWorkouts(today: today)
+        var workouts = buildWorkouts(today: today)
+        if DemoMode.screen == "home-untrained" {
+            workouts.removeAll { $0.date == today }
+        }
         store.workouts = workouts
         store.weights = buildWeights(today: today)
         store.restDays = []

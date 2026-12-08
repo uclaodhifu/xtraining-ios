@@ -48,7 +48,6 @@ struct HomeView: View {
     @State private var picked: [String]? = nil
     @State private var editing: Workout? = nil
     @State private var hasDraft = EntryDraft.load() != nil
-    @State private var showPlanPicker = false
     @State private var showCycle = false
     @State private var showPrep = false
     @State private var showGlobe = false
@@ -60,20 +59,95 @@ struct HomeView: View {
     private var cycleOn: Bool { store.cycle.on && !store.cycle.start.isEmpty }
     private var cycleIndex: Int { store.cycle.index() }
     private var cycleStep: [String] { cycleOn && cycleIndex < store.cycle.steps.count ? store.cycle.steps[cycleIndex] : [] }
+    private var todaysParts: [String] { Array(Set(store.todays.flatMap(\.parts))) }
+
     private var chosen: Binding<[String]> {
-        Binding(get: { picked ?? (cycleOn ? cycleStep : defaultSuggestedParts) }, set: { picked = $0 })
+        Binding(
+            get: {
+                Self.resolvedChosen(
+                    picked: picked,
+                    cycleOn: cycleOn,
+                    cycleStep: cycleStep,
+                    todaysParts: todaysParts
+                )
+            },
+            set: { picked = $0 }
+        )
     }
 
-    private var defaultSuggestedParts: [String] {
-        let todaysParts = Array(Set(store.todays.flatMap(\.parts)))
+    // MARK: - 可单测的纯逻辑函数
+    static func resolvedChosen(
+        picked: [String]?,
+        cycleOn: Bool,
+        cycleStep: [String],
+        todaysParts: [String]
+    ) -> [String] {
+        if let picked { return picked }
+        if cycleOn { return cycleStep }
         if !todaysParts.isEmpty {
             return Parts.all.filter { todaysParts.contains($0) }
         }
-        let rest = Parts.strength.map { p in (p, store.lastTrained(p).map { Day.between($0, Day.today) } ?? 99) }
-        if let top = rest.max(by: { $0.1 < $1.1 }), !store.workouts.isEmpty {
-            return [top.0]
-        }
         return []
+    }
+
+    static func partNamesJoined(
+        _ parts: [String],
+        separator: String = " + ",
+        isChinese: Bool = AppLang.isChinese
+    ) -> String {
+        parts.map { isChinese ? $0 : Parts.englishName($0) }.joined(separator: separator)
+    }
+
+    static func startButtonTitle(
+        hasDraft: Bool,
+        trained: Bool,
+        isRestOnly: Bool,
+        chosen: [String],
+        isChinese: Bool = AppLang.isChinese
+    ) -> String {
+        if hasDraft || trained {
+            return isChinese ? "继续训练" : String(localized: "Continue Workout")
+        }
+        if isRestOnly || chosen.isEmpty {
+            return isChinese ? "开始训练" : String(localized: "Start Workout")
+        }
+        let joined = partNamesJoined(chosen, isChinese: isChinese)
+        return isChinese ? "开始 · \(joined)" : String(localized: "Start · \(joined)")
+    }
+
+    static func heroTitleText(
+        isRestOnly: Bool,
+        todaysParts: [String],
+        chosen: [String],
+        isChinese: Bool = AppLang.isChinese
+    ) -> String {
+        if isRestOnly {
+            return isChinese ? "休息日" : String(localized: "Rest Day")
+        }
+        if !todaysParts.isEmpty {
+            let ordered = Parts.all.filter { todaysParts.contains($0) }
+            if !ordered.isEmpty {
+                return partNamesJoined(ordered, separator: " + ", isChinese: isChinese)
+            }
+        }
+        if !chosen.isEmpty {
+            let joined = partNamesJoined(chosen, separator: " + ", isChinese: isChinese)
+            return isChinese ? "今天练\(joined)" : String(localized: "Today: \(joined)")
+        }
+        return isChinese ? "今天练什么" : String(localized: "Today's Plan")
+    }
+
+    static func makeWorkout(
+        parts: [String],
+        draft: Workout? = EntryDraft.load(),
+        existingWorkoutIDs: Set<String>
+    ) -> Workout {
+        if let d = draft, !existingWorkoutIDs.contains(d.id) {
+            return d
+        }
+        var w = Workout()
+        w.parts = parts
+        return w
     }
 
     var body: some View {
@@ -117,25 +191,6 @@ struct HomeView: View {
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
             .sheet(item: $editing, onDismiss: { hasDraft = EntryDraft.load() != nil }) { w in EntryView(workout: w) }
-            .sheet(isPresented: $showPlanPicker) {
-                HomePlanSheet(
-                    chosen: chosen,
-                    cycleOn: cycleOn,
-                    onOpenCycle: { showPlanPicker = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showCycle = true } },
-                    onOpenPrep: { showPlanPicker = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showPrep = true } },
-                    onFinishToday: {
-                        showPlanPicker = false
-                        Haptic.success()
-                        withAnimation(.spring) { store.setDone(true) }
-                        if !DemoMode.active {
-                            SupplementNotifier.notifyPostWorkoutIfNeeded(store: store)
-                        }
-                        celebrate = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { celebrate = false }
-                    }
-                )
-                .presentationDetents([.medium, .large])
-            }
             .sheet(isPresented: $showCycle) { CycleEditor() }
             .sheet(isPresented: $showPrep) { PrepView() }
             .sheet(isPresented: $showWeight) { WeightView() }
@@ -207,7 +262,7 @@ struct HomeView: View {
 
     // MARK: - 顶部：左 XTRAINING 字标，右 好友头像组（玻璃胶囊）+ 玻璃圆形「＋」
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button { editTitle = true } label: {
                 if brandTitle.isEmpty {
                     XLogo(size: 28)
@@ -230,7 +285,7 @@ struct HomeView: View {
             }
             .accessibilityLabel("Log Workout")
         }
-        .padding(.top, 6)
+        .padding(.top, 8)
     }
 
     private var recentCheckinInitials: [(text: String, fill: Color)] {
@@ -277,74 +332,80 @@ struct HomeView: View {
         .accessibilityLabel("Gym Globe")
     }
 
-    // MARK: - 渐变 X 品牌大卡（内嵌「继续/开始训练」白色胶囊按钮 + 底部圆角 22 玻璃统计条）
+    // MARK: - 首页一体大卡：上半部分品牌渐变 X 横幅 + 下半部分直接可见的选部位与周期/休息/完训区
     private var heroCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            heroTopBanner
+            GlassDivider()
+            heroPlanBody
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipShape(shape)
+        .glassSurface(in: shape)
+    }
+
+    private var heroTopBanner: some View {
         let ws = store.todays
         let exCount = ws.reduce(0) { $0 + $1.exercises.count }
         let setCount = ws.reduce(0) { $0 + $1.setCount }
         let streakCount = store.streak
+        let topShape = UnevenRoundedRectangle(
+            topLeadingRadius: 28,
+            bottomLeadingRadius: 0,
+            bottomTrailingRadius: 0,
+            topTrailingRadius: 28,
+            style: .continuous
+        )
 
         return VStack(alignment: .leading, spacing: 16) {
-            Button {
-                Haptic.tap()
-                showPlanPicker = true
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(heroTag)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.65))
-                    Text(heroMainTitle)
-                        .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                    Text(heroSubtitle(todaySets: setCount))
-                        .font(.system(size: 14, weight: .regular))
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.65))
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 8) {
+                Text(heroTag)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.65))
+                Text(heroMainTitle)
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                Text(heroSubtitle(todaySets: setCount))
+                    .font(.system(size: 14, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
             }
-            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.top, 20)
 
             heroStartButton
                 .padding(.horizontal, 20)
 
-            // 内嵌在大卡底部 8pt 处的圆角 22 液态玻璃条
-            Button {
-                Haptic.tap()
-                showPlanPicker = true
-            } label: {
-                HStack(spacing: 0) {
-                    heroStatItem(value: "\(exCount)", label: String(localized: "Exercises"))
-                    heroStatItem(value: "\(setCount)", label: String(localized: "Sets"))
-                    heroStatItem(value: "\(streakCount)", label: String(localized: "Day Streak"))
-                }
-                .padding(.vertical, 14)
-                .background {
-                    let barShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    barShape
-                        .fill(.ultraThinMaterial)
-                        .environment(\.colorScheme, .dark)
-                        .overlay(
-                            barShape.strokeBorder(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.26), .white.opacity(0.08)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 0.5
-                            )
-                        )
-                }
+            // 内嵌在横幅底部的圆角 22 液态玻璃统计条
+            HStack(spacing: 0) {
+                heroStatItem(value: "\(exCount)", label: String(localized: "Exercises"))
+                heroStatItem(value: "\(setCount)", label: String(localized: "Sets"))
+                heroStatItem(value: "\(streakCount)", label: String(localized: "Day Streak"))
             }
-            .buttonStyle(.plain)
+            .padding(.vertical, 14)
+            .background {
+                let barShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+                barShape
+                    .fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+                    .overlay(
+                        barShape.strokeBorder(
+                            LinearGradient(
+                                colors: [.white.opacity(0.26), .white.opacity(0.08)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.5
+                        )
+                    )
+            }
             .padding(.horizontal, 8)
-            .padding(.bottom, 8)
+            .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
@@ -353,32 +414,254 @@ struct HomeView: View {
                 BrandXGraphic()
                     .fill(Theme.heroXGradient)
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                Haptic.tap()
-                showPlanPicker = true
+        }
+        .clipShape(topShape)
+    }
+
+    private var heroPlanBody: some View {
+        let today = Day.today
+        let ws = store.todays
+        let trained = !ws.isEmpty
+        let setCount = ws.reduce(0) { $0 + $1.setCount }
+
+        return VStack(alignment: .leading, spacing: 16) {
+            if cycleOn {
+                cycleRow
+            }
+            PartChips(parts: Parts.all, selected: chosen)
+            restRow
+            ideas
+            planBottomBar(today: today, trained: trained, setCount: setCount)
+        }
+        .padding(16)
+    }
+
+    private var cycleRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(store.cycle.steps.enumerated()), id: \.offset) { k, s in
+                    let on = k == cycleIndex
+                    let dayTitle = AppLang.isChinese
+                        ? "第\(k + 1)天 · \(Cycle.name(s))"
+                        : "Day \(k + 1) · \(Cycle.name(s))"
+                    Button {
+                        if !on {
+                            Haptic.tap()
+                            store.cycle.start = Cycle.startFor(k)
+                            picked = nil
+                        }
+                    } label: {
+                        Text(dayTitle)
+                            .font(.system(size: 13, weight: on ? .semibold : .medium))
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .foregroundStyle(
+                                on
+                                    ? (Skin.current == .x ? Color(.systemBackground) : Color.white)
+                                    : Color.secondary
+                            )
+                            .background {
+                                if on {
+                                    Capsule().fill(Theme.accent)
+                                } else {
+                                    Capsule()
+                                        .fill(colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.045))
+                                        .overlay(
+                                            Capsule().strokeBorder(
+                                                colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
+                                                lineWidth: 0.5
+                                            )
+                                        )
+                                }
+                            }
+                    }
+                    .buttonStyle(PressScale())
+                }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+    }
+
+    private var restRow: some View {
+        let items = Parts.all.map { p -> (String, String) in
+            guard let d = store.lastTrained(p) else { return (p, String(localized: "Never")) }
+            let n = Day.between(d, Day.today)
+            return (p, n == 0 ? String(localized: "Today") : String(localized: "\(n)d"))
+        }
+        return FlowRow(items: items)
+    }
+
+    @ViewBuilder
+    private var ideas: some View {
+        let names = chosen.wrappedValue.flatMap { (Parts.library[$0] ?? []).prefix(2) }
+        if !names.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(names.enumerated()), id: \.element) { idx, n in
+                    if idx > 0 {
+                        GlassDivider()
+                    }
+                    HStack(spacing: 8) {
+                        Text(DataVocab.exercise(n))
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer()
+                        if let s = store.lastSet(n) {
+                            let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w)
+                            let r = s.r.isEmpty ? "0" : s.r
+                            Text("Last \(w)\(WU.s) × \(r)")
+                                .font(.system(size: 13))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Not trained yet")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func planBottomBar(today: String, trained: Bool, setCount: Int) -> some View {
+        if !trained {
+            let isRest = store.restDays.contains(today)
+            HStack(spacing: 8) {
+                graySmallCapsuleButton(
+                    title: isRest ? String(localized: "Train Anyway") : String(localized: "Rest Today"),
+                    systemImage: isRest ? "figure.strengthtraining.traditional" : "moon.zzz"
+                ) {
+                    Haptic.tap()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                        store.setRest(!isRest)
+                    }
+                }
+                Spacer(minLength: 8)
+                cycleAndPrepButtons
+            }
+        } else if !store.doneDays.contains(today) {
+            VStack(spacing: 16) {
+                AccentCapsuleButton(
+                    title: String(localized: "Finish Workout · \(setCount) sets"),
+                    systemImage: "checkmark",
+                    height: 48
+                ) {
+                    Haptic.success()
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+                        store.setDone(true)
+                    }
+                    if !DemoMode.active {
+                        SupplementNotifier.notifyPostWorkoutIfNeeded(store: store)
+                    }
+                    celebrate = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { celebrate = false }
+                }
+
+                HStack(spacing: 16) {
+                    Spacer(minLength: 0)
+                    cycleAndPrepButtons
+                }
+            }
+        } else {
+            HStack(spacing: 8) {
+                graySmallCapsuleButton(
+                    title: String(localized: "Keep Training"),
+                    systemImage: "arrow.uturn.backward"
+                ) {
+                    Haptic.tap()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                        store.setDone(false)
+                    }
+                }
+                Spacer(minLength: 8)
+                cycleAndPrepButtons
+            }
+        }
+    }
+
+    private func graySmallCapsuleButton(
+        title: String,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 13, weight: .medium))
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .frame(height: 32)
+            .background(
+                Capsule()
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
+                    .overlay(
+                        Capsule().strokeBorder(
+                            colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
+                            lineWidth: 0.5
+                        )
+                    )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
+    }
+
+    private var cycleAndPrepButtons: some View {
+        HStack(spacing: 16) {
+            Button {
+                Haptic.tap()
+                showCycle = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "repeat")
+                        .font(.system(size: 12, weight: .medium))
+                    Text(cycleOn ? String(localized: "Split Cycle") : String(localized: "+ Cycle"))
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                Haptic.tap()
+                showPrep = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "trophy")
+                        .font(.system(size: 12, weight: .medium))
+                    Text(
+                        prep.daysLeft.map { $0 >= 0 ? String(localized: "Prep \($0)d") : String(localized: "Prep") }
+                            ?? (prep.active ? String(localized: "Prep") : String(localized: "+ Prep"))
+                    )
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var heroStartButton: some View {
         let trained = !store.todays.isEmpty
         let isRestOnly = store.restDays.contains(Day.today) && !trained && picked == nil
-        let title: String = {
-            if hasDraft || trained {
-                return String(localized: "Continue Workout")
-            }
-            if isRestOnly || chosen.wrappedValue.isEmpty {
-                return String(localized: "Start Workout")
-            }
-            return String(localized: "Start · \(DataVocab.partsJoined(chosen.wrappedValue))")
-        }()
+        let title = Self.startButtonTitle(
+            hasDraft: hasDraft,
+            trained: trained,
+            isRestOnly: isRestOnly,
+            chosen: chosen.wrappedValue
+        )
         return Button {
             Haptic.tap(.medium)
             if store.restDays.contains(Day.today) && !trained {
@@ -421,7 +704,7 @@ struct HomeView: View {
 
     private var heroTag: String {
         let today = Day.today
-        if store.restDays.contains(today) && store.todays.isEmpty {
+        if store.restDays.contains(today) && store.todays.isEmpty && picked == nil {
             return String(localized: "Today's Plan")
         }
         if store.doneDays.contains(today) && !store.todays.isEmpty {
@@ -432,27 +715,18 @@ struct HomeView: View {
 
     private var heroMainTitle: String {
         let today = Day.today
-        if store.restDays.contains(today) && store.todays.isEmpty {
-            return String(localized: "Rest Day")
-        }
-        let ws = store.todays
-        if !ws.isEmpty {
-            let set = Set(ws.flatMap(\.parts))
-            let ordered = Parts.all.filter { set.contains($0) }
-            if !ordered.isEmpty {
-                return DataVocab.partsJoined(ordered, separator: " + ")
-            }
-        }
-        let c = chosen.wrappedValue
-        if !c.isEmpty {
-            return DataVocab.partsJoined(c, separator: " + ")
-        }
-        return AppLang.isChinese ? "选个部位开练" : String(localized: "Pick Muscles")
+        let trained = !store.todays.isEmpty
+        let isRestOnly = store.restDays.contains(today) && !trained && picked == nil
+        return Self.heroTitleText(
+            isRestOnly: isRestOnly,
+            todaysParts: todaysParts,
+            chosen: chosen.wrappedValue
+        )
     }
 
     private func heroSubtitle(todaySets: Int) -> String {
         let today = Day.today
-        if store.restDays.contains(today) && store.todays.isEmpty {
+        if store.restDays.contains(today) && store.todays.isEmpty && picked == nil {
             return String(localized: "Muscles grow while you rest — eat well and sleep well.")
         }
         let ws = store.todays.sorted { $0.createdAt < $1.createdAt }
@@ -494,128 +768,27 @@ struct HomeView: View {
     }
 
     private func newWorkout(_ parts: [String]) -> Workout {
-        if let d = EntryDraft.load(), !store.workouts.contains(where: { $0.id == d.id }) { return d }
-        var w = Workout(); w.parts = parts; return w
+        Self.makeWorkout(
+            parts: parts,
+            draft: EntryDraft.load(),
+            existingWorkoutIDs: Set(store.workouts.map(\.id))
+        )
     }
 }
 
-// MARK: - 点击首页大卡弹出的训练部位 / 分化周期 / 备赛 / 休息日快捷面板
-struct HomePlanSheet: View {
-    @EnvironmentObject var store: Store
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var prep = PrepStore.shared
-    @Binding var chosen: [String]
-    let cycleOn: Bool
-    let onOpenCycle: () -> Void
-    let onOpenPrep: () -> Void
-    let onFinishToday: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    GlassCard(cornerRadius: 28, padding: 16) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Today's Plan")
-                                .font(.system(size: 17, weight: .semibold))
-                            PartChips(parts: Parts.all, selected: $chosen)
-                        }
-                    }
-
-                    GlassCard(cornerRadius: 28, padding: 16) {
-                        VStack(spacing: 0) {
-                            Button(action: onOpenCycle) {
-                                HStack {
-                                    Label(cycleOn ? String(localized: "Cycle") : String(localized: "+ Cycle"), systemImage: "repeat")
-                                        .font(.system(size: 17))
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .foregroundStyle(.primary)
-                                .padding(.vertical, 4)
-                            }
-                            .buttonStyle(.plain)
-
-                            GlassDivider().padding(.vertical, 10)
-
-                            Button(action: onOpenPrep) {
-                                HStack {
-                                    Label(
-                                        prep.daysLeft.map { $0 >= 0 ? String(localized: "Prep \($0)d") : String(localized: "Prep") }
-                                            ?? (prep.active ? String(localized: "Prep") : String(localized: "+ Prep")),
-                                        systemImage: "trophy"
-                                    )
-                                    .font(.system(size: 17))
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .foregroundStyle(.primary)
-                                .padding(.vertical, 4)
-                            }
-                            .buttonStyle(.plain)
-
-                            GlassDivider().padding(.vertical, 10)
-
-                            let isRest = store.restDays.contains(Day.today)
-                            Button {
-                                Haptic.tap()
-                                store.setRest(!isRest)
-                                dismiss()
-                            } label: {
-                                HStack {
-                                    Label(isRest ? String(localized: "Train Anyway") : String(localized: "Rest Today"), systemImage: "moon.zzz")
-                                        .font(.system(size: 17))
-                                    Spacer()
-                                }
-                                .foregroundStyle(.primary)
-                                .padding(.vertical, 4)
-                            }
-                            .buttonStyle(.plain)
-
-                            if !store.todays.isEmpty && !store.doneDays.contains(Day.today) {
-                                GlassDivider().padding(.vertical, 10)
-                                Button(action: onFinishToday) {
-                                    HStack {
-                                        Label("Workout Done", systemImage: "checkmark.circle")
-                                            .font(.system(size: 17, weight: .semibold))
-                                            .foregroundStyle(Theme.accent)
-                                        Spacer()
-                                    }
-                                    .padding(.vertical, 4)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-                .padding(16)
-            }
-            .background(PageBackground(showGlow: false))
-            .navigationTitle("Today's Plan")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.foregroundStyle(Theme.accent)
-                }
-            }
-        }
-    }
-}
-
-// 每个部位多久没练：小圆点 + 文字，自动换行（字号 ≥12）
+// 每个部位多久没练：单色灰圆点 + 13 号灰字，间距 8 的倍数
 struct FlowRow: View {
     let items: [(String, String)]
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 94), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 4) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
             ForEach(items, id: \.0) { p, t in
-                HStack(spacing: 5) {
-                    Circle().fill(Color.secondary.opacity(0.5)).frame(width: 6, height: 6)
-                    Text("\(DataVocab.part(p)) \(t)")
-                        .font(.system(size: 12))
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Color.secondary.opacity(0.45))
+                        .frame(width: 5, height: 5)
+                    Text(verbatim: "\(DataVocab.part(p)) \(t)")
+                        .font(.system(size: 13))
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
