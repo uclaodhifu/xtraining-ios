@@ -251,12 +251,15 @@ struct SleepDetailView: View {
 
                         if !nights.isEmpty {
                             let maxH = max(goalHours + 1.0, (nights.map { $0.asleep / 3600.0 }.max() ?? 8.0) + 0.8)
+                            let xValues: [String] = is30d
+                                ? [0, 7, 14, 21, max(0, nights.count - 1)].map { "\($0)" }
+                                : Array(0..<nights.count).map { "\($0)" }
                             Chart {
                                 ForEach(Array(nights.enumerated()), id: \.offset) { i, n in
                                     let hrs = n.asleep / 3600.0
                                     let hit = hrs >= goalHours
                                     BarMark(
-                                        x: .value("Day", i),
+                                        x: .value("Day", "\(i)"),
                                         y: .value("Hours", hrs),
                                         width: .ratio(is30d ? 0.62 : 0.48)
                                     )
@@ -274,9 +277,9 @@ struct SleepDetailView: View {
                             }
                             .chartYScale(domain: 0...maxH)
                             .chartXAxis {
-                                AxisMarks(values: is30d ? [0, 7, 14, 21, max(0, nights.count - 1)] : Array(0..<nights.count)) { val in
+                                AxisMarks(values: xValues) { val in
                                     AxisValueLabel {
-                                        if let idx = val.as(Int.self), idx >= 0, idx < nights.count {
+                                        if let s = val.as(String.self), let idx = Int(s), idx >= 0, idx < nights.count {
                                             Text(Day.shortDate(nights[idx].day))
                                                 .font(.system(size: 12))
                                                 .foregroundStyle(.secondary)
@@ -491,11 +494,14 @@ struct StepsDetailView: View {
 
                         if !rows.isEmpty {
                             let maxS = max(goalDouble * 1.12, (rows.map(\.1).max() ?? 10000) * 1.1)
+                            let xValues: [String] = is30d
+                                ? [0, 7, 14, 21, max(0, rows.count - 1)].map { "\($0)" }
+                                : Array(0..<rows.count).map { "\($0)" }
                             Chart {
                                 ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                                     let hit = r.1 >= goalDouble
                                     BarMark(
-                                        x: .value("Day", i),
+                                        x: .value("Day", "\(i)"),
                                         y: .value("Steps", r.1),
                                         width: .ratio(is30d ? 0.62 : 0.48)
                                     )
@@ -508,9 +514,9 @@ struct StepsDetailView: View {
                             }
                             .chartYScale(domain: 0...maxS)
                             .chartXAxis {
-                                AxisMarks(values: is30d ? [0, 7, 14, 21, max(0, rows.count - 1)] : Array(0..<rows.count)) { val in
+                                AxisMarks(values: xValues) { val in
                                     AxisValueLabel {
-                                        if let idx = val.as(Int.self), idx >= 0, idx < rows.count {
+                                        if let s = val.as(String.self), let idx = Int(s), idx >= 0, idx < rows.count {
                                             Text(Day.shortDate(rows[idx].0))
                                                 .font(.system(size: 12))
                                                 .foregroundStyle(.secondary)
