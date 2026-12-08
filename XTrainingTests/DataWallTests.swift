@@ -107,12 +107,13 @@ final class DataWallTests: XCTestCase {
     }
 
     func testPRTileSubtitleShowsNewPRWithin7DaysAndDaysAgoBeyond() {
+        let exName = DataVocab.exercise("卧推")
         let recent = PRRecord(name: "卧推", kg: 100, reps: 5, date: "2026-12-06", gain: 2.5)
-        XCTAssertEqual(PRTile.subtitle(for: recent, today: "2026-12-08", isChinese: true), "卧推 · 新纪录")
-        XCTAssertTrue(PRTile.subtitle(for: recent, today: "2026-12-08", isChinese: false).hasSuffix(" · New PR"))
+        XCTAssertEqual(PRTile.subtitle(for: recent, today: "2026-12-08", isChinese: true), "\(exName) · 新纪录")
+        XCTAssertEqual(PRTile.subtitle(for: recent, today: "2026-12-08", isChinese: false), "\(exName) · New PR")
 
         let old = PRRecord(name: "卧推", kg: 100, reps: 5, date: "2026-11-20", gain: 2.5)
-        XCTAssertEqual(PRTile.subtitle(for: old, today: "2026-12-08", isChinese: true), "卧推 · 18 天前")
-        XCTAssertTrue(PRTile.subtitle(for: old, today: "2026-12-08", isChinese: false).hasSuffix(" · 18d ago"))
+        XCTAssertEqual(PRTile.subtitle(for: old, today: "2026-12-08", isChinese: true), "\(exName) · 18 天前")
+        XCTAssertEqual(PRTile.subtitle(for: old, today: "2026-12-08", isChinese: false), "\(exName) · 18d ago")
     }
 }
