@@ -16,9 +16,9 @@ func trend(_ a: Exercise, _ b: Exercise?) -> Trend {
 func trendColor(_ t: Trend) -> Color {
     switch t { case .up: return Color(hex: 0x2f9e44); case .down: return Color(hex: 0xe03131); default: return .primary }
 }
-func setLabel(_ s: SetRow) -> String {
+func setLabel(_ s: SetRow, inLb: Bool = WU.lb) -> String {
     if let pt = s.platesText { return s.r.isEmpty ? String(localized: "\(pt) pl") : "\(pt)×\(s.r)" }
-    let w = WU.displayString(fromStoredKg: s.w)
+    let w = WU.displayString(fromStoredKg: s.w, inLb: inLb)
     return w.isEmpty ? (s.r.isEmpty ? "—" : String(localized: "\(s.r) reps")) : (s.r.isEmpty ? w : "\(w)×\(s.r)")
 }
 
@@ -202,12 +202,13 @@ struct TrainingLogTable: View {
             let t = trend(x, prev)
             let c: Color = t == .up ? Color(hex: 0x2f9e44) : t == .down ? Color(hex: 0xe03131) : .secondary
             let inked = InkStore.has(s.inkW) != nil || InkStore.has(s.inkR) != nil
+            let exLb = WU.lb(for: name)
             VStack(spacing: 1) {
-                SetInkLabel(s: s, h: 26, font: .system(size: 15, weight: .semibold, design: .rounded))
+                SetInkLabel(s: s, h: 26, font: .system(size: 15, weight: .semibold, design: .rounded), inLb: exLb)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     .foregroundStyle(inked ? Color.primary : (t == .up || t == .down ? c : .primary))
                 if inked {
-                    Text(setLabel(s)).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(setLabel(s, inLb: exLb)).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 // 器械设置跟上一次不一样（或第一次写）就显示一行小黄字

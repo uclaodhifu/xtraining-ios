@@ -124,6 +124,87 @@ final class ScreenshotTests: XCTestCase {
             }
 
             for (index, screen) in batch.screens.enumerated() {
+                if screen == "ex-unit-flow" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "me-unit"]
+                    if let theme = batch.theme, !theme.isEmpty {
+                        args += ["-demoTheme", theme]
+                    }
+                    if let lang = batch.lang, !lang.isEmpty {
+                        args += ["-AppleLanguages", "(\(lang))"]
+                    }
+                    if let locale = batch.locale, !locale.isEmpty {
+                        args += ["-AppleLocale", locale]
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+
+                    // 1. 「我」页默认开关关闭 → 打开开关
+                    let toggle = app.switches["perExerciseUnitToggle"]
+                    if !toggle.exists || !toggle.isHittable {
+                        app.swipeUp()
+                        Thread.sleep(forTimeInterval: 0.6)
+                    }
+                    XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Missing perExerciseUnitToggle")
+                    XCTAssertEqual(toggle.value as? String, "0", "Per-exercise unit toggle should default to OFF")
+                    toggle.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    XCTAssertTrue(app.buttons["customizedExercisesRow"].waitForExistence(timeout: 4), "Missing customizedExercisesRow after turning ON")
+
+                    // 2. 切首页进入记录页 → 出现 kg/lb 分段 → 把「上斜卧推」切 lb → 截图
+                    app.tabBars.buttons.element(boundBy: 0).tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    let heroBtn = app.buttons["homeHeroActionButton"]
+                    XCTAssertTrue(heroBtn.waitForExistence(timeout: 5), "Missing homeHeroActionButton")
+                    heroBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+
+                    let picker = app.segmentedControls["exUnitPicker_上斜卧推"].firstMatch
+                    if !picker.exists || !picker.isHittable {
+                        app.swipeUp()
+                        Thread.sleep(forTimeInterval: 0.6)
+                    }
+                    XCTAssertTrue(picker.waitForExistence(timeout: 5), "Missing exUnitPicker_上斜卧推 when toggle is ON")
+                    picker.buttons["lb"].tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    XCTAssertTrue(picker.buttons["lb"].isSelected, "lb should be selected after tap")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-ex-unit-log")
+
+                    // 3. 保存关闭再重进记录页 → 验证仍是 lb
+                    app.buttons["entrySaveButton"].tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    heroBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+                    let pickerAgain = app.segmentedControls["exUnitPicker_上斜卧推"].firstMatch
+                    if !pickerAgain.exists || !pickerAgain.isHittable {
+                        app.swipeUp()
+                        Thread.sleep(forTimeInterval: 0.6)
+                    }
+                    XCTAssertTrue(pickerAgain.waitForExistence(timeout: 5), "Missing exUnitPicker_上斜卧推 after reopen")
+                    XCTAssertTrue(pickerAgain.buttons["lb"].isSelected, "lb should persist after reopen")
+                    app.buttons["entryCancelButton"].tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+
+                    // 4. 回「我」页截单位区（显示 1 个）→ 关掉开关 → 再进记录页验证分段消失
+                    let tabCount = app.tabBars.buttons.count
+                    app.tabBars.buttons.element(boundBy: max(0, tabCount - 1)).tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-ex-unit-me")
+
+                    let toggleOff = app.switches["perExerciseUnitToggle"].firstMatch
+                    XCTAssertTrue(toggleOff.waitForExistence(timeout: 5))
+                    toggleOff.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+
+                    app.tabBars.buttons.element(boundBy: 0).tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    heroBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+                    XCTAssertFalse(app.segmentedControls["exUnitPicker_上斜卧推"].exists, "Per-exercise picker should disappear when toggle is OFF")
+                    continue
+                }
+
                 if screen == "home-datawall-color" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "home-datawall-color"]

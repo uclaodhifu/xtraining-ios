@@ -54,10 +54,10 @@ enum TodayTraining {
         return (1...300).contains(m) ? m : nil
     }
 
-    static func chip(_ s: SetRow, cardio: Bool) -> String {
+    static func chip(_ s: SetRow, cardio: Bool, inLb: Bool = WU.lb) -> String {
         if cardio { return String(localized: "\(s.min.isEmpty ? "0" : s.min) min") }
         if s.w.isEmpty && s.r.isEmpty && (s.inkW != nil || s.inkR != nil) { return "—" }
-        let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w)
+        let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: inLb)
         return "\(w)×\(s.r.isEmpty ? "0" : s.r)"
     }
 
@@ -67,10 +67,11 @@ enum TodayTraining {
             let m = ex.sets.reduce(0.0) { $0 + (Double($1.min) ?? 0) }
             return m > 0 ? String(localized: "\(fmtNum(m)) min") : DataVocab.part("有氧")
         }
+        let exLb = WU.lb(for: ex.name)
         let filled = ex.sets.filter { !$0.w.isEmpty || !$0.r.isEmpty || $0.inkW != nil || $0.inkR != nil }
         let source = filled.isEmpty ? ex.sets : filled
         let parts = source.prefix(5).map { s -> String in
-            let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w)
+            let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: exLb)
             let r = s.r.isEmpty ? "0" : s.r
             return "\(w) × \(r)"
         }
@@ -81,23 +82,28 @@ enum TodayTraining {
     }
 
     /// 右侧纯文字涨跌（只改文字颜色：PR / +X kg / −X kg / +N 次 / −N 次）
-    static func deltaDisplay(today: [SetRow], previous: [SetRow]?, allTimeBestBeforeToday: Double?) -> (text: String, color: Color)? {
+    static func deltaDisplay(today: [SetRow], previous: [SetRow]?, allTimeBestBeforeToday: Double?, inLb: Bool = WU.lb) -> (text: String, color: Color)? {
         guard let previous, !previous.isEmpty else { return nil }
         let topToday = best(today)
         if topToday > 0, let histBest = allTimeBestBeforeToday, topToday > histBest + 0.001 {
             return ("PR", TrendColor.up)
         }
+        let unit = inLb ? "lb" : "kg"
+        let topPrev = best(previous)
         let cmp = compare(today: today, previous: previous)
         switch cmp {
         case .up(let d):
-            return ("+\(WU.deltaText(d)) \(WU.s)", TrendColor.up)
+            let dispDiff = ((WU.display(topToday, inLb: inLb) - WU.display(topPrev, inLb: inLb)) * 100).rounded() / 100
+            let mag = abs(dispDiff) >= 0.01 ? fmtNum(abs(dispDiff)) : WU.deltaText(d, inLb: inLb)
+            return ("+\(mag) \(unit)", TrendColor.up)
         case .down(let d):
-            return ("−\(WU.deltaText(d)) \(WU.s)", TrendColor.down)
+            let dispDiff = ((WU.display(topToday, inLb: inLb) - WU.display(topPrev, inLb: inLb)) * 100).rounded() / 100
+            let mag = abs(dispDiff) >= 0.01 ? fmtNum(abs(dispDiff)) : WU.deltaText(d, inLb: inLb)
+            return ("−\(mag) \(unit)", TrendColor.down)
         case .moreSets(let n):
             return (String(localized: "+\(n) sets"), TrendColor.up)
         case .same:
             // 同重量下看最重那组的最高次数涨跌
-            let topPrev = best(previous)
             guard topToday > 0, abs(topToday - topPrev) <= 0.001 else { return nil }
             let todayReps = today.filter { abs($0.weight - topToday) <= 0.001 }.map(\.reps).max() ?? 0
             let prevReps = previous.filter { abs($0.weight - topPrev) <= 0.001 }.map(\.reps).max() ?? 0
@@ -146,7 +152,8 @@ struct TodayTrainingCard: View {
                 let delta = TodayTraining.deltaDisplay(
                     today: x.sets,
                     previous: prev,
-                    allTimeBestBeforeToday: historicalBest(x.name)
+                    allTimeBestBeforeToday: historicalBest(x.name),
+                    inLb: WU.lb(for: x.name)
                 )
                 return Item(id: x.id, ex: x, workout: w, delta: delta)
             }

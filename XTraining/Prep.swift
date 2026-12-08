@@ -411,11 +411,13 @@ struct PrepDayEditor: View {
                 }
                 .padding(.leading, 6)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { si, r in
+                    let exLb = WU.lb(for: x.name)
+                    let exUnit = WU.s(for: x.name)
                     HStack(spacing: 0) {
                         Text("Set \(si + 1)").font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).frame(width: 40)
                         ForEach(Array(cols.enumerated()), id: \.offset) { _, w in
                             let hs = w?.exercises.first { $0.name == x.name }?.sets
-                            Text(hs.flatMap { si < $0.count ? prepSetLabel($0[si]) : nil } ?? "")
+                            Text(hs.flatMap { si < $0.count ? prepSetLabel($0[si], inLb: exLb) : nil } ?? "")
                                 .font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit()
                                 .foregroundStyle(Color.primary.opacity(0.8))
                                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -423,8 +425,8 @@ struct PrepDayEditor: View {
                                 .overlay(alignment: .leading) { Rectangle().fill(line).frame(width: 1) }
                         }
                         HStack(spacing: 4) {
-                            if let cfg { plates(x.id, r, cfg) }
-                            else { cell(WU.s, weightBind(x.id, r.id), .decimalPad) }
+                            if let cfg { plates(x.id, x.name, r, cfg) }
+                            else { cell(exUnit, weightBind(x.id, r.id), .decimalPad) }
                             Text("×").font(.caption).foregroundStyle(.secondary)
                             cell(x.reps.isEmpty ? String(localized: "Reps") : x.reps, rowBind(x.id, r.id, \.r), .numberPad)
                                 .frame(maxWidth: cfg != nil ? 56 : .infinity)
@@ -494,14 +496,16 @@ struct PrepDayEditor: View {
     }
     private func weightBind(_ id: UUID, _ rid: UUID) -> Binding<String> {
         Binding(get: {
-                    let raw = day.exercises.first { $0.id == id }?.setRows.first { $0.id == rid }?.w ?? ""
-                    return WU.displayString(fromStoredKg: raw)
+                    guard let ex = day.exercises.first(where: { $0.id == id }) else { return "" }
+                    let raw = ex.setRows.first { $0.id == rid }?.w ?? ""
+                    return WU.displayString(fromStoredKg: raw, inLb: WU.lb(for: ex.name))
                 },
                 set: { v in
                     guard let i = day.exercises.firstIndex(where: { $0.id == id }) else { return }
+                    let exLb = WU.lb(for: day.exercises[i].name)
                     var r = day.exercises[i].setRows
                     if let j = r.firstIndex(where: { $0.id == rid }) {
-                        r[j].w = WU.storedKgString(fromInput: v)
+                        r[j].w = WU.storedKgString(fromInput: v, fromLb: exLb)
                         day.exercises[i].rows = r
                     }
                 })
@@ -551,7 +555,9 @@ struct PrepDayEditor: View {
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(.tertiarySystemFill)))
     }
     // 挂片：每根挂杆一行 − 2 +
-    private func plates(_ id: UUID, _ r: SetRow, _ cfg: PlateCfg) -> some View {
+    private func plates(_ id: UUID, _ exName: String, _ r: SetRow, _ cfg: PlateCfg) -> some View {
+        let exLb = WU.lb(for: exName)
+        let exUnit = WU.s(for: exName)
         let p = r.p ?? Array(repeating: 0, count: cfg.pegs)
         return VStack(spacing: 3) {
             ForEach(0..<cfg.pegs, id: \.self) { k in
@@ -566,7 +572,7 @@ struct PrepDayEditor: View {
                 }
                 .font(.system(size: 18))
             }
-            if r.p != nil { Text("\(WU.displayText(cfg.total(p)))\(WU.s)").font(.system(size: 12)).foregroundStyle(.secondary) }
+            if r.p != nil { Text("\(WU.displayText(cfg.total(p), inLb: exLb))\(exUnit)").font(.system(size: 12)).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 4).frame(maxWidth: .infinity)
     }
@@ -597,11 +603,11 @@ struct PrepDayEditor: View {
     }
 }
 
-private func prepSetLabel(_ s: SetRow) -> String {
+private func prepSetLabel(_ s: SetRow, inLb: Bool = WU.lb) -> String {
     if let pt = s.platesText {
         return s.r.isEmpty ? String(localized: "\(pt) plates") : "\(pt)×\(s.r)"
     }
-    let w = WU.displayString(fromStoredKg: s.w)
+    let w = WU.displayString(fromStoredKg: s.w, inLb: inLb)
     return w.isEmpty ? (s.r.isEmpty ? "—" : String(localized: "\(s.r) reps")) : (s.r.isEmpty ? w : "\(w)×\(s.r)")
 }
 
@@ -713,7 +719,7 @@ struct PrepLogView: View {
             let t = trend(x, prev)
             VStack(spacing: 0) {
                 ForEach(x.sets) { s in
-                    Text(x.isCardio ? (s.min.isEmpty ? "—" : String(localized: "\(s.min) min")) : prepSetLabel(s))
+                    Text(x.isCardio ? (s.min.isEmpty ? "—" : String(localized: "\(s.min) min")) : prepSetLabel(s, inLb: WU.lb(for: x.name)))
                         .font(.system(size: 12, weight: t == .up || t == .down ? .semibold : .regular, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(height: lineH)
                 }

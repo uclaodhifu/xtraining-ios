@@ -424,13 +424,14 @@ struct SetInkLabel: View {
     var h: CGFloat = 16
     var font: Font = .caption
     var num = false        // 笔迹下面用小字写上认出来的数字（改过「认成」就显示改后的）
+    var inLb: Bool = WU.lb
     var body: some View {
         if InkStore.has(s.inkW) == nil && InkStore.has(s.inkR) == nil {
-            Text(setLabel(s)).font(font)
+            Text(setLabel(s, inLb: inLb)).font(font)
         } else if num {
             VStack(spacing: 0) {
                 ink(h - 10)
-                Text(setLabel(s)).font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(setLabel(s, inLb: inLb)).font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
                     .opacity(0.75).lineLimit(1).minimumScaleFactor(0.6).frame(height: 10)
             }
         } else {
@@ -439,7 +440,7 @@ struct SetInkLabel: View {
     }
     private func ink(_ h: CGFloat) -> some View {
         HStack(spacing: 1) {
-            part(s.inkW, s.platesText.map { String(localized: "\($0) pl") } ?? WU.displayString(fromStoredKg: s.w), h)
+            part(s.inkW, s.platesText.map { String(localized: "\($0) pl") } ?? WU.displayString(fromStoredKg: s.w, inLb: inLb), h)
             Text("×").font(font)
             part(s.inkR, s.r, h)
         }

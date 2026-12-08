@@ -243,16 +243,18 @@ func setsText(_ x: Exercise) -> String {
         let m = x.sets.reduce(0) { $0 + (Double($1.min) ?? 0) }
         return m > 0 ? String(localized: "\(fmtNum(m)) min") : DataVocab.part("有氧")
     }
+    let exLb = WU.lb(for: x.name)
+    let exUnit = WU.s(for: x.name)
     var groups: [(String, Int)] = []
     for s in x.sets {
-        let wDisp = WU.displayString(fromStoredKg: s.w)
+        let wDisp = WU.displayString(fromStoredKg: s.w, inLb: exLb)
         let t: String
         if wDisp.isEmpty {
             t = s.r.isEmpty ? "—" : String(localized: "\(s.r) reps")
         } else if s.r.isEmpty {
-            t = "\(wDisp)\(WU.s)"
+            t = "\(wDisp)\(exUnit)"
         } else {
-            t = "\(wDisp)\(WU.s) × \(s.r)"
+            t = "\(wDisp)\(exUnit) × \(s.r)"
         }
         if let last = groups.last, last.0 == t { groups[groups.count - 1].1 += 1 } else { groups.append((t, 1)) }
     }
@@ -277,6 +279,8 @@ enum Haptic {
 // 重量单位：公斤 / 磅（我 → 单位）。内部一律存 kg，显示和输入时换算（1 lb = 0.45359237 kg，lb 显示保留 0.5 精度）
 enum WU {
     static let key = "xt.unit"
+    static let perExerciseKey = "xt.unitPerExercise"
+    static let exerciseUnitsKey = "xt.exerciseUnits"
     static let storageV2Key = "xt.unitStorageKgV2"
     static let kgPerLb = 0.45359237
     static let perKg = 1.0 / kgPerLb
@@ -298,9 +302,72 @@ enum WU {
         UserDefaults.standard.set(value == "lb" ? "lb" : "kg", forKey: key)
     }
 
+    static var perExerciseEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: perExerciseKey) }
+        set { UserDefaults.standard.set(newValue, forKey: perExerciseKey) }
+    }
+
+    static var exerciseUnits: [String: String] {
+        guard let raw = UserDefaults.standard.dictionary(forKey: exerciseUnitsKey) as? [String: String] else {
+            return [:]
+        }
+        return raw.filter { $0.value == "kg" || $0.value == "lb" }
+    }
+
+    static func lb(for exercise: String) -> Bool {
+        guard perExerciseEnabled else { return lb }
+        if let v = exerciseUnits[exercise] {
+            return v == "lb"
+        }
+        return lb
+    }
+
+    static func unit(for exercise: String) -> String {
+        lb(for: exercise) ? "lb" : "kg"
+    }
+
+    static func s(for exercise: String) -> String {
+        unit(for: exercise)
+    }
+
+    static func isCustomUnit(for exercise: String) -> Bool {
+        perExerciseEnabled && lb(for: exercise) != lb
+    }
+
+    static func setUnit(_ u: String, for exercise: String) {
+        let name = exercise.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, u == "kg" || u == "lb" else { return }
+        var dict = exerciseUnits
+        dict[name] = u
+        UserDefaults.standard.set(dict, forKey: exerciseUnitsKey)
+    }
+
+    static func clearUnit(for exercise: String) {
+        var dict = exerciseUnits
+        guard dict.removeValue(forKey: exercise) != nil else { return }
+        UserDefaults.standard.set(dict, forKey: exerciseUnitsKey)
+    }
+
+    static func renameExercise(from oldName: String, to newName: String) {
+        let oldTrim = oldName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newTrim = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !oldTrim.isEmpty, !newTrim.isEmpty, oldTrim != newTrim else { return }
+        var dict = exerciseUnits
+        guard let val = dict.removeValue(forKey: oldTrim) else { return }
+        if dict[newTrim] == nil {
+            dict[newTrim] = val
+        }
+        UserDefaults.standard.set(dict, forKey: exerciseUnitsKey)
+    }
+
+    static var customizedExercises: [String] {
+        exerciseUnits.keys.sorted()
+    }
+
     static var lb: Bool { unit == "lb" }
     static var s: String { lb ? "lb" : "kg" }
-    static var plates: [Double] { lb ? [45, 35, 25, 10, 5, 2.5] : [20, 15, 10, 5, 2.5] }
+    static var plates: [Double] { plates(lb: lb) }
+    static func plates(lb: Bool) -> [Double] { lb ? [45, 35, 25, 10, 5, 2.5] : [20, 15, 10, 5, 2.5] }
     static var platesKg: [Double] { [20, 15, 10, 5, 2.5] }
 
     static func toKg(_ value: Double, fromLb: Bool = lb) -> Double {

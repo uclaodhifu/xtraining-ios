@@ -20,7 +20,7 @@ struct RootView: View {
         switch screen {
         case "races": return 1
         case "progress": return progressTag
-        case "me", "privacy": return meTag
+        case "me", "privacy", "me-unit", "ex-unit-me": return meTag
         default: return 0
         }
     }
@@ -90,7 +90,7 @@ struct RootView: View {
         guard DemoMode.active, !demoOpened, let screen = DemoMode.screen else { return }
         demoOpened = true
         switch screen {
-        case "log":
+        case "log", "ex-unit-log":
             RestTimer.shared.seedDemo(remaining: 84, preset: 120)
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
         case "log-empty":

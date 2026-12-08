@@ -357,8 +357,10 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
                     let m = done.reduce(0) { $0 + (Double($1.min) ?? 0) }
                     if m > 0 { let ms = "\(Int(m))"; top = String(localized: "\(ms) min") }
                 } else if let b = done.max(by: { $0.weight < $1.weight }) {
-                    let wDisp = WU.displayString(fromStoredKg: b.w)
-                    top = b.weight > 0 ? "\(wDisp)\(WU.s) × \(b.r)" : String(localized: "\(b.r) reps")
+                    let exLb = WU.lb(for: x.name)
+                    let exUnit = WU.s(for: x.name)
+                    let wDisp = WU.displayString(fromStoredKg: b.w, inLb: exLb)
+                    top = b.weight > 0 ? "\(wDisp)\(exUnit) × \(b.r)" : String(localized: "\(b.r) reps")
                 }
             }
             return TodayEx(n: x.name, plan: x.isCardio ? 1 : max(x.sets.count, done.count), done: x.isCardio ? (done.isEmpty ? 0 : 1) : done.count, top: top)

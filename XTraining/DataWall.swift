@@ -292,14 +292,15 @@ struct PRTile: View {
     var body: some View {
         Tile(title: String(localized: "Personal Record"), icon: "star", tint: TileColor.pr) {
             if let p = current {
+                let exLb = WU.lb(for: p.name)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(WU.displayText(p.kg))
+                    Text(WU.displayText(p.kg, inLb: exLb))
                         .font(.system(size: 30, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(TileColor.pr)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                    Text(WU.s)
+                    Text(WU.s(for: p.name))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(TileColor.pr)
                 }
@@ -374,11 +375,13 @@ struct PRListView: View {
                                         }
                                         Spacer()
                                         HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                            Text(WU.displayText(r.kg))
+                                            let exLb = WU.lb(for: r.name)
+                                            let exUnit = WU.s(for: r.name)
+                                            Text(WU.displayText(r.kg, inLb: exLb))
                                                 .font(.system(size: 22, weight: .semibold))
                                                 .monospacedDigit()
                                                 .foregroundStyle(.primary)
-                                            Text(WU.s + (r.reps > 0 ? " × \(fmtNum(r.reps))" : ""))
+                                            Text(exUnit + (r.reps > 0 ? " × \(fmtNum(r.reps))" : ""))
                                                 .font(.system(size: 13))
                                                 .monospacedDigit()
                                                 .foregroundStyle(.secondary)

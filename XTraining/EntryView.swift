@@ -147,7 +147,10 @@ struct EntryView: View {
             .navigationTitle(isNew ? String(localized: "Log Workout") : String(localized: "Edit Workout"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(isNew ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(isNew ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() }
+                        .accessibilityIdentifier("entryCancelButton")
+                }
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { setLand(!land) } label: {
@@ -159,6 +162,7 @@ struct EntryView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }.bold()
                         .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
+                        .accessibilityIdentifier("entrySaveButton")
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } }
             }
@@ -372,6 +376,17 @@ struct EntryView: View {
                 }
                 .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
             }
+
+            if WU.perExerciseEnabled && !workout.exercises.isEmpty {
+                Text(
+                    AppLang.isChinese
+                        ? "点动作右上角 kg / lb 切换，这个动作以后都按这个单位显示；已记的重量自动换算，和上次比较也按同一单位算。"
+                        : "Tap kg / lb on an exercise to remember its unit. Logged weights convert automatically and comparisons use the same unit."
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+            }
         }
     }
 
@@ -389,33 +404,60 @@ struct EntryView: View {
         let _ = i
         let exVal = x.wrappedValue
         let name = exVal.name
+        let exLb = WU.lb(for: name)
+        let differsFromGlobal = WU.isCustomUnit(for: name)
         let prevWorkout = recent(name).last
         let prev = prevWorkout?.exercises.first { $0.name == name }
 
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let ink = InkStore.has(exVal.inkName) {
-                    InkView(id: ink, height: 26).frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    let nameBinding = Binding<String>(
-                        get: { x.wrappedValue.displayName },
-                        set: { newVal in
-                            if newVal == x.wrappedValue.displayName { return }
-                            x.wrappedValue.name = newVal
-                        }
-                    )
-                    TextField("Exercise name", text: nameBinding)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.primary)
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let ink = InkStore.has(exVal.inkName) {
+                        InkView(id: ink, height: 26).frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        let nameBinding = Binding<String>(
+                            get: { x.wrappedValue.displayName },
+                            set: { newVal in
+                                if newVal == x.wrappedValue.displayName { return }
+                                x.wrappedValue.name = newVal
+                            }
+                        )
+                        TextField("Exercise name", text: nameBinding)
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.primary)
+                    }
+
+                    let lastText: String? = prevWorkout.map { pw in
+                        AppLang.isChinese ? "上次 \(Day.label(pw.date))" : "Last \(Day.label(pw.date))"
+                    }
+                    let unitNote: String? = (!exVal.isCardio && differsFromGlobal)
+                        ? (AppLang.isChinese ? (exLb ? "按磅记录" : "按公斤记录") : (exLb ? "in lb" : "in kg"))
+                        : nil
+                    if lastText != nil || unitNote != nil {
+                        Text([lastText, unitNote].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
 
                 Spacer(minLength: 4)
 
-                if let pw = prevWorkout {
-                    Text(AppLang.isChinese ? "上次 \(Day.label(pw.date))" : "Last \(Day.label(pw.date))")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                if !exVal.isCardio && WU.perExerciseEnabled {
+                    Picker("", selection: Binding<String>(
+                        get: { WU.unit(for: name) },
+                        set: { v in
+                            guard v != WU.unit(for: name) else { return }
+                            store.setExerciseUnit(v, for: name)
+                            Haptic.tap()
+                        }
+                    )) {
+                        Text(verbatim: "kg").tag("kg")
+                        Text(verbatim: "lb").tag("lb")
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 88)
+                    .accessibilityIdentifier("exUnitPicker_\(name)")
                 }
 
                 Menu {
@@ -534,18 +576,23 @@ struct EntryView: View {
     }
     private func setBinding(_ x: Binding<Exercise>, _ id: UUID, _ k: WritableKeyPath<SetRow, String>) -> Binding<String> {
         Binding(get: {
-            let raw = x.wrappedValue.sets.first { $0.id == id }?[keyPath: k] ?? ""
-            return k == \.w ? WU.displayString(fromStoredKg: raw) : raw
+            let ex = x.wrappedValue
+            let raw = ex.sets.first { $0.id == id }?[keyPath: k] ?? ""
+            return k == \.w ? WU.displayString(fromStoredKg: raw, inLb: WU.lb(for: ex.name)) : raw
         }, set: { v in
             // 只收数字和小数点，别的东西（比如拖进来的文字）一律不要
             let n = v.filter { (k == \.w ? "0123456789." : "0123456789.+").contains($0) }   // + 是组内暂停（10+5）
             if let i = x.wrappedValue.sets.firstIndex(where: { $0.id == id }) {
-                x.wrappedValue.sets[i][keyPath: k] = k == \.w ? WU.storedKgString(fromInput: n) : n
+                let exLb = WU.lb(for: x.wrappedValue.name)
+                x.wrappedValue.sets[i][keyPath: k] = k == \.w ? WU.storedKgString(fromInput: n, fromLb: exLb) : n
             }
         })
     }
 
     private func plateSteppers(_ x: Binding<Exercise>, _ s: SetRow, _ cfg: PlateCfg) -> some View {
+        let exName = x.wrappedValue.name
+        let exLb = WU.lb(for: exName)
+        let exUnit = WU.s(for: exName)
         let p = s.p ?? Array(repeating: 0, count: cfg.pegs)
         return VStack(spacing: 3) {
             ForEach(0..<cfg.pegs, id: \.self) { k in
@@ -561,7 +608,7 @@ struct EntryView: View {
                 .font(.system(size: 17))
             }
             if s.p != nil {
-                Text("\(WU.displayText(cfg.total(p))) \(WU.s)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+                Text("\(WU.displayText(cfg.total(p), inLb: exLb)) \(exUnit)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)
@@ -578,11 +625,11 @@ struct EntryView: View {
         Haptic.tap()
     }
 
-    private func prevHint(_ prev: Exercise?, _ i: Int, _ k: KeyPath<SetRow, String>, _ fallback: String) -> String {
+    private func prevHint(_ prev: Exercise?, _ i: Int, _ k: KeyPath<SetRow, String>, _ fallback: String, inLb: Bool = WU.lb) -> String {
         guard let p = prev, !p.sets.isEmpty else { return fallback }
         let v = p.sets[min(i, p.sets.count - 1)][keyPath: k]
         if v.isEmpty { return fallback }
-        return k == \.w ? WU.displayString(fromStoredKg: v) : v
+        return k == \.w ? WU.displayString(fromStoredKg: v, inLb: inLb) : v
     }
 
     // 这个动作最近练过的两个不同日期（同一天重复的记录只算一次），旧的在左
@@ -601,25 +648,34 @@ struct EntryView: View {
         return a > b ? .up : a < b ? .down : .same
     }
 
-    private func cellField(_ hint: String, _ text: Binding<String>, _ cell: WriteCell, ink: String?, tint: Color? = nil) -> some View {
+    private func cellField(_ hint: String, _ text: Binding<String>, _ cell: WriteCell, ink: String?, tint: Color? = nil, unitSuffix: String? = nil) -> some View {
         let _ = tint
         let on = writing == cell
         return GlassInputBox(active: on, height: 44) {
             if inputMode == 2 {
-                NumField(
-                    value: text,
-                    decimal: cell.weight,
-                    label: cellTitle(cell),
-                    font: .monospacedDigitSystemFont(ofSize: 24, weight: .semibold),
-                    color: .label,
-                    allowPlus: !cell.weight
-                )
-                .overlay {
-                    if text.wrappedValue.isEmpty {
-                        Text(hint)
-                            .font(.system(size: 24, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(.tertiary)
+                HStack(spacing: 2) {
+                    NumField(
+                        value: text,
+                        decimal: cell.weight,
+                        label: cellTitle(cell),
+                        font: .monospacedDigitSystemFont(ofSize: 24, weight: .semibold),
+                        color: .label,
+                        allowPlus: !cell.weight
+                    )
+                    .overlay {
+                        if text.wrappedValue.isEmpty {
+                            Text(hint)
+                                .font(.system(size: 24, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    if let unitSuffix {
+                        Text(verbatim: unitSuffix)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.trailing, 6)
                             .allowsHitTesting(false)
                     }
                 }
@@ -633,23 +689,37 @@ struct EntryView: View {
                         if let ink {
                             VStack(spacing: 0) {
                                 InkView(id: ink, height: 24).id("\(ink)-\(inkTick)")
-                                Text(text.wrappedValue.isEmpty ? "?" : text.wrappedValue)
+                                Text(text.wrappedValue.isEmpty ? "?" : (unitSuffix.map { "\(text.wrappedValue) \($0)" } ?? text.wrappedValue))
                                     .font(.system(size: 12, weight: .semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(text.wrappedValue.isEmpty ? Tone.down : .secondary)
                             }
                         } else if text.wrappedValue.isEmpty {
-                            Text(hint)
-                                .font(.system(size: 24, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(.tertiary)
+                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                Text(hint)
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.tertiary)
+                                if let unitSuffix {
+                                    Text(verbatim: unitSuffix)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
                         } else {
-                            Text(text.wrappedValue)
-                                .font(.system(size: 24, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.65)
+                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                Text(text.wrappedValue)
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.65)
+                                if let unitSuffix {
+                                    Text(verbatim: unitSuffix)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -687,13 +757,17 @@ struct EntryView: View {
     private func cellBinding(_ c: WriteCell) -> Binding<String> {
         Binding(get: {
             guard let x = workout.exercises.first(where: { $0.id == c.ex }), let s = x.sets.first(where: { $0.id == c.set }) else { return "" }
-            return c.weight ? WU.displayString(fromStoredKg: s.w) : s.r
+            return c.weight ? WU.displayString(fromStoredKg: s.w, inLb: WU.lb(for: x.name)) : s.r
         }, set: { v in
             guard let i = workout.exercises.firstIndex(where: { $0.id == c.ex }),
                   let k = workout.exercises[i].sets.firstIndex(where: { $0.id == c.set }) else { return }
             let cleaned = v.filter { (c.weight ? "0123456789." : "0123456789.+").contains($0) }
-            if c.weight { workout.exercises[i].sets[k].w = WU.storedKgString(fromInput: cleaned) }
-            else { workout.exercises[i].sets[k].r = cleaned }
+            if c.weight {
+                let exLb = WU.lb(for: workout.exercises[i].name)
+                workout.exercises[i].sets[k].w = WU.storedKgString(fromInput: cleaned, fromLb: exLb)
+            } else {
+                workout.exercises[i].sets[k].r = cleaned
+            }
             if cleaned.isEmpty && !PadFix.editing { if c.weight { workout.exercises[i].sets[k].inkW = nil } else { workout.exercises[i].sets[k].inkR = nil } }
         })
     }
@@ -763,7 +837,7 @@ struct EntryView: View {
     private func cellTitle(_ c: WriteCell) -> String {
         guard let x = workout.exercises.first(where: { $0.id == c.ex }) else { return "" }
         let n = (x.sets.firstIndex { $0.id == c.set } ?? 0) + 1
-        let field = c.weight ? String(localized: "Weight (\(WU.s))") : String(localized: "Reps")
+        let field = c.weight ? String(localized: "Weight (\(WU.s(for: x.name)))") : String(localized: "Reps")
         return String(localized: "\(x.displayName) · Set \(n) · \(field)")
     }
     // 重量写完跳到次数；次数写完跳到下一组的重量（挂片的动作跳过重量）；最后一格写完收起
@@ -785,7 +859,9 @@ struct EntryView: View {
 
     // TF 86 动作卡组行 + 每组涨跌渐变底色（涨/PR：左 4pt 绿条 + 28% systemGreen 渐隐；跌：左 4pt 红条 + 24% systemRed 渐隐；持平/无上次：无底色）
     private func setLine(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ ps: SetRow?, _ prev: Exercise?, _ name: String) -> some View {
-        let d = setDelta(s, ps)
+        let exLb = WU.lb(for: name)
+        let exUnit = WU.s(for: name)
+        let d = setDelta(s, ps, inLb: exLb)
         let isPR = (Double(s.w) ?? 0) > 0 && !(s.r.trimmingCharacters(in: .whitespaces).isEmpty) && allBest(name).map { (Double(s.w) ?? 0) > $0 + 0.001 } == true
         let isUpRow = (isPR && ps != nil) || d?.1 == .up
         let isDownRow = !isUpRow && d?.1 == .down
@@ -793,7 +869,7 @@ struct EntryView: View {
 
         let prevText: String = {
             guard let ps else { return "—" }
-            let pw = WU.displayString(fromStoredKg: ps.w)
+            let pw = WU.displayString(fromStoredKg: ps.w, inLb: exLb)
             if pw.isEmpty && ps.r.isEmpty { return "—" }
             return "\(pw.isEmpty ? "0" : pw) × \(ps.r.isEmpty ? "0" : ps.r)"
         }()
@@ -818,17 +894,18 @@ struct EntryView: View {
                     plateSteppers(x, s, cfg)
                 } else {
                     cellField(
-                        prevHint(prev, si, \.w, "0"),
+                        prevHint(prev, si, \.w, "0", inLb: exLb),
                         setBinding(x, s.id, \.w),
                         WriteCell(ex: x.wrappedValue.id, set: s.id, weight: true),
-                        ink: InkStore.has(s.inkW)
+                        ink: InkStore.has(s.inkW),
+                        unitSuffix: WU.perExerciseEnabled ? exUnit : nil
                     )
                 }
                 Text("×")
                     .font(.system(size: 14, weight: .regular))
                     .foregroundStyle(.secondary)
                 cellField(
-                    prevHint(prev, si, \.r, "0"),
+                    prevHint(prev, si, \.r, "0", inLb: exLb),
                     setBinding(x, s.id, \.r),
                     WriteCell(ex: x.wrappedValue.id, set: s.id, weight: false),
                     ink: InkStore.has(s.inkR)
@@ -901,7 +978,7 @@ struct EntryView: View {
             let top = w.exercises.first { $0.name == name }?.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
             Haptic.success()
             PetBus.shared.touch()
-            PetBus.shared.cheer(String(localized: "New PR! \(DataVocab.exercise(name)) \(WU.displayText(top))\(WU.s) 🏆"), seconds: 4)
+            PetBus.shared.cheer(String(localized: "New PR! \(DataVocab.exercise(name)) \(WU.displayText(top, inLb: WU.lb(for: name)))\(WU.s(for: name)) 🏆"), seconds: 4)
         } else if n > doneSets {
             PetBus.shared.touch()
             PetBus.shared.cheer(n % 5 == 0 ? String(localized: "\(n) sets done — quality over quantity") : PetBus.setLines[n % PetBus.setLines.count])
@@ -1024,6 +1101,12 @@ struct EntryView: View {
         for i in workout.exercises.indices {
             workout.exercises[i].name = workout.exercises[i].name.trimmingCharacters(in: .whitespaces)
         }
+        // 动作改名时，将其单独设置的重量单位一并迁移到新名字
+        for x in workout.exercises where !x.name.isEmpty {
+            if let old = original.exercises.first(where: { $0.id == x.id }), old.name != x.name {
+                store.renameExerciseUnit(from: old.name, to: x.name)
+            }
+        }
         workout.exercises.removeAll { $0.name.isEmpty }
         // 动作里认出来的部位也补进去
         for x in workout.exercises { if let p = Parts.of(x.name), !workout.parts.contains(p) { workout.parts.append(p) } }
@@ -1083,7 +1166,7 @@ func hideKeyboard() {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
 
-// 挂片设置：几根挂杆、每片多重、器械本身多重（内部一律存 kg，显示和输入按 WU 换算）
+// 挂片设置：几根挂杆、每片多重、器械本身多重（内部一律存 kg，显示和输入按该动作单位换算）
 struct PlateSettings: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
@@ -1092,6 +1175,10 @@ struct PlateSettings: View {
     @State private var cfg = PlateCfg()
     @State private var plateDisp = 20.0
     @State private var baseDisp = 0.0
+
+    private var exLb: Bool { WU.lb(for: name) }
+    private var exUnit: String { WU.s(for: name) }
+    private var exPlates: [Double] { WU.plates(lb: exLb) }
 
     var body: some View {
         NavigationStack {
@@ -1103,9 +1190,9 @@ struct PlateSettings: View {
                     Section("Machine") {
                         Stepper("Pegs: \(cfg.pegs) (\(cfg.labels.joined(separator: ", ")))", value: $cfg.pegs, in: 1...3)
                         Picker("Weight per Plate", selection: $plateDisp) {
-                            ForEach(WU.plates, id: \.self) { Text("\(fmtNum($0)) \(WU.s)").tag($0) }
+                            ForEach(exPlates, id: \.self) { Text("\(fmtNum($0)) \(exUnit)").tag($0) }
                         }
-                        Stepper("Base Weight: \(fmtNum(baseDisp)) \(WU.s)", value: $baseDisp, in: 0...(WU.lb ? 450 : 200), step: 2.5)
+                        Stepper("Base Weight: \(fmtNum(baseDisp)) \(exUnit)", value: $baseDisp, in: 0...(exLb ? 450 : 200), step: 2.5)
                     }
                 }
             }
@@ -1114,8 +1201,8 @@ struct PlateSettings: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         var saved = cfg
-                        saved.kg = (WU.toKg(plateDisp) * 100).rounded() / 100
-                        saved.base = (WU.toKg(baseDisp) * 100).rounded() / 100
+                        saved.kg = (WU.toKg(plateDisp, fromLb: exLb) * 100).rounded() / 100
+                        saved.base = (WU.toKg(baseDisp, fromLb: exLb) * 100).rounded() / 100
                         store.plateCfg[name] = on ? saved : nil
                         dismiss()
                     }.bold()
@@ -1125,11 +1212,11 @@ struct PlateSettings: View {
                 if let c = store.plateCfg[name] {
                     cfg = c
                     on = true
-                    let d = WU.display(c.kg)
-                    plateDisp = WU.plates.min(by: { abs($0 - d) < abs($1 - d) }) ?? WU.plates[0]
-                    baseDisp = WU.display(c.base)
+                    let d = WU.display(c.kg, inLb: exLb)
+                    plateDisp = exPlates.min(by: { abs($0 - d) < abs($1 - d) }) ?? exPlates[0]
+                    baseDisp = WU.display(c.base, inLb: exLb)
                 } else {
-                    plateDisp = WU.lb ? 45 : 20
+                    plateDisp = exLb ? 45 : 20
                     baseDisp = 0
                 }
             }
@@ -1434,23 +1521,25 @@ extension EntryView {
     }
 
     private func landCell(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ prev: Exercise?, _ name: String) -> some View {
+        let exLb = WU.lb(for: name)
+        let exUnit = WU.s(for: name)
         let ps: SetRow? = prev.flatMap { si < $0.sets.count ? $0.sets[si] : nil }
         let exID = x.wrappedValue.id
         return VStack(spacing: 0) {
             HStack(spacing: 1) {
                 if store.plateCfg[name] != nil {
                     // 挂片的动作：重量按挂片算，点一下去调挂片
-                    Text(s.w.isEmpty ? String(localized: "Plates") : WU.displayString(fromStoredKg: s.w)).font(Paper.hand(20)).foregroundStyle(Paper.ink)
+                    Text(s.w.isEmpty ? String(localized: "Plates") : WU.displayString(fromStoredKg: s.w, inLb: exLb)).font(Paper.hand(20)).foregroundStyle(Paper.ink)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .onTapGesture { plateFor = name }
                 } else {
-                    cellField(prevHint(prev, si, \.w, WU.s), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
+                    cellField(prevHint(prev, si, \.w, exUnit, inLb: exLb), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
                 }
                 Text("×").font(Paper.hand(16)).foregroundStyle(Paper.ink.opacity(0.6))
-                cellField(prevHint(prev, si, \.r, String(localized: "Reps")), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
+                cellField(prevHint(prev, si, \.r, String(localized: "Reps"), inLb: exLb), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
             }
-            Text(ps.map { String(localized: "Last \($0.w.isEmpty ? "—" : WU.displayString(fromStoredKg: $0.w))×\($0.r.isEmpty ? "—" : $0.r)") } ?? String(localized: "Set \(si + 1)"))
+            Text(ps.map { String(localized: "Last \($0.w.isEmpty ? "—" : WU.displayString(fromStoredKg: $0.w, inLb: exLb))×\($0.r.isEmpty ? "—" : $0.r)") } ?? String(localized: "Set \(si + 1)"))
                 .font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Paper.pencil).lineLimit(1)
         }

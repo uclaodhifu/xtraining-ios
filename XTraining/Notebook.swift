@@ -50,8 +50,14 @@ enum Tone {
 // 和上次比差多少：重量不同写 ±kg/lb，重量一样写 ±reps，都一样写“持平”
 func deltaText(_ a: Exercise, _ b: Exercise?) -> String {
     guard let b else { return String(localized: "First") }
+    let inLb = WU.lb(for: a.name)
+    let unit = inLb ? "lb" : "kg"
     let d = a.best - b.best
-    if abs(d) > 0.001 { return (d > 0 ? "+" : "−") + WU.deltaText(d) + " " + WU.s }
+    if abs(d) > 0.001 {
+        let dispDiff = ((WU.display(a.best, inLb: inLb) - WU.display(b.best, inLb: inLb)) * 100).rounded() / 100
+        let mag = abs(dispDiff) >= 0.01 ? fmtNum(abs(dispDiff)) : WU.deltaText(d, inLb: inLb)
+        return (d > 0 ? "+" : "−") + mag + " " + unit
+    }
     let ar = a.sets.filter { $0.weight == a.best }.map(\.reps).max() ?? 0
     let br = b.sets.filter { $0.weight == b.best }.map(\.reps).max() ?? 0
     let r = ar - br
@@ -59,8 +65,8 @@ func deltaText(_ a: Exercise, _ b: Exercise?) -> String {
     return String(localized: "Same")
 }
 
-// 一组和上次同一组比
-func setDelta(_ cur: SetRow, _ prev: SetRow?) -> (String, Trend)? {
+// 一组和上次同一组比（涨跌判断用 kg 原值，差值按该动作显示单位先各自换算再相减）
+func setDelta(_ cur: SetRow, _ prev: SetRow?, inLb: Bool = WU.lb) -> (String, Trend)? {
     guard !cur.w.trimmingCharacters(in: .whitespaces).isEmpty || !cur.r.trimmingCharacters(in: .whitespaces).isEmpty else {
         return nil
     }
@@ -68,7 +74,10 @@ func setDelta(_ cur: SetRow, _ prev: SetRow?) -> (String, Trend)? {
     guard let p = prev, let pw = Double(p.w) else { return nil }
     let pr = SetRow.total(p.r) ?? 0
     if abs(w - pw) > 0.001 {
-        return ((w > pw ? "+" : "−") + WU.deltaText(w - pw) + " " + WU.s, w > pw ? .up : .down)
+        let unit = inLb ? "lb" : "kg"
+        let dispDiff = ((WU.display(w, inLb: inLb) - WU.display(pw, inLb: inLb)) * 100).rounded() / 100
+        let mag = abs(dispDiff) >= 0.01 ? fmtNum(abs(dispDiff)) : WU.deltaText(w - pw, inLb: inLb)
+        return ((w > pw ? "+" : "−") + mag + " " + unit, w > pw ? .up : .down)
     }
     if abs(r - pr) > 0.001 {
         let diff = fmtNum(abs(r - pr))

@@ -83,8 +83,13 @@ struct MeView: View {
                         ActivityCard().meRow(vertical: 14)
                     }
                     CloudSection()
-                    MeGroup(header: String(localized: "Unit"), footer: String(localized: "Switch between kg and lb for training weights. Body weight always uses kg.")) {
-                        Picker("Unit", selection: Binding(
+                    MeGroup(
+                        header: String(localized: "Unit"),
+                        footer: AppLang.isChinese
+                            ? "上面是默认单位。关掉开关时所有动作都用默认单位，不显示单独选择。身体体重始终用 kg。"
+                            : "Default unit above. When off, all exercises use the default unit without per-exercise pickers. Body weight always uses kg."
+                    ) {
+                        Picker(AppLang.isChinese ? "默认单位" : "Default Unit", selection: Binding(
                             get: { WU.unit },
                             set: { v in
                                 guard v != WU.unit else { return }
@@ -96,7 +101,49 @@ struct MeView: View {
                             Text(verbatim: AppLang.isChinese ? "磅 lb" : "lb").tag("lb")
                         }
                         .pickerStyle(.segmented).meRow()
+
+                        MeDivider()
+
+                        Toggle(isOn: Binding(
+                            get: { WU.perExerciseEnabled },
+                            set: { on in
+                                withAnimation(.snappy) {
+                                    store.setPerExerciseUnitEnabled(on)
+                                }
+                                Haptic.tap()
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(AppLang.isChinese ? "每个动作单独选单位" : "Per-Exercise Unit")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(.primary)
+                                Text(AppLang.isChinese ? "打开后，记录页每个动作可以选 kg 或 lb" : "When on, pick kg or lb for each exercise while logging")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("perExerciseUnitToggle")
+                        .meRow(vertical: 10)
+
+                        if WU.perExerciseEnabled {
+                            let customCount = WU.customizedExercises.count
+                            MeDivider()
+                            MeNav { ExerciseUnitsView() } label: {
+                                HStack {
+                                    Text(AppLang.isChinese ? "单独设了单位的动作" : "Customized Exercises")
+                                        .font(.system(size: 16))
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Text(AppLang.isChinese ? "\(customCount) 个" : "\(customCount)")
+                                        .font(.system(size: 15))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .accessibilityIdentifier("customizedExercisesRow")
+                        }
                     }
+                    .id("unitSection")
                     MeGroup(header: String(localized: "Input Method"), footer: inputMode == 0
                             ? String(localized: "Write weights and reps by hand — your strokes stay in the cell; use the keyboard for exercise names and notes.\nLandscape: one exercise per row, handwriting pad on the right. Switch anytime in the top-right of Log.")
                             : inputMode == 1
@@ -179,6 +226,10 @@ struct MeView: View {
                 if DemoMode.screen == "privacy" {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                         proxy.scrollTo("privacySection", anchor: .center)
+                    }
+                } else if DemoMode.screen == "me-unit" || DemoMode.screen == "ex-unit-me" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        proxy.scrollTo("unitSection", anchor: .center)
                     }
                 }
             }
@@ -415,5 +466,67 @@ struct MeButton: View {
             Label(title, systemImage: icon).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
         .meRow()
+    }
+}
+
+// MARK: - 单独设了单位的动作列表（可切换 kg / lb 或左滑恢复默认）
+struct ExerciseUnitsView: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        let names = WU.customizedExercises
+        List {
+            if names.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(AppLang.isChinese ? "还没有单独设过单位的动作" : "No customized exercises yet")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text(AppLang.isChinese ? "在记录页点动作右上角的 kg / lb 即可单独设置。" : "Tap kg / lb on any exercise card while logging to customize its unit.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 6)
+                }
+            } else {
+                Section {
+                    ForEach(names, id: \.self) { name in
+                        HStack(spacing: 12) {
+                            Text(DataVocab.exercise(name))
+                                .font(.system(size: 16))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Spacer()
+                            Picker("", selection: Binding<String>(
+                                get: { WU.exerciseUnits[name] ?? WU.unit },
+                                set: { v in
+                                    store.setExerciseUnit(v, for: name)
+                                    Haptic.tap()
+                                }
+                            )) {
+                                Text(verbatim: "kg").tag("kg")
+                                Text(verbatim: "lb").tag("lb")
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 88)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                withAnimation(.snappy) {
+                                    store.clearExerciseUnit(for: name)
+                                }
+                                Haptic.tap()
+                            } label: {
+                                Text(AppLang.isChinese ? "恢复默认" : "Reset")
+                            }
+                        }
+                    }
+                } footer: {
+                    Text(AppLang.isChinese ? "左滑可恢复使用默认单位（\(WU.s)）。" : "Swipe left to reset to the default unit (\(WU.s)).")
+                        .font(.system(size: 13))
+                }
+            }
+        }
+        .navigationTitle(AppLang.isChinese ? "单独设了单位的动作" : "Customized Exercises")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

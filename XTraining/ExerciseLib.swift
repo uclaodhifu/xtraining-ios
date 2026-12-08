@@ -479,8 +479,10 @@ struct ExerciseDetail: View {
                 Text("You haven't logged this exercise yet").font(.subheadline).foregroundStyle(.secondary)
             } else {
                 let best = mine.map { $0.1.best }.max() ?? 0
+                let exLb = WU.lb(for: ex.name)
+                let exUnit = WU.s(for: ex.name)
                 HStack {
-                    StatTile(value: WU.displayText(best) + WU.s, label: String(localized: "Best Lift"))
+                    StatTile(value: WU.displayText(best, inLb: exLb) + exUnit, label: String(localized: "Best Lift"))
                     StatTile(value: "\(mine.count)", label: String(localized: "Sessions"))
                     StatTile(value: Day.shortDate(mine[0].0), label: String(localized: "Last"))
                 }

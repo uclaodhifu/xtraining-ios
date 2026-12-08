@@ -672,10 +672,12 @@ struct HeartReplay: View {
             if let e = exs.first(where: { $0.name == r.ex }), n < e.sets.count {
                 let s = e.sets[n]
                 reps = s.reps
-                let wDisp = WU.displayString(fromStoredKg: s.w)
+                let exLb = WU.lb(for: r.ex)
+                let exUnit = WU.s(for: r.ex)
+                let wDisp = WU.displayString(fromStoredKg: s.w, inLb: exLb)
                 if !wDisp.isEmpty || !s.r.isEmpty {
-                    if !wDisp.isEmpty && !s.r.isEmpty { label = "\(exDisp) \(wDisp)\(WU.s) × \(s.r)" }
-                    else if !wDisp.isEmpty { label = "\(exDisp) \(wDisp)\(WU.s)" }
+                    if !wDisp.isEmpty && !s.r.isEmpty { label = "\(exDisp) \(wDisp)\(exUnit) × \(s.r)" }
+                    else if !wDisp.isEmpty { label = "\(exDisp) \(wDisp)\(exUnit)" }
                     else { label = String(localized: "\(exDisp) \(s.r) reps") }
                 }
             }

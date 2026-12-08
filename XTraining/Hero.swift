@@ -89,7 +89,7 @@ struct HeroCarousel: View {
         case "pr":
             let pr = latestPR()
             shell(h, tint: Color(hex: 0xb8860b), tag: String(localized: "Personal Record"),
-                  title: pr.map { "\(DataVocab.exercise($0.0)) \(WU.displayText($0.1))\(WU.s)" } ?? String(localized: "No PRs Yet"),
+                  title: pr.map { "\(DataVocab.exercise($0.0)) \(WU.displayText($0.1, inLb: WU.lb(for: $0.0)))\(WU.s(for: $0.0))" } ?? String(localized: "No PRs Yet"),
                   sub: pr.map { $0.2.isEmpty ? String(localized: "Heaviest lift so far") : String(localized: "New PR on \(Day.shortDate($0.2)) — keep pushing") } ?? String(localized: "Log a few workouts to see your latest PRs"),
                   button: nil, action: {})
         case "race":
