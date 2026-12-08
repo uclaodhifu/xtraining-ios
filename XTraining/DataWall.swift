@@ -13,6 +13,8 @@ struct DataWall: View {
     @State private var showProgressPush = false
     @State private var showStreakSheet = false
     @State private var showSupplements = false
+    @State private var showSleepDetail = false
+    @State private var showStepsDetail = false
     @State private var demoEditorOpened = false
 
     var body: some View {
@@ -36,15 +38,24 @@ struct DataWall: View {
         }
         .navigationDestination(isPresented: $showPRList) {
             PRListView()
+                .fullSwipeBack()
         }
         .navigationDestination(isPresented: $showProgressPush) {
             ProgressDetailDestination()
         }
         .navigationDestination(isPresented: $showStreakSheet) {
             StreakDetailView()
+                .fullSwipeBack()
         }
         .navigationDestination(isPresented: $showSupplements) {
             SupplementsCabinetView()
+                .fullSwipeBack()
+        }
+        .navigationDestination(isPresented: $showSleepDetail) {
+            SleepDetailView()
+        }
+        .navigationDestination(isPresented: $showStepsDetail) {
+            StepsDetailView()
         }
         .onAppear {
             if initialShowEditor && !demoEditorOpened {
@@ -91,6 +102,32 @@ struct DataWall: View {
             SupplementHomeTile {
                 showSupplements = true
             }
+        case "sleep":
+            Button {
+                Haptic.tap()
+                if Health.shared.connected {
+                    showSleepDetail = true
+                } else {
+                    Task { _ = await Health.shared.connect() }
+                }
+            } label: {
+                SleepTile()
+            }
+            .buttonStyle(PressScale())
+            .accessibilityIdentifier("sleepHomeTile")
+        case "steps":
+            Button {
+                Haptic.tap()
+                if Health.shared.connected {
+                    showStepsDetail = true
+                } else {
+                    Task { _ = await Health.shared.connect() }
+                }
+            } label: {
+                StepsTile()
+            }
+            .buttonStyle(PressScale())
+            .accessibilityIdentifier("stepsHomeTile")
         default:
             Button {
                 Haptic.tap()
@@ -431,7 +468,7 @@ struct StreakDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                GlassCard(cornerRadius: 28, padding: 16) {
+                GlassCard(cornerRadius: 28, padding: 0) {
                     ActivityCard()
                 }
             }

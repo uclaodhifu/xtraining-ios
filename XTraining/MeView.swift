@@ -80,8 +80,9 @@ struct MeView: View {
                         }
                     }
                     MeGroup {
-                        ActivityCard().meRow(vertical: 14)
+                        ActivityCard()
                     }
+                    .id("activityCalendarSection")
                     CloudSection()
                     MeGroup(
                         header: String(localized: "Unit"),
@@ -233,6 +234,10 @@ struct MeView: View {
                 } else if DemoMode.screen == "me-unit" || DemoMode.screen == "ex-unit-me" {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                         proxy.scrollTo("unitSection", anchor: .center)
+                    }
+                } else if DemoMode.screen == "me-calendar" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        proxy.scrollTo("activityCalendarSection", anchor: .top)
                     }
                 }
             }
