@@ -726,30 +726,32 @@ struct DietView: View {
                     }
                     .textCase(nil)
                 } footer: {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(AppLang.isChinese ? "左滑删除，点数字改；红色是你改过的" : "Swipe left to remove, tap to edit; red marks your edits")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                        AccentCapsuleButton(
-                            title: AppLang.isChinese
-                                ? "保存 \(pendingImportItems.count) 种到食物库"
-                                : "Save \(pendingImportItems.count) Items to Library",
-                            height: 52
-                        ) {
-                            for item in pendingImportItems {
-                                store.upsertFood(item)
-                            }
-                            withAnimation {
-                                pendingImportItems = []
-                                pendingImportTitle = ""
-                            }
-                            Haptic.success()
-                        }
-                        .accessibilityIdentifier("dietSaveImportedButton")
-                    }
-                    .padding(.top, 6)
+                    Text(AppLang.isChinese ? "左滑删除，点数字改；红色是你改过的" : "Swipe left to remove, tap to edit; red marks your edits")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
                 }
                 .listRowBackground(cardRowBackground)
+
+                Section {
+                    AccentCapsuleButton(
+                        title: AppLang.isChinese
+                            ? "保存 \(pendingImportItems.count) 种到食物库"
+                            : "Save \(pendingImportItems.count) Items to Library",
+                        height: 52
+                    ) {
+                        for item in pendingImportItems {
+                            store.upsertFood(item)
+                        }
+                        withAnimation {
+                            pendingImportItems = []
+                            pendingImportTitle = ""
+                        }
+                        Haptic.success()
+                    }
+                    .accessibilityIdentifier("dietSaveImportedButton")
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear)
+                }
             }
 
             // 已有食物库（搜索 + 点击加入当前餐 + 左滑删除）
