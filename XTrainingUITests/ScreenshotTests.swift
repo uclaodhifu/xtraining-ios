@@ -156,10 +156,24 @@ final class ScreenshotTests: XCTestCase {
                     let stepsToggle = app.switches["dataWallToggle_steps"].firstMatch
                     XCTAssertTrue(sleepToggle.waitForExistence(timeout: 5), "Missing dataWallToggle_sleep")
                     XCTAssertTrue(stepsToggle.waitForExistence(timeout: 5), "Missing dataWallToggle_steps")
-                    sleepToggle.tap()
-                    Thread.sleep(forTimeInterval: 0.4)
-                    stepsToggle.tap()
-                    Thread.sleep(forTimeInterval: 0.4)
+                    if (sleepToggle.value as? String) != "1" {
+                        sleepToggle.tap()
+                        Thread.sleep(forTimeInterval: 0.5)
+                    }
+                    if (stepsToggle.value as? String) != "1" {
+                        if !stepsToggle.isHittable {
+                            app.swipeUp()
+                            Thread.sleep(forTimeInterval: 0.5)
+                        }
+                        stepsToggle.tap()
+                        Thread.sleep(forTimeInterval: 0.5)
+                    }
+                    if (stepsToggle.value as? String) != "1" {
+                        app.swipeUp()
+                        Thread.sleep(forTimeInterval: 0.5)
+                        stepsToggle.tap()
+                        Thread.sleep(forTimeInterval: 0.5)
+                    }
 
                     let doneBtn = app.buttons["dataWallEditorDoneButton"]
                     XCTAssertTrue(doneBtn.waitForExistence(timeout: 5), "Missing dataWallEditorDoneButton")
