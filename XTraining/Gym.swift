@@ -358,7 +358,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
                     if m > 0 { let ms = "\(Int(m))"; top = String(localized: "\(ms) min") }
                 } else if let b = done.max(by: { $0.weight < $1.weight }) {
                     let exLb = WU.lb(for: x.name)
-                    let exUnit = WU.s(for: x.name)
+                    let exUnit = WU.symbol(for: x.name)
                     let wDisp = WU.displayString(fromStoredKg: b.w, inLb: exLb)
                     top = b.weight > 0 ? "\(wDisp)\(exUnit) × \(b.r)" : String(localized: "\(b.r) reps")
                 }

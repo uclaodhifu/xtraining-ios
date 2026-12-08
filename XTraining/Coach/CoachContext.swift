@@ -54,7 +54,7 @@ struct CoachContext {
                     lines.append("\(exDisp) \(cardioStr)")
                 } else {
                     let exLb = WU.lb(for: x.name)
-                    let exUnit = WU.s(for: x.name)
+                    let exUnit = WU.symbol(for: x.name)
                     let s = filled.map { setText($0, exUnit, inLb: exLb) }.joined(separator: AppLang.isChinese ? "，" : ", ")
                     let setPart = s.isEmpty ? String(localized: "not started") : s
                     let setupPart = x.setup.map { $0.isEmpty ? "" : String(localized: " (Setup: \($0))") } ?? ""
@@ -123,7 +123,7 @@ struct CoachContext {
                 .prefix(3)
             guard !past.isEmpty else { continue }
             let exLb = WU.lb(for: name)
-            let exUnit = WU.s(for: name)
+            let exUnit = WU.symbol(for: name)
             let s = past.map { p -> String in
                 let x: Exercise = p.1
                 let top = x.sets.max(by: { $0.weight < $1.weight }).map { setText($0, exUnit, inLb: exLb) } ?? ""

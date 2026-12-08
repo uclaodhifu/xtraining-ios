@@ -673,7 +673,7 @@ struct HeartReplay: View {
                 let s = e.sets[n]
                 reps = s.reps
                 let exLb = WU.lb(for: r.ex)
-                let exUnit = WU.s(for: r.ex)
+                let exUnit = WU.symbol(for: r.ex)
                 let wDisp = WU.displayString(fromStoredKg: s.w, inLb: exLb)
                 if !wDisp.isEmpty || !s.r.isEmpty {
                     if !wDisp.isEmpty && !s.r.isEmpty { label = "\(exDisp) \(wDisp)\(exUnit) × \(s.r)" }

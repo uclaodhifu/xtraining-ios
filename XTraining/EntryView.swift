@@ -445,9 +445,9 @@ struct EntryView: View {
 
                 if !exVal.isCardio && WU.perExerciseEnabled {
                     Picker("", selection: Binding<String>(
-                        get: { WU.unit(for: name) },
+                        get: { WU.unitString(for: name) },
                         set: { v in
-                            guard v != WU.unit(for: name) else { return }
+                            guard v != WU.unitString(for: name) else { return }
                             store.setExerciseUnit(v, for: name)
                             Haptic.tap()
                         }
@@ -592,7 +592,7 @@ struct EntryView: View {
     private func plateSteppers(_ x: Binding<Exercise>, _ s: SetRow, _ cfg: PlateCfg) -> some View {
         let exName = x.wrappedValue.name
         let exLb = WU.lb(for: exName)
-        let exUnit = WU.s(for: exName)
+        let exUnit = WU.symbol(for: exName)
         let p = s.p ?? Array(repeating: 0, count: cfg.pegs)
         return VStack(spacing: 3) {
             ForEach(0..<cfg.pegs, id: \.self) { k in
@@ -837,7 +837,7 @@ struct EntryView: View {
     private func cellTitle(_ c: WriteCell) -> String {
         guard let x = workout.exercises.first(where: { $0.id == c.ex }) else { return "" }
         let n = (x.sets.firstIndex { $0.id == c.set } ?? 0) + 1
-        let field = c.weight ? String(localized: "Weight (\(WU.s(for: x.name)))") : String(localized: "Reps")
+        let field = c.weight ? String(localized: "Weight (\(WU.symbol(for: x.name)))") : String(localized: "Reps")
         return String(localized: "\(x.displayName) · Set \(n) · \(field)")
     }
     // 重量写完跳到次数；次数写完跳到下一组的重量（挂片的动作跳过重量）；最后一格写完收起
@@ -860,7 +860,7 @@ struct EntryView: View {
     // TF 86 动作卡组行 + 每组涨跌渐变底色（涨/PR：左 4pt 绿条 + 28% systemGreen 渐隐；跌：左 4pt 红条 + 24% systemRed 渐隐；持平/无上次：无底色）
     private func setLine(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ ps: SetRow?, _ prev: Exercise?, _ name: String) -> some View {
         let exLb = WU.lb(for: name)
-        let exUnit = WU.s(for: name)
+        let exUnit = WU.symbol(for: name)
         let d = setDelta(s, ps, inLb: exLb)
         let isPR = (Double(s.w) ?? 0) > 0 && !(s.r.trimmingCharacters(in: .whitespaces).isEmpty) && allBest(name).map { (Double(s.w) ?? 0) > $0 + 0.001 } == true
         let isUpRow = (isPR && ps != nil) || d?.1 == .up
@@ -978,7 +978,7 @@ struct EntryView: View {
             let top = w.exercises.first { $0.name == name }?.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
             Haptic.success()
             PetBus.shared.touch()
-            PetBus.shared.cheer(String(localized: "New PR! \(DataVocab.exercise(name)) \(WU.displayText(top, inLb: WU.lb(for: name)))\(WU.s(for: name)) 🏆"), seconds: 4)
+            PetBus.shared.cheer(String(localized: "New PR! \(DataVocab.exercise(name)) \(WU.displayText(top, inLb: WU.lb(for: name)))\(WU.symbol(for: name)) 🏆"), seconds: 4)
         } else if n > doneSets {
             PetBus.shared.touch()
             PetBus.shared.cheer(n % 5 == 0 ? String(localized: "\(n) sets done — quality over quantity") : PetBus.setLines[n % PetBus.setLines.count])
@@ -1177,8 +1177,8 @@ struct PlateSettings: View {
     @State private var baseDisp = 0.0
 
     private var exLb: Bool { WU.lb(for: name) }
-    private var exUnit: String { WU.s(for: name) }
-    private var exPlates: [Double] { WU.plates(lb: exLb) }
+    private var exUnit: String { WU.symbol(for: name) }
+    private var exPlates: [Double] { WU.plateWeights(lb: exLb) }
 
     var body: some View {
         NavigationStack {
@@ -1522,7 +1522,7 @@ extension EntryView {
 
     private func landCell(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ prev: Exercise?, _ name: String) -> some View {
         let exLb = WU.lb(for: name)
-        let exUnit = WU.s(for: name)
+        let exUnit = WU.symbol(for: name)
         let ps: SetRow? = prev.flatMap { si < $0.sets.count ? $0.sets[si] : nil }
         let exID = x.wrappedValue.id
         return VStack(spacing: 0) {

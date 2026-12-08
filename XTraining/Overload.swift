@@ -412,7 +412,7 @@ private struct ExerciseRow: View {
     // (SF Symbol, 文字, 是不是好消息)
     private func tip(_ s: Overload.State, _ misses: Int, _ cur: Overload.Pt, _ prev: Overload.Pt?) -> (String, String, Bool)? {
         let exLb = WU.lb(for: name)
-        let exUnit = WU.s(for: name)
+        let exUnit = WU.symbol(for: name)
         if pts.count >= 2, pts.suffix(2).allSatisfy({ $0.r >= 12 }) {
             let n = Overload.next(after: cur, lower: lower, inLb: exLb)
             return ("arrow.up.right", String(localized: "Time to add weight: hit 12+ reps twice in a row. Try \(WU.displayText(n.w, inLb: exLb))\(exUnit) × 8 next time."), true)

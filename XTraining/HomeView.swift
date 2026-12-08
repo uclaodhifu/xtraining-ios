@@ -519,7 +519,7 @@ struct HomeView: View {
                         Spacer()
                         if let s = store.lastSet(n) {
                             let exLb = WU.lb(for: n)
-                            let exUnit = WU.s(for: n)
+                            let exUnit = WU.symbol(for: n)
                             let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: exLb)
                             let r = s.r.isEmpty ? "0" : s.r
                             Text("Last \(w)\(exUnit) × \(r)")

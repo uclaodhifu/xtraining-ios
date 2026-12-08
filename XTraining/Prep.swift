@@ -412,7 +412,7 @@ struct PrepDayEditor: View {
                 .padding(.leading, 6)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { si, r in
                     let exLb = WU.lb(for: x.name)
-                    let exUnit = WU.s(for: x.name)
+                    let exUnit = WU.symbol(for: x.name)
                     HStack(spacing: 0) {
                         Text("Set \(si + 1)").font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).frame(width: 40)
                         ForEach(Array(cols.enumerated()), id: \.offset) { _, w in
@@ -557,7 +557,7 @@ struct PrepDayEditor: View {
     // 挂片：每根挂杆一行 − 2 +
     private func plates(_ id: UUID, _ exName: String, _ r: SetRow, _ cfg: PlateCfg) -> some View {
         let exLb = WU.lb(for: exName)
-        let exUnit = WU.s(for: exName)
+        let exUnit = WU.symbol(for: exName)
         let p = r.p ?? Array(repeating: 0, count: cfg.pegs)
         return VStack(spacing: 3) {
             ForEach(0..<cfg.pegs, id: \.self) { k in

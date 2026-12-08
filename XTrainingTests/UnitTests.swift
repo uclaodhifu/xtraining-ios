@@ -28,14 +28,14 @@ final class UnitTests: XCTestCase {
 
         XCTAssertFalse(WU.lb(for: "上斜卧推"))
         XCTAssertFalse(WU.lb(for: "卧推"))
-        XCTAssertEqual(WU.s(for: "上斜卧推"), "kg")
+        XCTAssertEqual(WU.symbol(for: "上斜卧推"), "kg")
         XCTAssertFalse(WU.isCustomUnit(for: "上斜卧推"))
 
         WU.setUnit("lb")
         WU.setUnit("kg", for: "卧推")
         XCTAssertTrue(WU.lb(for: "卧推"))
         XCTAssertTrue(WU.lb(for: "上斜卧推"))
-        XCTAssertEqual(WU.s(for: "卧推"), "lb")
+        XCTAssertEqual(WU.symbol(for: "卧推"), "lb")
     }
 
     func testToggleOnUsesPerExerciseOverrideAndFallsBackToGlobal() {
@@ -44,11 +44,11 @@ final class UnitTests: XCTestCase {
         WU.setUnit("lb", for: "上斜史密斯")
 
         XCTAssertTrue(WU.lb(for: "上斜史密斯"))
-        XCTAssertEqual(WU.s(for: "上斜史密斯"), "lb")
+        XCTAssertEqual(WU.symbol(for: "上斜史密斯"), "lb")
         XCTAssertTrue(WU.isCustomUnit(for: "上斜史密斯"))
 
         XCTAssertFalse(WU.lb(for: "杠铃卧推"))
-        XCTAssertEqual(WU.s(for: "杠铃卧推"), "kg")
+        XCTAssertEqual(WU.symbol(for: "杠铃卧推"), "kg")
         XCTAssertFalse(WU.isCustomUnit(for: "杠铃卧推"))
 
         // 关掉开关不删设置，再打开时恢复

@@ -214,7 +214,7 @@ struct MonthCompare: View {
     // 一个动作两个月最好的一组：上面小字是上个月，下面大字是这个月，再盖个涨跌小章
     private func exTile(_ i: Int, _ name: String, _ old: SetRow?, _ new: SetRow?) -> some View {
         let exLb = WU.lb(for: name)
-        let exUnit = WU.s(for: name)
+        let exUnit = WU.symbol(for: name)
         let t: Trend = {
             guard let o = old, let n = new else { return .none }
             if abs(n.weight - o.weight) > 0.001 { return n.weight > o.weight ? .up : .down }
@@ -470,7 +470,7 @@ struct AnchorView: View {
 
     @ViewBuilder private func anchorSection(_ a: Anchor) -> some View {
         let exLb = WU.lb(for: a.name)
-        let exUnit = WU.s(for: a.name)
+        let exUnit = WU.symbol(for: a.name)
         let hs = hits(a)
         let up = hs.filter { ($0.dReps ?? $0.dDisp ?? 0) > 0 }.count
         let down = hs.filter { ($0.dReps ?? $0.dDisp ?? 0) < 0 }.count
@@ -590,7 +590,7 @@ struct AnchorEditor: View {
 
     var body: some View {
         let exLb = WU.lb(for: resolvedAnchorName)
-        let exUnit = WU.s(for: resolvedAnchorName)
+        let exUnit = WU.symbol(for: resolvedAnchorName)
         NavigationStack {
             Form {
                 Section {

@@ -183,7 +183,7 @@ struct PartProgress: View {
                     let pct = first.1 > 0 ? (last.1 - first.1) / first.1 * 100 : 0
                     let pr = hist.map { $0.1 }.max() ?? 0
                     let exLb = WU.lb(for: n)
-                    let exUnit = WU.s(for: n)
+                    let exUnit = WU.symbol(for: n)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(DataVocab.exercise(n)).font(.subheadline.bold())
@@ -260,7 +260,7 @@ struct LiftChart: View {
     var body: some View {
         let ex = resolved
         let exLb = WU.lb(for: ex)
-        let exUnit = WU.s(for: ex)
+        let exUnit = WU.symbol(for: ex)
         let pts: [(date: String, best: Double)] = sessions.compactMap { w in
             let ws = w.exercises.filter { $0.name == ex }.flatMap(\.sets).map(\.weight).filter { $0 > 0 }
             return ws.max().map { (w.date, $0) }

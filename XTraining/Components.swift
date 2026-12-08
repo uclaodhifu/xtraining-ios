@@ -244,7 +244,7 @@ func setsText(_ x: Exercise) -> String {
         return m > 0 ? String(localized: "\(fmtNum(m)) min") : DataVocab.part("有氧")
     }
     let exLb = WU.lb(for: x.name)
-    let exUnit = WU.s(for: x.name)
+    let exUnit = WU.symbol(for: x.name)
     var groups: [(String, Int)] = []
     for s in x.sets {
         let wDisp = WU.displayString(fromStoredKg: s.w, inLb: exLb)
@@ -322,12 +322,12 @@ enum WU {
         return lb
     }
 
-    static func unit(for exercise: String) -> String {
+    static func unitString(for exercise: String) -> String {
         lb(for: exercise) ? "lb" : "kg"
     }
 
-    static func s(for exercise: String) -> String {
-        unit(for: exercise)
+    static func symbol(for exercise: String) -> String {
+        unitString(for: exercise)
     }
 
     static func isCustomUnit(for exercise: String) -> Bool {
@@ -366,8 +366,8 @@ enum WU {
 
     static var lb: Bool { unit == "lb" }
     static var s: String { lb ? "lb" : "kg" }
-    static var plates: [Double] { plates(lb: lb) }
-    static func plates(lb: Bool) -> [Double] { lb ? [45, 35, 25, 10, 5, 2.5] : [20, 15, 10, 5, 2.5] }
+    static var plates: [Double] { plateWeights(lb: lb) }
+    static func plateWeights(lb: Bool) -> [Double] { lb ? [45, 35, 25, 10, 5, 2.5] : [20, 15, 10, 5, 2.5] }
     static var platesKg: [Double] { [20, 15, 10, 5, 2.5] }
 
     static func toKg(_ value: Double, fromLb: Bool = lb) -> Double {

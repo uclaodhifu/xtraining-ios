@@ -300,7 +300,7 @@ struct PRTile: View {
                         .foregroundStyle(TileColor.pr)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                    Text(WU.s(for: p.name))
+                    Text(WU.symbol(for: p.name))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(TileColor.pr)
                 }
@@ -376,7 +376,7 @@ struct PRListView: View {
                                         Spacer()
                                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                                             let exLb = WU.lb(for: r.name)
-                                            let exUnit = WU.s(for: r.name)
+                                            let exUnit = WU.symbol(for: r.name)
                                             Text(WU.displayText(r.kg, inLb: exLb))
                                                 .font(.system(size: 22, weight: .semibold))
                                                 .monospacedDigit()
