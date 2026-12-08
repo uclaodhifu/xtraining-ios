@@ -1,4 +1,34 @@
 import SwiftUI
+import UIKit
+
+// 首页「身体数据」小卡固定配色（只给大数字+单位上色，不随主题 Skin 改变）
+enum TileColor {
+    static func dynamic(light: UInt, dark: UInt) -> UIColor {
+        UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat((hex >> 16) & 0xFF) / 255.0,
+                green: CGFloat((hex >> 8) & 0xFF) / 255.0,
+                blue: CGFloat(hex & 0xFF) / 255.0,
+                alpha: 1.0
+            )
+        }
+    }
+
+    static let weightUIColor = dynamic(light: 0x7B61E8, dark: 0xA08CF5)
+    static let volumeUIColor = dynamic(light: 0xE8264B, dark: 0xFA2D55)
+    static let prUIColor = dynamic(light: 0xC79500, dark: 0xFFD60A)
+    static let streakUIColor = dynamic(light: 0xF07C00, dark: 0xFF9F0A)
+    static let supplementPendingUIColor = dynamic(light: 0x0A84C6, dark: 0x5AC8FA)
+    static let supplementDoneUIColor = dynamic(light: 0x2DAA48, dark: 0xB4F000)
+
+    static var weight: Color { Color(uiColor: weightUIColor) }
+    static var volume: Color { Color(uiColor: volumeUIColor) }
+    static var pr: Color { Color(uiColor: prUIColor) }
+    static var streak: Color { Color(uiColor: streakUIColor) }
+    static var supplementPending: Color { Color(uiColor: supplementPendingUIColor) }
+    static var supplementDone: Color { Color(uiColor: supplementDoneUIColor) }
+}
 
 // 全局唯一强调色与页面底色定义（specs/ui-rules.md）
 enum Theme {

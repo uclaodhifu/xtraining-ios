@@ -124,6 +124,35 @@ final class ScreenshotTests: XCTestCase {
             }
 
             for (index, screen) in batch.screens.enumerated() {
+                if screen == "home-datawall-color" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "home-datawall-color"]
+                    if let theme = batch.theme, !theme.isEmpty {
+                        args += ["-demoTheme", theme]
+                    }
+                    if let lang = batch.lang, !lang.isEmpty {
+                        args += ["-AppleLanguages", "(\(lang))"]
+                    }
+                    if let locale = batch.locale, !locale.isEmpty {
+                        args += ["-AppleLocale", locale]
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-datawall-pending")
+
+                    let suppBtn = app.buttons["supplementHomeActionButton"]
+                    if suppBtn.waitForExistence(timeout: 5) {
+                        suppBtn.tap()
+                        Thread.sleep(forTimeInterval: 0.7)
+                        suppBtn.tap()
+                        Thread.sleep(forTimeInterval: 1.0)
+                    }
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-datawall-done")
+                    continue
+                }
+
                 if screen == "home-rest-flow" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "home-untrained"]
