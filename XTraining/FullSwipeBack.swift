@@ -71,9 +71,10 @@ private final class FullSwipeBackCoordinator: NSObject, UIGestureRecognizerDeleg
         guard velocity.x > 0, abs(velocity.x) > abs(velocity.y) * 1.1 else {
             return false
         }
-        // 若触摸点下方有正在右偏滚动的横向 ScrollView（非首页分段），让它先往左回滚
+        // 若触摸点下方有非分页的横向 ScrollView 且已向右滚出，先让它滚回最左；
+        // 分页容器（TabView(.page) / _UIQueuingScrollView）静息时 contentOffset.x 常等于 bounds.width，交由调用方 enabled 参数控制
         let loc = pan.location(in: view)
-        if let hit = view.hitTest(loc, with: nil), hasActiveHorizontalScroll(from: hit) {
+        if let hit = view.hitTest(loc, with: nil), hasActiveNonPagingHorizontalScroll(from: hit) {
             return false
         }
         return true
@@ -90,22 +91,40 @@ private final class FullSwipeBackCoordinator: NSObject, UIGestureRecognizerDeleg
         _ gestureRecognizer: UIGestureRecognizer,
         shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        // 当处于可返回状态（例如分页第一页），让底层横向 ScrollView / TabView(.page) 等待右滑返回手势判定
-        guard isEnabled, let nav, nav.viewControllers.count > 1 else { return false }
-        if otherGestureRecognizer is UIPanGestureRecognizer,
-           let scroll = otherGestureRecognizer.view as? UIScrollView,
-           scroll.contentSize.width > scroll.bounds.width + 1,
-           scroll.contentOffset.x <= 2 {
-            return true
+        // 当处于可返回状态（例如分页第一页），让导航栈内 ScrollView / TabView(.page) / 列表手势等待右滑返回判定；
+        // 垂直滚动或向左滑时 gestureRecognizerShouldBegin 会立刻返回 false，不影响原有滑动
+        guard isEnabled,
+              let nav,
+              nav.viewControllers.count > 1,
+              otherGestureRecognizer !== nav.interactivePopGestureRecognizer,
+              otherGestureRecognizer is UIPanGestureRecognizer,
+              let otherView = otherGestureRecognizer.view,
+              otherView.isDescendant(of: nav.view) else {
+            return false
         }
-        return false
+        guard let scroll = otherView as? UIScrollView else {
+            return false
+        }
+        if !isPagingScrollView(scroll),
+           scroll.contentSize.width > scroll.bounds.width + 1,
+           scroll.contentOffset.x > 2 {
+            return false
+        }
+        return true
     }
 
-    private func hasActiveHorizontalScroll(from leaf: UIView) -> Bool {
+    private func isPagingScrollView(_ sv: UIScrollView) -> Bool {
+        if sv.isPagingEnabled { return true }
+        let cls = NSStringFromClass(type(of: sv))
+        return cls.contains("Queuing") || cls.contains("Page")
+    }
+
+    private func hasActiveNonPagingHorizontalScroll(from leaf: UIView) -> Bool {
         var cur: UIView? = leaf
         while let v = cur {
             if let sv = v as? UIScrollView,
                sv.isScrollEnabled,
+               !isPagingScrollView(sv),
                sv.contentSize.width > sv.bounds.width + 1,
                sv.contentOffset.x > 2 {
                 return true

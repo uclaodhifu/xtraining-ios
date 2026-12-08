@@ -24,6 +24,9 @@ final class Store: ObservableObject {
     @Published var labReports: [LabReport] = [] { didSet { save(labReports, "labReports") } }
     @Published var improvementPlan: HealthImprovementPlan? = nil { didSet { save(improvementPlan, "improvementPlan") } }
     @Published var preCheckupProfile = PreCheckupProfile() { didSet { save(preCheckupProfile, "preCheckupProfile") } }
+    @Published var foods: [FoodItem] = [] { didSet { save(foods, "foods") } }
+    @Published var mealLog: [MealEntry] = [] { didSet { save(mealLog, "mealLog") } }
+    @Published var dietGoal = DietGoal() { didSet { save(dietGoal, "dietGoal") } }
 
     private let ud = UserDefaults.standard
 
@@ -47,6 +50,9 @@ final class Store: ObservableObject {
         labReports = load("labReports") ?? []
         improvementPlan = load("improvementPlan")
         preCheckupProfile = load("preCheckupProfile") ?? PreCheckupProfile()
+        foods = load("foods") ?? []
+        mealLog = load("mealLog") ?? []
+        dietGoal = load("dietGoal") ?? DietGoal()
         migrateLegacyLbStorageIfNeeded()
         backfillMissedIntakes()
     }
@@ -220,7 +226,7 @@ final class Store: ObservableObject {
         weights.sort { $0.date < $1.date }
     }
 
-    // MARK: 饮食
+    // MARK: 饮食（旧版简易记录保留）
     func setMeal(_ meal: String, _ v: Meal, on day: String = Day.today) {
         var d = food[day] ?? [:]
         let t = v.t.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -229,6 +235,75 @@ final class Store: ObservableObject {
     }
     func lastMeal(_ meal: String) -> (String, Meal)? {
         food.keys.filter { $0 < Day.today && !(food[$0]?[meal]?.t.isEmpty ?? true) }.max().flatMap { d in food[d]?[meal].map { (d, $0) } }
+    }
+
+    // MARK: 饮食热量记录（内部测试）
+    var dietToday: Nutrition {
+        dietTotal(on: Day.today)
+    }
+
+    func dietTotal(on day: String) -> Nutrition {
+        mealLog
+            .filter { $0.day == day }
+            .reduce(.zero) { $0 + $1.total }
+    }
+
+    func mealEntries(on day: String) -> [MealEntry] {
+        mealLog
+            .filter { $0.day == day }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    var effectiveProteinGoal: Double {
+        let latestKg = weights.sorted { $0.date < $1.date }.last?.kg
+        return dietGoal.effectiveProteinGoal(latestWeightKg: latestKg)
+    }
+
+    func addMealEntry(_ entry: MealEntry) {
+        mealLog.append(entry)
+        // 第一次记过饮食后，若首页还没有饮食卡，自动加进去（只做一次）
+        if FeatureFlags.diet && !ud.bool(forKey: "xt.homeTilesAutoDietDone") {
+            ud.set(true, forKey: "xt.homeTilesAutoDietDone")
+            var cur = visibleHomeTiles
+            if !cur.contains("diet") && cur.count < DataWallConfig.maxCount {
+                cur.append("diet")
+                homeTiles = DataWallConfig.sanitize(cur)
+            }
+        }
+    }
+
+    func deleteMealEntry(id: UUID) {
+        mealLog.removeAll { $0.id == id }
+    }
+
+    func updateMealEntryGrams(id: UUID, grams: Double) {
+        guard let i = mealLog.firstIndex(where: { $0.id == id }) else { return }
+        let g = max(1, grams)
+        let old = mealLog[i]
+        let per100: Nutrition
+        if let fid = old.foodId, let f = foods.first(where: { $0.id == fid }) {
+            per100 = f.per
+        } else if old.grams > 0 {
+            per100 = old.total.normalizedPer100(fromGrams: old.grams)
+        } else {
+            per100 = old.total
+        }
+        mealLog[i].grams = g
+        mealLog[i].total = per100.scaled(grams: g)
+    }
+
+    func upsertFood(_ item: FoodItem) {
+        if let i = foods.firstIndex(where: { $0.id == item.id }) {
+            foods[i] = item
+        } else if let i = foods.firstIndex(where: { $0.name == item.name }) {
+            foods[i] = item
+        } else {
+            foods.insert(item, at: 0)
+        }
+    }
+
+    func deleteFood(id: UUID) {
+        foods.removeAll { $0.id == id }
     }
 
     // MARK: 追赛
@@ -525,6 +600,9 @@ final class Store: ObservableObject {
         labReports = []
         improvementPlan = nil
         preCheckupProfile = PreCheckupProfile()
+        foods = []
+        mealLog = []
+        dietGoal = DietGoal()
     }
 }
 

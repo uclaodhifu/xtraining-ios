@@ -10,6 +10,7 @@ final class InternalBuildTests: XCTestCase {
         XCTAssertTrue(FeatureFlags.webSync)
         XCTAssertTrue(FeatureFlags.coach2)
         XCTAssertTrue(FeatureFlags.healthLab)
+        XCTAssertTrue(FeatureFlags.diet)
     }
 
     func testInternalCoachKBLoadsFull971ChunksAndFindsVideoCommentSlices() {

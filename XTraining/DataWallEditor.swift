@@ -8,6 +8,7 @@ enum HomeTileKind: String, CaseIterable, Identifiable {
     case streak
     case sleep
     case steps
+    case diet
     case supplements
 
     var id: String { rawValue }
@@ -20,6 +21,7 @@ enum HomeTileKind: String, CaseIterable, Identifiable {
         case .streak: return String(localized: "Streak")
         case .sleep: return String(localized: "Sleep")
         case .steps: return String(localized: "Steps")
+        case .diet: return AppLang.isChinese ? "饮食" : String(localized: "Diet")
         case .supplements: return AppLang.isChinese ? "补剂" : String(localized: "Supplements")
         }
     }
@@ -32,13 +34,15 @@ enum HomeTileKind: String, CaseIterable, Identifiable {
         case .streak: return "flame"
         case .sleep: return "bed.double"
         case .steps: return "figure.walk"
+        case .diet: return "fork.knife"
         case .supplements: return "pill"
         }
     }
 
-    static func available(healthLab: Bool = FeatureFlags.healthLab) -> [HomeTileKind] {
+    static func available(healthLab: Bool = FeatureFlags.healthLab, diet: Bool = FeatureFlags.diet) -> [HomeTileKind] {
         allCases.filter { kind in
             if kind == .supplements { return healthLab }
+            if kind == .diet { return diet }
             return true
         }
     }
@@ -49,10 +53,10 @@ enum DataWallConfig {
     static let minCount = 2
     static let maxCount = 8
 
-    /// 清洗并校验读取到的卡片 id 数组：忽略未知 id、当 healthLab 关闭时过滤补剂、保证数量在 2...8
-    static func sanitize(_ raw: [String]?, healthLab: Bool = FeatureFlags.healthLab) -> [String] {
+    /// 清洗并校验读取到的卡片 id 数组：忽略未知 id、当开关关闭时过滤补剂/饮食、保证数量在 2...8
+    static func sanitize(_ raw: [String]?, healthLab: Bool = FeatureFlags.healthLab, diet: Bool = FeatureFlags.diet) -> [String] {
         guard let raw else { return defaults }
-        let allowed = Set(HomeTileKind.available(healthLab: healthLab).map(\.rawValue))
+        let allowed = Set(HomeTileKind.available(healthLab: healthLab, diet: diet).map(\.rawValue))
         var seen = Set<String>()
         var out: [String] = []
         for id in raw where allowed.contains(id) {
@@ -81,9 +85,9 @@ enum DataWallConfig {
         return activeIds.count < maxCount
     }
 
-    static func toggle(id: String, in activeIds: [String], healthLab: Bool = FeatureFlags.healthLab) -> [String] {
-        let current = sanitize(activeIds, healthLab: healthLab)
-        let allowed = Set(HomeTileKind.available(healthLab: healthLab).map(\.rawValue))
+    static func toggle(id: String, in activeIds: [String], healthLab: Bool = FeatureFlags.healthLab, diet: Bool = FeatureFlags.diet) -> [String] {
+        let current = sanitize(activeIds, healthLab: healthLab, diet: diet)
+        let allowed = Set(HomeTileKind.available(healthLab: healthLab, diet: diet).map(\.rawValue))
         guard allowed.contains(id) else { return current }
         if current.contains(id) {
             guard canDisable(id: id, in: current) else { return current }

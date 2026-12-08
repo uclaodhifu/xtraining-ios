@@ -199,6 +199,40 @@ enum CoachClient {
         return full
     }
 
+    // 非流式一次请求（复用鉴权与 baseURL，供饮食识别 / 热量表结构化 JSON 解析使用）
+    static func complete(config cfg: CoachConfig, system: String, user: String) async throws -> String {
+        guard cfg.ready, let url = URL(string: cfg.baseURL.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + "/chat/completions") else {
+            throw CoachError(message: String(localized: "Tap the key icon to add your own API Key (Gemini, DeepSeek, SiliconFlow, or OpenAI)."))
+        }
+        var req = URLRequest(url: url, timeoutInterval: 60)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !cfg.apiKey.isEmpty { req.setValue("Bearer " + cfg.apiKey, forHTTPHeaderField: "Authorization") }
+        let msgs: [[String: String]] = [
+            ["role": "system", "content": system],
+            ["role": "user", "content": user],
+        ]
+        let body: [String: Any] = ["model": cfg.model, "temperature": 0.2, "stream": false, "messages": msgs]
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else {
+            throw CoachError(message: String(localized: "No response received from provider."))
+        }
+        if http.statusCode != 200 {
+            let text = String(data: data, encoding: .utf8) ?? ""
+            throw CoachError(message: friendly(http.statusCode, text))
+        }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = obj["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let content = message["content"] as? String,
+              !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw CoachError(message: String(localized: "Provider returned no content. Try another model or retry later."))
+        }
+        return content
+    }
+
     private static func friendly(_ code: Int, _ text: String) -> String {
         switch code {
         case 401, 403: return String(localized: "Invalid API Key or unauthorized (\(code)). Check your key in settings.")
