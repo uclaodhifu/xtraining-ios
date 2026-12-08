@@ -128,3 +128,87 @@ struct DietGoal: Codable, Hashable {
         return 120
     }
 }
+
+// MARK: - 手动填写 / 点数字修改的纯逻辑（便于单元测试）
+
+enum DietEditField: String, Hashable, CaseIterable {
+    case name, kcal, protein, fat, carb
+}
+
+enum DietNumberParse {
+    /// 解析用户输入的数字：去空格，兼容中文/欧洲键盘的逗号小数点和全角句号；空或非法返回 nil
+    static func parse(_ text: String) -> Double? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "，", with: ".")
+            .replacingOccurrences(of: "。", with: ".")
+        guard !t.isEmpty, let v = Double(t), v.isFinite else { return nil }
+        return v
+    }
+}
+
+extension FoodItem {
+    /// 把一个输入框的文字写回食物（每 100g）。改动了返回 true，并记进 edited。
+    /// 热量取整，三大营养素保留 1 位小数；负数、空、非法输入忽略。
+    @discardableResult
+    mutating func applyManualEdit(_ field: DietEditField, text: String) -> Bool {
+        if field == .name {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed != name else { return false }
+            name = trimmed
+            edited.insert("name")
+            return true
+        }
+        guard let v = DietNumberParse.parse(text), v >= 0 else { return false }
+        let r = field == .kcal ? v.rounded() : (v * 10).rounded() / 10
+        switch field {
+        case .kcal:
+            guard abs(r - per.kcal) > 0.01 else { return false }
+            per.kcal = r
+        case .protein:
+            guard abs(r - per.protein) > 0.01 else { return false }
+            per.protein = r
+        case .fat:
+            guard abs(r - per.fat) > 0.01 else { return false }
+            per.fat = r
+        case .carb:
+            guard abs(r - per.carb) > 0.01 else { return false }
+            per.carb = r
+        case .name:
+            return false
+        }
+        edited.insert(field.rawValue)
+        return true
+    }
+
+    /// 食物库「添加」表单：直接用填写的文字生成食物；名称为空返回 nil
+    static func manual(
+        name: String,
+        kcal: String,
+        protein: String,
+        fat: String,
+        carb: String,
+        unitName: String = "",
+        unitGrams: String = "",
+        source: String
+    ) -> FoodItem? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        func n(_ s: String) -> Double { max(0, DietNumberParse.parse(s) ?? 0) }
+        let per = Nutrition(
+            kcal: n(kcal).rounded(),
+            protein: (n(protein) * 10).rounded() / 10,
+            fat: (n(fat) * 10).rounded() / 10,
+            carb: (n(carb) * 10).rounded() / 10
+        )
+        let uName = unitName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let uG = DietNumberParse.parse(unitGrams).flatMap { $0 > 0 ? $0 : nil }
+        return FoodItem(
+            name: trimmed,
+            per: per,
+            unitName: uName.isEmpty ? nil : uName,
+            unitGrams: uG,
+            source: source
+        )
+    }
+}

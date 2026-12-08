@@ -138,6 +138,8 @@ struct DietScanPayload: Identifiable {
     var energyBox: CGRect?
     var initialGrams: Double = 100
     var initialMeal: DietMeal = DietMeal.defaultMeal()
+    /// 手动填写（没拍照）：打开后直接进入填写名称，所有行点一下就能输入
+    var manual: Bool = false
 }
 
 // MARK: - 3.3 饮食主页面（今日 | 我的食物库 | 记录，左右滑切换 + 全屏右滑返回）
@@ -283,10 +285,14 @@ struct DietView: View {
                 showPhotoPicker = true
             }
             Button(AppLang.isChinese ? "手动填写" : "Enter Manually") {
-                if scanMode == .calorieTableImport {
-                    showManualFoodSheet = true
-                } else {
-                    openManualScanResult()
+                // 等选择菜单完全收起再弹出填写页，否则弹窗会被系统吞掉、填不了
+                let importMode = scanMode == .calorieTableImport
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    if importMode {
+                        showManualFoodSheet = true
+                    } else {
+                        openManualScanResult()
+                    }
                 }
             }
             Button(AppLang.isChinese ? "取消" : "Cancel", role: .cancel) {}
@@ -392,11 +398,14 @@ struct DietView: View {
         }
         .alert(scanAlertTitle, isPresented: $showScanAlert) {
             Button(AppLang.isChinese ? "手动填写" : "Enter Manually") {
-                if let fallback = scanAlertFallbackItem {
-                    scanAlertFallbackItem = nil
-                    scanPayload = fallback
-                } else {
-                    showManualFoodSheet = true
+                let fallback = scanAlertFallbackItem
+                scanAlertFallbackItem = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    if let fallback {
+                        scanPayload = fallback
+                    } else {
+                        showManualFoodSheet = true
+                    }
                 }
             }
             Button(AppLang.isChinese ? "知道了" : "OK", role: .cancel) {
@@ -1058,7 +1067,8 @@ struct DietView: View {
             image: nil,
             energyBox: nil,
             initialGrams: 100,
-            initialMeal: DietMeal.defaultMeal()
+            initialMeal: DietMeal.defaultMeal(),
+            manual: true
         )
     }
 
@@ -1182,7 +1192,12 @@ struct DietScanResultSheet: View {
         case name, kcal, protein, fat, carb, amount
     }
     @FocusState private var focused: EditField?
+    /// 当前正在输入的行。输入框先显示出来、下一拍再给焦点；
+    /// 以前直接把焦点设给还不存在的输入框，系统会把焦点丢掉，导致点了没反应、填不了
+    @State private var editing: EditField?
     @State private var draftText: String = ""
+    @State private var isManual: Bool
+    @State private var didAutoFocus = false
 
     init(
         payload: DietScanPayload,
@@ -1199,6 +1214,7 @@ struct DietScanResultSheet: View {
         _energyBox = State(initialValue: payload.energyBox)
         _grams = State(initialValue: max(5, payload.initialGrams))
         _meal = State(initialValue: payload.initialMeal)
+        _isManual = State(initialValue: payload.manual)
     }
 
     private var currentTotal: Nutrition {
@@ -1281,7 +1297,11 @@ struct DietScanResultSheet: View {
                         }
                     }
 
-                    Text(AppLang.isChinese ? "识别不准？点任意数字直接改，红色是你改过的" : "Tap any number to edit; red highlights your edits")
+                    Text(
+                        isManual
+                            ? (AppLang.isChinese ? "点任意一行直接填写，数字按每 100 克" : "Tap any row to fill in; numbers are per 100 g")
+                            : (AppLang.isChinese ? "识别不准？点任意数字直接改，红色是你改过的" : "Tap any number to edit; red highlights your edits")
+                    )
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
@@ -1376,11 +1396,15 @@ struct DietScanResultSheet: View {
                 .padding(.bottom, 24)
             }
             .background(PageBackground())
-            .navigationTitle(AppLang.isChinese ? "识别结果" : "Scan Result")
+            .navigationTitle(
+                isManual
+                    ? (AppLang.isChinese ? "手动填写" : "Enter Manually")
+                    : (AppLang.isChinese ? "识别结果" : "Scan Result")
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if let onRetake {
+                    if let onRetake, !isManual {
                         Button(AppLang.isChinese ? "重拍" : "Retake") {
                             Haptic.tap()
                             onRetake()
@@ -1402,9 +1426,21 @@ struct DietScanResultSheet: View {
                     .foregroundStyle(Theme.accent)
                 }
             }
-            .onChange(of: focused) { oldVal, newVal in
-                if let oldVal, oldVal != newVal {
-                    applyDraft(for: oldVal)
+            .onChange(of: focused) { _, newVal in
+                guard newVal == nil else { return }
+                // 键盘收起（点空白/下滑）时保存当前行；切换行时焦点会短暂为空，所以下一拍再确认
+                DispatchQueue.main.async {
+                    if focused == nil, let e = editing {
+                        applyDraft(for: e)
+                        editing = nil
+                    }
+                }
+            }
+            .onAppear {
+                guard isManual, !didAutoFocus else { return }
+                didAutoFocus = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    beginEdit(.name)
                 }
             }
         }
@@ -1468,13 +1504,15 @@ struct DietScanResultSheet: View {
                 .font(.system(size: 16))
                 .foregroundStyle(.primary)
             Spacer(minLength: 12)
-            if focused == .name {
+            if editing == .name {
                 TextField(AppLang.isChinese ? "食物名称" : "Food name", text: $draftText)
                     .font(.system(size: 16))
                     .multilineTextAlignment(.trailing)
                     .focused($focused, equals: .name)
-                    .submitLabel(.done)
-                    .onSubmit { commitFocusedEdit() }
+                    .submitLabel(.next)
+                    .onSubmit { beginEdit(.kcal) }
+                    .onAppear { focused = .name }
+                    .accessibilityIdentifier("dietEditField-name")
             } else {
                 HStack(spacing: 5) {
                     Text(item.name)
@@ -1492,13 +1530,8 @@ struct DietScanResultSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .contentShape(Rectangle())
-        .onTapGesture {
-            if focused != .name {
-                if let prev = focused { applyDraft(for: prev) }
-                draftText = item.name
-                focused = .name
-            }
-        }
+        .onTapGesture { beginEdit(.name) }
+        .accessibilityIdentifier("dietRow-name")
     }
 
     private func editableNumberRow(
@@ -1524,7 +1557,7 @@ struct DietScanResultSheet: View {
                 }
             }
             Spacer(minLength: 8)
-            if focused == field {
+            if editing == field {
                 TextField("0", text: $draftText)
                     .keyboardType(.decimalPad)
                     .font(.system(size: 16, weight: .medium))
@@ -1533,6 +1566,8 @@ struct DietScanResultSheet: View {
                     .foregroundStyle(Theme.accent)
                     .frame(width: 110)
                     .focused($focused, equals: field)
+                    .onAppear { focused = field }
+                    .accessibilityIdentifier("dietEditField-\(key)")
             } else {
                 HStack(spacing: 5) {
                     Text(valueText)
@@ -1550,13 +1585,8 @@ struct DietScanResultSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .contentShape(Rectangle())
-        .onTapGesture {
-            if focused != field {
-                if let prev = focused { applyDraft(for: prev) }
-                draftText = fmtNum(currentNumber)
-                focused = field
-            }
-        }
+        .onTapGesture { beginEdit(field) }
+        .accessibilityIdentifier("dietRow-\(key)")
     }
 
     private var portionRow: some View {
@@ -1599,7 +1629,7 @@ struct DietScanResultSheet: View {
                 }
                 .buttonStyle(.plain)
 
-                if focused == .amount {
+                if editing == .amount {
                     TextField("100", text: $draftText)
                         .keyboardType(.decimalPad)
                         .font(.system(size: 17, weight: .semibold))
@@ -1607,15 +1637,10 @@ struct DietScanResultSheet: View {
                         .multilineTextAlignment(.center)
                         .frame(width: 64)
                         .focused($focused, equals: .amount)
+                        .onAppear { focused = .amount }
                 } else {
                     Button {
-                        if let prev = focused { applyDraft(for: prev) }
-                        if byServing, let ug = item.unitGrams, ug > 0 {
-                            draftText = fmtNum(grams / ug)
-                        } else {
-                            draftText = fmtNum(grams)
-                        }
-                        focused = .amount
+                        beginEdit(.amount)
                     } label: {
                         Text(
                             byServing
@@ -1652,56 +1677,59 @@ struct DietScanResultSheet: View {
     }
 
     private func commitFocusedEdit() {
-        if let f = focused {
-            applyDraft(for: f)
-            focused = nil
+        if let e = editing {
+            applyDraft(for: e)
+            editing = nil
         }
+        focused = nil
         hideKeyboard()
+    }
+
+    /// 开始填写某一行：先保存上一行，再显示输入框，下一拍把键盘焦点给它
+    private func beginEdit(_ field: EditField) {
+        if editing == field {
+            focused = field
+            return
+        }
+        if let prev = editing { applyDraft(for: prev) }
+        switch field {
+        case .name:
+            // 手动填写时占位名不放进输入框，直接打字
+            draftText = (isManual && !item.edited.contains("name")) ? "" : item.name
+        case .kcal: draftText = blankIfZero(item.per.kcal, key: "kcal")
+        case .protein: draftText = blankIfZero(item.per.protein, key: "protein")
+        case .fat: draftText = blankIfZero(item.per.fat, key: "fat")
+        case .carb: draftText = blankIfZero(item.per.carb, key: "carb")
+        case .amount:
+            if byServing, let ug = item.unitGrams, ug > 0 {
+                draftText = fmtNum(grams / ug)
+            } else {
+                draftText = fmtNum(grams)
+            }
+        }
+        editing = field
+        DispatchQueue.main.async { focused = field }
+    }
+
+    private func blankIfZero(_ v: Double, key: String) -> String {
+        (isManual && v == 0 && !item.edited.contains(key)) ? "" : fmtNum(v)
     }
 
     private func applyDraft(for field: EditField) {
         let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
         switch field {
         case .name:
-            if !trimmed.isEmpty && trimmed != item.name {
-                item.name = trimmed
-                item.edited.insert("name")
-            }
+            item.applyManualEdit(.name, text: trimmed)
         case .kcal:
-            if let v = Double(trimmed.replacingOccurrences(of: ",", with: ".")), v >= 0 {
-                let r = v.rounded()
-                if abs(r - item.per.kcal) > 0.01 {
-                    item.per.kcal = r
-                    item.edited.insert("kcal")
-                    rawEnergyKJ = nil
-                }
-            }
+            if item.applyManualEdit(.kcal, text: trimmed) { rawEnergyKJ = nil }
         case .protein:
-            if let v = Double(trimmed.replacingOccurrences(of: ",", with: ".")), v >= 0 {
-                let r = (v * 10).rounded() / 10
-                if abs(r - item.per.protein) > 0.01 {
-                    item.per.protein = r
-                    item.edited.insert("protein")
-                }
-            }
+            item.applyManualEdit(.protein, text: trimmed)
         case .fat:
-            if let v = Double(trimmed.replacingOccurrences(of: ",", with: ".")), v >= 0 {
-                let r = (v * 10).rounded() / 10
-                if abs(r - item.per.fat) > 0.01 {
-                    item.per.fat = r
-                    item.edited.insert("fat")
-                }
-            }
+            item.applyManualEdit(.fat, text: trimmed)
         case .carb:
-            if let v = Double(trimmed.replacingOccurrences(of: ",", with: ".")), v >= 0 {
-                let r = (v * 10).rounded() / 10
-                if abs(r - item.per.carb) > 0.01 {
-                    item.per.carb = r
-                    item.edited.insert("carb")
-                }
-            }
+            item.applyManualEdit(.carb, text: trimmed)
         case .amount:
-            if let v = Double(trimmed.replacingOccurrences(of: ",", with: ".")), v > 0 {
+            if let v = DietNumberParse.parse(trimmed), v > 0 {
                 if byServing, let ug = item.unitGrams, ug > 0 {
                     grams = max(1, (v * ug).rounded())
                 } else {
@@ -1760,8 +1788,8 @@ private struct DietGoalSheet: View {
                         } else if let v = Double(pt), v > 0 {
                             g.protein = v.rounded()
                         }
-                        if let v = Double(carbText), v >= 0 { g.carb = v.rounded() }
-                        if let v = Double(fatText), v >= 0 { g.fat = v.rounded() }
+                        if let v = DietNumberParse.parse(carbText), v >= 0 { g.carb = v.rounded() }
+                        if let v = DietNumberParse.parse(fatText), v >= 0 { g.fat = v.rounded() }
                         store.dietGoal = g
                         Haptic.success()
                         dismiss()
@@ -1803,12 +1831,15 @@ private struct ManualFoodSheet: View {
     @State private var carb = ""
     @State private var unitName = ""
     @State private var unitGrams = ""
+    @FocusState private var nameFocused: Bool
 
     var body: some View {
         NavigationStack {
             Form {
                 Section(AppLang.isChinese ? "基本信息（每 100g）" : "Nutrition (per 100g)") {
                     TextField(AppLang.isChinese ? "食物名称" : "Food Name", text: $name)
+                        .focused($nameFocused)
+                        .accessibilityIdentifier("manualFoodName")
                     numField(AppLang.isChinese ? "能量 (kcal)" : "Calories (kcal)", text: $kcal)
                     numField(AppLang.isChinese ? "蛋白质 (g)" : "Protein (g)", text: $protein)
                     numField(AppLang.isChinese ? "脂肪 (g)" : "Fat (g)", text: $fat)
@@ -1821,29 +1852,20 @@ private struct ManualFoodSheet: View {
             }
             .navigationTitle(AppLang.isChinese ? "添加食物" : "Add Food")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { nameFocused = true }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(AppLang.isChinese ? "取消" : "Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(AppLang.isChinese ? "保存" : "Save") {
-                        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
-                        let per = Nutrition(
-                            kcal: max(0, (Double(kcal) ?? 0).rounded()),
-                            protein: max(0, ((Double(protein) ?? 0) * 10).rounded() / 10),
-                            fat: max(0, ((Double(fat) ?? 0) * 10).rounded() / 10),
-                            carb: max(0, ((Double(carb) ?? 0) * 10).rounded() / 10)
-                        )
-                        let uName = unitName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let uG = Double(unitGrams).flatMap { $0 > 0 ? $0 : nil }
-                        let item = FoodItem(
-                            name: trimmed,
-                            per: per,
-                            unitName: uName.isEmpty ? nil : uName,
-                            unitGrams: uG,
+                        guard let item = FoodItem.manual(
+                            name: name, kcal: kcal, protein: protein, fat: fat, carb: carb,
+                            unitName: unitName, unitGrams: unitGrams,
                             source: AppLang.isChinese ? "手动" : "Manual"
-                        )
+                        ) else { return }
                         onSave(item)
                         dismiss()
                     }
@@ -2165,7 +2187,7 @@ private struct DietPendingFoodEditSheet: View {
                             next.name = trimmed
                             next.edited.insert("name")
                         }
-                        if let v = Double(refKcalText), v >= 0 {
+                        if let v = DietNumberParse.parse(refKcalText), v >= 0 {
                             let oldRef = next.displayRefKcal
                             if abs(v - oldRef) > 0.4 {
                                 if let ug = next.unitGrams, ug > 0 {
@@ -2176,15 +2198,15 @@ private struct DietPendingFoodEditSheet: View {
                                 next.edited.insert("kcal")
                             }
                         }
-                        if let v = Double(proteinText), v >= 0, abs(v - next.per.protein) > 0.05 {
+                        if let v = DietNumberParse.parse(proteinText), v >= 0, abs(v - next.per.protein) > 0.05 {
                             next.per.protein = (v * 10).rounded() / 10
                             next.edited.insert("protein")
                         }
-                        if let v = Double(fatText), v >= 0, abs(v - next.per.fat) > 0.05 {
+                        if let v = DietNumberParse.parse(fatText), v >= 0, abs(v - next.per.fat) > 0.05 {
                             next.per.fat = (v * 10).rounded() / 10
                             next.edited.insert("fat")
                         }
-                        if let v = Double(carbText), v >= 0, abs(v - next.per.carb) > 0.05 {
+                        if let v = DietNumberParse.parse(carbText), v >= 0, abs(v - next.per.carb) > 0.05 {
                             next.per.carb = (v * 10).rounded() / 10
                             next.edited.insert("carb")
                         }
@@ -2338,11 +2360,14 @@ struct DietQuickScanCoordinator: ViewModifier {
                         estimated: false,
                         hasMacroMismatch: false,
                         image: nil,
-                        energyBox: nil
+                        energyBox: nil,
+                        manual: true
                     )
                     fallbackPayload = nil
                     alertMessage = nil
-                    scanPayload = fb
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        scanPayload = fb
+                    }
                 }
                 Button(AppLang.isChinese ? "知道了" : "OK", role: .cancel) {
                     fallbackPayload = nil
