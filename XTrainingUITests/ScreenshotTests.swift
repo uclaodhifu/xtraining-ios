@@ -96,6 +96,7 @@ final class ScreenshotTests: XCTestCase {
             "health-precheck": "15-health-precheck",
             "health-phenoage": "16-health-phenoage",
             "datawall-edit": "17-datawall-edit",
+            "me-calendar": "04-me-calendar",
         ]
 
         print("ScreenshotTests: outRoot=\(outRoot ?? "nil") batches=\(batches.count)")
@@ -124,6 +125,76 @@ final class ScreenshotTests: XCTestCase {
             }
 
             for (index, screen) in batch.screens.enumerated() {
+                if screen == "sleep-steps-flow" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "sleep-steps-flow"]
+                    if let theme = batch.theme, !theme.isEmpty {
+                        args += ["-demoTheme", theme]
+                    }
+                    if let lang = batch.lang, !lang.isEmpty {
+                        args += ["-AppleLanguages", "(\(lang))"]
+                    }
+                    if let locale = batch.locale, !locale.isEmpty {
+                        args += ["-AppleLocale", locale]
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+
+                    // 1. 默认不显示睡眠、步数 → 点「编辑」打开睡眠和步数
+                    XCTAssertFalse(app.buttons["sleepHomeTile"].exists, "Sleep tile should be hidden by default")
+                    XCTAssertFalse(app.buttons["stepsHomeTile"].exists, "Steps tile should be hidden by default")
+
+                    let editBtn = app.buttons["sectionAction_编辑"].exists
+                        ? app.buttons["sectionAction_编辑"]
+                        : app.buttons["sectionAction_Edit"]
+                    XCTAssertTrue(editBtn.waitForExistence(timeout: 5), "Missing Body Stats Edit button")
+                    editBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+
+                    let sleepToggle = app.switches["dataWallToggle_sleep"].firstMatch
+                    let stepsToggle = app.switches["dataWallToggle_steps"].firstMatch
+                    XCTAssertTrue(sleepToggle.waitForExistence(timeout: 5), "Missing dataWallToggle_sleep")
+                    XCTAssertTrue(stepsToggle.waitForExistence(timeout: 5), "Missing dataWallToggle_steps")
+                    sleepToggle.tap()
+                    Thread.sleep(forTimeInterval: 0.4)
+                    stepsToggle.tap()
+                    Thread.sleep(forTimeInterval: 0.4)
+
+                    let doneBtn = app.buttons["dataWallEditorDoneButton"]
+                    XCTAssertTrue(doneBtn.waitForExistence(timeout: 5), "Missing dataWallEditorDoneButton")
+                    doneBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+
+                    let sleepTile = app.buttons["sleepHomeTile"].firstMatch
+                    let stepsTile = app.buttons["stepsHomeTile"].firstMatch
+                    if !sleepTile.isHittable || !stepsTile.isHittable {
+                        app.swipeUp()
+                        Thread.sleep(forTimeInterval: 0.5)
+                    }
+                    XCTAssertTrue(sleepTile.waitForExistence(timeout: 5), "Sleep tile should appear after enabling")
+                    XCTAssertTrue(stepsTile.waitForExistence(timeout: 5), "Steps tile should appear after enabling")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-sleep-steps")
+
+                    // 2. 点步数卡进详情 → 截图 → 屏幕中间往右滑返回首页
+                    stepsTile.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-steps-detail")
+
+                    let startCoord = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.52))
+                    let endCoord = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.52))
+                    startCoord.press(forDuration: 0.02, thenDragTo: endCoord)
+                    Thread.sleep(forTimeInterval: 1.2)
+
+                    XCTAssertTrue(sleepTile.waitForExistence(timeout: 5), "Full-screen swipe back should return to Home from StepsDetailView")
+
+                    // 3. 点睡眠卡进详情 → 截图
+                    sleepTile.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-sleep-detail")
+                    continue
+                }
+
                 if screen == "ex-unit-flow" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "me-unit"]

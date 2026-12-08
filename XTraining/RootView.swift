@@ -11,6 +11,8 @@ struct RootView: View {
     @State private var demoCoach = false
     @State private var demoSupplementsModal: IdentDemoMode? = nil
     @State private var demoHealthLab: IdentHealthDemoMode? = nil
+    @State private var demoSleepDetail = false
+    @State private var demoStepsDetail = false
     @State private var demoOpened = false
 
     private static func initialTab() -> Int {
@@ -20,7 +22,7 @@ struct RootView: View {
         switch screen {
         case "races": return 1
         case "progress": return progressTag
-        case "me", "privacy", "me-unit", "ex-unit-me": return meTag
+        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar": return meTag
         default: return 0
         }
     }
@@ -75,9 +77,22 @@ struct RootView: View {
                 HealthLabRootView(initialTab: item.tab, initialModal: item.modal)
             }
         }
-        // 每次打开/回到 App 都拉一下最新比赛清单
+        .fullScreenCover(isPresented: $demoSleepDetail) {
+            NavigationStack {
+                SleepDetailView()
+            }
+        }
+        .fullScreenCover(isPresented: $demoStepsDetail) {
+            NavigationStack {
+                StepsDetailView()
+            }
+        }
+        // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠
         .task(id: phase) {
-            if phase == .active { await RaceFeed.shared.refresh(follow: store.follow) }
+            if phase == .active {
+                await RaceFeed.shared.refresh(follow: store.follow)
+                await Health.shared.loadToday()
+            }
         }
         if #available(iOS 26.0, *) {
             tv.tabBarMinimizeBehavior(.onScrollDown)
@@ -123,6 +138,10 @@ struct RootView: View {
             demoHealthLab = IdentHealthDemoMode(tab: 0, modal: "precheck")
         case "health-phenoage":
             demoHealthLab = IdentHealthDemoMode(tab: 0, modal: "phenoage")
+        case "sleep-detail":
+            demoSleepDetail = true
+        case "steps-detail":
+            demoStepsDetail = true
         default:
             break
         }

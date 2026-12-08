@@ -279,6 +279,7 @@ struct SectionHeaderRow: View {
                         .foregroundStyle(Theme.accent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("sectionAction_\(actionTitle)")
             }
         }
     }

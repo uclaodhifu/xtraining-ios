@@ -21,6 +21,8 @@ enum TileColor {
     static let streakUIColor = dynamic(light: 0xF07C00, dark: 0xFF9F0A)
     static let supplementPendingUIColor = dynamic(light: 0x0A84C6, dark: 0x5AC8FA)
     static let supplementDoneUIColor = dynamic(light: 0x2DAA48, dark: 0xB4F000)
+    static let sleepUIColor = dynamic(light: 0x4B5BDC, dark: 0x8A94FF)
+    static let stepsUIColor = dynamic(light: 0xF07C00, dark: 0xFF9F0A)
 
     static var weight: Color { Color(uiColor: weightUIColor) }
     static var volume: Color { Color(uiColor: volumeUIColor) }
@@ -28,6 +30,8 @@ enum TileColor {
     static var streak: Color { Color(uiColor: streakUIColor) }
     static var supplementPending: Color { Color(uiColor: supplementPendingUIColor) }
     static var supplementDone: Color { Color(uiColor: supplementDoneUIColor) }
+    static var sleep: Color { Color(uiColor: sleepUIColor) }
+    static var steps: Color { Color(uiColor: stepsUIColor) }
 }
 
 // 全局唯一强调色与页面底色定义（specs/ui-rules.md）

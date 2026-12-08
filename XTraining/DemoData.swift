@@ -348,11 +348,30 @@ enum DemoData {
         gs.loading = false
         gs.lastGym = GymRef(id: "demo-sh-1", name: "Iron Lab", city: "上海", lat: 31.2304, lon: 121.4737)
 
+        UserDefaults.standard.removeObject(forKey: Health.stepGoalKey)
+        UserDefaults.standard.removeObject(forKey: Health.sleepGoalMinKey)
+        UserDefaults.standard.removeObject(forKey: Health.sleepBedKey)
+        UserDefaults.standard.removeObject(forKey: Health.sleepWakeKey)
+        Health.shared.stepGoal = 10000
+        Health.shared.sleepGoalMin = 480
+        Health.shared.sleepBedMin = 23 * 60 + 30
+        Health.shared.sleepWakeMin = 7 * 60 + 30
+        if DemoMode.screen == "me" || DemoMode.screen == "me-calendar" {
+            Health.shared.connected = false
+            Health.shared.days = [:]
+        } else {
+            Health.shared.connected = true
+        }
+
         if FeatureFlags.healthLab {
             seedSupplements(store: store, today: today)
             seedLabReports(store: store, today: today)
             if DemoMode.screen == "home-datawall-color" {
                 store.homeTiles = ["weight", "volume", "pr", "streak", "supplements"]
+            } else if DemoMode.screen == "home-sleep-steps" {
+                store.homeTiles = ["weight", "volume", "sleep", "steps", "pr", "supplements"]
+            } else if DemoMode.screen == "sleep-steps-flow" {
+                store.homeTiles = DataWallConfig.defaults
             } else {
                 store.homeTiles = ["weight", "volume", "pr", "supplements"]
             }
@@ -362,7 +381,11 @@ enum DemoData {
             store.intakeLogs = []
             store.labReports = []
             store.improvementPlan = nil
-            store.homeTiles = DataWallConfig.defaults
+            if DemoMode.screen == "home-sleep-steps" {
+                store.homeTiles = ["weight", "volume", "sleep", "steps", "pr", "streak"]
+            } else {
+                store.homeTiles = DataWallConfig.defaults
+            }
         }
     }
 

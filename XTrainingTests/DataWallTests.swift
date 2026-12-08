@@ -64,10 +64,12 @@ final class DataWallTests: XCTestCase {
     func testSupplementsTileHiddenWhenHealthLabIsFalse() {
         let availableWhenOff = HomeTileKind.available(healthLab: false).map(\.rawValue)
         XCTAssertFalse(availableWhenOff.contains("supplements"))
-        XCTAssertEqual(availableWhenOff, ["weight", "volume", "pr", "streak"])
+        XCTAssertEqual(availableWhenOff, ["weight", "volume", "pr", "streak", "sleep", "steps"])
 
         let availableWhenOn = HomeTileKind.available(healthLab: true).map(\.rawValue)
         XCTAssertTrue(availableWhenOn.contains("supplements"))
+        XCTAssertTrue(availableWhenOn.contains("sleep"))
+        XCTAssertTrue(availableWhenOn.contains("steps"))
 
         let sanitizedOff = DataWallConfig.sanitize(["weight", "supplements", "pr"], healthLab: false)
         XCTAssertEqual(sanitizedOff, ["weight", "pr"])
@@ -91,6 +93,8 @@ final class DataWallTests: XCTestCase {
             (UIColor(TileColor.streak), "#F07C00", "#FF9F0A", "streak"),
             (UIColor(TileColor.supplementPending), "#0A84C6", "#5AC8FA", "supplementPending"),
             (UIColor(TileColor.supplementDone), "#2DAA48", "#B4F000", "supplementDone"),
+            (UIColor(TileColor.sleep), "#4B5BDC", "#8A94FF", "sleep"),
+            (UIColor(TileColor.steps), "#F07C00", "#FF9F0A", "steps"),
         ]
         for (uiColor, lightHex, darkHex, name) in cases {
             XCTAssertEqual(hexString(of: uiColor, style: .light), lightHex, "\(name) light hex mismatch")

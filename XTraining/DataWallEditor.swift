@@ -6,6 +6,8 @@ enum HomeTileKind: String, CaseIterable, Identifiable {
     case volume
     case pr
     case streak
+    case sleep
+    case steps
     case supplements
 
     var id: String { rawValue }
@@ -16,6 +18,8 @@ enum HomeTileKind: String, CaseIterable, Identifiable {
         case .volume: return String(localized: "Weekly Sets")
         case .pr: return String(localized: "Personal Record")
         case .streak: return String(localized: "Streak")
+        case .sleep: return String(localized: "Sleep")
+        case .steps: return String(localized: "Steps")
         case .supplements: return AppLang.isChinese ? "补剂" : String(localized: "Supplements")
         }
     }
@@ -26,6 +30,8 @@ enum HomeTileKind: String, CaseIterable, Identifiable {
         case .volume: return "bolt"
         case .pr: return "star"
         case .streak: return "flame"
+        case .sleep: return "bed.double"
+        case .steps: return "figure.walk"
         case .supplements: return "pill"
         }
     }
@@ -41,9 +47,9 @@ enum HomeTileKind: String, CaseIterable, Identifiable {
 enum DataWallConfig {
     static let defaults: [String] = ["weight", "volume", "pr", "streak"]
     static let minCount = 2
-    static let maxCount = 6
+    static let maxCount = 8
 
-    /// 清洗并校验读取到的卡片 id 数组：忽略未知 id、当 healthLab 关闭时过滤补剂、保证数量在 2...6
+    /// 清洗并校验读取到的卡片 id 数组：忽略未知 id、当 healthLab 关闭时过滤补剂、保证数量在 2...8
     static func sanitize(_ raw: [String]?, healthLab: Bool = FeatureFlags.healthLab) -> [String] {
         guard let raw else { return defaults }
         let allowed = Set(HomeTileKind.available(healthLab: healthLab).map(\.rawValue))
@@ -126,6 +132,7 @@ struct DataWallEditor: View {
                             .labelsHidden()
                             .tint(Theme.accent)
                             .disabled(disableSwitch)
+                            .accessibilityIdentifier("dataWallToggle_\(kind.rawValue)")
                         }
                         .padding(.vertical, 2)
                     }
@@ -148,6 +155,7 @@ struct DataWallEditor: View {
                     }
                     .fontWeight(.semibold)
                     .foregroundStyle(Theme.accent)
+                    .accessibilityIdentifier("dataWallEditorDoneButton")
                 }
             }
             .onAppear {
