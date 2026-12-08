@@ -83,7 +83,7 @@ struct MeView: View {
                         ActivityCard().meRow(vertical: 14)
                     }
                     CloudSection()
-                    MeGroup(header: String(localized: "Unit"), footer: String(localized: "Switch between kg and lb for workouts, body weight, volume, and charts. Values are converted automatically.")) {
+                    MeGroup(header: String(localized: "Unit"), footer: String(localized: "Switch between kg and lb for training weights. Body weight always uses kg.")) {
                         Picker("Unit", selection: Binding(
                             get: { WU.unit },
                             set: { v in

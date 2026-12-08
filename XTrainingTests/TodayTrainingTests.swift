@@ -1,3 +1,5 @@
+import SwiftUI
+import UIKit
 import XCTest
 @testable import XTraining
 
@@ -90,5 +92,115 @@ final class TodayTrainingTests: XCTestCase {
             "开始 · 胸 + 肩"
         )
         XCTAssertEqual(HomeView.makeWorkout(parts: multi, draft: nil, existingWorkoutIDs: []).parts, ["胸", "肩"])
+    }
+
+    func testRestDayStartButtonTitleAndGlassState() {
+        // 休息日（isRestOnly && !hasDraft && !trained）：不显示「开始训练」，显示玻璃样式的「照常训练 / Train Anyway」
+        XCTAssertTrue(HomeView.isRestGlassButton(hasDraft: false, trained: false, isRestOnly: true))
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: true, chosen: [], isChinese: true),
+            "照常训练"
+        )
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: true, chosen: ["胸"], isChinese: true),
+            "照常训练"
+        )
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: true, chosen: [], isChinese: false),
+            "Train Anyway"
+        )
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: true, chosen: ["胸"], isChinese: false),
+            "Train Anyway"
+        )
+        XCTAssertEqual(
+            HomeView.heroTitleText(isRestOnly: true, todaysParts: [], chosen: ["胸"], isChinese: true),
+            "休息日"
+        )
+        XCTAssertEqual(
+            HomeView.heroTitleText(isRestOnly: true, todaysParts: [], chosen: ["胸"], isChinese: false),
+            "Rest Day"
+        )
+
+        // 有草稿或今天已练时，优先显示「继续训练 / Continue Workout」且不用休息日玻璃按钮
+        XCTAssertFalse(HomeView.isRestGlassButton(hasDraft: true, trained: false, isRestOnly: true))
+        XCTAssertFalse(HomeView.isRestGlassButton(hasDraft: false, trained: true, isRestOnly: true))
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: true, trained: false, isRestOnly: true, chosen: [], isChinese: true),
+            "继续训练"
+        )
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: true, isRestOnly: true, chosen: [], isChinese: false),
+            "Continue Workout"
+        )
+
+        // 取消休息或休息日手选部位（退出 isRestOnly）后恢复常规白色按钮文案
+        XCTAssertFalse(HomeView.isRestGlassButton(hasDraft: false, trained: false, isRestOnly: false))
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: false, chosen: [], isChinese: true),
+            "开始训练"
+        )
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: false, isRestOnly: false, chosen: [], isChinese: false),
+            "Start Workout"
+        )
+    }
+
+    @MainActor
+    func testHeroBannerAndCardHeightMatchAcrossNormalAndRestDay() {
+        let store = Store()
+        let origWorkouts = store.workouts
+        let origRest = store.restDays
+        let origDone = store.doneDays
+        let origCycle = store.cycle
+        defer {
+            store.workouts = origWorkouts
+            store.restDays = origRest
+            store.doneDays = origDone
+            store.cycle = origCycle
+        }
+
+        store.workouts = []
+        store.doneDays = []
+        store.cycle = Cycle(on: true, steps: [["胸"], ["背"]], start: Day.today)
+
+        for width: CGFloat in [400, 768] {
+            let target = CGSize(width: width, height: UIView.layoutFittingExpandedSize.height)
+
+            store.restDays = []
+            let normalBannerHost = UIHostingController(
+                rootView: HomeView(testProbe: .banner)
+                    .frame(width: width)
+                    .environmentObject(store)
+            )
+            let hNormalBanner = normalBannerHost.sizeThatFits(in: target).height
+
+            let normalCardHost = UIHostingController(
+                rootView: HomeView(testProbe: .card)
+                    .frame(width: width)
+                    .environmentObject(store)
+            )
+            let hNormalCard = normalCardHost.sizeThatFits(in: target).height
+
+            store.restDays = [Day.today]
+            let restBannerHost = UIHostingController(
+                rootView: HomeView(testProbe: .banner)
+                    .frame(width: width)
+                    .environmentObject(store)
+            )
+            let hRestBanner = restBannerHost.sizeThatFits(in: target).height
+
+            let restCardHost = UIHostingController(
+                rootView: HomeView(testProbe: .card)
+                    .frame(width: width)
+                    .environmentObject(store)
+            )
+            let hRestCard = restCardHost.sizeThatFits(in: target).height
+
+            XCTAssertEqual(hNormalBanner, HomeView.heroBannerHeight, accuracy: 0.5)
+            XCTAssertEqual(hRestBanner, HomeView.heroBannerHeight, accuracy: 0.5)
+            XCTAssertEqual(hNormalBanner, hRestBanner, accuracy: 0.01)
+            XCTAssertEqual(hNormalCard, hRestCard, accuracy: 0.01)
+        }
     }
 }

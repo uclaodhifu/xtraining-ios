@@ -134,9 +134,22 @@ struct Tile<Content: View>: View {
     }
 }
 
-// 1. 体重 → WeightView
+// 1. 体重 → WeightView（体重始终固定按 kg 显示，不随训练重量 kg/lb 切换）
 struct WeightTile: View {
     @EnvironmentObject var store: Store
+
+    static let unitText = "kg"
+
+    static func formattedKg(_ kg: Double) -> String {
+        WU.displayText(kg, inLb: false)
+    }
+
+    static func deltaLabel(lastKg: Double, firstKg: Double, isChinese: Bool = AppLang.isChinese) -> String {
+        let d = ((WU.display(lastKg, inLb: false) - WU.display(firstKg, inLb: false)) * 10).rounded() / 10
+        let sign = d > 0 ? "+" : (d < 0 ? "−" : "")
+        let deltaStr = "\(sign)\(fmtNum(abs(d)))"
+        return isChinese ? "30 天 \(deltaStr)" : "30d \(deltaStr)"
+    }
 
     var body: some View {
         let rows = store.weights.sorted { $0.date < $1.date }
@@ -146,23 +159,20 @@ struct WeightTile: View {
         Tile(title: String(localized: "Body Weight"), icon: "scalemass") {
             if let last = rows.last {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(WU.displayText(last.kg))
+                    Text(Self.formattedKg(last.kg))
                         .font(.system(size: 30, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                    Text(WU.s)
+                    Text(verbatim: Self.unitText)
                         .font(.system(size: 15, weight: .regular))
                         .foregroundStyle(.secondary)
                 }
 
                 let baseline = monthRows.first ?? rows.first
                 if let first = baseline, rows.count > 1 {
-                    let d = ((WU.display(last.kg) - WU.display(first.kg)) * 10).rounded() / 10
-                    let sign = d > 0 ? "+" : (d < 0 ? "−" : "")
-                    let deltaStr = "\(sign)\(fmtNum(abs(d)))"
-                    Text(AppLang.isChinese ? "30 天 \(deltaStr)" : "30d \(deltaStr)")
+                    Text(Self.deltaLabel(lastKg: last.kg, firstKg: first.kg))
                         .font(.system(size: 13))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)

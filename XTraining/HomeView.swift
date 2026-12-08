@@ -38,9 +38,15 @@ private struct HomeScrollTopKey: PreferenceKey {
 }
 
 struct HomeView: View {
+    enum TestProbe {
+        case banner
+        case card
+    }
+
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var colorScheme
     var onSelectProgressTab: (() -> Void)? = nil
+    var testProbe: TestProbe? = nil
 
     @AppStorage("brandTitle") private var brandTitle = ""
     @State private var editTitle = false
@@ -78,6 +84,9 @@ struct HomeView: View {
     }
 
     // MARK: - 可单测的纯逻辑函数
+    /// 与移除底部统计条前的实测渲染高度一致（843px @ 3x = 281pt，iPhone / iPad 相同）
+    static let heroBannerHeight: CGFloat = 281
+
     static func resolvedChosen(
         picked: [String]?,
         cycleOn: Bool,
@@ -110,11 +119,22 @@ struct HomeView: View {
         if hasDraft || trained {
             return isChinese ? "继续训练" : String(localized: "Continue Workout")
         }
-        if isRestOnly || chosen.isEmpty {
+        if isRestOnly {
+            return isChinese ? "照常训练" : "Train Anyway"
+        }
+        if chosen.isEmpty {
             return isChinese ? "开始训练" : String(localized: "Start Workout")
         }
         let joined = partNamesJoined(chosen, isChinese: isChinese)
         return isChinese ? "开始 · \(joined)" : String(localized: "Start · \(joined)")
+    }
+
+    static func isRestGlassButton(
+        hasDraft: Bool,
+        trained: Bool,
+        isRestOnly: Bool
+    ) -> Bool {
+        !hasDraft && !trained && isRestOnly
     }
 
     static func heroTitleText(
@@ -152,7 +172,19 @@ struct HomeView: View {
         return w
     }
 
+    @ViewBuilder
     var body: some View {
+        switch testProbe {
+        case .banner:
+            heroTopBanner
+        case .card:
+            heroCard
+        case nil:
+            mainBody
+        }
+    }
+
+    private var mainBody: some View {
         NavigationStack {
             GeometryReader { outerGeo in
                 let safeTop = outerGeo.safeAreaInsets.top
@@ -348,11 +380,8 @@ struct HomeView: View {
         .glassSurface(in: shape)
     }
 
-    private var heroTopBanner: some View {
-        let ws = store.todays
-        let exCount = ws.reduce(0) { $0 + $1.exercises.count }
-        let setCount = ws.reduce(0) { $0 + $1.setCount }
-        let streakCount = store.streak
+    var heroTopBanner: some View {
+        let setCount = store.todays.reduce(0) { $0 + $1.setCount }
         let topShape = UnevenRoundedRectangle(
             topLeadingRadius: 28,
             bottomLeadingRadius: 0,
@@ -362,10 +391,13 @@ struct HomeView: View {
         )
 
         return VStack(alignment: .leading, spacing: 16) {
+            Spacer(minLength: 0)
+
             VStack(alignment: .leading, spacing: 8) {
                 Text(heroTag)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
                 Text(heroMainTitle)
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(.white)
@@ -379,38 +411,13 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
-            .padding(.top, 20)
 
             heroStartButton
                 .padding(.horizontal, 20)
-
-            // 内嵌在横幅底部的圆角 22 液态玻璃统计条
-            HStack(spacing: 0) {
-                heroStatItem(value: "\(exCount)", label: String(localized: "Exercises"))
-                heroStatItem(value: "\(setCount)", label: String(localized: "Sets"))
-                heroStatItem(value: "\(streakCount)", label: String(localized: "Day Streak"))
-            }
-            .padding(.vertical, 14)
-            .background {
-                let barShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-                barShape
-                    .fill(.ultraThinMaterial)
-                    .environment(\.colorScheme, .dark)
-                    .overlay(
-                        barShape.strokeBorder(
-                            LinearGradient(
-                                colors: [.white.opacity(0.26), .white.opacity(0.08)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.5
-                        )
-                    )
-            }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 12)
         }
+        .padding(.bottom, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: Self.heroBannerHeight)
         .background {
             ZStack {
                 Color(hex: 0x121216)
@@ -540,9 +547,13 @@ struct HomeView: View {
                 ) {
                     Haptic.tap()
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                        if !isRest {
+                            picked = nil
+                        }
                         store.setRest(!isRest)
                     }
                 }
+                .accessibilityIdentifier("homeRestToggleButton")
                 Spacer(minLength: 8)
                 cycleAndPrepButtons
             }
@@ -659,6 +670,11 @@ struct HomeView: View {
     private var heroStartButton: some View {
         let trained = !store.todays.isEmpty
         let isRestOnly = store.restDays.contains(Day.today) && !trained && picked == nil
+        let restGlass = Self.isRestGlassButton(
+            hasDraft: hasDraft,
+            trained: trained,
+            isRestOnly: isRestOnly
+        )
         let title = Self.startButtonTitle(
             hasDraft: hasDraft,
             trained: trained,
@@ -667,6 +683,12 @@ struct HomeView: View {
         )
         return Button {
             Haptic.tap(.medium)
+            if restGlass {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                    store.setRest(false)
+                }
+                return
+            }
             if store.restDays.contains(Day.today) && !trained {
                 store.setRest(false)
             }
@@ -675,28 +697,46 @@ struct HomeView: View {
                 : (store.todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(chosen.wrappedValue))
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 16, weight: .black))
+                if !restGlass {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16, weight: .black))
+                }
                 Text(title)
                     .font(.system(size: 19, weight: .heavy))
                     .lineLimit(1)
             }
-            .foregroundStyle(Color.black)
+            .foregroundStyle(restGlass ? Color.white : Color.black)
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity)
             .frame(height: 56)
             .background {
-                ZStack {
-                    Capsule()
-                        .stroke(Color.white.opacity(0.24), lineWidth: 8)
-                    Capsule()
-                        .fill(Color.white)
+                if restGlass {
+                    ZStack {
+                        Capsule()
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 4)
+                            .padding(-4)
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .environment(\.colorScheme, .dark)
+                        Capsule()
+                            .fill(Color.white.opacity(0.18))
+                        Capsule()
+                            .strokeBorder(Color.white.opacity(0.5), lineWidth: 0.5)
+                    }
+                } else {
+                    ZStack {
+                        Capsule()
+                            .stroke(Color.white.opacity(0.24), lineWidth: 8)
+                        Capsule()
+                            .fill(Color.white)
+                    }
+                    .shadow(color: Theme.accent.opacity(0.38), radius: 16, y: 6)
                 }
-                .shadow(color: Theme.accent.opacity(0.38), radius: 16, y: 6)
             }
             .contentShape(Capsule())
         }
         .buttonStyle(PressScale())
+        .accessibilityIdentifier("homeHeroActionButton")
         .scaleEffect(startPulseScale)
         .onAppear {
             guard !didPulseStart else { return }
@@ -707,21 +747,6 @@ struct HomeView: View {
                 startPulseScale = 1.0
             }
         }
-    }
-
-    private func heroStatItem(value: String, label: String) -> some View {
-        VStack(spacing: 3) {
-            Text(value)
-                .font(.system(size: 24, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .contentTransition(.numericText())
-            Text(label)
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(.white.opacity(0.65))
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private var heroTag: String {

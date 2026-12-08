@@ -24738,19 +24738,19 @@
         }
       }
     },
-    "Switch between kg and lb for workouts, body weight, volume, and charts. Values are converted automatically.": {
+    "Switch between kg and lb for training weights. Body weight always uses kg.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch between kg and lb for workouts, body weight, volume, and charts. Values are converted automatically."
+            "value": "Switch between kg and lb for training weights. Body weight always uses kg."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在公斤和磅之间切换，组重量、体重、容量与图表会自动换算。"
+            "value": "训练重量在 kg 和 lb 之间切换，体重始终用 kg"
           }
         }
       }
@@ -26577,7 +26577,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还是去练一下"
+            "value": "照常训练"
           }
         }
       }
