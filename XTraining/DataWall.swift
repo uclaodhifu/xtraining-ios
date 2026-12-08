@@ -103,22 +103,21 @@ struct DataWall: View {
     }
 }
 
-// 玻璃小卡统一外壳：标题 13 灰 + 单色 SF Symbol，圆角 28，内边距 16
+// 玻璃小卡统一外壳：标题 15 semibold 灰（无图标），圆角 26，内边距 16；只有大数字+单位上色
 struct Tile<Content: View>: View {
     let title: String
-    let icon: String
+    var icon: String = ""
+    var tint: Color = .primary
     var trailingAccessory: AnyView? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
+        let _ = (icon, tint)
         GlassCard(cornerRadius: 26, padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.secondary)
                     Text(title)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
@@ -156,18 +155,18 @@ struct WeightTile: View {
         let cutoff = Day.add(Day.today, -30)
         let monthRows = rows.filter { $0.date >= cutoff }
 
-        Tile(title: String(localized: "Body Weight"), icon: "scalemass") {
+        Tile(title: String(localized: "Body Weight"), icon: "scalemass", tint: TileColor.weight) {
             if let last = rows.last {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(Self.formattedKg(last.kg))
                         .font(.system(size: 30, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(TileColor.weight)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                     Text(verbatim: Self.unitText)
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(TileColor.weight)
                 }
 
                 let baseline = monthRows.first ?? rows.first
@@ -185,7 +184,7 @@ struct WeightTile: View {
             } else {
                 Text("—")
                     .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.tertiary)
                 Text("Tap to log weight")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
@@ -208,16 +207,16 @@ struct VolumeTile: View {
         let prevWeek = store.workouts.filter { $0.date >= lastMon && $0.date <= Day.add(lastMon, elapsed) }.reduce(0) { $0 + $1.setCount }
         let diff = thisWeek - prevWeek
 
-        Tile(title: String(localized: "Weekly Sets"), icon: "bolt") {
+        Tile(title: String(localized: "Weekly Sets"), icon: "bolt", tint: TileColor.volume) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("\(thisWeek)")
                     .font(.system(size: 30, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(TileColor.volume)
                     .contentTransition(.numericText())
                 Text("sets")
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(TileColor.volume)
             }
 
             if prevWeek > 0 || thisWeek > 0 {
@@ -280,28 +279,38 @@ struct PRTile: View {
         return records.first
     }
 
+    static func subtitle(for record: PRRecord, today: String = Day.today, isChinese: Bool = AppLang.isChinese) -> String {
+        let exName = DataVocab.exercise(record.name)
+        let daysAgo = max(0, Day.between(record.date, today))
+        if daysAgo <= 7 {
+            return isChinese ? "\(exName) · 新纪录" : "\(exName) · New PR"
+        } else {
+            return isChinese ? "\(exName) · \(daysAgo) 天前" : "\(exName) · \(daysAgo)d ago"
+        }
+    }
+
     var body: some View {
-        Tile(title: String(localized: "Personal Record"), icon: "star") {
+        Tile(title: String(localized: "Personal Record"), icon: "star", tint: TileColor.pr) {
             if let p = current {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(WU.displayText(p.kg))
                         .font(.system(size: 30, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(TileColor.pr)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                     Text(WU.s)
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(TileColor.pr)
                 }
-                Text(DataVocab.exercise(p.name))
+                Text(Self.subtitle(for: p))
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             } else {
                 Text("—")
                     .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.tertiary)
                 Text("Log more lifts to unlock")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
@@ -396,16 +405,16 @@ struct StreakTile: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
-        Tile(title: String(localized: "Streak"), icon: "flame") {
+        Tile(title: String(localized: "Streak"), icon: "flame", tint: TileColor.streak) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("\(store.streak)")
                     .font(.system(size: 30, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(TileColor.streak)
                     .contentTransition(.numericText())
-                Text("day streak")
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(.secondary)
+                Text(AppLang.isChinese ? "天" : "days")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(TileColor.streak)
             }
             Text("\(store.weekCount) days this week")
                 .font(.system(size: 13))

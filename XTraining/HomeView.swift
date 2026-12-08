@@ -281,7 +281,7 @@ struct HomeView: View {
         }
         .onAppear {
             hasDraft = EntryDraft.load() != nil
-            if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" {
+            if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" {
                 isScrolled = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
                     proxy.scrollTo("bodyStatsSection", anchor: .top)

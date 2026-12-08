@@ -1,9 +1,25 @@
 import XCTest
+import UIKit
 @testable import XTraining
 
 @MainActor
 final class DataWallTests: XCTestCase {
     private let ud = UserDefaults.standard
+
+    private func hexString(of color: UIColor, style: UIUserInterfaceStyle) -> String {
+        let resolved = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(
+            format: "#%02X%02X%02X",
+            Int((r * 255).rounded()),
+            Int((g * 255).rounded()),
+            Int((b * 255).rounded())
+        )
+    }
 
     override func setUp() {
         super.setUp()
@@ -65,5 +81,39 @@ final class DataWallTests: XCTestCase {
         let recovered = DataWallConfig.sanitize(["only_unknown_id"], healthLab: false)
         XCTAssertEqual(recovered.count, 2)
         XCTAssertEqual(recovered, ["weight", "volume"])
+    }
+
+    func testTileColorHexInLightAndDarkModes() {
+        let cases: [(UIColor, String, String, String)] = [
+            (UIColor(TileColor.weight), "#7B61E8", "#A08CF5", "weight"),
+            (UIColor(TileColor.volume), "#E8264B", "#FA2D55", "volume"),
+            (UIColor(TileColor.pr), "#C79500", "#FFD60A", "pr"),
+            (UIColor(TileColor.streak), "#F07C00", "#FF9F0A", "streak"),
+            (UIColor(TileColor.supplementPending), "#0A84C6", "#5AC8FA", "supplementPending"),
+            (UIColor(TileColor.supplementDone), "#2DAA48", "#B4F000", "supplementDone"),
+        ]
+        for (uiColor, lightHex, darkHex, name) in cases {
+            XCTAssertEqual(hexString(of: uiColor, style: .light), lightHex, "\(name) light hex mismatch")
+            XCTAssertEqual(hexString(of: uiColor, style: .dark), darkHex, "\(name) dark hex mismatch")
+        }
+    }
+
+    func testSupplementHomeTileState() {
+        XCTAssertEqual(SupplementHomeTile.state(total: 0, taken: 0), .empty)
+        XCTAssertEqual(SupplementHomeTile.state(total: 6, taken: 0), .pending)
+        XCTAssertEqual(SupplementHomeTile.state(total: 6, taken: 3), .pending)
+        XCTAssertEqual(SupplementHomeTile.state(total: 6, taken: 6), .done)
+        XCTAssertEqual(SupplementHomeTile.state(total: 6, taken: 8), .done)
+    }
+
+    func testPRTileSubtitleShowsNewPRWithin7DaysAndDaysAgoBeyond() {
+        let exName = DataVocab.exercise("卧推")
+        let recent = PRRecord(name: "卧推", kg: 100, reps: 5, date: "2026-12-06", gain: 2.5)
+        XCTAssertEqual(PRTile.subtitle(for: recent, today: "2026-12-08", isChinese: true), "\(exName) · 新纪录")
+        XCTAssertEqual(PRTile.subtitle(for: recent, today: "2026-12-08", isChinese: false), "\(exName) · New PR")
+
+        let old = PRRecord(name: "卧推", kg: 100, reps: 5, date: "2026-11-20", gain: 2.5)
+        XCTAssertEqual(PRTile.subtitle(for: old, today: "2026-12-08", isChinese: true), "\(exName) · 18 天前")
+        XCTAssertEqual(PRTile.subtitle(for: old, today: "2026-12-08", isChinese: false), "\(exName) · 18d ago")
     }
 }

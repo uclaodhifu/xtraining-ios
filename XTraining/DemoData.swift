@@ -344,7 +344,11 @@ enum DemoData {
         if FeatureFlags.healthLab {
             seedSupplements(store: store, today: today)
             seedLabReports(store: store, today: today)
-            store.homeTiles = ["weight", "volume", "pr", "supplements"]
+            if DemoMode.screen == "home-datawall-color" {
+                store.homeTiles = ["weight", "volume", "pr", "streak", "supplements"]
+            } else {
+                store.homeTiles = ["weight", "volume", "pr", "supplements"]
+            }
             UserDefaults.standard.set(true, forKey: "xt.homeTilesAutoSuppDone")
         } else {
             store.supplements = []
