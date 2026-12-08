@@ -179,10 +179,10 @@ final class ScreenshotTests: XCTestCase {
                     XCTAssertTrue(seg.waitForExistence(timeout: 4), "Swiping right on Food Library should stay in DietView")
                     XCTAssertTrue(seg.buttons.element(boundBy: 0).isSelected, "Swiping right on Food Library should return to Today tab")
 
-                    // 5. 在「今日」页屏幕中间往右滑 → 应返回首页
-                    let backStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.52))
+                    // 5. 在「今日」页内容区往右轻滑 → 应跟手返回首页
+                    let backStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.52))
                     let backEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.52))
-                    backStart.press(forDuration: 0.02, thenDragTo: backEnd)
+                    backStart.press(forDuration: 0.02, thenDragTo: backEnd, withVelocity: .fast, thenHoldForDuration: 0)
                     Thread.sleep(forTimeInterval: 1.2)
                     XCTAssertTrue(dietTile.waitForExistence(timeout: 5), "Full-screen swipe back on Today tab should return to Home")
                     continue

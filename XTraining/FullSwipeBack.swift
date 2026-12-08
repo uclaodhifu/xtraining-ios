@@ -102,13 +102,13 @@ private final class FullSwipeBackCoordinator: NSObject, UIGestureRecognizerDeleg
               otherView.isDescendant(of: nav.view) else {
             return false
         }
-        if let scroll = otherView as? UIScrollView {
-            if !isPagingScrollView(scroll),
-               scroll.contentSize.width > scroll.bounds.width + 1,
-               scroll.contentOffset.x > 2 {
-                return false
-            }
-            return true
+        guard let scroll = otherView as? UIScrollView else {
+            return false
+        }
+        if !isPagingScrollView(scroll),
+           scroll.contentSize.width > scroll.bounds.width + 1,
+           scroll.contentOffset.x > 2 {
+            return false
         }
         return true
     }
