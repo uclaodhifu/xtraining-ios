@@ -159,6 +159,27 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
+                if screen == "me-unit" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "me"]
+                    if let theme = batch.theme, !theme.isEmpty {
+                        args += ["-demoTheme", theme]
+                    }
+                    if let lang = batch.lang, !lang.isEmpty {
+                        args += ["-AppleLanguages", "(\(lang))"]
+                    }
+                    if let locale = batch.locale, !locale.isEmpty {
+                        args += ["-AppleLocale", locale]
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 1.8)
+                    app.swipeUp()
+                    Thread.sleep(forTimeInterval: 0.9)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "07b-me-unit")
+                    continue
+                }
+
                 let app = XCUIApplication()
                 var args = ["-demoData", "YES", "-demoScreen", screen]
                 if let theme = batch.theme, !theme.isEmpty {

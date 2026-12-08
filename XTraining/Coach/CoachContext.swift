@@ -131,14 +131,14 @@ struct CoachContext {
         }
         if !hist.isEmpty { c.items.append((String(localized: "Recent Lifts"), hist.joined(separator: "\n  "))) }
 
-        // 体重
+        // 体重（始终固定按 kg 输出，不随训练重量 kg/lb 切换）
         let ws = store.weights.sorted { $0.date < $1.date }
         if let last = ws.last {
-            var s = "\(WU.displayText(last.kg))\(u) (\(Day.label(last.date)))"
+            var s = "\(WU.displayText(last.kg, inLb: false))kg (\(Day.label(last.date)))"
             if let old = ws.last(where: { Day.between($0.date, last.date) >= 28 }) {
                 let d = last.kg - old.kg
                 let sign = d >= 0 ? "+" : "-"
-                let deltaStr = "\(sign)\(WU.deltaText(d))\(u)"
+                let deltaStr = "\(sign)\(WU.deltaText(d, inLb: false))kg"
                 s += (AppLang.isChinese ? "，" : ", ") + String(localized: "past month \(deltaStr)")
             }
             c.items.append((String(localized: "Body Weight"), s))

@@ -159,11 +159,67 @@ final class LocalizationAndUnitTests: XCTestCase {
             ("Block User", "屏蔽此用户"),
             ("Delete My Gym Globe Data", "删除我在打卡地球上的数据"),
             ("Erase All Data on This Device", "清空本机所有数据"),
+            ("Train Anyway", "照常训练"),
+            ("Switch between kg and lb for training weights. Body weight always uses kg.", "训练重量在 kg 和 lb 之间切换，体重始终用 kg"),
         ]
 
         for (enKey, zhVal) in requiredPairs {
             XCTAssertEqual(enBundle.localizedString(forKey: enKey, value: nil, table: nil), enKey)
             XCTAssertEqual(zhBundle.localizedString(forKey: enKey, value: nil, table: nil), zhVal)
         }
+    }
+
+    @MainActor
+    func testBodyWeightAlwaysUsesKgWhenUnitIsLb() throws {
+        let ud = UserDefaults.standard
+        let savedUnit = ud.string(forKey: WU.key)
+        let store = Store()
+        let savedWeights = store.weights
+        defer {
+            store.weights = savedWeights
+            if let savedUnit {
+                ud.set(savedUnit, forKey: WU.key)
+            } else {
+                ud.removeObject(forKey: WU.key)
+            }
+        }
+
+        // 将「我」页训练重量单位切换为 lb
+        store.setUnit(toLb: true)
+        XCTAssertTrue(WU.lb)
+        XCTAssertEqual(WU.s, "lb")
+        // 训练重量照旧按 lb 换算（100 kg -> 220.5 lb）
+        XCTAssertEqual(WU.displayText(100), "220.5")
+
+        // 1. 首页「体重」卡片：单位固定 kg，数值与 30 天变化量均不换算为 lb
+        XCTAssertEqual(WeightTile.unitText, "kg")
+        XCTAssertEqual(WeightTile.formattedKg(75.4), "75.4")
+        XCTAssertEqual(WeightTile.deltaLabel(lastKg: 75.4, firstKg: 78.0, isChinese: true), "30 天 −2.6")
+        XCTAssertEqual(WeightTile.deltaLabel(lastKg: 75.4, firstKg: 78.0, isChinese: false), "30d −2.6")
+
+        // 2. WeightView 输入解析与记录：在 lb 模式下输入 75.4 仍按 75.4 kg 原值入库
+        let parsedKg = try XCTUnwrap(WeightView.parseInputKg("75.4"))
+        XCTAssertEqual(parsedKg, 75.4, accuracy: 0.001)
+        store.weights = []
+        store.logWeight(78.0, on: Day.add(Day.today, -30))
+        store.logWeight(parsedKg, on: Day.today)
+        XCTAssertEqual(store.weights.last?.kg ?? 0, 75.4, accuracy: 0.001)
+
+        // 3. 教练上下文：训练单位仍为 lb，但体重项固定输出 kg
+        let ctx = CoachContext.build(store: store, current: nil)
+        let bwKey = String(localized: "Body Weight")
+        let bwEntry = try XCTUnwrap(ctx.items.first(where: { $0.0 == bwKey })?.1)
+        XCTAssertTrue(bwEntry.contains("75.4kg"), "Expected kg in CoachContext body weight, got: \(bwEntry)")
+        XCTAssertTrue(bwEntry.contains("-2.6kg"), "Expected kg delta in CoachContext body weight, got: \(bwEntry)")
+        XCTAssertFalse(bwEntry.contains("lb"), "Body weight in CoachContext must not use lb: \(bwEntry)")
+        let unitKey = String(localized: "Weight Unit")
+        XCTAssertEqual(ctx.items.first(where: { $0.0 == unitKey })?.1, "lb")
+
+        // 4. 导出备份：weights 依然按 kg 原值导出
+        let exported = store.exportBackup()
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: exported) as? [String: Any])
+        let exportedWeights = try XCTUnwrap(obj["weights"] as? [[String: Any]])
+        let lastExportedKg = try XCTUnwrap(exportedWeights.last?["kg"] as? Double)
+        XCTAssertEqual(lastExportedKg, 75.4, accuracy: 0.001)
     }
 }

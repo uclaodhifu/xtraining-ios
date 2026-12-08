@@ -1,12 +1,17 @@
 import SwiftUI
 import Charts
 
-// 体重记录
+// 体重记录（始终固定按 kg 输入与展示，不随训练重量 kg/lb 切换）
 struct WeightView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var input = ""
     @State private var day = Day.nowDate
+
+    static func parseInputKg(_ raw: String) -> Double? {
+        guard let v = Double(raw.replacingOccurrences(of: ",", with: ".")), v > 0 else { return nil }
+        return (v * 100).rounded() / 100
+    }
 
     var body: some View {
         NavigationStack {
@@ -15,28 +20,28 @@ struct WeightView: View {
                     DatePicker("Date", selection: $day, in: ...max(Date(), Day.nowDate), displayedComponents: .date)
                     HStack {
                         NumField(value: $input, decimal: true, label: String(localized: "Body Weight"), placeholder: String(localized: "Body Weight"), font: .preferredFont(forTextStyle: .body), color: .label, align: .left)
-                        Text(WU.s).foregroundStyle(.secondary)
+                        Text(verbatim: "kg").foregroundStyle(.secondary)
                         Button("Log") {
-                            if let v = Double(input.replacingOccurrences(of: ",", with: ".")), v > 0 {
-                                store.logWeight(WU.toKg(v), on: Day.str(day)); input = ""; Haptic.success(); hideKeyboard()
+                            if let kg = Self.parseInputKg(input) {
+                                store.logWeight(kg, on: Day.str(day)); input = ""; Haptic.success(); hideKeyboard()
                             }
                         }
-                        .bold().disabled(Double(input.replacingOccurrences(of: ",", with: ".")) == nil)
+                        .bold().disabled(Self.parseInputKg(input) == nil)
                     }
                 }
                 if store.weights.count > 1 {
                     Section("Recent Trend") {
                         let rows = Array(store.weights.suffix(60))
-                        let vals = rows.map { WU.display($0.kg) }
-                        let pad = WU.lb ? 2.0 : 1.0
+                        let vals = rows.map { WU.display($0.kg, inLb: false) }
+                        let pad = 1.0
                         let lo = (vals.min() ?? 0) - pad
                         let hi = (vals.max() ?? 0) + pad
                         Chart(rows) { r in
-                            let v = WU.display(r.kg)
-                            LineMark(x: .value("Date", Day.date(r.date)), y: .value(WU.s, v))
+                            let v = WU.display(r.kg, inLb: false)
+                            LineMark(x: .value("Date", Day.date(r.date)), y: .value("kg", v))
                                 .interpolationMethod(.catmullRom)
                                 .foregroundStyle(Brand.gradient)
-                            PointMark(x: .value("Date", Day.date(r.date)), y: .value(WU.s, v))
+                            PointMark(x: .value("Date", Day.date(r.date)), y: .value("kg", v))
                                 .foregroundStyle(Brand.pink).symbolSize(20)
                         }
                         .chartYScale(domain: lo...hi)
@@ -50,7 +55,7 @@ struct WeightView: View {
                         HStack {
                             Text(Day.label(r.date))
                             Spacer()
-                            Text("\(WU.displayText(r.kg)) \(WU.s)").monospacedDigit().bold()
+                            Text(verbatim: "\(WU.displayText(r.kg, inLb: false)) kg").monospacedDigit().bold()
                         }
                     }
                     .onDelete { idx in
