@@ -104,15 +104,7 @@ struct MeView: View {
 
                         MeDivider()
 
-                        Toggle(isOn: Binding(
-                            get: { WU.perExerciseEnabled },
-                            set: { on in
-                                withAnimation(.snappy) {
-                                    store.setPerExerciseUnitEnabled(on)
-                                }
-                                Haptic.tap()
-                            }
-                        )) {
+                        HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(AppLang.isChinese ? "每个动作单独选单位" : "Per-Exercise Unit")
                                     .font(.system(size: 16))
@@ -121,8 +113,19 @@ struct MeView: View {
                                     .font(.system(size: 13))
                                     .foregroundStyle(.secondary)
                             }
+                            Spacer(minLength: 8)
+                            Toggle("", isOn: Binding(
+                                get: { WU.perExerciseEnabled },
+                                set: { on in
+                                    withAnimation(.snappy) {
+                                        store.setPerExerciseUnitEnabled(on)
+                                    }
+                                    Haptic.tap()
+                                }
+                            ))
+                            .labelsHidden()
+                            .accessibilityIdentifier("perExerciseUnitToggle")
                         }
-                        .accessibilityIdentifier("perExerciseUnitToggle")
                         .meRow(vertical: 10)
 
                         if WU.perExerciseEnabled {
