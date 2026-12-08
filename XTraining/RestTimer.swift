@@ -8,12 +8,12 @@ final class RestTimer: ObservableObject {
     static let shared = RestTimer()
     @Published private(set) var start: Date?
     @Published private(set) var end: Date?
-    @AppStorage("restSec") var preset = 120
+    @AppStorage("restSec") var preset = 90
     private var activity: Activity<RestAttributes>?
     private var exercise = ""
     private var tick: Task<Void, Never>?
     private var liveBpm: Int?
-    @Published private(set) var hrHit: Int?
+    @Published private(set) var hrHit: Int?      // 上一次是心率降到恢复线提醒的（显示用）
 
     var running: Bool { end.map { $0 > Date() } ?? false }
 
@@ -30,7 +30,7 @@ final class RestTimer: ObservableObject {
         let now = Date()
         start = now; end = now.addingTimeInterval(TimeInterval(sec))
         hrHit = nil
-        HRLog.addRest(exercise, at: now)
+        HRLog.addRest(exercise, at: now)    // 记下这组练完的时间，练完能看每组心率
         HeartLive.shared.start()
         schedule()
         Task { await live() }
@@ -51,9 +51,11 @@ final class RestTimer: ObservableObject {
         tick?.cancel()
         if start != nil { HRLog.endRest(at: min(Date(), end ?? Date())) }
         start = nil; end = nil
+        // 手动停才取消提醒；时间到了自然结束时让通知照常响
         if !keepAlert { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest-end"]) }
         let a = activity; activity = nil
         Task { await a?.end(nil, dismissalPolicy: .immediate) }
+        // 清掉上次没关掉的
         Task { for x in Activity<RestAttributes>.activities { await x.end(nil, dismissalPolicy: .immediate) } }
     }
 
@@ -68,6 +70,7 @@ final class RestTimer: ObservableObject {
                     self.stop(keepAlert: true)
                     return
                 }
+                // 心率降到恢复线：不用等倒计时，提醒开下一组（至少歇 20 秒）
                 let hr = HeartLive.shared
                 if let b = hr.fresh, let s = self.start {
                     if hr.alertOn, Date().timeIntervalSince(s) >= 20, b <= hr.line {
@@ -91,7 +94,7 @@ final class RestTimer: ObservableObject {
             let exDisp = DataVocab.exercise(exercise)
             let n = UNMutableNotificationContent()
             n.title = String(localized: "HR Recovered to \(b) bpm")
-            n.body = exDisp.isEmpty ? String(localized: "Time for your next set") : String(localized: "Time for your next set: \(exDisp)")
+            n.body = exDisp.isEmpty ? String(localized: "Time for your next set 💪") : String(localized: "Time for your next set: \(exDisp) 💪")
             n.sound = .default
             n.interruptionLevel = .timeSensitive
             c.add(UNNotificationRequest(identifier: "rest-hr", content: n, trigger: nil))
@@ -108,7 +111,7 @@ final class RestTimer: ObservableObject {
         let exDisp = DataVocab.exercise(exercise)
         let n = UNMutableNotificationContent()
         n.title = String(localized: "Rest Finished")
-        n.body = exDisp.isEmpty ? String(localized: "Time for your next set") : String(localized: "Time for your next set: \(exDisp)")
+        n.body = exDisp.isEmpty ? String(localized: "Time for your next set 💪") : String(localized: "Time for your next set: \(exDisp) 💪")
         n.sound = .default
         n.interruptionLevel = .timeSensitive
         let t = UNTimeIntervalNotificationTrigger(timeInterval: max(1, e.timeIntervalSinceNow), repeats: false)
@@ -128,130 +131,197 @@ final class RestTimer: ObservableObject {
     }
 }
 
-// 记录页底部液态玻璃休息计时条：左大号倒计时 + 灰字「休息」，右 1:00 / 2:00 / 3:00，选中项强调色胶囊（不再整条绿色）
+// 记录页底部的休息条
+// 休息条：醒目的绿色卡片；最后 10 秒变红并跳动
 struct RestBar: View {
     @ObservedObject private var t = RestTimer.shared
     @ObservedObject private var hr = HeartLive.shared
     @State private var heartSheet = false
     var exercise: String = ""
-    private let presets = [60, 120, 180]
-    @State private var keyboard = false
+    private let presets = [60, 90, 120, 180, 300]
+    @Namespace private var ns
+    @State private var tapped: Int? = nil       // 刚点的那个时长（放大弹一下）
+    @State private var wave: CGFloat = -1       // 开始计时时扫过卡片的一道光
+    @State private var ring = false             // 计时圈外扩散的波纹
+
+    private static let green = [Color(hex: 0x34548a), Color(hex: 0x1d3a6e)]   // 墨蓝，和训练本的钢笔色一致
+    private static let idle = green
+    private static func colors(_ left: Double, _ total: Double) -> [Color] {
+        let f = total > 0 ? left / total : 0
+        if left <= 10 { return [Color(hex: 0xff3b30), Color(hex: 0xd6246e)] }   // 快到了：红
+        _ = f
+        return green                                                              // 其余时间：绿
+    }
+
+    @State private var chipsW: CGFloat = 0      // 时长按钮那一排有多宽（滑动选择用）
+    @State private var keyboard = false         // 键盘弹出来时先把计时条收起来，免得和键盘叠在一起
 
     var body: some View {
         ZStack {
-            if !keyboard {
-                bar.transition(.move(edge: .bottom).combined(with: .opacity))
-            } else {
-                Color.clear.frame(height: 0)
-            }
+            if !keyboard { bar.transition(.move(edge: .bottom).combined(with: .opacity)) } else { Color.clear.frame(height: 0) }
         }
         .animation(.easeOut(duration: 0.2), value: keyboard)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
     }
 
-    private static func formatClock(_ sec: Int) -> String {
-        "\(sec / 60):\(String(format: "%02d", sec % 60))"
-    }
-
     private var bar: some View {
-        GlassCard(cornerRadius: 26, padding: 12) {
-            HStack(spacing: 10) {
-                // 左侧：大号倒计时 + 「休息」说明（点击正在运行的倒计时可停止，点心率按钮可设恢复线）
-                if let e = t.end, t.running {
-                    TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                        let left = max(0, Int(ceil(e.timeIntervalSince(ctx.date))))
-                        Button {
-                            Haptic.tap()
-                            t.stop()
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(Self.formatClock(left))
-                                    .font(.system(size: 24, weight: .semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(left <= 10 ? Theme.accent : Color.primary)
-                                Text("Resting")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
+        Group {
+            if let s = t.start, let e = t.end, t.running {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let left = max(0, e.timeIntervalSince(ctx.date))
+                    let total = e.timeIntervalSince(s)
+                    let urgent = left <= 10
+                    HStack(spacing: 12) {
+                        ZStack {
+                            ProgressView(timerInterval: s...e, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
+                                .progressViewStyle(.circular).tint(.white).scaleEffect(1.3)
+                            Image(systemName: "timer").font(.caption.bold())
+                                .symbolEffect(.bounce, value: ring)
+                            Circle().stroke(.white.opacity(ring ? 0 : 0.8), lineWidth: 3)
+                                .scaleEffect(ring ? 2.4 : 1)
                         }
-                        .buttonStyle(.plain)
+                        .frame(width: 40, height: 40)
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 6) {
+                                Text(urgent ? String(localized: "Get Ready") : String(localized: "Resting")).font(.caption2.bold()).opacity(0.85)
+                                if let b = hr.fresh {
+                                    Button { heartSheet = true } label: {
+                                        HStack(spacing: 2) {
+                                            Image(systemName: "heart.fill").symbolEffect(.pulse)
+                                            Text("\(b)").monospacedDigit().contentTransition(.numericText())
+                                            if hr.alertOn { Text("→\(hr.line)").opacity(0.7) }
+                                        }
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 6).padding(.vertical, 1)
+                                        .background(Color.white.opacity(0.22), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .animation(.snappy, value: b)
+                                }
+                            }
+                            Text(timerInterval: s...e, countsDown: true)
+                                .font(.system(size: 32, weight: .heavy, design: .rounded)).monospacedDigit()
+                                .matchedGeometryEffect(id: "time", in: ns)
+                                .scaleEffect(urgent && Int(left) % 2 == 0 ? 1.08 : 1, anchor: .leading)
+                                .animation(.spring(duration: 0.3), value: Int(left))
+                        }
+                        Spacer()
+                        pill("−15") { t.add(-15) }
+                        pill("+15") { t.add(15) }
+                        Button { t.stop() } label: {
+                            Image(systemName: "xmark").font(.footnote.bold()).frame(width: 34, height: 34)
+                                .background(Color.white.opacity(0.22), in: Circle())
+                        }
                         .accessibilityLabel("Stop Rest Timer")
                     }
-                } else {
-                    Button {
-                        Haptic.tap(.medium)
-                        let sec = presets.contains(t.preset) ? t.preset : 120
-                        t.begin(sec, exercise: exercise)
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(Self.formatClock(presets.contains(t.preset) ? t.preset : 120))
-                                .font(.system(size: 24, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                            Text("Rest")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(card(Self.colors(left, total)))
+                    .overlay {
+                        // 一道光从左扫到右
+                        GeometryReader { g in
+                            LinearGradient(colors: [.clear, .white.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: g.size.width * 0.35)
+                                .rotationEffect(.degrees(18))
+                                .offset(x: wave * g.size.width * 1.2)
+                        }
+                        .allowsHitTesting(false)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .blendMode(.plusLighter)
+                    }
+                    .animation(.easeInOut(duration: 0.8), value: left <= 10)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    // 心形：点开设置心率来源和恢复线；有实时心率时显示数字
+                    Button { heartSheet = true } label: {
+                        TimelineView(.periodic(from: .now, by: 2)) { _ in
+                            if let b = hr.fresh {
+                                VStack(spacing: -1) {
+                                    Image(systemName: "heart.fill").font(.system(size: 11, weight: .bold)).symbolEffect(.pulse)
+                                    Text("\(b)").font(.caption.bold()).monospacedDigit()
+                                }
+                                .frame(minWidth: 26)
+                            } else if let h = t.hrHit {
+                                VStack(spacing: -1) {
+                                    Image(systemName: "checkmark.circle.fill").font(.system(size: 11, weight: .bold))
+                                    Text("\(h)").font(.caption.bold()).monospacedDigit()
+                                }
+                                .frame(minWidth: 26)
+                            } else {
+                                Image(systemName: "heart").font(.subheadline.bold()).frame(minWidth: 22)
+                            }
                         }
                     }
                     .buttonStyle(.plain)
-                }
-
-                Button {
-                    Haptic.tap()
-                    heartSheet = true
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: hr.fresh != nil ? "heart.fill" : "heart")
-                            .font(.system(size: 13, weight: .medium))
-                        if let b = hr.fresh {
-                            Text("\(b)")
-                                .font(.system(size: 12, weight: .semibold))
-                                .monospacedDigit()
+                    .accessibilityLabel("HR Recovery")
+                    // 手指在这排上左右滑：只换选中的时长，不开始；点一下才开始计时
+                    HStack(spacing: 6) {
+                        ForEach(presets, id: \.self) { p in
+                            Button { start(p) } label: {
+                                Text(p % 60 == 0 ? String(localized: "\(p / 60)m") : "\(p / 60):\(String(format: "%02d", p % 60))")
+                                    .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                    .foregroundStyle(p == t.preset ? Color(hex: 0x1d3a6e) : .white)
+                                    .background(p == t.preset ? Color.white : Color.white.opacity(0.22), in: Capsule())
+                                    .matchedGeometryEffect(id: p == t.preset ? "time" : "chip\(p)", in: ns)
+                                    .scaleEffect(tapped == p ? 1.3 : 1)
+                                    .rotationEffect(.degrees(tapped == p ? -6 : 0))
+                            }
+                            .buttonStyle(PressScale())
                         }
                     }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 4)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("HR Recovery")
-
-                Spacer(minLength: 4)
-
-                // 右侧：1:00 / 2:00 / 3:00，选中项强调色胶囊
-                HStack(spacing: 4) {
-                    ForEach(presets, id: \.self) { p in
-                        let active = (t.preset == p)
-                        Button {
-                            Haptic.tap(.medium)
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
-                                if t.running && t.preset == p {
-                                    t.stop()
-                                } else {
-                                    t.begin(p, exercise: exercise)
+                    .background(GeometryReader { g in Color.clear.onAppear { chipsW = g.size.width }.onChange(of: g.size.width) { _, w in chipsW = w } })
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 6)
+                            .onChanged { v in
+                                guard chipsW > 0 else { return }
+                                let i = min(presets.count - 1, max(0, Int(v.location.x / (chipsW / CGFloat(presets.count)))))
+                                let p = presets[i]
+                                if p != t.preset {
+                                    withAnimation(.snappy(duration: 0.18)) { t.preset = p }
+                                    UISelectionFeedbackGenerator().selectionChanged()
                                 }
                             }
-                        } label: {
-                            Text(Self.formatClock(p))
-                                .font(.system(size: 14, weight: active ? .semibold : .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(active ? (Skin.current == .x ? Color(.systemBackground) : .white) : .primary)
-                                .padding(.horizontal, 12)
-                                .frame(height: 34)
-                                .background {
-                                    if active {
-                                        Capsule().fill(Theme.accent)
-                                    }
-                                }
-                        }
-                        .buttonStyle(PressScale())
-                    }
+                    )
                 }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(card(Self.idle))
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+        .padding(.horizontal, 14).padding(.bottom, 6)
+        .animation(.snappy, value: t.running)
         .sheet(isPresented: $heartSheet) { HeartSheet().presentationDetents([.medium, .large]) }
+    }
+
+    private func start(_ p: Int) {
+        Haptic.tap(.medium)
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) { t.preset = p; tapped = p }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            wave = -0.5; ring = false
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.75)) {
+                t.begin(p, exercise: exercise)
+                tapped = nil
+            }
+            withAnimation(.easeOut(duration: 0.9).delay(0.25)) { wave = 1.1 }
+            withAnimation(.easeOut(duration: 1.1).delay(0.3)) { ring = true }
+        }
+    }
+
+    private func card(_ c: [Color]) -> some View {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(LinearGradient(colors: c, startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.25)))
+    }
+
+    private func pill(_ s: String, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            Text(s).font(.footnote.bold()).padding(.horizontal, 10).frame(height: 34)
+                .background(Color.white.opacity(0.22), in: Capsule())
+        }
+        .foregroundStyle(.white)
     }
 }

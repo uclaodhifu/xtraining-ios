@@ -123,7 +123,7 @@ struct HandPad: View {
                 } else {
                     // 认出来的数字：用来算涨跌和进步；认错了点一下直接改
                     HStack(spacing: 4) {
-                        Text("Read").font(.caption).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(Paper.pencil)
+                        Text("Read").font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(Paper.pencil)
                         // UIKit 输入框：键盘弹出之前就标记「正在改」，手写板不会被键盘关掉
                         NumField(value: $value, decimal: true, label: "Read(\(title))", placeholder: "?",
                                  font: .monospacedDigitSystemFont(ofSize: 18, weight: .bold),
@@ -430,7 +430,7 @@ struct SetInkLabel: View {
         } else if num {
             VStack(spacing: 0) {
                 ink(h - 10)
-                Text(setLabel(s)).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(setLabel(s)).font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
                     .opacity(0.75).lineLimit(1).minimumScaleFactor(0.6).frame(height: 10)
             }
         } else {

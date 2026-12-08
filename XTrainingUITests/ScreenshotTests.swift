@@ -80,6 +80,7 @@ final class ScreenshotTests: XCTestCase {
             "home-scroll": "01b-home-scroll",
             "home-untrained": "01c-home-untrained",
             "log": "02-log",
+            "log-empty": "02b-log-empty",
             "progress": "03-progress",
             "races": "04-races",
             "globe": "05-globe",

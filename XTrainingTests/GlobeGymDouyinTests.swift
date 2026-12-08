@@ -111,7 +111,7 @@ final class GlobeGymDouyinTests: XCTestCase {
         XCTAssertEqual(GymDouyinCard.subtitle(dyn: "铁馆健身望京", dyf: nil), "@铁馆健身望京")
     }
 
-    func testGlobeHomeCardRecentPeopleCarryGymIDAndFilterBlocked() {
+    func testFriendsTodayCardRecentPeopleCarryGymIDAndFilterBlocked() {
         let now: Double = 1_700_000_000
         let gymA = GymInfo(
             id: "gym-alpha",
@@ -164,7 +164,7 @@ final class GlobeGymDouyinTests: XCTestCase {
             gyms: [gymA, gymB]
         )
 
-        let rows = GlobeHomeCard.buildRecentPeople(world: world, now: now) { uid in
+        let rows = FriendsTodayCard.buildRecentPeople(world: world, now: now) { uid in
             uid == "u-blocked"
         }
         XCTAssertEqual(rows.count, 2)
