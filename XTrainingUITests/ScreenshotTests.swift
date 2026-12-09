@@ -98,6 +98,10 @@ final class ScreenshotTests: XCTestCase {
             "datawall-edit": "17-datawall-edit",
             "me-calendar": "04-me-calendar",
             "diet-scan": "04-diet-scan",
+            "diet-search": "01-diet-search",
+            "diet-barcode": "02-diet-barcode",
+            "diet-photo": "03-diet-photo",
+            "diet-photo-filled": "03b-diet-photo-filled",
         ]
 
         print("ScreenshotTests: outRoot=\(outRoot ?? "nil") batches=\(batches.count)")

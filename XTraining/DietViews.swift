@@ -172,8 +172,24 @@ struct DietView: View {
     // 弹窗状态
     @State private var showGoalSheet = false
     @State private var showManualFoodSheet = false
+    @State private var editingFood: FoodItem? = nil
     @State private var editingEntry: MealEntry? = nil
     @State private var pickingFood: FoodItem? = nil
+    @State private var pickingFoodIsBuiltin = false
+
+    // 内置常见食物库与扫码状态
+    @ObservedObject private var foodDB = FoodDatabase.shared
+    @State private var builtinSearchResults: [BuiltinFood] = []
+    @State private var searchDebounceTask: Task<Void, Never>? = nil
+    @State private var showBarcodeScanner = false
+    @State private var isLookingUpBarcode = false
+    @State private var barcodeResult: OFFProductResult? = nil
+    @State private var demoBarcodeImage: UIImage? = nil
+    @State private var demoManualInitialPhoto: UIImage? = nil
+    @State private var pendingBarcodeForScan: String? = nil
+    @State private var barcodeAlertTitle = ""
+    @State private var barcodeAlertMessage = ""
+    @State private var showBarcodeAlert = false
 
     // 食物库：拍热量表批量导入待核对列表
     @State private var pendingImportTitle: String = ""
@@ -188,7 +204,7 @@ struct DietView: View {
         VStack(spacing: 0) {
             Picker("", selection: $tab.animation(.snappy)) {
                 Text(AppLang.isChinese ? "今日" : "Today").tag(0)
-                Text(AppLang.isChinese ? "我的食物库" : "Food Library").tag(1)
+                Text(AppLang.isChinese ? "食物库" : "Food Library").tag(1)
                 Text(AppLang.isChinese ? "记录" : "History").tag(2)
             }
             .pickerStyle(.segmented)
@@ -234,7 +250,7 @@ struct DietView: View {
         // 在「今日」页（第一页）全屏任意位置右滑返回首页；在「食物库 / 记录」页右滑切回上一分栏
         .fullSwipeBack(enabled: tab == 0)
         .overlay {
-            if isProcessingScan {
+            if isProcessingScan || isLookingUpBarcode {
                 ZStack {
                     Color.black.opacity(0.25).ignoresSafeArea()
                     GlassCard(cornerRadius: 22, padding: 20, alignment: .center) {
@@ -242,9 +258,11 @@ struct DietView: View {
                             ProgressView()
                                 .controlSize(.regular)
                             Text(
-                                scanMode == .calorieTableImport
-                                    ? (AppLang.isChinese ? "AI 正在拆分热量表…" : "Extracting items with AI…")
-                                    : (AppLang.isChinese ? "正在识别营养成分…" : "Recognizing nutrition label…")
+                                isLookingUpBarcode
+                                    ? (AppLang.isChinese ? "正在查询条形码…" : "Looking up barcode…")
+                                    : (scanMode == .calorieTableImport
+                                        ? (AppLang.isChinese ? "AI 正在拆分热量表…" : "Extracting items with AI…")
+                                        : (AppLang.isChinese ? "正在识别营养成分…" : "Recognizing nutrition label…"))
                             )
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(.primary)
@@ -254,16 +272,25 @@ struct DietView: View {
                 }
             }
         }
+        .task {
+            await foodDB.refreshIfNeeded()
+        }
+        .onChange(of: searchText) { _, newQuery in
+            scheduleBuiltinSearch(for: newQuery)
+        }
+        .onChange(of: foodDB.items.count) { _, _ in
+            if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                scheduleBuiltinSearch(for: searchText)
+            }
+        }
         .onAppear {
             guard !initialized else { return }
             initialized = true
             tab = initialTab
             selectedHistoryDay = Day.today
-            if DemoMode.active && pendingImportItems.isEmpty {
-                pendingImportTitle = AppLang.isChinese ? "食堂热量表" : "Canteen Menu"
-                pendingImportItems = DietDemoSupport.sampleImportedItems()
-            }
-            if let initialScanPayload {
+            if DemoMode.active {
+                setupFoodDBDemoIfNeeded()
+            } else if let initialScanPayload {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     scanPayload = initialScanPayload
                 }
@@ -322,6 +349,7 @@ struct DietView: View {
         .sheet(item: $scanPayload) { payload in
             DietScanResultSheet(
                 payload: payload,
+                pendingBarcode: pendingBarcodeForScan,
                 onRetake: {
                     scanPayload = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -329,17 +357,22 @@ struct DietView: View {
                     }
                 },
                 onSave: { food, grams, meal, saveToLibrary in
+                    var finalFood = food
+                    if let bc = pendingBarcodeForScan, !bc.isEmpty, (finalFood.barcode ?? "").isEmpty {
+                        finalFood.barcode = bc
+                    }
+                    pendingBarcodeForScan = nil
                     if saveToLibrary {
-                        store.upsertFood(food)
+                        store.upsertFood(finalFood)
                     }
                     let entry = MealEntry(
                         day: Day.today,
                         meal: meal,
-                        name: food.name,
+                        name: finalFood.name,
                         grams: grams,
-                        total: food.per.scaled(grams: grams),
-                        foodId: saveToLibrary ? food.id : nil,
-                        source: food.source,
+                        total: finalFood.per.scaled(grams: grams),
+                        foodId: saveToLibrary ? finalFood.id : nil,
+                        source: finalFood.source,
                         createdAt: Date()
                     )
                     store.addMealEntry(entry)
@@ -353,10 +386,46 @@ struct DietView: View {
                 .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showManualFoodSheet) {
-            ManualFoodSheet { item in
-                store.upsertFood(item)
-                Haptic.success()
+            FoodEditorSheet(editingFood: nil, initialPhoto: demoManualInitialPhoto) { _ in
+                demoManualInitialPhoto = nil
             }
+            .presentationDetents([.large])
+        }
+        .sheet(item: $editingFood) { food in
+            FoodEditorSheet(editingFood: food) { _ in }
+                .presentationDetents([.large])
+        }
+        .fullScreenCover(isPresented: $showBarcodeScanner) {
+            BarcodeScannerSheet { code in
+                handleScannedBarcode(code)
+            }
+            .ignoresSafeArea()
+        }
+        .sheet(item: $barcodeResult) { product in
+            BarcodeResultSheet(
+                product: product,
+                demoBannerImage: demoBarcodeImage,
+                onSaveToLibrary: { item in
+                    store.upsertFood(item)
+                },
+                onAddToMeal: { item, grams, meal, displaySource in
+                    // 扫过的商品加入餐次时自动存进我的食物库（带条码与照片）
+                    store.upsertFood(item)
+                    let entry = MealEntry(
+                        day: Day.today,
+                        meal: meal,
+                        name: item.name,
+                        grams: grams,
+                        total: item.per.scaled(grams: grams),
+                        foodId: item.id,
+                        source: displaySource,
+                        createdAt: Date()
+                    )
+                    store.addMealEntry(entry)
+                    Haptic.success()
+                    withAnimation(.snappy) { tab = 0 }
+                }
+            )
             .presentationDetents([.large])
         }
         .sheet(item: $editingEntry) { entry in
@@ -370,22 +439,30 @@ struct DietView: View {
             .presentationDetents([.medium])
         }
         .sheet(item: $pickingFood) { food in
-            FoodPickToMealSheet(food: food) { grams, meal, displaySource in
-                let entry = MealEntry(
-                    day: Day.today,
-                    meal: meal,
-                    name: food.name,
-                    grams: grams,
-                    total: food.per.scaled(grams: grams),
-                    foodId: food.id,
-                    source: displaySource,
-                    createdAt: Date()
-                )
-                store.addMealEntry(entry)
-                Haptic.success()
-                withAnimation(.snappy) { tab = 0 }
-            }
-            .presentationDetents([.medium])
+            FoodPickToMealSheet(
+                food: food,
+                isBuiltin: pickingFoodIsBuiltin,
+                onSaveToLibrary: { item in
+                    store.upsertFood(item)
+                    Haptic.success()
+                },
+                onAdd: { selectedFood, grams, meal, displaySource in
+                    let entry = MealEntry(
+                        day: Day.today,
+                        meal: meal,
+                        name: selectedFood.name,
+                        grams: grams,
+                        total: selectedFood.per.scaled(grams: grams),
+                        foodId: pickingFoodIsBuiltin ? nil : selectedFood.id,
+                        source: displaySource,
+                        createdAt: Date()
+                    )
+                    store.addMealEntry(entry)
+                    Haptic.success()
+                    withAnimation(.snappy) { tab = 0 }
+                }
+            )
+            .presentationDetents([.medium, .large])
         }
         .sheet(item: $editingPendingItem) { item in
             DietPendingFoodEditSheet(item: item) { updated in
@@ -395,6 +472,16 @@ struct DietView: View {
                 Haptic.success()
             }
             .presentationDetents([.medium, .large])
+        }
+        .alert(barcodeAlertTitle, isPresented: $showBarcodeAlert) {
+            Button(AppLang.isChinese ? "拍营养成分表" : "Scan Nutrition Label") {
+                launchScan(mode: .singleLabelOrIngredients, preferCameraDirectly: false)
+            }
+            Button(AppLang.isChinese ? "取消" : "Cancel", role: .cancel) {
+                pendingBarcodeForScan = nil
+            }
+        } message: {
+            Text(barcodeAlertMessage)
         }
         .alert(scanAlertTitle, isPresented: $showScanAlert) {
             Button(AppLang.isChinese ? "手动填写" : "Enter Manually") {
@@ -634,222 +721,598 @@ struct DietView: View {
         return "\(fmtNum(entry.grams)) \(unit) · \(entry.source)"
     }
 
-    // MARK: Tab 1 — 我的食物库
+    // MARK: Tab 1 — 食物库（照 food-library-search.png）
 
     private var libraryTab: some View {
-        let filteredFoods: [FoodItem] = {
-            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isSearching = !q.isEmpty
+        let myFilteredFoods: [FoodItem] = {
             if q.isEmpty { return store.foods }
             return store.foods.filter {
                 $0.name.localizedCaseInsensitiveContains(q) || $0.source.localizedCaseInsensitiveContains(q)
             }
         }()
 
-        return List {
-            // 顶部：拍热量表导入卡
-            Section {
-                Button {
-                    Haptic.tap()
-                    launchScan(mode: .calorieTableImport, preferCameraDirectly: false)
-                } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "camera")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 40, height: 40)
-                            .background(Circle().fill(Color(.tertiarySystemFill)))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(AppLang.isChinese ? "拍热量表导入" : "Import Calorie Chart")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.primary)
-                            Text(AppLang.isChinese ? "食堂、外卖菜单都行，AI 一次拆成多种食物" : "Canteen or menu chart — AI splits into items")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("dietImportChartButton")
-            }
-            .listRowBackground(cardRowBackground)
-
-            // 若有刚识别出的批量热量表待核对，优先展示核对列表（照 diet-library.png）
-            if !pendingImportItems.isEmpty {
-                Section {
-                    ForEach(pendingImportItems) { item in
-                        Button {
-                            Haptic.tap()
-                            editingPendingItem = item
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.name)
-                                        .font(.system(size: 16, weight: .medium))
-                                        .foregroundStyle(item.edited.contains("name") ? Theme.accent : .primary)
-                                        .lineLimit(1)
-                                    Text(pendingSubtitle(item))
-                                        .font(.system(size: 13))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer(minLength: 8)
-                                Text("\(Int(item.displayRefKcal.rounded()))")
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(item.edited.contains("kcal") ? Theme.accent : .primary)
-                            }
-                            .padding(.vertical, 1)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                Haptic.tap()
-                                withAnimation {
-                                    pendingImportItems.removeAll { $0.id == item.id }
-                                }
-                            } label: {
-                                Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
-                            }
-                        }
-                    }
-                } header: {
-                    HStack {
-                        let title = pendingImportTitle.isEmpty ? (AppLang.isChinese ? "热量表" : "Chart") : pendingImportTitle
-                        Text(
-                            AppLang.isChinese
-                                ? "\(title) · 刚导入 \(pendingImportItems.count) 种"
-                                : "\(title) · \(pendingImportItems.count) imported"
-                        )
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(AppLang.isChinese ? "核对后保存" : "Review & save")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                    }
-                    .textCase(nil)
-                } footer: {
-                    Text(AppLang.isChinese ? "左滑删除，点数字改；红色是你改过的" : "Swipe left to remove, tap to edit; red marks your edits")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
-                .listRowBackground(cardRowBackground)
-
-                Section {
-                    AccentCapsuleButton(
-                        title: AppLang.isChinese
-                            ? "保存 \(pendingImportItems.count) 种到食物库"
-                            : "Save \(pendingImportItems.count) Items to Library",
-                        height: 52
-                    ) {
-                        for item in pendingImportItems {
-                            store.upsertFood(item)
-                        }
-                        withAnimation {
-                            pendingImportItems = []
-                            pendingImportTitle = ""
-                        }
-                        Haptic.success()
-                    }
-                    .accessibilityIdentifier("dietSaveImportedButton")
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                    .listRowBackground(Color.clear)
-                }
-            }
-
-            // 已有食物库（搜索 + 点击加入当前餐 + 左滑删除）
-            Section {
+        return VStack(spacing: 0) {
+            // 顶部独立搜索框 + 右边 38×38 圆角 12 扫码按钮（照 food-library-search.png）
+            HStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 14))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.secondary)
-                    TextField(AppLang.isChinese ? "搜索我的食物库" : "Search saved foods", text: $searchText)
+                    TextField(AppLang.isChinese ? "搜索食物" : "Search foods", text: $searchText)
                         .font(.system(size: 15))
                         .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("dietFoodSearchField")
                     if !searchText.isEmpty {
                         Button {
+                            Haptic.tap()
                             searchText = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 14))
+                                .font(.system(size: 15))
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.horizontal, 12)
+                .frame(height: 38)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(.tertiarySystemFill))
+                )
 
-                if filteredFoods.isEmpty {
-                    Text(
-                        store.foods.isEmpty
-                            ? (AppLang.isChinese ? "还没有保存的食物，拍配料表或点右上角添加" : "No saved foods yet. Scan a label or tap Add.")
-                            : (AppLang.isChinese ? "没有匹配的食物" : "No matching foods")
-                    )
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 8)
-                } else {
-                    ForEach(filteredFoods) { food in
+                Button {
+                    Haptic.tap()
+                    showBarcodeScanner = true
+                } label: {
+                    Image(systemName: "barcode.viewfinder")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 38, height: 38)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(.tertiarySystemFill))
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("dietBarcodeScanButton")
+                .accessibilityLabel(AppLang.isChinese ? "扫条形码" : "Scan Barcode")
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+
+            List {
+                if !isSearching {
+                    // 搜索框为空时：拍热量表导入卡 + 待核对导入 + 我的食物
+                    Section {
                         Button {
                             Haptic.tap()
-                            pickingFood = food
+                            launchScan(mode: .calorieTableImport, preferCameraDirectly: false)
                         } label: {
-                            HStack(spacing: 12) {
+                            HStack(spacing: 14) {
+                                Image(systemName: "camera")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 40, height: 40)
+                                    .background(Circle().fill(Color(.tertiarySystemFill)))
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(food.name)
-                                        .font(.system(size: 16, weight: .medium))
+                                    Text(AppLang.isChinese ? "拍热量表导入" : "Import Calorie Chart")
+                                        .font(.system(size: 16, weight: .semibold))
                                         .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text(savedFoodSubtitle(food))
+                                    Text(AppLang.isChinese ? "食堂、外卖菜单都行，AI 一次拆成多种食物" : "Canteen or menu chart — AI splits into items")
                                         .font(.system(size: 13))
-                                        .monospacedDigit()
                                         .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                        .lineLimit(2)
                                 }
-                                Spacer(minLength: 8)
-                                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                                    Text("\(Int(food.displayRefKcal.rounded()))")
-                                        .font(.system(size: 17, weight: .semibold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.primary)
-                                    Text(verbatim: "kcal")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                }
+                                Spacer(minLength: 0)
                             }
-                            .padding(.vertical, 3)
+                            .padding(.vertical, 4)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                Haptic.tap()
-                                withAnimation { store.deleteFood(id: food.id) }
-                            } label: {
-                                Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
+                        .accessibilityIdentifier("dietImportChartButton")
+                    }
+                    .listRowBackground(cardRowBackground)
+
+                    // 若有刚识别出的批量热量表待核对，优先展示核对列表
+                    if !pendingImportItems.isEmpty {
+                        Section {
+                            ForEach(pendingImportItems) { item in
+                                Button {
+                                    Haptic.tap()
+                                    editingPendingItem = item
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(item.name)
+                                                .font(.system(size: 16, weight: .medium))
+                                                .foregroundStyle(item.edited.contains("name") ? Theme.accent : .primary)
+                                                .lineLimit(1)
+                                            Text(pendingSubtitle(item))
+                                                .font(.system(size: 13))
+                                                .monospacedDigit()
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer(minLength: 8)
+                                        Text("\(Int(item.displayRefKcal.rounded()))")
+                                            .font(.system(size: 17, weight: .semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(item.edited.contains("kcal") ? Theme.accent : .primary)
+                                    }
+                                    .padding(.vertical, 1)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        Haptic.tap()
+                                        withAnimation {
+                                            pendingImportItems.removeAll { $0.id == item.id }
+                                        }
+                                    } label: {
+                                        Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
+                                    }
+                                }
+                            }
+                        } header: {
+                            HStack {
+                                let title = pendingImportTitle.isEmpty ? (AppLang.isChinese ? "热量表" : "Chart") : pendingImportTitle
+                                Text(
+                                    AppLang.isChinese
+                                        ? "\(title) · 刚导入 \(pendingImportItems.count) 种"
+                                        : "\(title) · \(pendingImportItems.count) imported"
+                                )
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                Spacer()
+                                Text(AppLang.isChinese ? "核对后保存" : "Review & save")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .textCase(nil)
+                        } footer: {
+                            Text(AppLang.isChinese ? "左滑删除，点数字改；红色是你改过的" : "Swipe left to remove, tap to edit; red marks your edits")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                        }
+                        .listRowBackground(cardRowBackground)
+
+                        Section {
+                            AccentCapsuleButton(
+                                title: AppLang.isChinese
+                                    ? "保存 \(pendingImportItems.count) 种到食物库"
+                                    : "Save \(pendingImportItems.count) Items to Library",
+                                height: 52
+                            ) {
+                                for item in pendingImportItems {
+                                    store.upsertFood(item)
+                                }
+                                withAnimation {
+                                    pendingImportItems = []
+                                    pendingImportTitle = ""
+                                }
+                                Haptic.success()
+                            }
+                            .accessibilityIdentifier("dietSaveImportedButton")
+                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                            .listRowBackground(Color.clear)
+                        }
+                    }
+
+                    // 我的食物（空搜索态）
+                    Section {
+                        if store.foods.isEmpty {
+                            Text(
+                                AppLang.isChinese
+                                    ? "还没有保存的食物，搜一搜常见食物、扫条形码或点右上角添加"
+                                    : "No saved foods yet. Search common foods, scan a barcode, or tap Add."
+                            )
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 8)
+                        } else {
+                            ForEach(store.foods) { food in
+                                myFoodRow(food)
+                            }
+                        }
+                    } header: {
+                        Text(AppLang.isChinese ? "我的食物 · \(store.foods.count)" : "My Foods · \(store.foods.count)")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .textCase(nil)
+                    } footer: {
+                        if !foodDB.items.isEmpty {
+                            Text(AppLang.isChinese ? "已内置 \(foodDB.items.count) 种常见食物，输入关键词即可搜索" : "\(foodDB.items.count) common foods ready — type to search")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        } else if foodDB.needsInitialNetwork {
+                            HStack(spacing: 8) {
+                                Text(AppLang.isChinese ? "常见食物需要联网下载一次" : "Common foods require an internet connection once")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                Button(AppLang.isChinese ? "重试" : "Retry") {
+                                    Task { await foodDB.refreshIfNeeded(force: true) }
+                                }
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.accent)
                             }
                         }
                     }
+                    .listRowBackground(cardRowBackground)
+                } else {
+                    // 有关键词时分两组：「我的食物 · N」在上，「常见食物 · N」在下
+                    if !myFilteredFoods.isEmpty {
+                        Section {
+                            ForEach(myFilteredFoods) { food in
+                                myFoodRow(food)
+                            }
+                        } header: {
+                            Text(AppLang.isChinese ? "我的食物 · \(myFilteredFoods.count)" : "My Foods · \(myFilteredFoods.count)")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .textCase(nil)
+                        }
+                        .listRowBackground(cardRowBackground)
+                    }
+
+                    if !builtinSearchResults.isEmpty {
+                        Section {
+                            ForEach(builtinSearchResults) { bf in
+                                builtinFoodRow(bf)
+                            }
+                        } header: {
+                            HStack {
+                                Text(AppLang.isChinese ? "常见食物 · \(builtinSearchResults.count)" : "Common Foods · \(builtinSearchResults.count)")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text(AppLang.isChinese ? "每 100g" : "Per 100g")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .textCase(nil)
+                        } footer: {
+                            Text(
+                                AppLang.isChinese
+                                    ? "常见食物数据：《中国食物成分表》整理、USDA FoodData Central"
+                                    : "Common food data: China Food Composition Table (curated), USDA FoodData Central"
+                            )
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        }
+                        .listRowBackground(cardRowBackground)
+                    } else if foodDB.items.isEmpty && foodDB.needsInitialNetwork {
+                        Section {
+                            HStack(spacing: 10) {
+                                Text(AppLang.isChinese ? "常见食物需要联网下载一次" : "Common foods require an internet connection once")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button(AppLang.isChinese ? "重试" : "Retry") {
+                                    Task { await foodDB.refreshIfNeeded(force: true) }
+                                }
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Theme.accent)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .listRowBackground(cardRowBackground)
+                    }
+
+                    // 两组都没结果：「没找到“xxx”」+ 两个按钮「扫条形码」「手动添加」
+                    if myFilteredFoods.isEmpty && builtinSearchResults.isEmpty && !(foodDB.items.isEmpty && foodDB.needsInitialNetwork) {
+                        Section {
+                            VStack(spacing: 14) {
+                                Text(AppLang.isChinese ? "没找到“\(q)”" : "No results for \"\(q)\"")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 12) {
+                                    Button {
+                                        Haptic.tap()
+                                        showBarcodeScanner = true
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "barcode.viewfinder")
+                                                .font(.system(size: 14, weight: .medium))
+                                            Text(AppLang.isChinese ? "扫条形码" : "Scan Barcode")
+                                                .font(.system(size: 14, weight: .medium))
+                                        }
+                                        .foregroundStyle(.primary)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 9)
+                                        .background(Capsule().fill(Color(.tertiarySystemFill)))
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        Haptic.tap()
+                                        showManualFoodSheet = true
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 14, weight: .semibold))
+                                            Text(AppLang.isChinese ? "手动添加" : "Add Manually")
+                                                .font(.system(size: 14, weight: .semibold))
+                                        }
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 9)
+                                        .background(Capsule().fill(Theme.accent))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
+                        }
+                        .listRowBackground(cardRowBackground)
+                    }
                 }
-            } header: {
-                Text(AppLang.isChinese ? "已保存食物 (\(store.foods.count))" : "Saved Foods (\(store.foods.count))")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .textCase(nil)
             }
-            .listRowBackground(cardRowBackground)
+            .listStyle(.insetGrouped)
+            .listSectionSpacing(12)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, 2, for: .scrollContent)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(12)
-        .scrollContentBackground(.hidden)
-        .contentMargins(.top, 2, for: .scrollContent)
         .accessibilityIdentifier("dietLibraryView")
+    }
+
+    private func myFoodRow(_ food: FoodItem) -> some View {
+        Button {
+            Haptic.tap()
+            pickingFoodIsBuiltin = false
+            pickingFood = food
+        } label: {
+            HStack(spacing: 12) {
+                FoodThumbView(name: food.name, photoFile: food.photoFile, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(food.name)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(savedFoodSubtitle(food))
+                        .font(.system(size: 13))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(Int(food.displayRefKcal.rounded()))")
+                        .font(.system(size: 17, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    Text(verbatim: "kcal")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                Haptic.tap()
+                editingFood = food
+            } label: {
+                Label(AppLang.isChinese ? "编辑" : "Edit", systemImage: "pencil")
+            }
+            Button(role: .destructive) {
+                Haptic.tap()
+                withAnimation { store.deleteFood(id: food.id) }
+            } label: {
+                Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                Haptic.tap()
+                withAnimation { store.deleteFood(id: food.id) }
+            } label: {
+                Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
+            }
+            Button {
+                Haptic.tap()
+                editingFood = food
+            } label: {
+                Label(AppLang.isChinese ? "编辑" : "Edit", systemImage: "pencil")
+            }
+            .tint(.secondary)
+        }
+    }
+
+    private func builtinFoodRow(_ bf: BuiltinFood) -> some View {
+        Button {
+            Haptic.tap()
+            pickingFoodIsBuiltin = true
+            pickingFood = bf.toFoodItem()
+        } label: {
+            HStack(spacing: 12) {
+                FoodThumbView(name: bf.displayName, photoFile: nil, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(bf.displayName)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(builtinFoodSubtitle(bf))
+                        .font(.system(size: 13))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(Int(bf.kcal.rounded()))")
+                        .font(.system(size: 17, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    Text(verbatim: "kcal")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func builtinFoodSubtitle(_ bf: BuiltinFood) -> String {
+        let pStr = fmtNum(bf.protein)
+        let fStr = fmtNum(bf.fat)
+        if let ug = bf.unitGrams, ug > 0 {
+            let u = bf.unit ?? (AppLang.isChinese ? "份" : "sv")
+            return AppLang.isChinese
+                ? "1 \(u) \(fmtNum(ug))g · 蛋白 \(pStr)g"
+                : "1 \(u) \(fmtNum(ug))g · P \(pStr)g"
+        }
+        return AppLang.isChinese
+            ? "蛋白 \(pStr)g · 脂肪 \(fStr)g"
+            : "P \(pStr)g · F \(fStr)g"
+    }
+
+    private func scheduleBuiltinSearch(for query: String) {
+        searchDebounceTask?.cancel()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            builtinSearchResults = []
+            return
+        }
+        let snapshot = foodDB.items
+        searchDebounceTask = Task {
+            try? await Task.sleep(nanoseconds: 150_000_000) // 150ms 防抖
+            guard !Task.isCancelled else { return }
+            let found = await Task.detached(priority: .userInitiated) {
+                FoodDatabase.search(trimmed, in: snapshot, limit: 50)
+            }.value
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                builtinSearchResults = found
+            }
+        }
+    }
+
+    private func handleScannedBarcode(_ code: String) {
+        let cleaned = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+
+        // 1. 本机「我的食物」里已有相同 barcode → 直接打开（不打网络）
+        if let local = store.food(byBarcode: cleaned) {
+            pickingFoodIsBuiltin = false
+            pickingFood = local
+            return
+        }
+
+        // 2. 查 Open Food Facts（先走 api.linshan.cloud/api/off/{code}，失败直连 OFF）
+        isLookingUpBarcode = true
+        Task {
+            let outcome = await OpenFoodFacts.lookup(barcode: cleaned)
+            await MainActor.run {
+                isLookingUpBarcode = false
+                switch outcome {
+                case .found(let product):
+                    demoBarcodeImage = nil
+                    barcodeResult = product
+                case .notFound:
+                    pendingBarcodeForScan = cleaned
+                    barcodeAlertTitle = AppLang.isChinese ? "条码暂未收录" : "Barcode Not Found"
+                    barcodeAlertMessage = AppLang.isChinese
+                        ? "这个条码还没收录，拍一下营养成分表"
+                        : "This barcode isn't in the database yet. Scan the nutrition label instead."
+                    showBarcodeAlert = true
+                case .networkError:
+                    pendingBarcodeForScan = cleaned
+                    barcodeAlertTitle = AppLang.isChinese ? "网络请求失败" : "Network Unavailable"
+                    barcodeAlertMessage = AppLang.isChinese
+                        ? "网络不好，先拍营养成分表"
+                        : "Poor connection. Scan the nutrition label instead."
+                    showBarcodeAlert = true
+                }
+            }
+        }
+    }
+
+    private func setupFoodDBDemoIfNeeded() {
+        switch DemoMode.screen {
+        case "diet-search":
+            tab = 1
+            foodDB.loadInMemoryForDemo(DietFoodDBDemo.sampleBuiltinFoods())
+            let chickenId = UUID()
+            let saladId = UUID()
+            let img1 = DietFoodDBDemo.renderSampleDishImage(
+                title: "鸡胸",
+                bg: UIColor(red: 0.22, green: 0.28, blue: 0.24, alpha: 1),
+                accent: UIColor(red: 0.85, green: 0.67, blue: 0.45, alpha: 1)
+            )
+            let img2 = DietFoodDBDemo.renderSampleDishImage(
+                title: "沙拉",
+                bg: UIColor(red: 0.88, green: 0.90, blue: 0.86, alpha: 1),
+                accent: UIColor(red: 0.45, green: 0.68, blue: 0.35, alpha: 1)
+            )
+            let f1 = FoodPhotoStore.shared.save(img1, for: chickenId)
+            let f2 = FoodPhotoStore.shared.save(img2, for: saladId)
+            store.foods = [
+                FoodItem(id: chickenId, name: "香煎鸡胸", per: Nutrition(kcal: 132, protein: 26, fat: 3, carb: 0), unitName: "块", unitGrams: 150, source: "拍照", photoFile: f1),
+                FoodItem(id: saladId, name: "鸡肉沙拉碗", per: Nutrition(kcal: 129, protein: 11.2, fat: 5.4, carb: 8.5), unitName: "碗", unitGrams: 320, source: "手动", photoFile: f2),
+            ]
+            searchText = "鸡"
+            builtinSearchResults = FoodDatabase.search("鸡", in: foodDB.items, limit: 50)
+        case "diet-barcode":
+            tab = 1
+            demoBarcodeImage = DietFoodDBDemo.renderSampleDishImage(
+                title: "蛋白棒 20g PROTEIN",
+                bg: UIColor(red: 0.86, green: 0.84, blue: 0.79, alpha: 1),
+                accent: UIColor(red: 0.24, green: 0.21, blue: 0.19, alpha: 1)
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                barcodeResult = DietFoodDBDemo.sampleBarcodeProduct()
+            }
+        case "diet-photo":
+            tab = 1
+            demoManualInitialPhoto = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                showManualFoodSheet = true
+            }
+        case "diet-photo-filled":
+            tab = 1
+            let saladImg = DietFoodDBDemo.renderSampleDishImage(
+                title: "鸡肉沙拉碗",
+                bg: UIColor(red: 0.87, green: 0.89, blue: 0.84, alpha: 1),
+                accent: UIColor(red: 0.78, green: 0.62, blue: 0.42, alpha: 1)
+            )
+            let sample = FoodItem(
+                name: "鸡肉沙拉碗",
+                per: Nutrition(kcal: 129, protein: 11.2, fat: 5.4, carb: 8.5),
+                unitName: "碗",
+                unitGrams: 320,
+                source: "拍照"
+            )
+            store.upsertFood(sample)
+            if let pf = FoodPhotoStore.shared.save(saladImg, for: sample.id) {
+                var withPhoto = sample
+                withPhoto.photoFile = pf
+                store.upsertFood(withPhoto)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    editingFood = withPhoto
+                }
+            }
+        default:
+            if pendingImportItems.isEmpty {
+                pendingImportTitle = AppLang.isChinese ? "食堂热量表" : "Canteen Menu"
+                pendingImportItems = DietDemoSupport.sampleImportedItems()
+            }
+            if let initialScanPayload {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    scanPayload = initialScanPayload
+                }
+            }
+        }
     }
 
     private func pendingSubtitle(_ item: FoodItem) -> String {
@@ -864,9 +1327,9 @@ struct DietView: View {
         let basis: String
         if let g = food.unitGrams, g > 0 {
             let u = food.unitName ?? (AppLang.isChinese ? "份" : "serving")
-            basis = "1\(u) \(fmtNum(g))g"
+            basis = "1 \(u) \(fmtNum(g))g"
         } else {
-            basis = AppLang.isChinese ? "每100g" : "per 100g"
+            basis = AppLang.isChinese ? "每 100g" : "per 100g"
         }
         return "\(basis) · \(food.source)"
     }
@@ -1173,6 +1636,7 @@ struct DietScanResultSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
+    var pendingBarcode: String? = nil
     var onRetake: (() -> Void)? = nil
     var onSave: (FoodItem, Double, DietMeal, Bool) -> Void
 
@@ -1188,6 +1652,13 @@ struct DietScanResultSheet: View {
     @State private var saveToLibrary: Bool = true
     @State private var meal: DietMeal
 
+    // 选填食物外观照片（默认不带配料表照片）
+    @State private var customDishPhoto: UIImage? = nil
+    @State private var showDishPhotoMenu = false
+    @State private var showDishCamera = false
+    @State private var showDishPhotoPicker = false
+    @State private var pickedDishItem: PhotosPickerItem? = nil
+
     private enum EditField: Hashable {
         case name, kcal, protein, fat, carb, amount
     }
@@ -1201,12 +1672,18 @@ struct DietScanResultSheet: View {
 
     init(
         payload: DietScanPayload,
+        pendingBarcode: String? = nil,
         onRetake: (() -> Void)? = nil,
         onSave: @escaping (FoodItem, Double, DietMeal, Bool) -> Void
     ) {
+        self.pendingBarcode = pendingBarcode
         self.onRetake = onRetake
         self.onSave = onSave
-        _item = State(initialValue: payload.item)
+        var initialItem = payload.item
+        if let bc = pendingBarcode, !bc.isEmpty, (initialItem.barcode ?? "").isEmpty {
+            initialItem.barcode = bc
+        }
+        _item = State(initialValue: initialItem)
         _basisLabel = State(initialValue: payload.basisLabel)
         _rawEnergyKJ = State(initialValue: payload.rawEnergyKJ)
         _estimated = State(initialValue: payload.estimated)
@@ -1322,6 +1799,41 @@ struct DietScanResultSheet: View {
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
+
+                            if saveToLibrary {
+                                GlassDivider(inset: 16)
+                                Button {
+                                    Haptic.tap()
+                                    showDishPhotoMenu = true
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Text(AppLang.isChinese ? "加食物照片（选填）" : "Add Food Photo (Optional)")
+                                            .font(.system(size: 15))
+                                            .foregroundStyle(.primary)
+                                        Spacer()
+                                        if let dish = customDishPhoto {
+                                            Image(uiImage: dish)
+                                                .resizable()
+                                                .scaledToFill()
+                                                .frame(width: 34, height: 34)
+                                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        } else {
+                                            HStack(spacing: 4) {
+                                                Image(systemName: "photo.badge.plus")
+                                                    .font(.system(size: 14))
+                                                Text(AppLang.isChinese ? "选一张" : "Add")
+                                                    .font(.system(size: 14))
+                                            }
+                                            .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 11)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+
                             GlassDivider(inset: 16)
                             HStack(alignment: .firstTextBaseline) {
                                 Text(AppLang.isChinese ? "本次" : "This meal")
@@ -1349,7 +1861,11 @@ struct DietScanResultSheet: View {
                     ZStack(alignment: .trailing) {
                         Button {
                             commitFocusedEdit()
-                            onSave(item, grams, meal, saveToLibrary)
+                            var finalItem = item
+                            if saveToLibrary, let dish = customDishPhoto {
+                                finalItem.photoFile = FoodPhotoStore.shared.save(dish, for: finalItem.id)
+                            }
+                            onSave(finalItem, grams, meal, saveToLibrary)
                             dismiss()
                         } label: {
                             Text(AppLang.isChinese ? "加入\(meal.title)" : "Add to \(meal.title)")
@@ -1441,6 +1957,44 @@ struct DietScanResultSheet: View {
                 didAutoFocus = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                     beginEdit(.name)
+                }
+            }
+            .confirmationDialog(
+                AppLang.isChinese ? "添加食物照片" : "Add Food Photo",
+                isPresented: $showDishPhotoMenu,
+                titleVisibility: .visible
+            ) {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button(AppLang.isChinese ? "拍照" : "Take Photo") {
+                        showDishCamera = true
+                    }
+                }
+                Button(AppLang.isChinese ? "从相册选" : "Choose from Photos") {
+                    showDishPhotoPicker = true
+                }
+                if customDishPhoto != nil {
+                    Button(AppLang.isChinese ? "移除照片" : "Remove Photo", role: .destructive) {
+                        customDishPhoto = nil
+                    }
+                }
+                Button(AppLang.isChinese ? "取消" : "Cancel", role: .cancel) {}
+            }
+            .fullScreenCover(isPresented: $showDishCamera) {
+                DietCameraSheet { img in
+                    showDishCamera = false
+                    if let img { customDishPhoto = img }
+                }
+                .ignoresSafeArea()
+            }
+            .photosPicker(isPresented: $showDishPhotoPicker, selection: $pickedDishItem, matching: .images)
+            .onChange(of: pickedDishItem) { _, picked in
+                guard let picked else { return }
+                Task {
+                    if let data = try? await picked.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) {
+                        await MainActor.run { customDishPhoto = img }
+                    }
+                    await MainActor.run { pickedDishItem = nil }
                 }
             }
         }
@@ -1820,76 +2374,6 @@ private struct DietGoalSheet: View {
     }
 }
 
-private struct ManualFoodSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    var onSave: (FoodItem) -> Void
-
-    @State private var name = ""
-    @State private var kcal = ""
-    @State private var protein = ""
-    @State private var fat = ""
-    @State private var carb = ""
-    @State private var unitName = ""
-    @State private var unitGrams = ""
-    @FocusState private var nameFocused: Bool
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section(AppLang.isChinese ? "基本信息（每 100g）" : "Nutrition (per 100g)") {
-                    TextField(AppLang.isChinese ? "食物名称" : "Food Name", text: $name)
-                        .focused($nameFocused)
-                        .accessibilityIdentifier("manualFoodName")
-                    numField(AppLang.isChinese ? "能量 (kcal)" : "Calories (kcal)", text: $kcal)
-                    numField(AppLang.isChinese ? "蛋白质 (g)" : "Protein (g)", text: $protein)
-                    numField(AppLang.isChinese ? "脂肪 (g)" : "Fat (g)", text: $fat)
-                    numField(AppLang.isChinese ? "碳水 (g)" : "Carbs (g)", text: $carb)
-                }
-                Section(AppLang.isChinese ? "常用份量（选填）" : "Serving Size (Optional)") {
-                    TextField(AppLang.isChinese ? "单位名称（如 份 / 碗 / 个）" : "Unit (e.g. serving / bowl)", text: $unitName)
-                    numField(AppLang.isChinese ? "1 份克数 (g)" : "Grams per serving", text: $unitGrams)
-                }
-            }
-            .navigationTitle(AppLang.isChinese ? "添加食物" : "Add Food")
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { nameFocused = true }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(AppLang.isChinese ? "取消" : "Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLang.isChinese ? "保存" : "Save") {
-                        guard let item = FoodItem.manual(
-                            name: name, kcal: kcal, protein: protein, fat: fat, carb: carb,
-                            unitName: unitName, unitGrams: unitGrams,
-                            source: AppLang.isChinese ? "手动" : "Manual"
-                        ) else { return }
-                        onSave(item)
-                        dismiss()
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Theme.accent)
-                }
-            }
-        }
-    }
-
-    private func numField(_ title: String, text: Binding<String>) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            TextField("0", text: text)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .monospacedDigit()
-                .frame(width: 110)
-        }
-    }
-}
-
 private struct MealEntryEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     let entry: MealEntry
@@ -1987,16 +2471,27 @@ private struct MealEntryEditSheet: View {
 
 private struct FoodPickToMealSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let food: FoodItem
-    var onAdd: (Double, DietMeal, String) -> Void
+    let isBuiltin: Bool
+    var onSaveToLibrary: ((FoodItem) -> Void)? = nil
+    var onAdd: (FoodItem, Double, DietMeal, String) -> Void
 
+    @State private var currentFood: FoodItem
     @State private var grams: Double
     @State private var byServing: Bool
     @State private var meal: DietMeal = DietMeal.defaultMeal()
+    @State private var showEditor = false
+    @State private var savedToLibrary = false
 
-    init(food: FoodItem, onAdd: @escaping (Double, DietMeal, String) -> Void) {
-        self.food = food
+    init(
+        food: FoodItem,
+        isBuiltin: Bool = false,
+        onSaveToLibrary: ((FoodItem) -> Void)? = nil,
+        onAdd: @escaping (FoodItem, Double, DietMeal, String) -> Void
+    ) {
+        self.isBuiltin = isBuiltin
+        self.onSaveToLibrary = onSaveToLibrary
         self.onAdd = onAdd
+        _currentFood = State(initialValue: food)
         if let ug = food.unitGrams, ug > 0 {
             _grams = State(initialValue: ug)
             _byServing = State(initialValue: true)
@@ -2007,128 +2502,178 @@ private struct FoodPickToMealSheet: View {
     }
 
     private var servings: Double {
-        guard let ug = food.unitGrams, ug > 0 else { return 1 }
+        guard let ug = currentFood.unitGrams, ug > 0 else { return 1 }
         return ((grams / ug) * 10).rounded() / 10
     }
 
     var body: some View {
-        let total = food.per.scaled(grams: grams)
+        let total = currentFood.per.scaled(grams: grams)
         NavigationStack {
-            VStack(spacing: 16) {
-                GlassCard(cornerRadius: 24, padding: 18) {
-                    VStack(spacing: 14) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(food.name)
-                                    .font(.system(size: 18, weight: .semibold))
-                                Text(food.source)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                Text("\(Int(total.kcal.rounded()))")
-                                    .font(.system(size: 26, weight: .bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(TileColor.diet)
-                                Text(verbatim: "kcal")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(TileColor.diet)
-                            }
-                        }
+            ScrollView {
+                VStack(spacing: 16) {
+                    // 有照片时顶部显示 120 高圆角 16 照片
+                    FoodBannerPhotoView(
+                        photoFile: currentFood.photoFile,
+                        remoteImageURL: currentFood.remoteImageURL
+                    )
 
-                        GlassDivider()
-
-                        HStack {
-                            Text(AppLang.isChinese ? "份量" : "Amount")
-                                .font(.system(size: 16))
-                            if let ug = food.unitGrams, ug > 0 {
-                                Button {
-                                    Haptic.tap()
-                                    byServing.toggle()
-                                } label: {
-                                    Text(byServing ? (AppLang.isChinese ? "按\(food.unitName ?? "份")" : "Serving") : (AppLang.isChinese ? "按克" : "g"))
-                                        .font(.system(size: 12, weight: .medium))
+                    GlassCard(cornerRadius: 24, padding: 18) {
+                        VStack(spacing: 14) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(currentFood.name)
+                                        .font(.system(size: 18, weight: .semibold))
+                                    Text(currentFood.source)
+                                        .font(.system(size: 13))
                                         .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Capsule().fill(Color(.tertiarySystemFill)))
                                 }
-                                .buttonStyle(.plain)
+                                Spacer()
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text("\(Int(total.kcal.rounded()))")
+                                        .font(.system(size: 26, weight: .bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(TileColor.diet)
+                                    Text(verbatim: "kcal")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(TileColor.diet)
+                                }
                             }
-                            Spacer()
-                            HStack(spacing: 10) {
-                                Button {
-                                    Haptic.tap()
-                                    if byServing, let ug = food.unitGrams, ug > 0 {
-                                        grams = max(ug * 0.5, grams - ug * 0.5)
-                                    } else {
-                                        grams = max(5, grams - 10)
+
+                            GlassDivider()
+
+                            HStack {
+                                Text(AppLang.isChinese ? "份量" : "Amount")
+                                    .font(.system(size: 16))
+                                if let ug = currentFood.unitGrams, ug > 0 {
+                                    Button {
+                                        Haptic.tap()
+                                        byServing.toggle()
+                                    } label: {
+                                        Text(byServing ? (AppLang.isChinese ? "按\(currentFood.unitName ?? "份")" : "Serving") : (AppLang.isChinese ? "按克" : "g"))
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(Capsule().fill(Color(.tertiarySystemFill)))
                                     }
-                                } label: {
-                                    Image(systemName: "minus")
-                                        .frame(width: 32, height: 32)
-                                        .background(Circle().fill(Color(.tertiarySystemFill)))
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
-
-                                Text(
-                                    byServing
-                                        ? "\(fmtNum(servings)) \(food.unitName ?? (AppLang.isChinese ? "份" : "sv"))"
-                                        : "\(fmtNum(grams)) g"
-                                )
-                                .font(.system(size: 17, weight: .semibold))
-                                .monospacedDigit()
-                                .frame(minWidth: 64)
-
-                                Button {
-                                    Haptic.tap()
-                                    if byServing, let ug = food.unitGrams, ug > 0 {
-                                        grams += ug * 0.5
-                                    } else {
-                                        grams += 10
+                                Spacer()
+                                HStack(spacing: 10) {
+                                    Button {
+                                        Haptic.tap()
+                                        if byServing, let ug = currentFood.unitGrams, ug > 0 {
+                                            grams = max(ug * 0.5, grams - ug * 0.5)
+                                        } else {
+                                            grams = max(5, grams - 10)
+                                        }
+                                    } label: {
+                                        Image(systemName: "minus")
+                                            .frame(width: 32, height: 32)
+                                            .background(Circle().fill(Color(.tertiarySystemFill)))
                                     }
-                                } label: {
-                                    Image(systemName: "plus")
-                                        .frame(width: 32, height: 32)
-                                        .background(Circle().fill(Color(.tertiarySystemFill)))
+                                    .buttonStyle(.plain)
+
+                                    Text(
+                                        byServing
+                                            ? "\(fmtNum(servings)) \(currentFood.unitName ?? (AppLang.isChinese ? "份" : "sv"))"
+                                            : "\(fmtNum(grams)) g"
+                                    )
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .monospacedDigit()
+                                    .frame(minWidth: 64)
+
+                                    Button {
+                                        Haptic.tap()
+                                        if byServing, let ug = currentFood.unitGrams, ug > 0 {
+                                            grams += ug * 0.5
+                                        } else {
+                                            grams += 10
+                                        }
+                                    } label: {
+                                        Image(systemName: "plus")
+                                            .frame(width: 32, height: 32)
+                                            .background(Circle().fill(Color(.tertiarySystemFill)))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
-                        }
 
-                        GlassDivider()
+                            GlassDivider()
 
-                        Picker("", selection: $meal) {
-                            ForEach(DietMeal.allCases) { m in
-                                Text(m.title).tag(m)
+                            Picker("", selection: $meal) {
+                                ForEach(DietMeal.allCases) { m in
+                                    Text(m.title).tag(m)
+                                }
                             }
+                            .pickerStyle(.segmented)
                         }
-                        .pickerStyle(.segmented)
+                    }
+
+                    if isBuiltin, let onSaveToLibrary {
+                        Button {
+                            var copy = currentFood
+                            copy.id = UUID()
+                            onSaveToLibrary(copy)
+                            savedToLibrary = true
+                        } label: {
+                            Text(
+                                savedToLibrary
+                                    ? (AppLang.isChinese ? "已存进我的食物库" : "Saved to Food Library")
+                                    : (AppLang.isChinese ? "存进我的食物库" : "Save to Food Library")
+                            )
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(savedToLibrary ? .secondary : .primary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background(Capsule().fill(Color(.tertiarySystemFill)))
+                        }
+                        .buttonStyle(PressScale())
+                        .disabled(savedToLibrary)
+                        .accessibilityIdentifier("builtinSaveToLibraryButton")
+                    }
+
+                    AccentCapsuleButton(title: AppLang.isChinese ? "加入\(meal.title)" : "Add to \(meal.title)", height: 52) {
+                        let src: String
+                        if byServing, let ug = currentFood.unitGrams, ug > 0 {
+                            let u = currentFood.unitName ?? (AppLang.isChinese ? "份" : "sv")
+                            src = "\(currentFood.source) · \(fmtNum(servings)) \(u)"
+                        } else {
+                            src = currentFood.source
+                        }
+                        onAdd(currentFood, grams, meal, src)
+                        dismiss()
                     }
                 }
-
-                AccentCapsuleButton(title: AppLang.isChinese ? "加入\(meal.title)" : "Add to \(meal.title)", height: 52) {
-                    let src: String
-                    if byServing, let ug = food.unitGrams, ug > 0 {
-                        let u = food.unitName ?? (AppLang.isChinese ? "份" : "sv")
-                        src = "\(food.source) · \(fmtNum(servings)) \(u)"
-                    } else {
-                        src = food.source
-                    }
-                    onAdd(grams, meal, src)
-                    dismiss()
-                }
-                Spacer()
+                .padding(16)
             }
-            .padding(16)
             .background(PageBackground())
             .navigationTitle(AppLang.isChinese ? "加入今日饮食" : "Log Food")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(AppLang.isChinese ? "取消" : "Cancel") { dismiss() }
+                        .foregroundStyle(Theme.accent)
                 }
+                if !isBuiltin {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(AppLang.isChinese ? "编辑" : "Edit") {
+                            Haptic.tap()
+                            showEditor = true
+                        }
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityIdentifier("foodPickEditButton")
+                    }
+                }
+            }
+            .sheet(isPresented: $showEditor) {
+                FoodEditorSheet(editingFood: currentFood) { updated in
+                    currentFood = updated
+                    if let ug = updated.unitGrams, ug > 0, byServing {
+                        grams = ug
+                    }
+                }
+                .presentationDetents([.large])
             }
         }
     }

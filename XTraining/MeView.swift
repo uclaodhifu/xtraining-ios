@@ -219,6 +219,21 @@ struct MeView: View {
                         .meRow()
                     }
                     MeGroup {
+                        NavigationLink {
+                            DataSourcesView()
+                        } label: {
+                            HStack {
+                                Label(AppLang.isChinese ? "数据来源" : "Data Sources", systemImage: "doc.text")
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .meRow()
+                        MeDivider()
                         LabeledContent("Version", value: "1.0").meRow()
                     }
                 }
@@ -535,6 +550,69 @@ struct ExerciseUnitsView: View {
             }
         }
         .navigationTitle(AppLang.isChinese ? "单独设了单位的动作" : "Customized Exercises")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 营养与食物库数据来源说明页（我 → 数据来源）
+struct DataSourcesView: View {
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                MeGroup(header: AppLang.isChinese ? "常见食物与条码营养数据" : "Food & Barcode Nutrition Data") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(AppLang.isChinese ? "中国食物成分表（整理）" : "China Food Composition Table (Curated)")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text(AppLang.isChinese ? "中餐常见主食、食材与家常菜的每 100g 营养事实数据整理。" : "Curated per-100g nutrition facts for common Chinese ingredients and dishes.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .meRow(vertical: 12)
+
+                    MeDivider()
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: "USDA FoodData Central")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text(AppLang.isChinese ? "美国农业部公有领域数据库（Foundation Foods 与 SR Legacy）。" : "U.S. Department of Agriculture public-domain database (Foundation Foods & SR Legacy).")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .meRow(vertical: 12)
+
+                    MeDivider()
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: "Open Food Facts (ODbL)")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text(AppLang.isChinese ? "条形码商品营养成分查询数据遵循 Open Database License (ODbL) 开放协议。" : "Barcode product nutrition lookup powered by Open Food Facts under the Open Database License (ODbL).")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                        if let url = URL(string: "https://world.openfoodfacts.org") {
+                            Link(destination: url) {
+                                HStack(spacing: 4) {
+                                    Text(verbatim: "world.openfoodfacts.org")
+                                        .font(.system(size: 13, weight: .medium))
+                                    Image(systemName: "arrow.up.right")
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .foregroundStyle(Theme.accent)
+                            }
+                            .padding(.top, 2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .meRow(vertical: 12)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 30)
+        }
+        .background(PageBackground())
+        .navigationTitle(AppLang.isChinese ? "数据来源" : "Data Sources")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

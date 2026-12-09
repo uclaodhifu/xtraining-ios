@@ -41,13 +41,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe."
+            "value": "Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe, or add a photo of a food to your food library."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录一段做动作的视频分析阻力曲线（视频不会上传）；或拍一张健身房照片上传到打卡地球。"
+            "value": "录一段做动作的视频分析阻力曲线（视频不会上传）；拍一张健身房照片上传到打卡地球；或给食物库里的食物加照片。"
           }
         }
       }
@@ -126,13 +126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe."
+            "value": "Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe, or add a photo of a food to your food library."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从相册选一段做动作的视频分析阻力曲线（视频不会上传）；或选一张健身房照片上传到打卡地球。"
+            "value": "从相册选一段做动作的视频分析阻力曲线（视频不会上传）；选一张健身房照片上传到打卡地球；或给食物库里的食物加照片。"
           }
         }
       }

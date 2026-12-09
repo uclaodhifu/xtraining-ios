@@ -67,8 +67,12 @@ struct FoodItem: Codable, Identifiable, Hashable {
     var per: Nutrition            // 每 100 g（或 100 ml）
     var unitName: String? = nil   // "份" / "碗" / "个"，可空
     var unitGrams: Double? = nil  // 1 份多少克，可空
-    var source: String            // "拍照" / "热量表·<表名>" / "手动"
+    var source: String            // "拍照" / "热量表·<表名>" / "手动" / "常见食物" / "扫码"
     var edited: Set<String> = []  // 用户改过的字段名：kcal / protein / fat / carb / name
+    var photoFile: String? = nil       // 本地照片文件名，如 "7F3A….jpg"（仅存本机，不进 CloudSync）
+    var barcode: String? = nil         // 条形码
+    var builtinId: String? = nil       // 内置常见食物 ID
+    var remoteImageURL: String? = nil  // Open Food Facts 商品图 URL
 
     /// 1 份对应的热量（若有 unitGrams）；否则返回每 100g 热量
     var displayRefKcal: Double {
@@ -190,7 +194,11 @@ extension FoodItem {
         carb: String,
         unitName: String = "",
         unitGrams: String = "",
-        source: String
+        source: String,
+        photoFile: String? = nil,
+        barcode: String? = nil,
+        builtinId: String? = nil,
+        remoteImageURL: String? = nil
     ) -> FoodItem? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -208,7 +216,11 @@ extension FoodItem {
             per: per,
             unitName: uName.isEmpty ? nil : uName,
             unitGrams: uG,
-            source: source
+            source: source,
+            photoFile: photoFile,
+            barcode: barcode,
+            builtinId: builtinId,
+            remoteImageURL: remoteImageURL
         )
     }
 }
