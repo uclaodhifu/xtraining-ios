@@ -452,7 +452,7 @@ struct FoodEditorSheet: View {
             return f.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
         }
         if conflict {
-            Haptic.warn()
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
             duplicateAlert = true
             return
         }
@@ -488,7 +488,7 @@ struct FoodEditorSheet: View {
             }
 
             guard store.updateFood(existing) else {
-                Haptic.warn()
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 duplicateAlert = true
                 return
             }
