@@ -362,12 +362,12 @@ final class DietTests: XCTestCase {
         store.weights = [WeightRow(date: "2026-12-09", kg: 75)]
         store.dietGoal = DietGoal(kcal: 2200, protein: nil, carb: nil, fat: nil)
 
-        WU.unit = "kg"
+        ud.set("kg", forKey: WU.key)
         let pKg = store.effectiveProteinGoal
         let cKg = store.effectiveCarbGoal
         let fKg = store.effectiveFatGoal
 
-        WU.unit = "lb"
+        ud.set("lb", forKey: WU.key)
         XCTAssertEqual(store.effectiveProteinGoal, pKg)
         XCTAssertEqual(store.effectiveCarbGoal, cKg)
         XCTAssertEqual(store.effectiveFatGoal, fKg)
