@@ -56,6 +56,7 @@ enum Orientation {
 struct XTrainingApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var store: Store
+    @ObservedObject private var gymStore = GymStore.shared
     @AppStorage("theme") private var theme = "system"
     @AppStorage("skin") private var skin = "ins"
 
@@ -81,6 +82,9 @@ struct XTrainingApp: App {
                     if !DemoMode.active {
                         CloudSync.shared.start(store)
                     }
+                }
+                .alert(gymStore.keyAuthError ?? "", isPresented: Binding(get: { !gymStore.inGlobeOverlay && gymStore.keyAuthError != nil }, set: { if !$0 { gymStore.keyAuthError = nil } })) {
+                    Button("OK") { gymStore.keyAuthError = nil }
                 }
                 .preferredColorScheme(colorScheme)
                 .tint(Brand.pink)

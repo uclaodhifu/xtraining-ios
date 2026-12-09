@@ -617,10 +617,15 @@ struct GlobeScreen: View {
                 await gs.refresh()
                 gs.seenCount = max(1, gs.myGymWeek)
             }
+            .onAppear { gs.inGlobeOverlay = true }
+            .onDisappear { gs.inGlobeOverlay = false }
             .onChange(of: gs.blockedUIDs) { _, blocked in
                 if let pk = person, blocked.contains(pk.person.uid) {
                     withAnimation(.snappy) { person = nil }
                 }
+            }
+            .alert(gs.keyAuthError ?? "", isPresented: Binding(get: { gs.inGlobeOverlay && gs.keyAuthError != nil }, set: { if !$0 { gs.keyAuthError = nil } })) {
+                Button("OK") { gs.keyAuthError = nil }
             }
         }
         .preferredColorScheme(.dark)
@@ -753,7 +758,7 @@ struct GlobeScreen: View {
                 let people = Array(visible.prefix(g.count(range) >= 6 ? 3 : g.count(range) >= 3 ? 2 : 1))
                 HStack(spacing: -8) {
                     ForEach(Array(people.enumerated()), id: \.offset) { i, p in
-                        Lifter(kind: .of(p.parts.first ?? g.top.first), char: p.uid == gs.uid ? .mine : .from(p.a), t: t + Double(i) * 0.7, size: 34, photo: av.face(p, me: gs.uid))
+                        Lifter(kind: .of(p.parts.first ?? g.top.first), char: gs.isMe(p.uid) ? .mine : .from(p.a), t: t + Double(i) * 0.7, size: 34, photo: av.face(p, isMe: gs.isMe(p.uid)))
                             .contentShape(Rectangle())
                             .onTapGesture { Haptic.tap(); lastTouch = Date(); withAnimation(.snappy) { stack = nil; selected = nil; person = PersonPick(person: p, gym: g) } }
                     }
@@ -784,7 +789,7 @@ struct GlobeScreen: View {
             if ppl > 0 && !people.isEmpty {
                 HStack(alignment: .bottom, spacing: -8) {
                     ForEach(Array(people.enumerated()), id: \.offset) { i, x in
-                        Lifter(kind: .of(x.1.parts.first ?? x.0.top.first), char: x.1.uid == gs.uid ? .mine : .from(x.1.a), t: t + Double(i) * 0.7, size: 30, photo: av.face(x.1, me: gs.uid))
+                        Lifter(kind: .of(x.1.parts.first ?? x.0.top.first), char: gs.isMe(x.1.uid) ? .mine : .from(x.1.a), t: t + Double(i) * 0.7, size: 30, photo: av.face(x.1, isMe: gs.isMe(x.1.uid)))
                     }
                     if ppl > people.count {
                         Text("+\(ppl - people.count)").font(.system(size: 12, weight: .heavy)).foregroundStyle(Color(hex: 0xffd1e6)).padding(.leading, 10).padding(.bottom, 14)

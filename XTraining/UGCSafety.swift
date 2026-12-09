@@ -413,7 +413,7 @@ struct PrivacyDataSection: View {
             Haptic.success()
             alertMsg = String(localized: "Your Gym Globe data has been deleted.")
             await gs.refresh()
-        } else {
+        } else if gs.keyAuthError == nil {
             alertMsg = String(localized: "Deletion failed. Please check your connection and try again.")
         }
     }

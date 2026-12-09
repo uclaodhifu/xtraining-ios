@@ -27,10 +27,14 @@ final class AvatarCache: ObservableObject {
     }
 
     // 地球上某个人的头：自己用本机的照片（审核前也看得到），别人用审核通过的照片
-    func face(_ p: GymPerson, me: String) -> UIImage? {
-        if p.uid == me { return LifterChar.mine == .photo ? mine : nil }
+    func face(_ p: GymPerson, isMe: Bool) -> UIImage? {
+        if isMe { return LifterChar.mine == .photo ? mine : nil }
         guard p.a == LifterChar.photo.rawValue, let u = p.p else { return nil }
         return image(u)
+    }
+
+    func face(_ p: GymPerson, me: String) -> UIImage? {
+        face(p, isMe: GymStore.shared.isMe(p.uid) || (!me.isEmpty && p.uid == me))
     }
 
     func image(_ url: String) -> UIImage? {

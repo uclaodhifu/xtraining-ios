@@ -8042,6 +8042,23 @@
         }
       }
     },
+    "Device verification failed. Please go to Settings → Contact Us.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device verification failed. Please go to Settings → Contact Us."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台设备的身份校验失败，请到 设置 → 联系我们"
+          }
+        }
+      }
+    },
     "Diet": {
       "extractionState": "manual",
       "localizations": {
