@@ -333,7 +333,7 @@ enum DemoData {
         if DemoMode.screen == "log-machine-saved" {
             let sample = MachineDemoSupport.makeSamplePhoto()
             if let file = MachinePhotoStore.shared.save(sample) {
-                store.machineInfo["卧推"] = MachineInfo(
+                store.machineInfo["蝴蝶机夹胸"] = MachineInfo(
                     name: AppLang.isChinese ? "坐姿推胸机" : "Seated Chest Press",
                     brand: "ROSEN",
                     model: "VERTICAL CHEST",
