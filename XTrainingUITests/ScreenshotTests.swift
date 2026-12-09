@@ -387,6 +387,51 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
+                if screen == "home-done-flow" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "home"]
+                    if let theme = batch.theme, !theme.isEmpty {
+                        args += ["-demoTheme", theme]
+                    }
+                    if let lang = batch.lang, !lang.isEmpty {
+                        args += ["-AppleLanguages", "(\(lang))"]
+                    }
+                    if let locale = batch.locale, !locale.isEmpty {
+                        args += ["-AppleLocale", locale]
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+
+                    // ① 已练未完成（白色「▶ 继续训练」）
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-trained")
+
+                    // ② 点「完成训练 · N 组」→ 大卡变成玻璃「✓ 查看今天训练」+「今天练完了」
+                    let finishBtn = app.buttons["homeFinishWorkoutButton"].firstMatch
+                    XCTAssertTrue(finishBtn.waitForExistence(timeout: 5), "Missing homeFinishWorkoutButton")
+                    finishBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-home-done")
+
+                    // ③ 点「✓ 查看今天训练」应打开今天训练（而不是静默 return）
+                    let heroBtn = app.buttons["homeHeroActionButton"].firstMatch
+                    XCTAssertTrue(heroBtn.waitForExistence(timeout: 5), "Missing homeHeroActionButton")
+                    heroBtn.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    let cancelBtn = app.buttons["entryCancelButton"].firstMatch
+                    XCTAssertTrue(cancelBtn.waitForExistence(timeout: 5), "Tapping done hero button should open today's workout")
+                    cancelBtn.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+
+                    // ④ 点「还要继续练」恢复为「▶ 继续训练」
+                    let keepBtn = app.buttons["homeKeepTrainingButton"].firstMatch
+                    XCTAssertTrue(keepBtn.waitForExistence(timeout: 5), "Missing homeKeepTrainingButton")
+                    keepBtn.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    XCTAssertTrue(app.buttons["homeFinishWorkoutButton"].waitForExistence(timeout: 5), "Finish button should reappear after Keep Training")
+                    continue
+                }
+
                 if screen == "home-rest-flow" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "home-untrained"]

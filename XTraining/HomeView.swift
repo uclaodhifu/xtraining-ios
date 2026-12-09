@@ -114,8 +114,12 @@ struct HomeView: View {
         trained: Bool,
         isRestOnly: Bool,
         chosen: [String],
+        done: Bool = false,
         isChinese: Bool = AppLang.isChinese
     ) -> String {
+        if done && !hasDraft {
+            return isChinese ? "查看今天训练" : String(localized: "View Today's Workout")
+        }
         if hasDraft || trained {
             return isChinese ? "继续训练" : String(localized: "Continue Workout")
         }
@@ -132,9 +136,10 @@ struct HomeView: View {
     static func isRestGlassButton(
         hasDraft: Bool,
         trained: Bool,
-        isRestOnly: Bool
+        isRestOnly: Bool,
+        done: Bool = false
     ) -> Bool {
-        !hasDraft && !trained && isRestOnly
+        (!hasDraft && !trained && isRestOnly) || (done && !hasDraft)
     }
 
     static func heroTitleText(
@@ -579,6 +584,7 @@ struct HomeView: View {
                     celebrate = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { celebrate = false }
                 }
+                .accessibilityIdentifier("homeFinishWorkoutButton")
 
                 HStack(spacing: 16) {
                     Spacer(minLength: 0)
@@ -596,6 +602,7 @@ struct HomeView: View {
                         store.setDone(false)
                     }
                 }
+                .accessibilityIdentifier("homeKeepTrainingButton")
                 Spacer(minLength: 8)
                 cycleAndPrepButtons
             }
@@ -674,24 +681,33 @@ struct HomeView: View {
 
     private var heroStartButton: some View {
         let trained = !store.todays.isEmpty
+        let done = store.doneDays.contains(Day.today) && trained
         let isRestOnly = store.restDays.contains(Day.today) && !trained && picked == nil
+        let isRestGlassOnly = !hasDraft && !trained && isRestOnly
+        let isDoneGlass = done && !hasDraft
         let restGlass = Self.isRestGlassButton(
             hasDraft: hasDraft,
             trained: trained,
-            isRestOnly: isRestOnly
+            isRestOnly: isRestOnly,
+            done: done
         )
         let title = Self.startButtonTitle(
             hasDraft: hasDraft,
             trained: trained,
             isRestOnly: isRestOnly,
-            chosen: chosen.wrappedValue
+            chosen: chosen.wrappedValue,
+            done: done
         )
         return Button {
             Haptic.tap(.medium)
-            if restGlass {
+            if isRestGlassOnly {
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
                     store.setRest(false)
                 }
+                return
+            }
+            if isDoneGlass {
+                editing = store.todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(chosen.wrappedValue)
                 return
             }
             if store.restDays.contains(Day.today) && !trained {
@@ -702,7 +718,10 @@ struct HomeView: View {
                 : (store.todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(chosen.wrappedValue))
         } label: {
             HStack(spacing: 10) {
-                if !restGlass {
+                if isDoneGlass {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 16, weight: .bold))
+                } else if !restGlass {
                     Image(systemName: "play.fill")
                         .font(.system(size: 16, weight: .black))
                 }
