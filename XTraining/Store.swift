@@ -292,17 +292,62 @@ final class Store: ObservableObject {
         mealLog[i].total = per100.scaled(grams: g)
     }
 
-    func upsertFood(_ item: FoodItem) {
+    func upsertFood(_ item: FoodItem, photoStore: FoodPhotoStore = .shared) {
         if let i = foods.firstIndex(where: { $0.id == item.id }) {
+            let oldPhoto = foods[i].photoFile
+            if let oldPhoto, oldPhoto != item.photoFile {
+                photoStore.delete(oldPhoto)
+            }
             foods[i] = item
-        } else if let i = foods.firstIndex(where: { $0.name == item.name }) {
+        } else if let i = foods.firstIndex(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == item.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }) {
+            let oldPhoto = foods[i].photoFile
+            if let oldPhoto, oldPhoto != item.photoFile {
+                photoStore.delete(oldPhoto)
+            }
             foods[i] = item
         } else {
             foods.insert(item, at: 0)
         }
     }
 
-    func deleteFood(id: UUID) {
+    /// 按 id 更新已存食物（支持改名、改营养、换照片）；若与另一条食物重名返回 false，不修改旧饮食记录名称
+    @discardableResult
+    func updateFood(_ item: FoodItem, photoStore: FoodPhotoStore = .shared) -> Bool {
+        guard let idx = foods.firstIndex(where: { $0.id == item.id }) else { return false }
+        let trimmed = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let key = trimmed.lowercased()
+        if foods.contains(where: {
+            $0.id != item.id &&
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+        }) {
+            return false
+        }
+        var updated = item
+        updated.name = trimmed
+        let old = foods[idx]
+        if old.name != updated.name {
+            updated.edited.insert("name")
+        }
+        if let oldPhoto = old.photoFile, oldPhoto != updated.photoFile {
+            photoStore.delete(oldPhoto)
+        }
+        foods[idx] = updated
+        return true
+    }
+
+    func food(byBarcode code: String) -> FoodItem? {
+        let cleaned = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return nil }
+        return foods.first { $0.barcode == cleaned }
+    }
+
+    func deleteFood(id: UUID, photoStore: FoodPhotoStore = .shared) {
+        for f in foods where f.id == id {
+            if let pf = f.photoFile {
+                photoStore.delete(pf)
+            }
+        }
         foods.removeAll { $0.id == id }
     }
 
@@ -600,6 +645,7 @@ final class Store: ObservableObject {
         labReports = []
         improvementPlan = nil
         preCheckupProfile = PreCheckupProfile()
+        FoodPhotoStore.shared.clearAll()
         foods = []
         mealLog = []
         dietGoal = DietGoal()

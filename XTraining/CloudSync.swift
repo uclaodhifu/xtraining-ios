@@ -63,12 +63,18 @@ final class CloudSync: ObservableObject {
     }
 
     private func blob(_ s: Store, t: Double) -> Blob {
-        Blob(t: t, workouts: s.workouts, weights: s.weights, food: s.food, restDays: s.restDays, doneDays: s.doneDays,
+        // 食物照片只存本机、不进 CloudSync，推送时剥离 photoFile
+        let syncFoods: [FoodItem]? = s.foods.isEmpty ? nil : s.foods.map { item in
+            var copy = item
+            copy.photoFile = nil
+            return copy
+        }
+        return Blob(t: t, workouts: s.workouts, weights: s.weights, food: s.food, restDays: s.restDays, doneDays: s.doneDays,
              cycle: s.cycle, liftCharts: s.liftCharts, follow: s.follow, nickname: s.nickname, plateCfg: s.plateCfg,
              deleted: Array(deleted).sorted(),
              supplements: s.supplements.isEmpty ? nil : s.supplements,
              intakeLogs: s.intakeLogs.isEmpty ? nil : s.intakeLogs,
-             foods: s.foods.isEmpty ? nil : s.foods,
+             foods: syncFoods,
              mealLog: s.mealLog.isEmpty ? nil : s.mealLog,
              dietGoal: s.dietGoal)
     }
@@ -120,7 +126,18 @@ final class CloudSync: ObservableObject {
         if r.plateCfg != s.plateCfg { s.plateCfg = r.plateCfg }
         if let supps = r.supplements, supps != s.supplements { s.supplements = supps }
         if let logs = r.intakeLogs, logs != s.intakeLogs { s.intakeLogs = logs }
-        if let fs = r.foods, fs != s.foods { s.foods = fs }
+        if let fs = r.foods {
+            // 同步时保留本机已关联的食物照片路径，本机无文件的条目 photoFile 为 nil（自动显示首字圆圈）
+            let localPhotos = Dictionary(uniqueKeysWithValues: s.foods.compactMap { f in
+                f.photoFile.map { (f.id, $0) }
+            })
+            let mergedFoods = fs.map { item -> FoodItem in
+                var copy = item
+                copy.photoFile = localPhotos[item.id]
+                return copy
+            }
+            if mergedFoods != s.foods { s.foods = mergedFoods }
+        }
         if let ml = r.mealLog, ml != s.mealLog { s.mealLog = ml }
         if let dg = r.dietGoal, dg != s.dietGoal { s.dietGoal = dg }
         if let a = try? JSONEncoder().encode(r.cycle), let b = try? JSONEncoder().encode(s.cycle), a != b { s.cycle = r.cycle }

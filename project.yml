@@ -64,9 +64,9 @@ targets:
           - UTTypeIdentifier: com.kaigreen.xtraining.card
             UTTypeDescription: X Training Exercise Card
             UTTypeConformsTo: [public.data]
-        NSPhotoLibraryUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe.
+        NSPhotoLibraryUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe, or add a photo of a food to your food library.
         NSLocationWhenInUseUsageDescription: Used to find gyms near you. Only the gym you pick is uploaded, never your own location.
-        NSCameraUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe.
+        NSCameraUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe, or add a photo of a food to your food library.
         NSMicrophoneUsageDescription: Video recording captures sound by default. X Training does not use or upload it.
         NSHealthShareUsageDescription: X Training reads workouts, active energy, steps, heart rate, daylight time, water intake, and sleep on your device to show your activity calendar, set recovery, and lab-report training insights.
         NSHealthUpdateUsageDescription: X Training saves your strength workouts (duration, heart rate, energy) to Apple Health.

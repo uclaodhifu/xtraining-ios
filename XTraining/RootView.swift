@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var demoSleepDetail = false
     @State private var demoStepsDetail = false
     @State private var demoDietScan = false
+    @State private var demoDietLibrary = false
     @State private var demoOpened = false
 
     private static func initialTab() -> Int {
@@ -111,6 +112,11 @@ struct RootView: View {
             )
             .presentationDetents([.large])
         }
+        .fullScreenCover(isPresented: $demoDietLibrary) {
+            NavigationStack {
+                DietView(initialTab: 1)
+            }
+        }
         // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠
         .task(id: phase) {
             if phase == .active {
@@ -169,6 +175,10 @@ struct RootView: View {
         case "diet-scan":
             if FeatureFlags.diet {
                 demoDietScan = true
+            }
+        case "diet-search", "diet-barcode", "diet-photo", "diet-photo-filled":
+            if FeatureFlags.diet {
+                demoDietLibrary = true
             }
         default:
             break
