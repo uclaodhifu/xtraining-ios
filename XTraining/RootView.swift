@@ -24,7 +24,7 @@ struct RootView: View {
         switch screen {
         case "races": return 1
         case "progress": return progressTag
-        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar": return meTag
+        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest": return meTag
         default: return 0
         }
     }
@@ -137,6 +137,12 @@ struct RootView: View {
         switch screen {
         case "log", "ex-unit-log":
             RestTimer.shared.seedDemo(remaining: 84, preset: 120)
+            demoLog = DemoData.activeLogWorkout(from: store.workouts)
+        case "log-autorest":
+            RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: "卧推")
+            demoLog = DemoData.activeLogWorkout(from: store.workouts)
+        case "log-machine-recognize", "log-machine-saved":
+            RestTimer.shared.stop()
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
         case "log-empty":
             var w = Workout()

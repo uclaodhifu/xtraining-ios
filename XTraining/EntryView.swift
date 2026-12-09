@@ -29,8 +29,16 @@ struct EntryView: View {
     @State private var editingSetupID: UUID? = nil
     @FocusState private var setupFocus: UUID?  // 正在写哪个动作的器械设置
     @AppStorage(PetBus.enabledKey) private var petOn = true   // 像素大队长陪练
+    @AppStorage(AutoRest.enabledKey) private var autoRestOn = true
     @State private var doneSets = 0                // 写了次数的组数：变多了 = 刚做完一组
     @State private var prNames: Set<String> = []   // 已经庆祝过新纪录的动作
+    @State private var autoRestFired: Set<UUID> = []
+    @State private var autoRestNotice: String? = nil
+    @State private var autoRestNoticeTask: Task<Void, Never>? = nil
+    @State private var machineCaptureFor: String? = nil
+    @State private var machineDemoSeed: MachineRecognizeSheet.DemoSeed? = nil
+    @State private var machineViewFor: String? = nil
+    @Environment(\.colorScheme) private var colorScheme
 
     init(workout: Workout) {
         _workout = State(initialValue: workout)
@@ -92,11 +100,24 @@ struct EntryView: View {
                 } else if let c = writing {
                     HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight,
                             onInk: { saveInk(c, $0) },   // 只要是手写，就留原样笔迹
-                            onNext: { nextCell(c) },
-                            onClose: { withAnimation(.snappy) { writing = nil } })
+                            onNext: {
+                                if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
+                                nextCell(c)
+                            },
+                            onClose: {
+                                finishedEditing(exID: c.ex, setID: c.set)
+                                withAnimation(.snappy) { writing = nil }
+                            })
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
-                    RestBar(exercise: workout.exercises.last?.name ?? "")
+                    VStack(spacing: 8) {
+                        if let notice = autoRestNotice {
+                            autoRestBanner(notice)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                        RestBar(exercise: workout.exercises.last?.name ?? "")
+                    }
+                    .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
                 }
             }
             // 打字（动作名、备注）时用系统键盘，手写板先收起
@@ -124,11 +145,36 @@ struct EntryView: View {
                 prevLock = AppDelegate.lock
                 doneSets = Self.filledSets(workout)
                 prNames = currentPRs(workout)
+                autoRestFired = AutoRest.initialFired(workout)
                 HeartLive.shared.inEntry = true
                 HeartLive.shared.start()      // 连上打开了的心率来源（耳机/手表/手环）
                 if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
                 // 新训练：人在上次那家健身房附近就自动选上
                 if isNew && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
+                if DemoMode.screen == "log-autorest" {
+                    let exName = workout.exercises.first?.name ?? "卧推"
+                    RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: exName)
+                    autoRestNotice = AppLang.isChinese
+                        ? "第 3 组完成 · 已自动开始休息"
+                        : "Set 3 done · Rest started"
+                } else if DemoMode.screen == "log-machine-recognize" {
+                    let exName = workout.exercises.first?.name ?? "坐姿推胸"
+                    let sample = MachineDemoSupport.makeSamplePhoto()
+                    let lib = MachineProfileLibrary.load()
+                    machineDemoSeed = MachineRecognizeSheet.DemoSeed(
+                        image: sample,
+                        candidates: [
+                            EquipmentPrediction(label: "坐姿推胸机", confidence: 0.86, profile: lib.match("坐姿推胸")),
+                            EquipmentPrediction(label: "蝴蝶机", confidence: 0.09, profile: lib.match("蝴蝶机")),
+                            EquipmentPrediction(label: "史密斯机", confidence: 0.03, profile: lib.match("史密斯机")),
+                        ],
+                        brand: "ROSEN",
+                        model: "VERTICAL CHEST"
+                    )
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        machineCaptureFor = exName
+                    }
+                }
             }
             .onReceive(GymStore.shared.$location) { _ in
                 if isNew && workout.gym == nil, let g = GymStore.shared.suggestion() { workout.gym = g }
@@ -169,6 +215,23 @@ struct EntryView: View {
             .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
             .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
                 PlateSettings(name: m.id).presentationDetents([.medium])
+            }
+            .sheet(item: Binding(
+                get: { machineCaptureFor.map(StrID.init) },
+                set: { if $0 == nil { machineCaptureFor = nil; machineDemoSeed = nil } }
+            )) { m in
+                MachineRecognizeSheet(exerciseName: m.id, demoSeed: machineDemoSeed)
+            }
+            .fullScreenCover(item: Binding(
+                get: { machineViewFor.map(StrID.init) },
+                set: { if $0 == nil { machineViewFor = nil } }
+            )) { m in
+                if let info = store.machineInfo[m.id] {
+                    MachinePhotoViewer(exerciseName: m.id, info: info) {
+                        machineDemoSeed = nil
+                        machineCaptureFor = m.id
+                    }
+                }
             }
             .alert("Add Exercise", isPresented: $askName) {
                 TextField("e.g. Bench Press", text: $newName)
@@ -474,6 +537,26 @@ struct EntryView: View {
                         } label: {
                             Label("Setup Notes", systemImage: "slider.horizontal.3")
                         }
+                        let hasMachinePhoto = MachinePhotoStore.shared.hasPhoto(store.machineInfo[name]?.photo)
+                        Button {
+                            Haptic.tap()
+                            machineDemoSeed = nil
+                            machineCaptureFor = name
+                        } label: {
+                            Label(
+                                hasMachinePhoto
+                                    ? String(localized: "Retake Machine Photo")
+                                    : String(localized: "Take Machine Photo"),
+                                systemImage: "camera"
+                            )
+                        }
+                        if store.machineInfo[name] != nil {
+                            Button(role: .destructive) {
+                                deleteMachineInfo(for: name)
+                            } label: {
+                                Label("Delete Machine Photo", systemImage: "trash")
+                            }
+                        }
                         Button { plateFor = name } label: {
                             Label("Plates", systemImage: "circle.grid.2x1")
                         }
@@ -514,6 +597,13 @@ struct EntryView: View {
                 setupRow(x, prev?.setup)
             }
 
+            if !exVal.isCardio, let info = store.machineInfo[name] {
+                MachineInfoRow(info: info) {
+                    Haptic.tap()
+                    machineViewFor = name
+                }
+            }
+
             if exVal.isCardio {
                 HStack(spacing: 12) {
                     Text("Duration")
@@ -550,6 +640,7 @@ struct EntryView: View {
                             .id(s.id)
                             .contextMenu {
                                 Button("Delete Set", role: .destructive) {
+                                    autoRestFired.remove(s.id)
                                     withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } }
                                 }
                             }
@@ -660,7 +751,8 @@ struct EntryView: View {
                         label: cellTitle(cell),
                         font: .monospacedDigitSystemFont(ofSize: 24, weight: .semibold),
                         color: .label,
-                        allowPlus: !cell.weight
+                        allowPlus: !cell.weight,
+                        onDone: { finishedEditing(exID: cell.ex, setID: cell.set) }
                     )
                     .overlay {
                         if text.wrappedValue.isEmpty {
@@ -1101,10 +1193,13 @@ struct EntryView: View {
         for i in workout.exercises.indices {
             workout.exercises[i].name = workout.exercises[i].name.trimmingCharacters(in: .whitespaces)
         }
-        // 动作改名时，将其单独设置的重量单位一并迁移到新名字
+        // 动作改名时，将其单独设置的重量单位与器械信息一并迁移到新名字
         for x in workout.exercises where !x.name.isEmpty {
             if let old = original.exercises.first(where: { $0.id == x.id }), old.name != x.name {
                 store.renameExerciseUnit(from: old.name, to: x.name)
+                if store.machineInfo[x.name] == nil, let info = store.machineInfo.removeValue(forKey: old.name) {
+                    store.machineInfo[x.name] = info
+                }
             }
         }
         workout.exercises.removeAll { $0.name.isEmpty }
@@ -1140,6 +1235,73 @@ struct EntryView: View {
         x.setup = lastSetup(n)   // 器械设置照上次的带过来
         withAnimation {
             workout.exercises.append(x)
+        }
+        Haptic.tap()
+    }
+
+    // 完成一组自动开始休息（键盘「完成」、手写收起/跳离次数格、横屏手写板统一调用）
+    private func finishedEditing(exID: UUID, setID: UUID) {
+        guard let ex = workout.exercises.first(where: { $0.id == exID }),
+              let si = ex.sets.firstIndex(where: { $0.id == setID }) else { return }
+        let set = ex.sets[si]
+        guard AutoRest.shouldStart(
+            enabled: autoRestOn,
+            set: set,
+            isCardio: ex.isCardio,
+            fired: autoRestFired
+        ) else { return }
+
+        autoRestFired.insert(setID)
+        RestTimer.shared.begin(RestTimer.shared.preset, exercise: ex.name)
+        let msg = AppLang.isChinese
+            ? "第 \(si + 1) 组完成 · 已自动开始休息"
+            : "Set \(si + 1) done · Rest started"
+        showAutoRestNotice(msg)
+    }
+
+    private func showAutoRestNotice(_ message: String) {
+        autoRestNoticeTask?.cancel()
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+            autoRestNotice = message
+        }
+        autoRestNoticeTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.6))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) {
+                autoRestNotice = nil
+            }
+        }
+    }
+
+    private func autoRestBanner(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 12, weight: .bold))
+            Text(text)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(
+            Capsule()
+                .fill(colorScheme == .dark ? Color(.secondarySystemBackground) : Color.white)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 10, y: 3)
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 0.5)
+        )
+        .accessibilityIdentifier("autoRestNoticeBanner")
+    }
+
+    private func deleteMachineInfo(for exerciseName: String) {
+        if let photo = store.machineInfo[exerciseName]?.photo {
+            MachinePhotoStore.shared.delete(photo)
+        }
+        withAnimation(.snappy) {
+            store.machineInfo.removeValue(forKey: exerciseName)
         }
         Haptic.tap()
     }
@@ -1240,6 +1402,7 @@ struct NumField: UIViewRepresentable {
     var align: NSTextAlignment = .center
     var allowPlus = false      // 次数格：可以写 10+5（组内暂停），键盘上面多一个「＋ 再做几次」
     var onFocus: ((Bool) -> Void)? = nil
+    var onDone: (() -> Void)? = nil
 
     @MainActor static var editingLabel: String? = nil
     // 按格子名找输入框（加一组后跳到新的重量格用）
@@ -1294,7 +1457,7 @@ struct NumField: UIViewRepresentable {
             plus.tintColor = .systemOrange
             items.append(plus)
         }
-        items.append(UIBarButtonItem(title: String(localized: "Done"), style: .done, target: f, action: #selector(UIResponder.resignFirstResponder)))
+        items.append(UIBarButtonItem(title: String(localized: "Done"), style: .done, target: context.coordinator, action: #selector(Coord.doneTapped)))
         bar.items = items
         context.coordinator.field = f
         f.inputAccessoryView = bar
@@ -1339,6 +1502,15 @@ struct NumField: UIViewRepresentable {
             f.text = t + "+"
             BugLog.add("按键 \(parent.label) \"+\"（组内暂停）")
             changed(f)
+        }
+        @objc func doneTapped() {
+            guard let f = field else { return }
+            let t = ascii(f.text ?? "")
+            let n = t.filter { allowed.contains($0) }
+            if n != (f.text ?? "") { f.text = n }
+            if parent.value != n { parent.value = n }
+            parent.onDone?()
+            f.resignFirstResponder()
         }
         func textFieldShouldBeginEditing(_ f: UITextField) -> Bool {
             parent.onFocus?(true)      // 在键盘弹出之前就通知（手写板上的「认成」靠这个不被关掉）
@@ -1443,8 +1615,14 @@ extension EntryView {
                     if let c = writing {
                         HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight, padHeight: 150,
                                 onInk: { saveInk(c, $0) },
-                                onNext: { nextCell(c) },
-                                onClose: { withAnimation(.snappy) { writing = nil } })
+                                onNext: {
+                                    if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
+                                    nextCell(c)
+                                },
+                                onClose: {
+                                    finishedEditing(exID: c.ex, setID: c.set)
+                                    withAnimation(.snappy) { writing = nil }
+                                })
                     } else {
                         VStack(spacing: 8) {
                             Image(systemName: "hand.draw").font(.title).foregroundStyle(Paper.pencil)
@@ -1457,6 +1635,14 @@ extension EntryView {
                 .background(Color(.systemGroupedBackground))
             }
         }
+        .overlay(alignment: .bottom) {
+            if let notice = autoRestNotice {
+                autoRestBanner(notice)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
     }
 
     private var landHeader: some View {
@@ -1548,7 +1734,10 @@ extension EntryView {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Paper.ink.opacity(0.04)))
         .id(s.id)
         .contextMenu {
-            Button("Delete Set", role: .destructive) { withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } } }
+            Button("Delete Set", role: .destructive) {
+                autoRestFired.remove(s.id)
+                withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } }
+            }
         }
     }
 

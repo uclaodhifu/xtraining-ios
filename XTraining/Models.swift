@@ -280,3 +280,13 @@ struct PlateCfg: Codable, Hashable {
         }
     }
 }
+
+// 动作关联的健身器械信息（名称/品牌/型号跟 CloudSync 同步；photo 仅存本机文件名）
+struct MachineInfo: Codable, Hashable {
+    var name: String            // 用户确认的器械名，例「坐姿推胸机」
+    var brand: String?          // 机身文字识别出的品牌，例 ROSEN
+    var model: String?          // 型号文字，例 VERTICAL CHEST
+    var photo: String?          // 本机文件名（大图）
+    var confidence: Double?     // 识别把握，手动填写时为 nil
+    var date: Date
+}

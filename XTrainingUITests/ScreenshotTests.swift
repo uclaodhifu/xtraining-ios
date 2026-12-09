@@ -387,6 +387,52 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
+                if screen == "rest-machine-flow" {
+                    func launch(_ demoScreen: String) -> XCUIApplication {
+                        let app = XCUIApplication()
+                        var args = ["-demoData", "YES", "-demoScreen", demoScreen]
+                        if let theme = batch.theme, !theme.isEmpty {
+                            args += ["-demoTheme", theme]
+                        }
+                        if let lang = batch.lang, !lang.isEmpty {
+                            args += ["-AppleLanguages", "(\(lang))"]
+                        }
+                        if let locale = batch.locale, !locale.isEmpty {
+                            args += ["-AppleLocale", locale]
+                        }
+                        app.launchArguments = args
+                        app.launch()
+                        return app
+                    }
+
+                    // ① 记录页：完成一组自动开始休息 + 上方提示条
+                    let app1 = launch("log-autorest")
+                    Thread.sleep(forTimeInterval: 1.8)
+                    XCTAssertTrue(app1.otherElements["autoRestNoticeBanner"].exists || app1.staticTexts["第 3 组完成 · 已自动开始休息"].exists || app1.staticTexts["Set 3 done · Rest started"].exists, "Auto-rest notice banner should be visible")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-log-autorest")
+
+                    // ② 「我」页：组间休息开关 + 默认时长
+                    let app2 = launch("me-rest")
+                    Thread.sleep(forTimeInterval: 2.0)
+                    let autoToggle = app2.switches["autoRestToggle"].firstMatch
+                    XCTAssertTrue(autoToggle.waitForExistence(timeout: 5), "Missing autoRestToggle in MeView")
+                    XCTAssertEqual(autoToggle.value as? String, "1", "autoRestToggle should default to ON")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-me-rest")
+
+                    // ③ 动作拍器械照片 → 识别确认页
+                    let app3 = launch("log-machine-recognize")
+                    Thread.sleep(forTimeInterval: 2.2)
+                    XCTAssertTrue(app3.buttons["machineSaveButton"].waitForExistence(timeout: 5), "Missing machineSaveButton in MachineRecognizeSheet")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-machine-recognize")
+
+                    // ④ 下次记录：动作卡片显示缩略图 + 器械名 · 品牌 + 点开看大图
+                    let app4 = launch("log-machine-saved")
+                    Thread.sleep(forTimeInterval: 2.0)
+                    XCTAssertTrue(app4.buttons["machineInfoRow"].waitForExistence(timeout: 5), "Missing machineInfoRow in EntryView")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "04-machine-saved")
+                    continue
+                }
+
                 if screen == "home-done-flow" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "home"]

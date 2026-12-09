@@ -7,6 +7,8 @@ struct MeView: View {
     @AppStorage("theme") private var theme = "system"
     @AppStorage(InputMode.key) private var inputMode = 0
     @AppStorage("xt.entryLandscape") private var alwaysLand = false
+    @AppStorage(AutoRest.enabledKey) private var autoRestOn = true
+    @AppStorage("restSec") private var restSec = 90
     @AppStorage("brandTitle") private var brandTitle = ""
     @AppStorage("skin") private var skin = "ins"
     @State private var notesImport = false
@@ -162,6 +164,41 @@ struct MeView: View {
                         MeDivider()
                         Toggle("Always Landscape When Logging", isOn: $alwaysLand).meRow()
                     }
+                    MeGroup(
+                        header: String(localized: "Rest Timer"),
+                        footer: String(localized: "Starts only the first time a set is completed. Editing a logged set won't restart it. You can still start or adjust ±15s manually in the rest bar.")
+                    ) {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Auto-Start Rest After Set")
+                                    .font(.system(size: 17))
+                                Text("Starts countdown when you tap Done after entering reps")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Toggle("", isOn: $autoRestOn)
+                                .labelsHidden()
+                                .accessibilityIdentifier("autoRestToggle")
+                        }
+                        .meRow()
+                        MeDivider()
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Default Duration")
+                                .font(.system(size: 17))
+                            Picker("Default Rest Duration", selection: $restSec) {
+                                Text(AppLang.isChinese ? "1分" : "1m").tag(60)
+                                Text(AppLang.isChinese ? "1分30" : "1:30").tag(90)
+                                Text(AppLang.isChinese ? "2分" : "2m").tag(120)
+                                Text(AppLang.isChinese ? "3分" : "3m").tag(180)
+                                Text(AppLang.isChinese ? "5分" : "5m").tag(300)
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("restDurationPicker")
+                        }
+                        .meRow()
+                    }
+                    .id("restTimerSection")
                     MeGroup(header: String(localized: "Report a Problem"), footer: String(localized: "Tap Start, reproduce the issue as usual, then tap Stop at the top to upload. Records taps, screen transitions, typed numbers, handwriting recognition, and cell edits. No screen video, photos, or personal info.")) {
                         BugRecordRow().buttonStyle(.plain).meRow()
                     }
@@ -253,6 +290,10 @@ struct MeView: View {
                 } else if DemoMode.screen == "me-calendar" {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                         proxy.scrollTo("activityCalendarSection", anchor: .top)
+                    }
+                } else if DemoMode.screen == "me-rest" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        proxy.scrollTo("restTimerSection", anchor: .center)
                     }
                 }
             }

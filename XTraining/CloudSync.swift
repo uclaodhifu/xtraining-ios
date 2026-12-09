@@ -19,7 +19,7 @@ final class CloudSync: ObservableObject {
     private var bag: AnyCancellable?
     private var lastHash = 0
 
-    private struct Blob: Codable {
+    struct Blob: Codable {
         var t: Double
         var workouts: [Workout]
         var weights: [WeightRow]
@@ -31,6 +31,7 @@ final class CloudSync: ObservableObject {
         var follow: [String]
         var nickname: String
         var plateCfg: [String: PlateCfg]
+        var machineInfo: [String: MachineInfo]? = nil
         var deleted: [String]
         var supplements: [Supplement]? = nil
         var intakeLogs: [IntakeLog]? = nil
@@ -69,8 +70,15 @@ final class CloudSync: ObservableObject {
             copy.photoFile = nil
             return copy
         }
+        // 器械照片只存本机、不进 CloudSync，推送时剥离 photo，仅同步名称/品牌/型号
+        let syncMachineInfo: [String: MachineInfo]? = s.machineInfo.isEmpty ? nil : s.machineInfo.mapValues { info in
+            var copy = info
+            copy.photo = nil
+            return copy
+        }
         return Blob(t: t, workouts: s.workouts, weights: s.weights, food: s.food, restDays: s.restDays, doneDays: s.doneDays,
              cycle: s.cycle, liftCharts: s.liftCharts, follow: s.follow, nickname: s.nickname, plateCfg: s.plateCfg,
+             machineInfo: syncMachineInfo,
              deleted: Array(deleted).sorted(),
              supplements: s.supplements.isEmpty ? nil : s.supplements,
              intakeLogs: s.intakeLogs.isEmpty ? nil : s.intakeLogs,
@@ -124,6 +132,15 @@ final class CloudSync: ObservableObject {
         if r.follow != s.follow { s.follow = r.follow }
         if !r.nickname.isEmpty && r.nickname != s.nickname { s.nickname = r.nickname }
         if r.plateCfg != s.plateCfg { s.plateCfg = r.plateCfg }
+        if let mi = r.machineInfo {
+            let localPhotos = s.machineInfo.compactMapValues(\.photo)
+            let mergedMachineInfo = mi.reduce(into: [String: MachineInfo]()) { acc, pair in
+                var copy = pair.value
+                copy.photo = localPhotos[pair.key]
+                acc[pair.key] = copy
+            }
+            if mergedMachineInfo != s.machineInfo { s.machineInfo = mergedMachineInfo }
+        }
         if let supps = r.supplements, supps != s.supplements { s.supplements = supps }
         if let logs = r.intakeLogs, logs != s.intakeLogs { s.intakeLogs = logs }
         if let fs = r.foods {
