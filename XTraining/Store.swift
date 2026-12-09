@@ -16,6 +16,7 @@ final class Store: ObservableObject {
     @Published var avatar: Data? = nil { didSet { ud.set(avatar, forKey: "xt.avatar") } }
     @Published var nickname: String = "" { didSet { ud.set(nickname, forKey: "xt.nickname") } }
     @Published var plateCfg: [String: PlateCfg] = [:] { didSet { save(plateCfg, "plateCfg") } }
+    @Published var machineInfo: [String: MachineInfo] = [:] { didSet { save(machineInfo, "machineInfo") } }
     @Published var hero: [HeroItem] = HeroItem.defaults { didSet { save(hero, "hero") } }
     @Published var homeTiles: [String] = DataWallConfig.defaults { didSet { save(homeTiles, "homeTiles") } }
     @Published var supplements: [Supplement] = [] { didSet { save(supplements, "supplements") } }
@@ -42,6 +43,7 @@ final class Store: ObservableObject {
         avatar = ud.data(forKey: "xt.avatar")
         nickname = ud.string(forKey: "xt.nickname") ?? ""
         plateCfg = load("plateCfg") ?? [:]
+        machineInfo = load("machineInfo") ?? [:]
         hero = load("hero") ?? HeroItem.defaults
         homeTiles = DataWallConfig.sanitize(load("homeTiles"))
         supplements = load("supplements") ?? []
@@ -646,6 +648,8 @@ final class Store: ObservableObject {
         avatar = nil
         nickname = ""
         plateCfg = [:]
+        MachinePhotoStore.shared.clearAll()
+        machineInfo = [:]
         hero = HeroItem.defaults
         homeTiles = DataWallConfig.defaults
         supplements = []

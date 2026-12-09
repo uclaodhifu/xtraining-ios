@@ -4164,6 +4164,23 @@
         }
       }
     },
+    "Auto-Start Rest After Set": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Start Rest After Set"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成一组自动休息"
+          }
+        }
+      }
+    },
     "Auto-detect from 1st frame": {
       "extractionState": "manual",
       "localizations": {
@@ -5362,6 +5379,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "框的大小"
+          }
+        }
+      }
+    },
+    "Brand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brand"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "品牌"
           }
         }
       }
@@ -7702,6 +7736,40 @@
         }
       }
     },
+    "Default Duration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Duration"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认时长"
+          }
+        }
+      }
+    },
+    "Default Rest Duration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Rest Duration"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认休息时长"
+          }
+        }
+      }
+    },
     "Defaults to your 3 most frequent exercises. Tap an exercise to switch.": {
       "extractionState": "manual",
       "localizations": {
@@ -7749,6 +7817,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除"
+          }
+        }
+      }
+    },
+    "Delete Machine Photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Machine Photo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除器械照片"
           }
         }
       }
@@ -9086,6 +9171,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在下面填上动作名（比如 T 杠划船），就能按部位评价这个阻力适不适合。"
+          }
+        }
+      }
+    },
+    "Enter machine name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter machine name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入器械名称"
           }
         }
       }
@@ -12322,6 +12424,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "我是大队长"
+          }
+        }
+      }
+    },
+    "Identified as (tap to confirm)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identified as (tap to confirm)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "认出来是（点选确认）"
           }
         }
       }
@@ -16797,6 +16916,23 @@
         }
       }
     },
+    "None of these? Enter name manually": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None of these? Enter name manually"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "都不是？手动填写名称"
+          }
+        }
+      }
+    },
     "Normal": {
       "localizations": {
         "en": {
@@ -17470,6 +17606,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "只显示健身房和昵称，不显示你的精确位置"
+          }
+        }
+      }
+    },
+    "Open Camera": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Camera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开相机"
           }
         }
       }
@@ -18316,6 +18469,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍摄日期"
+          }
+        }
+      }
+    },
+    "Photo is only saved on the device where it was taken": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo is only saved on the device where it was taken"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片只保存在拍摄时的设备上"
           }
         }
       }
@@ -20168,6 +20338,23 @@
         }
       }
     },
+    "Recognizing machine on device…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognizing machine on device…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在本地识别器械…"
+          }
+        }
+      }
+    },
     "Recognizing...": {
       "extractionState": "manual",
       "localizations": {
@@ -21638,6 +21825,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "重录"
+          }
+        }
+      }
+    },
+    "Retake Machine Photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retake Machine Photo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重拍器械照片"
           }
         }
       }
@@ -24264,6 +24468,23 @@
         }
       }
     },
+    "Starts countdown when you tap Done after entering reps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts countdown when you tap Done after entering reps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填完重量和次数点「完成」，自动开始倒计时"
+          }
+        }
+      }
+    },
     "Starts in 30 min": {
       "extractionState": "manual",
       "localizations": {
@@ -24277,6 +24498,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "30 分钟后开赛"
+          }
+        }
+      }
+    },
+    "Starts only the first time a set is completed. Editing a logged set won't restart it. You can still start or adjust ±15s manually in the rest bar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts only the first time a set is completed. Editing a logged set won't restart it. You can still start or adjust ±15s manually in the rest bar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在这一组第一次填完时开始，改已经记过的组不会重新计时。记录页底部的休息条照样可以手动点开始、加减 15 秒。"
           }
         }
       }
@@ -24908,6 +25146,23 @@
         }
       }
     },
+    "Take Machine Photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take Machine Photo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍器械照片"
+          }
+        }
+      }
+    },
     "Take a photo of any machine to identify it and estimate its resistance curve. Model in training.": {
       "extractionState": "manual",
       "localizations": {
@@ -24921,6 +25176,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍一张整台器械，认出是什么、给出阻力曲线。识别模型还在训练。"
+          }
+        }
+      }
+    },
+    "Take a photo of the machine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo of the machine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍下这台器械的照片"
           }
         }
       }
@@ -29797,6 +30069,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "比如：右肩前侧做推举时有点痛；左膝半月板做过手术"
+          }
+        }
+      }
+    },
+    "e.g. Seated Chest Press": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Seated Chest Press"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：坐姿推胸机"
           }
         }
       }

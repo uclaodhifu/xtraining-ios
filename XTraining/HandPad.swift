@@ -137,7 +137,7 @@ struct HandPad: View {
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Paper.ink.opacity(0.07)))
                     }
                 }
-                Button { onClose() } label: {
+                Button { flush(); onClose() } label: {
                     Image(systemName: "chevron.down").font(.footnote.bold()).foregroundStyle(Paper.pencil)
                         .frame(width: 30, height: 30).background(Circle().fill(Paper.ink.opacity(0.07)))
                 }

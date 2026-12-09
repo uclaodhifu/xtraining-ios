@@ -8,6 +8,7 @@ final class RestTimer: ObservableObject {
     static let shared = RestTimer()
     @Published private(set) var start: Date?
     @Published private(set) var end: Date?
+    @Published private(set) var currentExercise: String = ""
     @AppStorage("restSec") var preset = 90
     private var activity: Activity<RestAttributes>?
     private var exercise = ""
@@ -17,8 +18,10 @@ final class RestTimer: ObservableObject {
 
     var running: Bool { end.map { $0 > Date() } ?? false }
 
-    func seedDemo(remaining: Int = 84, preset: Int = 120) {
+    func seedDemo(remaining: Int = 84, preset: Int = 120, exercise: String = "") {
         self.preset = preset
+        self.exercise = exercise
+        self.currentExercise = exercise
         let now = Date()
         self.start = now.addingTimeInterval(-TimeInterval(max(0, preset - remaining)))
         self.end = now.addingTimeInterval(TimeInterval(remaining))
@@ -27,6 +30,7 @@ final class RestTimer: ObservableObject {
     func begin(_ sec: Int, exercise: String = "") {
         preset = sec
         self.exercise = exercise
+        self.currentExercise = exercise
         let now = Date()
         start = now; end = now.addingTimeInterval(TimeInterval(sec))
         hrHit = nil
@@ -184,7 +188,12 @@ struct RestBar: View {
                         .frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 6) {
-                                Text(urgent ? String(localized: "Get Ready") : String(localized: "Resting")).font(.caption2.bold()).opacity(0.85)
+                                let restingLabel: String = {
+                                    if urgent { return String(localized: "Get Ready") }
+                                    let exDisp = DataVocab.exercise(t.currentExercise)
+                                    return exDisp.isEmpty ? String(localized: "Resting") : "\(String(localized: "Resting")) · \(exDisp)"
+                                }()
+                                Text(restingLabel).font(.caption2.bold()).opacity(0.85).lineLimit(1)
                                 if let b = hr.fresh {
                                     Button { heartSheet = true } label: {
                                         HStack(spacing: 2) {

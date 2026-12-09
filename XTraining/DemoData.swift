@@ -329,6 +329,20 @@ enum DemoData {
         store.weights = buildWeights(today: today)
         store.restDays = []
         store.doneDays = []
+        store.machineInfo = [:]
+        if DemoMode.screen == "log-machine-saved" {
+            let sample = MachineDemoSupport.makeSamplePhoto()
+            if let file = MachinePhotoStore.shared.save(sample) {
+                store.machineInfo["卧推"] = MachineInfo(
+                    name: AppLang.isChinese ? "坐姿推胸机" : "Seated Chest Press",
+                    brand: "ROSEN",
+                    model: "VERTICAL CHEST",
+                    photo: file,
+                    confidence: 0.86,
+                    date: Day.date(today)
+                )
+            }
+        }
         store.follow = followedRaceIDs
         store.nickname = demoNickname
         store.avatar = nil
