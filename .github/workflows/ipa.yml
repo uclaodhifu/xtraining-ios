@@ -5,7 +5,7 @@ on:
   workflow_dispatch:      # 只手动跑（省云端时间）；推送 main 时 TestFlight 那边已经会编译
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -82,37 +82,3 @@ jobs:
           name: XTraining-ipa
           path: XTraining.ipa
           retention-days: 1
-      - name: 先推标签（GitHub 偶尔建标签时报 500）
-        run: |
-          git tag -f build-${{ github.run_number }}
-          git push -f origin build-${{ github.run_number }} || true
-      - name: 发布到 Releases（方便直接下载）
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: X Training 测试版 ${{ github.run_number }}
-          body: 未签名安装包，用 Sideloadly 或 爱思助手 自签安装。
-          files: |
-            XTraining.ipa
-            XTraining-${{ github.run_number }}.ipa
-          make_latest: true
-      - name: 确保版本已公开（GitHub 偶尔停在草稿）
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          T=build-${{ github.run_number }}
-          gh release view "$T" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$T" -R "$GITHUB_REPOSITORY" --title "X Training 测试版 ${{ github.run_number }}" --notes "未签名安装包，用 Sideloadly 或 爱思助手 自签安装。" || true
-          for i in 1 2 3 4 5; do
-            gh release upload "$T" XTraining.ipa "XTraining-${{ github.run_number }}.ipa" -R "$GITHUB_REPOSITORY" --clobber && break
-            sleep 15
-          done
-          for i in 1 2 3 4 5; do
-            gh release edit "$T" -R "$GITHUB_REPOSITORY" --draft=false --latest && break
-            sleep 15
-          done
-          gh release view "$T" -R "$GITHUB_REPOSITORY" --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
-          # 清掉以前失败留下的草稿
-          gh release list -R "$GITHUB_REPOSITORY" --limit 30 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName' | while read t; do
-            [ "$t" != "$T" ] && gh release delete "$t" -R "$GITHUB_REPOSITORY" -y || true
-          done

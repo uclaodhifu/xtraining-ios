@@ -65,13 +65,15 @@ struct TodayCard: View {
     var me: String
     var onClose: () -> Void
     var onGym: () -> Void
+    @ObservedObject private var gs = GymStore.shared
     @State private var item: TodayItem? = nil
     @State private var loading = true
     @State private var reportTarget: UGCReportTarget? = nil
     @State private var alertMsg: String? = nil
 
     private var p: GymPerson { pick.person }
-    private var char: LifterChar { p.uid == me ? .mine : .from(p.a) }
+    private var isMe: Bool { gs.isMe(p.uid) || (!me.isEmpty && p.uid == me) }
+    private var char: LifterChar { isMe ? .mine : .from(p.a) }
     private var isToday: Bool { Calendar.current.isDateInToday(Date(timeIntervalSince1970: p.t / 1000)) }
     private var when: String {
         let d = Date(timeIntervalSince1970: p.t / 1000)
@@ -87,7 +89,7 @@ struct TodayCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Lifter(kind: .wave, char: char, t: 0, size: 40, photo: AvatarCache.shared.face(p, me: me))
+                Lifter(kind: .wave, char: char, t: 0, size: 40, photo: AvatarCache.shared.face(p, isMe: isMe))
                     .frame(width: 48, height: 52)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.08)))
                 VStack(alignment: .leading, spacing: 2) {
@@ -95,7 +97,7 @@ struct TodayCard: View {
                     Text("\(pick.gym.name) · \(when)").font(.caption).foregroundStyle(Color(hex: 0xa5a8c2)).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if p.uid != me {
+                if !isMe {
                     Menu {
                         Button {
                             reportTarget = UGCReportTarget(targetType: "user", targetId: p.uid, label: p.nick.isEmpty ? String(localized: "User") : p.nick)

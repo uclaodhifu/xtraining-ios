@@ -271,12 +271,17 @@ enum BugUpload {
         for u in urls { if let id = await send(text, to: u) { return id } }
         return nil
     }
-    private static func send(_ text: String, to url: URL) async -> String? {
+    static func makeRequest(_ text: String, to url: URL) -> URLRequest {
         var r = URLRequest(url: url, timeoutInterval: 15)
         r.httpMethod = "POST"
         r.setValue("text/plain; charset=utf-8", forHTTPHeaderField: "Content-Type")
         r.setValue("xtraining", forHTTPHeaderField: "X-App")
+        r.setValue(DeviceKeyStore.current(), forHTTPHeaderField: "X-Key")
         r.httpBody = Data(text.utf8)
+        return r
+    }
+    private static func send(_ text: String, to url: URL) async -> String? {
+        let r = makeRequest(text, to: url)
         guard let (d, resp) = try? await URLSession.shared.data(for: r),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], j["ok"] as? Bool == true else { return nil }

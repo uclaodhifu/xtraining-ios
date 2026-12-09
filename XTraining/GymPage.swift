@@ -50,7 +50,7 @@ struct GymPage: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 14) {
                                     ForEach(visiblePeople, id: \.uid) { p in
-                                        let isMe = p.uid == gs.uid
+                                        let isMe = gs.isMe(p.uid)
                                         VStack(spacing: 3) {
                                             PersonDot(nick: p.nick, uid: p.uid, size: 48)
                                             Text(isMe ? String(localized: "Me") : p.nick).font(.caption).lineLimit(1).frame(maxWidth: 56)
@@ -91,7 +91,7 @@ struct GymPage: View {
                                 ForEach(Array((gs.myUploads[g.id] ?? []).enumerated()), id: \.offset) { _, d in
                                     GymAvatar(url: nil, seed: g.id, size: 62, local: d).overlay(alignment: .bottom) { pendingBadge }
                                 }
-                                ForEach(g.pending.filter { $0.uid == gs.uid && (gs.myUploads[g.id] ?? []).isEmpty }, id: \.url) { p in
+                                ForEach(g.pending.filter { gs.isMe($0.uid) && (gs.myUploads[g.id] ?? []).isEmpty }, id: \.url) { p in
                                     GymAvatar(url: p.url, seed: g.id, size: 62).overlay(alignment: .bottom) { pendingBadge }
                                 }
                                 Button {

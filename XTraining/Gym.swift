@@ -2,6 +2,7 @@ import SwiftUI
 import CoreLocation
 import MapKit
 import PhotosUI
+import Security
 
 // MARK: - 健身房打卡地球：数据
 // 服务器和问题记录共用（xt-bugs，香港机房）。只上传选中的健身房 + 昵称 + 部位，不传个人坐标。
@@ -68,6 +69,60 @@ struct GymWorld: Codable {
     var gyms: [GymInfo]
 }
 
+// 本机设备密钥：32 字节随机数转 64 位十六进制，存进 Keychain（xt.deviceKey，AfterFirstUnlock）
+enum DeviceKeyStore {
+    static let defaultAccount = "xt.deviceKey"
+    private static let lock = NSLock()
+    private static var memoryFallback: [String: String] = [:]
+
+    static func generateHexKey() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        if status != errSecSuccess {
+            var rng = SystemRandomNumberGenerator()
+            for i in bytes.indices { bytes[i] = UInt8.random(in: 0...255, using: &rng) }
+        }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func isValidKey(_ key: String) -> Bool {
+        key.count >= 32 && key.count <= 128 && key.unicodeScalars.allSatisfy {
+            CharacterSet.alphanumerics.contains($0)
+        }
+    }
+
+    static func current(account: String = defaultAccount) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        if let stored = Keychain.get(account), isValidKey(stored) {
+            memoryFallback.removeValue(forKey: account)
+            return stored
+        }
+        if let cached = memoryFallback[account], isValidKey(cached) {
+            return cached
+        }
+        let fresh = generateHexKey()
+        let status = Keychain.setStatus(fresh, account)
+        if status != errSecSuccess {
+            memoryFallback[account] = fresh
+        }
+        return fresh
+    }
+
+    static func delete(account: String = defaultAccount) {
+        lock.lock()
+        defer { lock.unlock() }
+        memoryFallback.removeValue(forKey: account)
+        Keychain.delete(account)
+    }
+
+    @discardableResult
+    static func regenerate(account: String = defaultAccount) -> String {
+        delete(account: account)
+        return current(account: account)
+    }
+}
+
 enum GymAPI {
     // 先走自己的域名（国内能连），连不上再试 vercel.app
     static let bases = ["https://api.linshan.cloud/api/", "https://xt-bugs.vercel.app/api/"]
@@ -77,19 +132,28 @@ enum GymAPI {
         guard let r = s.range(of: ".public.blob.vercel-storage.com/") else { return s }
         return "https://api.linshan.cloud/img/" + s[r.upperBound...]
     }
-    // 依次试每个地址，返回第一个 200 的结果
+    // 依次试每个地址，返回第一个 200 的结果；403 bad_key 立即停止并提示用户，不换 uid
     private static func send(_ r: URLRequest) async -> Data? {
         for b in bases {
             var x = r
             x.url = URL(string: r.url!.absoluteString.replacingOccurrences(of: base, with: b))
-            if let (d, resp) = try? await URLSession.shared.data(for: x), (resp as? HTTPURLResponse)?.statusCode == 200 { return d }
+            guard let (d, resp) = try? await URLSession.shared.data(for: x),
+                  let http = resp as? HTTPURLResponse else { continue }
+            if http.statusCode == 200 { return d }
+            if http.statusCode == 403,
+               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+               j["why"] as? String == "bad_key" {
+                await MainActor.run { GymStore.shared.reportBadKeyError() }
+                return nil
+            }
         }
         return nil
     }
-    private static func req(_ path: String, method: String = "GET", json: Any? = nil, body: Data? = nil, type: String? = nil, timeout: Double = 15) -> URLRequest {
+    static func req(_ path: String, method: String = "GET", json: Any? = nil, body: Data? = nil, type: String? = nil, timeout: Double = 15) -> URLRequest {
         var r = URLRequest(url: URL(string: base + path)!, timeoutInterval: timeout)
         r.httpMethod = method
         r.setValue("xtraining", forHTTPHeaderField: "X-App")
+        r.setValue(DeviceKeyStore.current(), forHTTPHeaderField: "X-Key")
         if let json { r.httpBody = try? JSONSerialization.data(withJSONObject: json); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let body { r.httpBody = body; r.setValue(type ?? "application/octet-stream", forHTTPHeaderField: "Content-Type") }
         return r
@@ -97,6 +161,9 @@ enum GymAPI {
     private static func call(_ r: URLRequest) async -> [String: Any]? {
         guard let d = await send(r),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], j["ok"] as? Bool == true else { return nil }
+        if let p = j["pid"] as? String, !p.isEmpty {
+            await MainActor.run { GymStore.shared.updatePID(p) }
+        }
         return j
     }
     static func world() async -> (GymWorld, Data)? {
@@ -145,7 +212,13 @@ enum GymAPI {
         ])) != nil
     }
     static func deleteMe(uid: String) async -> Bool {
-        await call(req("delete-me", method: "POST", json: ["uid": uid])) != nil
+        let ok = await call(req("delete-me", method: "POST", json: ["uid": uid])) != nil
+        if ok {
+            DeviceKeyStore.delete()
+            UserDefaults.standard.removeObject(forKey: "xt.pid")
+            await MainActor.run { GymStore.shared.clearPID() }
+        }
+        return ok
     }
 }
 
@@ -160,6 +233,9 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var myUploads: [String: [Data]] = [:]   // 自己刚传、还在审核的照片（本机显示“审核中”）
     @Published var blockedUIDs: Set<String> = []
     @Published var blockedNames: [String: String] = [:]
+    @Published private(set) var pid: String = UserDefaults.standard.string(forKey: "xt.pid") ?? ""
+    @Published var keyAuthError: String? = nil
+    @Published var inGlobeOverlay = false
 
     private let ud = UserDefaults.standard
     private let lm = CLLocationManager()
@@ -168,6 +244,34 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let s = UserDefaults.standard.string(forKey: "xt.uid") { return s }
         let s = UUID().uuidString.lowercased(); UserDefaults.standard.set(s, forKey: "xt.uid"); return s
     }()
+    private(set) var deviceKey: String = DeviceKeyStore.current()
+
+    static var badKeyErrorMessage: String {
+        String(localized: "Device verification failed. Please go to Settings → Contact Us.")
+    }
+
+    func reportBadKeyError() {
+        keyAuthError = Self.badKeyErrorMessage
+    }
+
+    func updatePID(_ newPID: String?) {
+        guard let p = newPID?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty else { return }
+        if pid != p {
+            pid = p
+            ud.set(p, forKey: "xt.pid")
+        }
+    }
+
+    func clearPID() {
+        pid = ""
+        ud.removeObject(forKey: "xt.pid")
+    }
+
+    func isMe(_ id: String) -> Bool {
+        guard !id.isEmpty else { return false }
+        if id == uid { return true }
+        return !pid.isEmpty && id == pid
+    }
     // 公开到打卡地球（第一次打卡时问，默认打开）
     var isPublic: Bool {
         get { ud.object(forKey: "xt.gymPublic") as? Bool ?? true }
@@ -209,12 +313,12 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func isBlocked(_ targetUID: String) -> Bool {
-        guard !targetUID.isEmpty, targetUID != uid else { return false }
+        guard !targetUID.isEmpty, !isMe(targetUID) else { return false }
         return blockedUIDs.contains(targetUID)
     }
 
     func blockUser(uid targetUID: String, nick: String) {
-        guard !targetUID.isEmpty, targetUID != uid else { return }
+        guard !targetUID.isEmpty, !isMe(targetUID) else { return }
         blockedUIDs.insert(targetUID)
         if !nick.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             blockedNames[targetUID] = nick
@@ -233,9 +337,12 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func resetIdentityAfterDelete() {
+        DeviceKeyStore.delete()
+        clearPID()
         let newUID = UUID().uuidString.lowercased()
         uid = newUID
         ud.set(newUID, forKey: "xt.uid")
+        deviceKey = DeviceKeyStore.regenerate()
         UGCConsent.agreed = false
         ud.removeObject(forKey: "xt.gymQueue")
         ud.removeObject(forKey: "xt.gymSent")
@@ -257,6 +364,9 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         } else { failed = true }
         await flush()
         if let c = ud.string(forKey: "xt.charPending"), await GymAPI.setChar(uid: uid, char: c) { ud.removeObject(forKey: "xt.charPending") }
+        if pid.isEmpty, keyAuthError == nil {
+            _ = await GymAPI.setChar(uid: uid, char: LifterChar.mine.rawValue)
+        }
         if ud.bool(forKey: "xt.avatarPending"), let jpg = AvatarCache.shared.mineJPG, await GymAPI.avatar(uid: uid, jpg: jpg) { ud.removeObject(forKey: "xt.avatarPending") }
     }
 
