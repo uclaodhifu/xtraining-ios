@@ -267,7 +267,7 @@ struct MachineRecognizeSheet: View {
                 if previewImage != nil {
                     VStack(spacing: 0) {
                         AccentCapsuleButton(
-                            title: String(localized: "Save to Exercise"),
+                            title: String(localized: "Save to This Exercise"),
                             height: 52
                         ) {
                             saveAndClose()
@@ -366,7 +366,7 @@ struct MachineRecognizeSheet: View {
                     Haptic.tap()
                     triggerCapture()
                 } label: {
-                    Text("Retake")
+                    Text("Retake Photo")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
@@ -812,7 +812,7 @@ struct MachinePhotoViewer: View {
                             onRetake()
                         }
                     } label: {
-                        Label("Retake", systemImage: "camera")
+                        Label("Retake Photo", systemImage: "camera")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
