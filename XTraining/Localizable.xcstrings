@@ -27852,6 +27852,23 @@
         }
       }
     },
+    "View Today's Workout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Today's Workout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看今天训练"
+          }
+        }
+      }
+    },
     "WK": {
       "extractionState": "manual",
       "localizations": {

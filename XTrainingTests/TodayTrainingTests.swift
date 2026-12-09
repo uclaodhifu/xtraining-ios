@@ -146,6 +146,37 @@ final class TodayTrainingTests: XCTestCase {
         )
     }
 
+    func testDoneWorkoutStartButtonTitleAndGlassState() {
+        // 已完成今天训练（无草稿）：变成玻璃样式「查看今天训练 / View Today's Workout」
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: true, isRestOnly: false, chosen: [], done: true, isChinese: true),
+            "查看今天训练"
+        )
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: true, isRestOnly: false, chosen: [], done: true, isChinese: false),
+            "View Today's Workout"
+        )
+        XCTAssertTrue(HomeView.isRestGlassButton(hasDraft: false, trained: true, isRestOnly: false, done: true))
+
+        // 有未保存草稿时优先显示「继续训练」且仍用白色主按钮
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: true, trained: true, isRestOnly: false, chosen: [], done: true, isChinese: true),
+            "继续训练"
+        )
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: true, trained: true, isRestOnly: false, chosen: [], done: true, isChinese: false),
+            "Continue Workout"
+        )
+        XCTAssertFalse(HomeView.isRestGlassButton(hasDraft: true, trained: true, isRestOnly: false, done: true))
+
+        // 未点完成时保持原有「继续训练」行为不变
+        XCTAssertEqual(
+            HomeView.startButtonTitle(hasDraft: false, trained: true, isRestOnly: false, chosen: [], done: false, isChinese: true),
+            "继续训练"
+        )
+        XCTAssertFalse(HomeView.isRestGlassButton(hasDraft: false, trained: true, isRestOnly: false, done: false))
+    }
+
     @MainActor
     func testHeroBannerAndCardHeightMatchAcrossNormalAndRestDay() {
         let store = Store()
