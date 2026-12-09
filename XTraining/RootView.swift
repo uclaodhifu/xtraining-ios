@@ -176,7 +176,7 @@ struct RootView: View {
             if FeatureFlags.diet {
                 demoDietScan = true
             }
-        case "diet-search", "diet-barcode", "diet-photo", "diet-photo-filled":
+        case "diet-search", "diet-barcode", "diet-photo", "diet-photo-filled", "diet-goal":
             if FeatureFlags.diet {
                 demoDietLibrary = true
             }

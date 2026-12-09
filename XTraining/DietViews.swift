@@ -509,6 +509,8 @@ struct DietView: View {
         let today = store.dietToday
         let goal = store.dietGoal
         let proteinGoal = store.effectiveProteinGoal
+        let carbGoal = store.effectiveCarbGoal
+        let fatGoal = store.effectiveFatGoal
         let entries = store.mealEntries(on: Day.today)
         let activeMeals = DietMeal.allCases.filter { m in entries.contains(where: { $0.meal == m }) }
 
@@ -528,12 +530,12 @@ struct DietView: View {
                             macroBar(
                                 title: AppLang.isChinese ? "碳水" : "Carbs",
                                 value: today.carb,
-                                goal: goal.carb
+                                goal: carbGoal
                             )
                             macroBar(
                                 title: AppLang.isChinese ? "脂肪" : "Fat",
                                 value: today.fat,
-                                goal: goal.fat
+                                goal: fatGoal
                             )
                         }
                     }
@@ -1301,6 +1303,12 @@ struct DietView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     editingFood = withPhoto
                 }
+            }
+        case "diet-goal":
+            tab = 0
+            store.dietGoal = DietGoal(kcal: 2200, protein: nil, carb: nil, fat: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                showGoalSheet = true
             }
         default:
             if pendingImportItems.isEmpty {
@@ -2305,9 +2313,46 @@ private struct DietGoalSheet: View {
     @State private var carbText = ""
     @State private var fatText = ""
 
+    private var latestWeightKg: Double? {
+        store.weights.sorted { $0.date < $1.date }.last?.kg
+    }
+
+    /// 正在输入的热量（解析不了时退回当前已保存的 kcal）
+    private var draftKcal: Double {
+        if let v = DietNumberParse.parse(kcalText), v > 0 {
+            return v.rounded()
+        }
+        return store.dietGoal.kcal
+    }
+
+    private var draftManualProtein: Double? {
+        let t = proteinText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let v = DietNumberParse.parse(t), v > 0 else { return nil }
+        return v.rounded()
+    }
+
+    private var draftManualFat: Double? {
+        let t = fatText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let v = DietNumberParse.parse(t), v >= 0 else { return nil }
+        return v.rounded()
+    }
+
     private var autoProtein: Int {
-        let latestKg = store.weights.sorted { $0.date < $1.date }.last?.kg
-        return Int(DietGoal(protein: nil).effectiveProteinGoal(latestWeightKg: latestKg).rounded())
+        Int(DietGoal(kcal: draftKcal, protein: nil).effectiveProteinGoal(latestWeightKg: latestWeightKg).rounded())
+    }
+
+    private var autoFat: Int {
+        Int(DietGoal(kcal: draftKcal, fat: nil).effectiveFatGoal().rounded())
+    }
+
+    private var autoCarb: Int {
+        let preview = DietGoal(
+            kcal: draftKcal,
+            protein: draftManualProtein,
+            carb: nil,
+            fat: draftManualFat
+        )
+        return Int(preview.effectiveCarbGoal(latestWeightKg: latestWeightKg).rounded())
     }
 
     var body: some View {
@@ -2316,13 +2361,13 @@ private struct DietGoalSheet: View {
                 Section {
                     goalRow(AppLang.isChinese ? "每日热量 (kcal)" : "Daily Calories (kcal)", text: $kcalText, placeholder: "2200")
                     goalRow(AppLang.isChinese ? "蛋白质 (g)" : "Protein (g)", text: $proteinText, placeholder: AppLang.isChinese ? "自动 \(autoProtein) g" : "Auto \(autoProtein) g")
-                    goalRow(AppLang.isChinese ? "碳水 (g)" : "Carbs (g)", text: $carbText, placeholder: "250")
-                    goalRow(AppLang.isChinese ? "脂肪 (g)" : "Fat (g)", text: $fatText, placeholder: "70")
+                    goalRow(AppLang.isChinese ? "碳水 (g)" : "Carbs (g)", text: $carbText, placeholder: AppLang.isChinese ? "自动 \(autoCarb) g" : "Auto \(autoCarb) g")
+                    goalRow(AppLang.isChinese ? "脂肪 (g)" : "Fat (g)", text: $fatText, placeholder: AppLang.isChinese ? "自动 \(autoFat) g" : "Auto \(autoFat) g")
                 } footer: {
                     Text(
                         AppLang.isChinese
-                            ? "蛋白质留空时自动按最近体重 (kg) × 1.6 计算（无体重默认 120 g）。"
-                            : "Leave protein empty to auto-calculate as body weight (kg) × 1.6 (120 g default)."
+                            ? "留空即自动：蛋白质 = 体重 (kg) × 1.6（无体重 120 g），脂肪占总热量 25%，其余热量给碳水。改总热量时自动项会一起重算。"
+                            : "Leave blank for auto: protein = body weight (kg) × 1.6 (120 g default), fat = 25% of calories, the rest goes to carbs. Auto values update when you change calories."
                     )
                 }
             }
@@ -2335,15 +2380,29 @@ private struct DietGoalSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(AppLang.isChinese ? "保存" : "Save") {
                         var g = store.dietGoal
-                        if let v = Double(kcalText), v > 0 { g.kcal = v.rounded() }
+                        if let v = DietNumberParse.parse(kcalText), v > 0 { g.kcal = v.rounded() }
+
                         let pt = proteinText.trimmingCharacters(in: .whitespacesAndNewlines)
                         if pt.isEmpty {
                             g.protein = nil
-                        } else if let v = Double(pt), v > 0 {
+                        } else if let v = DietNumberParse.parse(pt), v > 0 {
                             g.protein = v.rounded()
                         }
-                        if let v = DietNumberParse.parse(carbText), v >= 0 { g.carb = v.rounded() }
-                        if let v = DietNumberParse.parse(fatText), v >= 0 { g.fat = v.rounded() }
+
+                        let ct = carbText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if ct.isEmpty {
+                            g.carb = nil
+                        } else if let v = DietNumberParse.parse(ct), v >= 0 {
+                            g.carb = v.rounded()
+                        }
+
+                        let ft = fatText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if ft.isEmpty {
+                            g.fat = nil
+                        } else if let v = DietNumberParse.parse(ft), v >= 0 {
+                            g.fat = v.rounded()
+                        }
+
                         store.dietGoal = g
                         Haptic.success()
                         dismiss()
@@ -2355,8 +2414,8 @@ private struct DietGoalSheet: View {
             .onAppear {
                 kcalText = fmtNum(store.dietGoal.kcal)
                 proteinText = store.dietGoal.protein.map { fmtNum($0) } ?? ""
-                carbText = fmtNum(store.dietGoal.carb)
-                fatText = fmtNum(store.dietGoal.fat)
+                carbText = store.dietGoal.carb.map { fmtNum($0) } ?? ""
+                fatText = store.dietGoal.fat.map { fmtNum($0) } ?? ""
             }
         }
     }

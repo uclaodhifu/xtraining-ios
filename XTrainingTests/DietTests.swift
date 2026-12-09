@@ -314,4 +314,90 @@ final class DietTests: XCTestCase {
         store.upsertFood(item)
         XCTAssertTrue(store.foods.contains { $0.name == "鸡蛋" && $0.per.kcal == 144 })
     }
+
+    // MARK: 三大营养素目标跟随总热量自动计算
+
+    func testAutoMacrosFollowKcal() {
+        var goal = DietGoal(kcal: 2200, protein: nil, carb: nil, fat: nil)
+        XCTAssertEqual(goal.effectiveProteinGoal(latestWeightKg: 75), 120)
+        XCTAssertEqual(goal.effectiveFatGoal(), 61)
+        XCTAssertEqual(goal.effectiveCarbGoal(latestWeightKg: 75), 293)
+
+        goal.kcal = 1800
+        XCTAssertEqual(goal.effectiveProteinGoal(latestWeightKg: 75), 120)
+        XCTAssertEqual(goal.effectiveFatGoal(), 50)
+        XCTAssertEqual(goal.effectiveCarbGoal(latestWeightKg: 75), 218)
+    }
+
+    func testAutoMacrosNoWeight() {
+        let goal = DietGoal(kcal: 2200, protein: nil, carb: nil, fat: nil)
+        XCTAssertEqual(goal.effectiveProteinGoal(latestWeightKg: nil), 120)
+        XCTAssertEqual(goal.effectiveFatGoal(), 61)
+        XCTAssertEqual(goal.effectiveCarbGoal(latestWeightKg: nil), 293)
+    }
+
+    func testManualMacroKeptWhenKcalChanges() {
+        var goal = DietGoal(kcal: 2200, protein: nil, carb: nil, fat: 80)
+        XCTAssertEqual(goal.effectiveFatGoal(), 80)
+        goal.kcal = 2600
+        XCTAssertEqual(goal.effectiveFatGoal(), 80)
+        // ((2600 - 120*4 - 80*9) / 4).rounded() = (1400 / 4) = 350
+        XCTAssertEqual(goal.effectiveCarbGoal(latestWeightKg: 75), 350)
+    }
+
+    func testManualCarbKept() {
+        var goal = DietGoal(kcal: 2200, protein: nil, carb: 200, fat: nil)
+        XCTAssertEqual(goal.effectiveCarbGoal(latestWeightKg: 75), 200)
+        goal.kcal = 2800
+        XCTAssertEqual(goal.effectiveCarbGoal(latestWeightKg: 75), 200)
+    }
+
+    func testCarbNeverNegative() {
+        let goal = DietGoal(kcal: 800, protein: 200, carb: nil, fat: nil)
+        XCTAssertEqual(goal.effectiveCarbGoal(latestWeightKg: 75), 0)
+    }
+
+    func testFatWeightUnitIndependent() {
+        let store = Store()
+        store.weights = [WeightRow(date: "2026-12-09", kg: 75)]
+        store.dietGoal = DietGoal(kcal: 2200, protein: nil, carb: nil, fat: nil)
+
+        WU.unit = "kg"
+        let pKg = store.effectiveProteinGoal
+        let cKg = store.effectiveCarbGoal
+        let fKg = store.effectiveFatGoal
+
+        WU.unit = "lb"
+        XCTAssertEqual(store.effectiveProteinGoal, pKg)
+        XCTAssertEqual(store.effectiveCarbGoal, cKg)
+        XCTAssertEqual(store.effectiveFatGoal, fKg)
+    }
+
+    func testDecodeOldGoalMigratesDefaults() throws {
+        // 老默认值 250 / 70 迁移为 nil（自动）
+        let oldDefault = try JSONDecoder().decode(
+            DietGoal.self,
+            from: Data(#"{"kcal":2200,"carb":250,"fat":70}"#.utf8)
+        )
+        XCTAssertEqual(oldDefault.kcal, 2200)
+        XCTAssertNil(oldDefault.protein)
+        XCTAssertNil(oldDefault.carb)
+        XCTAssertNil(oldDefault.fat)
+
+        // 用户改过的旧值保留为手动值
+        let oldCustom = try JSONDecoder().decode(
+            DietGoal.self,
+            from: Data(#"{"kcal":2000,"carb":180,"fat":60}"#.utf8)
+        )
+        XCTAssertEqual(oldCustom.kcal, 2000)
+        XCTAssertEqual(oldCustom.carb, 180)
+        XCTAssertEqual(oldCustom.fat, 60)
+
+        // 空 JSON 解码成默认值
+        let empty = try JSONDecoder().decode(DietGoal.self, from: Data("{}".utf8))
+        XCTAssertEqual(empty.kcal, 2200)
+        XCTAssertNil(empty.protein)
+        XCTAssertNil(empty.carb)
+        XCTAssertNil(empty.fat)
+    }
 }
