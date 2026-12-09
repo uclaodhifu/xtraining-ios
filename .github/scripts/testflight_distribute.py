@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""上传后：等苹果处理完 → 填测试说明 → 加进测试群组 → （非内部版）外部群组提交测试审核。
+"""上传后：等苹果处理完 → 填出口合规 → 写 zh-Hans/en-US 测试说明 → 加进测试群组 → 按需提交外部测试审核。
 所有步骤失败都只打印警告，不让整个任务失败（构建已经上传成功）。"""
 import json, os, sys, time, urllib.request, urllib.error
 import jwt  # PyJWT
@@ -9,6 +9,8 @@ KEY = open(os.environ["ASC_KEY_PATH"]).read()
 BUNDLE = os.environ["APP_BUNDLE_ID"]; BUILD_NO = os.environ["BUILD_NO"]
 NOTES = (os.environ.get("NOTES") or "").strip()[:3900] or "日常更新与修复"
 INTERNAL = os.environ.get("INTERNAL") == "true"
+EXTERNAL = os.environ.get("EXTERNAL") == "true"
+ALLOW_EXTERNAL = EXTERNAL or (not INTERNAL)
 API = "https://api.appstoreconnect.apple.com/v1"
 
 def token():
@@ -49,11 +51,12 @@ for i in range(90):
     time.sleep(30)
 if not build: warn("等待苹果处理超时，请在 App Store Connect 手动分发"); sys.exit(0)
 
-# 2. 出口合规（Info.plist 已声明，这里兜底）
-call("PATCH", f"/builds/{build}", {"data": {"type": "builds", "id": build,
+# 2. 出口合规（usesNonExemptEncryption = false）
+s, r = call("PATCH", f"/builds/{build}", {"data": {"type": "builds", "id": build,
      "attributes": {"usesNonExemptEncryption": False}}})
+print(f"出口合规设置: {s}") if s < 300 else warn(f"出口合规设置失败: {s} {r}")
 
-# 3. 测试说明（中文 + 英文都写）
+# 3. 测试说明（zh-Hans 与 en-US 都写入）
 s, r = call("GET", f"/builds/{build}/betaBuildLocalizations")
 have = {x["attributes"]["locale"]: x["id"] for x in r.get("data", [])} if s == 200 else {}
 for loc in ("zh-Hans", "en-US"):
@@ -66,15 +69,15 @@ for loc in ("zh-Hans", "en-US"):
               "relationships": {"build": {"data": {"type": "builds", "id": build}}}}})
     print(f"测试说明 {loc}: {s}") if s < 300 else warn(f"测试说明 {loc} 失败: {s} {r}")
 
-# 4. 加进测试群组（内部版只进 isInternalGroup == true 的群组）
+# 4. 加进测试群组（ALLOW_EXTERNAL 为 True 时包含现有外部测试组 isInternalGroup == false）
 s, r = call("GET", f"/apps/{app}/betaGroups?limit=50")
 groups = r.get("data", []) if s == 200 else []
-external = False
+external_groups = []
 for g in groups:
-    a = g["attributes"]; name = a.get("name")
+    a = g["attributes"]; name = a.get("name") or g["id"]
     is_internal_group = bool(a.get("isInternalGroup"))
-    if INTERNAL and not is_internal_group:
-        print(f"内部版跳过外部群组 {name}")
+    if not ALLOW_EXTERNAL and not is_internal_group:
+        print(f"仅内部版模式，跳过外部群组 {name}")
         continue
     if a.get("publicLinkEnabled") and a.get("publicLink"):
         print(f"公开测试链接 {name}: {a['publicLink']}")
@@ -82,15 +85,41 @@ for g in groups:
         print(f"内部群组 {name}: 自动获得所有构建"); continue
     s, r = call("POST", f"/betaGroups/{g['id']}/relationships/builds",
                 {"data": [{"type": "builds", "id": build}]})
-    print(f"加入群组 {name}: {s}") if s < 300 else warn(f"加入群组 {name} 失败: {s} {r}")
-    if not is_internal_group: external = True
+    if s < 300:
+        print(f"加入群组 {name} (internal={is_internal_group}): {s}")
+        if not is_internal_group:
+            external_groups.append(name)
+    else:
+        warn(f"加入群组 {name} 失败: {s} {r}")
 
-# 5. 有外部群组且非内部版才提交测试审核
-if INTERNAL:
-    print("内部版：只发内部测试组，未送审")
-elif external:
+# 5. 提交外部测试审核并查询最终审核状态
+review_state = "NOT_SUBMITTED"
+if ALLOW_EXTERNAL and external_groups:
     s, r = call("POST", "/betaAppReviewSubmissions",
                 {"data": {"type": "betaAppReviewSubmissions",
                           "relationships": {"build": {"data": {"type": "builds", "id": build}}}}})
-    print(f"提交外部测试审核: {s}") if s < 300 else warn(f"提交外部测试审核失败: {s} {r}")
+    if s < 300:
+        review_state = (r.get("data", {}).get("attributes", {}).get("betaReviewState")) or "SUBMITTED"
+        print(f"提交外部测试审核: {s} ({review_state})")
+    else:
+        warn(f"提交外部测试审核返回 {s}: {r}")
+        # 查一下是否已处于审核中或免审状态
+        gs, gr = call("GET", f"/builds/{build}/betaAppReviewSubmission")
+        if gs == 200 and gr.get("data"):
+            review_state = gr["data"].get("attributes", {}).get("betaReviewState") or f"HTTP_{s}"
+            print(f"当前外部审核状态: {review_state}")
+        else:
+            # 同样检查 build 的 betaAppReviewSubmission 详情或 buildAudienceType
+            review_state = f"HTTP_{s}"
+elif not ALLOW_EXTERNAL:
+    print("内部版（external=false）：只发内部测试组，未送审")
+else:
+    print("未找到外部测试组（isInternalGroup=false）")
+
+print("=== TESTFLIGHT_SUMMARY ===")
+print(f"BUILD_NO={BUILD_NO}")
+print(f"INTERNAL={INTERNAL}")
+print(f"EXTERNAL={EXTERNAL}")
+print(f"EXTERNAL_GROUPS={', '.join(external_groups) if external_groups else 'NONE'}")
+print(f"BETA_REVIEW_STATE={review_state}")
 print("完成")

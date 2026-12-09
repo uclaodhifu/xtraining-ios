@@ -5,7 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       internal:
-        description: "内部版（热门 + 大队长，只发内部测试组，不送审）"
+        description: "内部版（热门 + 大队长 + 饮食等全部功能）"
+        type: boolean
+        default: false
+      external:
+        description: "推送到现有外部测试组并提交外部测试审核（配合 internal=true 可将全部功能版推给外部组）"
         type: boolean
         default: false
 
@@ -110,6 +114,7 @@ jobs:
           BUILD_NO: ${{ github.run_number }}
           BEFORE: ${{ github.event.before }}
           INTERNAL: ${{ inputs.internal }}
+          EXTERNAL: ${{ inputs.external }}
         run: |
           if [ "$INTERNAL" = "true" ]; then
             if [ -s testflight-notes-internal.txt ]; then
@@ -117,10 +122,12 @@ jobs:
             else
               NOTES="【内部版】日常内部测试更新"
             fi
-            case "$NOTES" in
-              【内部版】*) ;;
-              *) NOTES=$(printf '【内部版】\n%s' "$NOTES") ;;
-            esac
+            if [ "$EXTERNAL" != "true" ]; then
+              case "$NOTES" in
+                【内部版】*) ;;
+                *) NOTES=$(printf '【内部版】\n%s' "$NOTES") ;;
+              esac
+            fi
           else
             # 优先用中文更新说明（testflight-notes.txt，每次发版前写好）
             if [ -s testflight-notes.txt ]; then
