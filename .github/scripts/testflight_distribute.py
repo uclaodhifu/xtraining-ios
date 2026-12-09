@@ -18,17 +18,34 @@ def token():
     return jwt.encode({"iss": ISSUER, "iat": now, "exp": now + 1100, "aud": "appstoreconnect-v1"},
                       KEY, algorithm="ES256", headers={"kid": KEY_ID, "typ": "JWT"})
 
-def call(method, path, body=None):
-    req = urllib.request.Request(API + path, method=method,
-        data=json.dumps(body).encode() if body is not None else None,
-        headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            t = r.read()
-            return r.status, (json.loads(t) if t else {})
-    except urllib.error.HTTPError as e:
-        t = e.read().decode(errors="replace")
-        return e.code, {"error": t[:600]}
+def call(method, path, body=None, retries=4):
+    payload = json.dumps(body).encode() if body is not None else None
+    last_err = None
+    for attempt in range(1, retries + 1):
+        req = urllib.request.Request(
+            API + path,
+            method=method,
+            data=payload,
+            headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                t = r.read()
+                return r.status, (json.loads(t) if t else {})
+        except urllib.error.HTTPError as e:
+            t = e.read().decode(errors="replace")
+            if e.code >= 500 and attempt < retries:
+                print(f"API {method} {path} 返回 {e.code}，第 {attempt} 次重试…")
+                time.sleep(attempt * 5)
+                continue
+            return e.code, {"error": t[:600]}
+        except (TimeoutError, urllib.error.URLError, OSError) as e:
+            last_err = str(e)
+            if attempt < retries:
+                print(f"API {method} {path} 网络异常 ({last_err})，第 {attempt} 次重试…")
+                time.sleep(attempt * 5)
+                continue
+    return 0, {"error": last_err or "network timeout"}
 
 def warn(msg): print("::warning::" + msg)
 

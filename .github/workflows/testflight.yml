@@ -12,6 +12,10 @@ on:
         description: "推送到现有外部测试组并提交外部测试审核（配合 internal=true 可将全部功能版推给外部组）"
         type: boolean
         default: false
+      distribute_only_build:
+        description: "可选：仅对已上传的指定构建号执行自动分发（跳过编译与上传，留空则正常打包上传）"
+        type: string
+        default: ""
 
 concurrency:
   group: testflight
@@ -30,15 +34,17 @@ jobs:
           fetch-depth: 50
 
       - name: 选最新的 Xcode
+        if: ${{ inputs.distribute_only_build == '' }}
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           xcodebuild -version
 
       - name: 准备内部版资源
-        if: ${{ inputs.internal }}
+        if: ${{ inputs.distribute_only_build == '' && inputs.internal }}
         run: bash scripts/prepare_internal.sh
 
       - name: 生成 Xcode 工程
+        if: ${{ inputs.distribute_only_build == '' }}
         run: |
           brew install xcodegen
           xcodegen generate
@@ -52,6 +58,8 @@ jobs:
           sed -i '' "s/__TEAM_ID__/$TEAM_ID/" ExportOptions.plist
 
       - name: 清理旧的开发证书（避免证书数量满了）
+        if: ${{ inputs.distribute_only_build == '' }}
+        continue-on-error: true
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -61,6 +69,7 @@ jobs:
           python3 .github/scripts/cleanup_dev_certs.py
 
       - name: 编译打包
+        if: ${{ inputs.distribute_only_build == '' }}
         env:
           INTERNAL: ${{ inputs.internal }}
         run: |
@@ -81,6 +90,7 @@ jobs:
             ${EXTRA[@]+"${EXTRA[@]}"}
 
       - name: 检查包内容（送审版不能有史蒂夫内容）
+        if: ${{ inputs.distribute_only_build == '' }}
         env:
           INTERNAL: ${{ inputs.internal }}
         run: |
@@ -96,6 +106,7 @@ jobs:
           fi
 
       - name: 上传到 TestFlight
+        if: ${{ inputs.distribute_only_build == '' }}
         run: |
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/XTraining.xcarchive" \
@@ -111,7 +122,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey.p8
-          BUILD_NO: ${{ github.run_number }}
+          BUILD_NO: ${{ inputs.distribute_only_build || github.run_number }}
           BEFORE: ${{ github.event.before }}
           INTERNAL: ${{ inputs.internal }}
           EXTERNAL: ${{ inputs.external }}
