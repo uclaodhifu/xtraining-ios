@@ -259,6 +259,15 @@ final class Store: ObservableObject {
         return dietGoal.effectiveProteinGoal(latestWeightKg: latestKg)
     }
 
+    var effectiveFatGoal: Double {
+        dietGoal.effectiveFatGoal()
+    }
+
+    var effectiveCarbGoal: Double {
+        let latestKg = weights.sorted { $0.date < $1.date }.last?.kg
+        return dietGoal.effectiveCarbGoal(latestWeightKg: latestKg)
+    }
+
     func addMealEntry(_ entry: MealEntry) {
         mealLog.append(entry)
         // 第一次记过饮食后，若首页还没有饮食卡，自动加进去（只做一次）

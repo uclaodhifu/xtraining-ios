@@ -121,15 +121,57 @@ struct MealEntry: Codable, Identifiable, Hashable {
 
 struct DietGoal: Codable, Hashable {
     var kcal: Double = 2200
-    var protein: Double? = nil
-    var carb: Double = 250
-    var fat: Double = 70
+    var protein: Double? = nil   // nil = 自动
+    var carb: Double? = nil      // nil = 自动
+    var fat: Double? = nil       // nil = 自动
+
+    static let fatRatio = 0.25
+
+    init(kcal: Double = 2200, protein: Double? = nil, carb: Double? = nil, fat: Double? = nil) {
+        self.kcal = kcal
+        self.protein = protein
+        self.carb = carb
+        self.fat = fat
+    }
+
+    /// 旧数据迁移：旧版默认值 carb == 250 && fat == 70 自动迁移为 nil（自动），其他旧值保留为手动值；缺字段用默认值
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedKcal = (try? c.decodeIfPresent(Double.self, forKey: .kcal)) ?? 2200
+        let decodedProtein = try? c.decodeIfPresent(Double.self, forKey: .protein)
+        let decodedCarb = try? c.decodeIfPresent(Double.self, forKey: .carb)
+        let decodedFat = try? c.decodeIfPresent(Double.self, forKey: .fat)
+
+        self.kcal = decodedKcal > 0 ? decodedKcal : 2200
+        self.protein = decodedProtein
+        if let dc = decodedCarb, let df = decodedFat, abs(dc - 250) < 0.001, abs(df - 70) < 0.001 {
+            self.carb = nil
+            self.fat = nil
+        } else {
+            self.carb = decodedCarb
+            self.fat = decodedFat
+        }
+    }
 
     /// 蛋白质目标为空时 = 最近体重(kg) × 1.6 四舍五入；没体重默认 120g（体重始终固定 kg）
     func effectiveProteinGoal(latestWeightKg: Double?) -> Double {
         if let p = protein, p > 0 { return p.rounded() }
         if let kg = latestWeightKg, kg > 0 { return (kg * 1.6).rounded() }
         return 120
+    }
+
+    /// 脂肪目标为空时 = 总热量 × 25% ÷ 9 四舍五入；手动填 0 也算手动
+    func effectiveFatGoal() -> Double {
+        if let f = fat, f >= 0 { return f.rounded() }
+        return (kcal * Self.fatRatio / 9.0).rounded()
+    }
+
+    /// 碳水目标为空时 = (总热量 − 生效蛋白质×4 − 生效脂肪×9) ÷ 4 四舍五入，最小 0；手动填 0 也算手动
+    func effectiveCarbGoal(latestWeightKg: Double?) -> Double {
+        if let c = carb, c >= 0 { return c.rounded() }
+        let p = effectiveProteinGoal(latestWeightKg: latestWeightKg)
+        let f = effectiveFatGoal()
+        return max(0, ((kcal - p * 4.0 - f * 9.0) / 4.0).rounded())
     }
 }
 
