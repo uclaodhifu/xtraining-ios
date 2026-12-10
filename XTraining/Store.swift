@@ -49,7 +49,7 @@ final class Store: ObservableObject {
     @Published var hero: [HeroItem] = HeroItem.defaults { didSet { scheduleSave("hero") } }
     @Published var homeTiles: [String] = DataWallConfig.defaults { didSet { scheduleSave("homeTiles") } }
     @Published var supplements: [Supplement] = [] { didSet { scheduleSave("supplements") } }
-    @Published var intakeLogs: [IntakeLog] = [] { didSet { scheduleSave("intakeLogs") } }
+    @Published var intakeLogs: [IntakeLog] = [] { didSet { rebuildIntakeIndex(); scheduleSave("intakeLogs") } }
     @Published var supplementReminders = SupplementReminderConfig() { didSet { scheduleSave("supplementReminders") } }
     @Published var labReports: [LabReport] = [] { didSet { scheduleSave("labReports") } }
     @Published var improvementPlan: HealthImprovementPlan? = nil { didSet { scheduleSave("improvementPlan") } }
@@ -67,6 +67,7 @@ final class Store: ObservableObject {
     private var _sortedRev = -1
     private var _allExerciseNamesCache: [String]? = nil
     private var _allExerciseNamesRev = -1
+    private var intakeIndex: [String: IntakeLog.Status] = [:]
 
     init() {
         workouts = load("workouts") ?? []
@@ -85,6 +86,7 @@ final class Store: ObservableObject {
         homeTiles = DataWallConfig.sanitize(load("homeTiles"))
         supplements = load("supplements") ?? []
         intakeLogs = load("intakeLogs") ?? []
+        rebuildIntakeIndex()
         supplementReminders = load("supplementReminders") ?? SupplementReminderConfig()
         labReports = load("labReports") ?? []
         improvementPlan = load("improvementPlan")
@@ -560,8 +562,21 @@ final class Store: ObservableObject {
         }
     }
 
+    private static func intakeKey(date: String, supplementId: UUID) -> String {
+        "\(date)|\(supplementId.uuidString)"
+    }
+
+    private func rebuildIntakeIndex() {
+        var idx: [String: IntakeLog.Status] = [:]
+        idx.reserveCapacity(intakeLogs.count)
+        for log in intakeLogs {
+            idx[Self.intakeKey(date: log.date, supplementId: log.supplementId)] = log.status
+        }
+        intakeIndex = idx
+    }
+
     func intakeStatus(for supplementId: UUID, on date: String = Day.today) -> IntakeLog.Status? {
-        intakeLogs.last(where: { $0.date == date && $0.supplementId == supplementId })?.status
+        intakeIndex[Self.intakeKey(date: date, supplementId: supplementId)]
     }
 
     func setIntake(for supplementId: UUID, status: IntakeLog.Status?, on date: String = Day.today) {
@@ -729,6 +744,7 @@ final class Store: ObservableObject {
         workouts.append(contentsOf: fresh)
         var nw = 0
         for x in weightsRaw { if let r = one(x, WeightRow.self), r.kg > 0 { logWeight(r.kg, on: r.date); nw += 1 } }
+        rebuildIntakeIndex()
         flushSaves()
         return (fresh.count, nw)
     }

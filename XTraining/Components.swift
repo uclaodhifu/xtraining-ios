@@ -245,12 +245,51 @@ func fmtNum(_ d: Double) -> String {
     return String(format: "%.2f", d)
 }
 
-// 震动
+// 震动（静态缓存生成器并在启动时预热，避免每次点击重新创建 UIImpactFeedbackGenerator）
 enum Haptic {
-    static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
-        let g = UIImpactFeedbackGenerator(style: style); g.prepare(); g.impactOccurred()
+    private static let lightGen = UIImpactFeedbackGenerator(style: .light)
+    private static let mediumGen = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
+    private static let softGen = UIImpactFeedbackGenerator(style: .soft)
+    private static let rigidGen = UIImpactFeedbackGenerator(style: .rigid)
+    private static let notifyGen = UINotificationFeedbackGenerator()
+
+    static func prepareAll() {
+        let work = {
+            lightGen.prepare()
+            mediumGen.prepare()
+            notifyGen.prepare()
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
-    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+
+    private static func generator(for style: UIImpactFeedbackGenerator.FeedbackStyle) -> UIImpactFeedbackGenerator {
+        switch style {
+        case .light: return lightGen
+        case .medium: return mediumGen
+        case .heavy: return heavyGen
+        case .soft: return softGen
+        case .rigid: return rigidGen
+        @unknown default: return lightGen
+        }
+    }
+
+    static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        let work = {
+            let g = generator(for: style)
+            g.impactOccurred()
+            g.prepare()
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
+
+    static func success() {
+        let work = {
+            notifyGen.notificationOccurred(.success)
+            notifyGen.prepare()
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
 }
 
 // 重量单位：公斤 / 磅（我 → 单位）。内部一律存 kg，显示和输入时换算（1 lb = 0.45359237 kg，lb 显示保留 0.5 精度）

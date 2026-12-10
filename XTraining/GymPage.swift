@@ -134,7 +134,7 @@ struct GymPage: View {
                     GlassCapsuleButton(String(localized: "Retry"), tint: Theme.accent, weight: .semibold, height: 38) {
                         Task {
                             loadTried = false
-                            await gs.refresh()
+                            await gs.refresh(force: true)
                             loadTried = true
                         }
                     }
@@ -240,10 +240,10 @@ struct GymPage: View {
                 guard let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) else { return }
                 let ok = await gs.upload(photo: img, gym: gymID)
                 show(ok ? String(localized: "Uploaded. It will appear after review.") : String(localized: "Upload failed. Check your connection and try again."))
-                if ok { await gs.refresh() }
+                if ok { await gs.refresh(force: true) }
             }
         }
-        .refreshable { await gs.refresh() }
+        .refreshable { await gs.refresh(force: true) }
     }
 
     private var pendingBadge: some View {
