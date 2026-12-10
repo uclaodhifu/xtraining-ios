@@ -367,12 +367,15 @@ struct RaceList: View {
                     // 最上面固定是追的最近一场（没追就是最近一场）；点下面的比赛就地展开成大卡片，再点收起
                     // 追了才在最上面放大卡；没追就不放，全部是下面的小行
                     let top = items.first { store.follow.contains($0.id) && $0.isLive } ?? items.first { store.follow.contains($0.id) && !$0.isEnded } ?? items.first { store.follow.contains($0.id) }
+                    let remaining = items
+                        .filter { $0.id != top?.id }
+                        .sorted { ($0.isLive ? 0 : $0.isEnded ? 2 : 1) < ($1.isLive ? 0 : $1.isEnded ? 2 : 1) }
                     VStack(alignment: .leading, spacing: 10) {
                         if let top { RaceFlipCard(e: top) }
-                        if items.count > (top == nil ? 0 : 1) {
+                        if !remaining.isEmpty {
                             Text("Up Next").font(.subheadline.bold()).foregroundStyle(.secondary).padding(.top, 8).padding(.leading, 4)
                         }
-                        ForEach(items.filter { $0.id != top?.id }.sorted { ($0.isLive ? 0 : $0.isEnded ? 2 : 1) < ($1.isLive ? 0 : $1.isEnded ? 2 : 1) }) { e in
+                        ForEach(remaining) { e in
                             Group {
                                 if open == e.id {
                                     RaceOpenCard(e: e).transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))

@@ -6,15 +6,20 @@ struct AvatarView: View {
     @EnvironmentObject var store: Store
     var size: CGFloat = 40
     var body: some View {
+        let fallback = ZStack {
+            Circle().fill(Brand.gradient)
+            Text(store.nickname.first.map(String.init) ?? "X")
+                .font(.system(size: size * 0.45, weight: .black)).italic().foregroundStyle(Brand.ink)
+        }
         Group {
-            if let d = store.avatar, let img = UIImage(data: d) {
-                Image(uiImage: img).resizable().scaledToFill()
-            } else {
-                ZStack {
-                    Circle().fill(Brand.gradient)
-                    Text(store.nickname.first.map(String.init) ?? "X")
-                        .font(.system(size: size * 0.45, weight: .black)).italic().foregroundStyle(Brand.ink)
+            if let d = store.avatar, !d.isEmpty {
+                CachedDataImage(data: d, cacheKey: "avatar", maxPointSize: max(size, 44)) { img in
+                    img.resizable().scaledToFill()
+                } placeholder: {
+                    fallback
                 }
+            } else {
+                fallback
             }
         }
         .frame(width: size, height: size)

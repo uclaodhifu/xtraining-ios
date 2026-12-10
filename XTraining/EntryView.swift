@@ -1,6 +1,13 @@
 import SwiftUI
 import PencilKit
 
+private struct ExerciseHistory: Equatable {
+    let prevWorkoutDate: String?
+    let prevExercise: Exercise?
+    let lastSetup: String?
+    let allBest: Double?
+}
+
 // 记录一次训练：训练本样式。左边动作和组，中间是以前几次，最右一列今天填
 struct EntryView: View {
     @EnvironmentObject var store: Store
@@ -10,6 +17,9 @@ struct EntryView: View {
     @State private var confirmDelete = false
     @State private var original: Workout          // 打开时的样子，用来判断改没改
     @State private var closed = false            // 已经保存或删除了
+    @State private var isNewAtOpen = true        // 进页面时算一次，保存后置 false
+    @State private var history: [String: ExerciseHistory] = [:]
+    @State private var draftSaveTask: Task<Void, Never>? = nil
     @State private var showMore = false
     @State private var plateFor: String? = nil
     @State private var infoFor: LibEx? = nil
@@ -46,202 +56,236 @@ struct EntryView: View {
         _restored = State(initialValue: !workout.exercises.isEmpty && EntryDraft.load()?.id == workout.id)
     }
 
-    private var isNew: Bool { !store.workouts.contains { $0.id == workout.id } }
     private var dateBinding: Binding<Date> {
         Binding(get: { Day.date(workout.date) }, set: { workout.date = Day.str($0) })
-    }
-    // 以前两次练同样部位的训练（做表格的日期列）
-    private var history: [Workout] {
-        let ps = Set(workout.parts.filter { $0 != "有氧" })
-        guard !ps.isEmpty else { return [] }
-        return Array(store.sorted.filter { $0.id != workout.id && $0.date <= workout.date && !ps.isDisjoint(with: $0.parts) }.prefix(2).reversed())
     }
     private let labelW: CGFloat = 40
     private let histW: CGFloat = 68
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-            Group {
-            if wide { landBody } else {
-            ScrollView {
-                VStack(spacing: 14) {
-                    if restored && isNew { draftBanner }
-                    topCard
-                    notebook
-                    addCard
-                    GymLocationCard(gym: $workout.gym)
-                    noteCard
-                    if !isNew {
-                        Button("Delete Workout", role: .destructive) { confirmDelete = true }
-                            .padding(.top, 4)
+            entryWithLifecycle
+                .interactiveDismissDisabled(isNewAtOpen && !workout.exercises.isEmpty)
+                .navigationTitle(isNewAtOpen ? String(localized: "Log Workout") : String(localized: "Edit Workout"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { entryToolbar }
+                .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
+                .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
+                    PlateSettings(name: m.id).presentationDetents([.medium])
+                }
+                .sheet(item: Binding(
+                    get: { machineCaptureFor.map(StrID.init) },
+                    set: { if $0 == nil { machineCaptureFor = nil; machineDemoSeed = nil } }
+                )) { m in
+                    MachineRecognizeSheet(exerciseName: m.id, demoSeed: machineDemoSeed)
+                }
+                .fullScreenCover(item: Binding(
+                    get: { machineViewFor.map(StrID.init) },
+                    set: { if $0 == nil { machineViewFor = nil } }
+                )) { m in
+                    if let info = store.machineInfo[m.id] {
+                        MachinePhotoViewer(exerciseName: m.id, info: info) {
+                            machineDemoSeed = nil
+                            machineCaptureFor = m.id
+                        }
                     }
                 }
-                .padding(.horizontal, 14).padding(.bottom, 40)
-                .frame(maxWidth: 720).frame(maxWidth: .infinity)
+                .alert("Add Exercise", isPresented: $askName) {
+                    TextField("e.g. Bench Press", text: $newName)
+                    Button("Add") { add(newName); newName = ""; focusFirstEmpty() }
+                    Button("Cancel", role: .cancel) { newName = "" }
+                }
+                .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Delete", role: .destructive) { closed = true; store.delete(workout); dismiss() }
+                }
+        }
+    }
+
+    private var entryWithLifecycle: some View {
+        entryScrollHost
+            .background(Color(.systemGroupedBackground))
+            .onChange(of: workout) { _, w in handleWorkoutChange(w) }
+            .onChange(of: workout.exercises.map(\.name)) { _, _ in refreshHistory() }
+            .onChange(of: workout.date) { _, _ in refreshHistory() }
+            .onChange(of: phase) { _, p in
+                if p != .active, isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty {
+                    draftSaveTask?.cancel()
+                    EntryDraft.save(workout)
+                }
             }
-            .scrollDismissesKeyboard(.interactively)
-            // 卡片拖到空白处松手，也要把“正在拖”的状态清掉，免得卡片一直是高亮的
-            .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
+            .onAppear(perform: handleAppear)
+            .onReceive(GymStore.shared.$location) { _ in
+                if isNewAtOpen && workout.gym == nil, let g = GymStore.shared.suggestion() { workout.gym = g }
             }
+            .onDisappear(perform: handleDisappear)
+    }
+
+    private var entryScrollHost: some View {
+        ScrollViewReader { proxy in
+            Group {
+                if wide {
+                    landBody
+                } else {
+                    portraitScrollBody
+                }
             }
             .overlay {
                 if petOn && !wide && !DemoMode.active { FloatingPet(topInset: 4, bottomInset: 8) }
             }
             .safeAreaInset(edge: .bottom) {
-                // 写重量/次数时，底下换成手写板；写完收起来又是休息计时
-                if wide {
-                    EmptyView()   // 横屏：手写板在右边
-                } else if addingByHand {
-                    HandPad(value: $newName, title: String(localized: "Handwrite Exercise"), textMode: true, nextLabel: String(localized: "Add Exercise"),
-                            onInk: { nameInk = $0 }, onNext: { addByHand() },
-                            onClose: { withAnimation(.snappy) { addingByHand = false } })
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if let c = writing {
-                    HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight,
-                            onInk: { saveInk(c, $0) },   // 只要是手写，就留原样笔迹
-                            onNext: {
-                                if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
-                                nextCell(c)
-                            },
-                            onClose: {
-                                finishedEditing(exID: c.ex, setID: c.set)
-                                withAnimation(.snappy) { writing = nil }
-                            })
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
-                    VStack(spacing: 8) {
-                        if let notice = autoRestNotice {
-                            autoRestBanner(notice)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
-                        RestBar(exercise: workout.exercises.last?.name ?? "")
-                    }
-                    .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
-                }
+                bottomInsetBar
             }
-            // 打字（动作名、备注）时用系统键盘，手写板先收起
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                if PadFix.editing { return }   // 在手写板上改数字，手写板留着
-                if writing != nil || addingByHand { BugLog.add("键盘弹出，收起手写板"); withAnimation(.snappy) { writing = nil; addingByHand = false } }
+                if PadFix.editing { return }
+                if writing != nil || addingByHand {
+                    BugLog.add("键盘弹出，收起手写板")
+                    withAnimation(.snappy) { writing = nil; addingByHand = false }
+                }
             }
             .onChange(of: writing) { _, c in
                 if let c { withAnimation(.snappy) { proxy.scrollTo(c.set, anchor: .center) } }
             }
-            }
-            .background(Color(.systemGroupedBackground))
-            // 新的训练边记边存草稿，退出再进来还在
-            .onChange(of: workout) { _, w in
-                guard isNew else { return }
-                if w.exercises.isEmpty && w.note.isEmpty { EntryDraft.clear() } else { EntryDraft.save(w) }
-            }
-            // 切到后台（来电话、锁屏、被系统关掉之前）再存一次草稿
-            .onChange(of: workout) { _, w in petReact(w) }
-            .onChange(of: phase) { _, p in
-                if p != .active, isNew, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
-            }
-            .onAppear {
-                BugLog.add("页面 " + (isNew ? "开始训练" : "修改训练") + "，输入方式 \(inputMode)")
-                prevLock = AppDelegate.lock
-                doneSets = Self.filledSets(workout)
-                prNames = currentPRs(workout)
-                autoRestFired = AutoRest.initialFired(workout)
-                HeartLive.shared.inEntry = true
-                HeartLive.shared.start()      // 连上打开了的心率来源（耳机/手表/手环）
-                if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
-                // 新训练：人在上次那家健身房附近就自动选上
-                if isNew && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
-                if DemoMode.screen == "log-autorest" {
-                    let exName = workout.exercises.first?.name ?? "卧推"
-                    RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: exName)
-                    autoRestNotice = AppLang.isChinese
-                        ? "第 3 组完成 · 已自动开始休息"
-                        : "Set 3 done · Rest started"
-                } else if DemoMode.screen == "log-machine-recognize" {
-                    let exName = workout.exercises.first?.name ?? "坐姿推胸"
-                    let sample = MachineDemoSupport.makeSamplePhoto()
-                    let lib = MachineProfileLibrary.load()
-                    machineDemoSeed = MachineRecognizeSheet.DemoSeed(
-                        image: sample,
-                        candidates: [
-                            EquipmentPrediction(label: "坐姿推胸机", confidence: 0.86, profile: lib.match("坐姿推胸")),
-                            EquipmentPrediction(label: "蝴蝶机", confidence: 0.09, profile: lib.match("蝴蝶机")),
-                            EquipmentPrediction(label: "史密斯机", confidence: 0.03, profile: lib.match("史密斯机")),
-                        ],
-                        brand: "ROSEN",
-                        model: "VERTICAL CHEST"
-                    )
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        machineCaptureFor = exName
-                    }
+        }
+    }
+
+    private var portraitScrollBody: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                if restored && isNewAtOpen { draftBanner }
+                topCard
+                notebook
+                addCard
+                GymLocationCard(gym: $workout.gym)
+                noteCard
+                if !isNewAtOpen {
+                    Button("Delete Workout", role: .destructive) { confirmDelete = true }
+                        .padding(.top, 4)
                 }
             }
-            .onReceive(GymStore.shared.$location) { _ in
-                if isNew && workout.gym == nil, let g = GymStore.shared.suggestion() { workout.gym = g }
-            }
-            .onDisappear {
-                BugLog.add("关掉 训练页")
-                HeartLive.shared.inEntry = false
-                HeartLive.shared.stopLater()
-                if land { Orientation.set(prevLock) }
-                autoSave()
-                // 新训练没点保存就关掉了：再存一次草稿，首页显示「继续训练」
-                if isNew, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
-            }
-            // 新训练记了东西就不能下滑关掉（手写往下划、滚到顶再往下拉，容易误关）
-            .interactiveDismissDisabled(isNew && !workout.exercises.isEmpty)
-            .navigationTitle(isNew ? String(localized: "Log Workout") : String(localized: "Edit Workout"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(isNew ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() }
-                        .accessibilityIdentifier("entryCancelButton")
+            .padding(.horizontal, 14).padding(.bottom, 40)
+            .frame(maxWidth: 720).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
+    }
+
+    @ViewBuilder
+    private var bottomInsetBar: some View {
+        if wide {
+            EmptyView()
+        } else if addingByHand {
+            HandPad(value: $newName, title: String(localized: "Handwrite Exercise"), textMode: true, nextLabel: String(localized: "Add Exercise"),
+                    onInk: { nameInk = $0 }, onNext: { addByHand() },
+                    onClose: { withAnimation(.snappy) { addingByHand = false } })
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let c = writing {
+            HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight,
+                    onInk: { saveInk(c, $0) },
+                    onNext: {
+                        if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
+                        nextCell(c)
+                    },
+                    onClose: {
+                        finishedEditing(exID: c.ex, setID: c.set)
+                        withAnimation(.snappy) { writing = nil }
+                    })
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else {
+            VStack(spacing: 8) {
+                if let notice = autoRestNotice {
+                    autoRestBanner(notice)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { setLand(!land) } label: {
-                            Label(land ? String(localized: "Portrait") : String(localized: "Landscape"), systemImage: land ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
-                                .labelStyle(.titleAndIcon).font(.subheadline)
-                        }
-                    }
+                RestBar(exercise: workout.exercises.last?.name ?? "")
+            }
+            .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var entryToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(isNewAtOpen ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() }
+                .accessibilityIdentifier("entryCancelButton")
+        }
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { setLand(!land) } label: {
+                    Label(land ? String(localized: "Portrait") : String(localized: "Landscape"), systemImage: land ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
+                        .labelStyle(.titleAndIcon).font(.subheadline)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }.bold()
-                        .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
-                        .accessibilityIdentifier("entrySaveButton")
-                }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } }
-            }
-            .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
-            .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
-                PlateSettings(name: m.id).presentationDetents([.medium])
-            }
-            .sheet(item: Binding(
-                get: { machineCaptureFor.map(StrID.init) },
-                set: { if $0 == nil { machineCaptureFor = nil; machineDemoSeed = nil } }
-            )) { m in
-                MachineRecognizeSheet(exerciseName: m.id, demoSeed: machineDemoSeed)
-            }
-            .fullScreenCover(item: Binding(
-                get: { machineViewFor.map(StrID.init) },
-                set: { if $0 == nil { machineViewFor = nil } }
-            )) { m in
-                if let info = store.machineInfo[m.id] {
-                    MachinePhotoViewer(exerciseName: m.id, info: info) {
-                        machineDemoSeed = nil
-                        machineCaptureFor = m.id
-                    }
-                }
-            }
-            .alert("Add Exercise", isPresented: $askName) {
-                TextField("e.g. Bench Press", text: $newName)
-                Button("Add") { add(newName); newName = ""; focusFirstEmpty() }
-                Button("Cancel", role: .cancel) { newName = "" }
-            }
-            .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { closed = true; store.delete(workout); dismiss() }
             }
         }
+        ToolbarItem(placement: .confirmationAction) {
+            Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }.bold()
+                .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
+                .accessibilityIdentifier("entrySaveButton")
+        }
+        ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } }
+    }
+
+    private func handleWorkoutChange(_ w: Workout) {
+        petReact(w)
+        guard isNewAtOpen else { return }
+        draftSaveTask?.cancel()
+        if w.exercises.isEmpty && w.note.isEmpty {
+            EntryDraft.clear()
+        } else {
+            draftSaveTask = Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled else { return }
+                EntryDraft.save(w)
+            }
+        }
+    }
+
+    private func handleAppear() {
+        isNewAtOpen = !store.workouts.contains { $0.id == workout.id }
+        refreshHistory()
+        BugLog.add("页面 " + (isNewAtOpen ? "开始训练" : "修改训练") + "，输入方式 \(inputMode)")
+        prevLock = AppDelegate.lock
+        doneSets = Self.filledSets(workout)
+        prNames = currentPRs(workout)
+        autoRestFired = AutoRest.initialFired(workout)
+        HeartLive.shared.inEntry = true
+        HeartLive.shared.start()
+        if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
+        if isNewAtOpen && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
+        if DemoMode.screen == "log-autorest" {
+            let exName = workout.exercises.first?.name ?? "卧推"
+            RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: exName)
+            autoRestNotice = AppLang.isChinese
+                ? "第 3 组完成 · 已自动开始休息"
+                : "Set 3 done · Rest started"
+        } else if DemoMode.screen == "log-machine-recognize" {
+            let exName = workout.exercises.first?.name ?? "坐姿推胸"
+            let sample = MachineDemoSupport.makeSamplePhoto()
+            let lib = MachineProfileLibrary.load()
+            machineDemoSeed = MachineRecognizeSheet.DemoSeed(
+                image: sample,
+                candidates: [
+                    EquipmentPrediction(label: "坐姿推胸机", confidence: 0.86, profile: lib.match("坐姿推胸")),
+                    EquipmentPrediction(label: "蝴蝶机", confidence: 0.09, profile: lib.match("蝴蝶机")),
+                    EquipmentPrediction(label: "史密斯机", confidence: 0.03, profile: lib.match("史密斯机")),
+                ],
+                brand: "ROSEN",
+                model: "VERTICAL CHEST"
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                machineCaptureFor = exName
+            }
+        }
+    }
+
+    private func handleDisappear() {
+        BugLog.add("关掉 训练页")
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        HeartLive.shared.inEntry = false
+        HeartLive.shared.stopLater()
+        if land { Orientation.set(prevLock) }
+        autoSave()
+        if isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
     }
 
     // 接着上次没保存的记录
@@ -468,9 +512,13 @@ struct EntryView: View {
         let exVal = x.wrappedValue
         let name = exVal.name
         let exLb = WU.lb(for: name)
+        let exUnit = WU.symbol(for: name)
         let differsFromGlobal = WU.isCustomUnit(for: name)
-        let prevWorkout = recent(name).last
-        let prev = prevWorkout?.exercises.first { $0.name == name }
+        let exHist = history[name]
+        let prev = exHist?.prevExercise
+        let prevDate = exHist?.prevWorkoutDate
+        let bestBefore = exHist?.allBest
+        let cfg = store.plateCfg[name]
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
@@ -490,8 +538,8 @@ struct EntryView: View {
                             .foregroundStyle(.primary)
                     }
 
-                    let lastText: String? = prevWorkout.map { pw in
-                        AppLang.isChinese ? "上次 \(Day.label(pw.date))" : "Last \(Day.label(pw.date))"
+                    let lastText: String? = prevDate.map { d in
+                        AppLang.isChinese ? "上次 \(Day.label(d))" : "Last \(Day.label(d))"
                     }
                     let unitNote: String? = (!exVal.isCardio && differsFromGlobal)
                         ? (AppLang.isChinese ? (exLb ? "按磅记录" : "按公斤记录") : (exLb ? "in lb" : "in kg"))
@@ -633,17 +681,65 @@ struct EntryView: View {
                 }
             } else {
                 let lastSets = prev?.sets
+                let exID = exVal.id
+                let exDisplay = exVal.displayName
+                let perExUnit = WU.perExerciseEnabled
                 VStack(spacing: 8) {
                     ForEach(Array(exVal.sets.enumerated()), id: \.element.id) { si, s in
                         let ps: SetRow? = lastSets.flatMap { si < $0.count ? $0[si] : nil }
-                        setLine(x, si, s, ps, prev, name)
-                            .id(s.id)
-                            .contextMenu {
-                                Button("Delete Set", role: .destructive) {
-                                    autoRestFired.remove(s.id)
-                                    withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } }
-                                }
+                        let inkW = InkStore.has(s.inkW)
+                        let inkR = InkStore.has(s.inkR)
+                        SetLineView(
+                            index: si,
+                            set: s,
+                            prevSet: ps,
+                            prevWeightHint: prevHint(prev, si, \.w, "0", inLb: exLb),
+                            prevRepsHint: prevHint(prev, si, \.r, "0", inLb: exLb),
+                            exID: exID,
+                            exName: name,
+                            exDisplayName: exDisplay,
+                            exLb: exLb,
+                            exUnit: exUnit,
+                            perExerciseUnitEnabled: perExUnit,
+                            allBest: bestBefore,
+                            plateCfg: cfg,
+                            inputMode: inputMode,
+                            activeWeight: writing == WriteCell(ex: exID, set: s.id, weight: true),
+                            activeReps: writing == WriteCell(ex: exID, set: s.id, weight: false),
+                            inkW: inkW,
+                            inkR: inkR,
+                            inkTick: (inkW != nil || inkR != nil) ? inkTick : 0,
+                            onWeightChange: { v in
+                                setBinding(x, s.id, \.w).wrappedValue = v
+                            },
+                            onRepsChange: { v in
+                                setBinding(x, s.id, \.r).wrappedValue = v
+                            },
+                            onTapWeightCell: {
+                                let cell = WriteCell(ex: exID, set: s.id, weight: true)
+                                hideKeyboard(); Haptic.tap()
+                                BugLog.add("点格子 \(cellTitle(cell))，现在是 \"\(WU.displayString(fromStoredKg: s.w, inLb: exLb))\"")
+                                withAnimation(.snappy) { addingByHand = false; writing = cell }
+                            },
+                            onTapRepsCell: {
+                                let cell = WriteCell(ex: exID, set: s.id, weight: false)
+                                hideKeyboard(); Haptic.tap()
+                                BugLog.add("点格子 \(cellTitle(cell))，现在是 \"\(s.r)\"")
+                                withAnimation(.snappy) { addingByHand = false; writing = cell }
+                            },
+                            onDoneCell: {
+                                finishedEditing(exID: exID, setID: s.id)
+                            },
+                            onBumpPlate: { pegIdx, delta in
+                                if let cfg { bump(x, s.id, pegIdx, delta, cfg) }
+                            },
+                            onDeleteSet: {
+                                autoRestFired.remove(s.id)
+                                withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } }
                             }
+                        )
+                        .equatable()
+                        .id(s.id)
                     }
                 }
 
@@ -680,32 +776,6 @@ struct EntryView: View {
         })
     }
 
-    private func plateSteppers(_ x: Binding<Exercise>, _ s: SetRow, _ cfg: PlateCfg) -> some View {
-        let exName = x.wrappedValue.name
-        let exLb = WU.lb(for: exName)
-        let exUnit = WU.symbol(for: exName)
-        let p = s.p ?? Array(repeating: 0, count: cfg.pegs)
-        return VStack(spacing: 3) {
-            ForEach(0..<cfg.pegs, id: \.self) { k in
-                HStack(spacing: 4) {
-                    Text(cfg.labels[k]).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: 34)
-                    Button { bump(x, s.id, k, -1, cfg) } label: { Image(systemName: "minus.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(Color(.systemGray3))
-                    Text("\(k < p.count ? p[k] : 0)").font(.system(size: 16, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(.primary).frame(minWidth: 18)
-                    Button { bump(x, s.id, k, 1, cfg) } label: { Image(systemName: "plus.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.primary)
-                }
-                .font(.system(size: 17))
-            }
-            if s.p != nil {
-                Text("\(WU.displayText(cfg.total(p), inLb: exLb)) \(exUnit)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity)
-    }
-
     private func bump(_ x: Binding<Exercise>, _ id: UUID, _ k: Int, _ d: Int, _ cfg: PlateCfg) {
         guard let i = x.wrappedValue.sets.firstIndex(where: { $0.id == id }) else { return }
         var p = x.wrappedValue.sets[i].p ?? []
@@ -723,14 +793,70 @@ struct EntryView: View {
         return k == \.w ? WU.displayString(fromStoredKg: v, inLb: inLb) : v
     }
 
-    // 这个动作最近练过的两个不同日期（同一天重复的记录只算一次），旧的在左
-    private func recent(_ name: String) -> [Workout] {
-        var seen = Set<String>(), out: [Workout] = []
-        for w in store.sorted where w.id != workout.id && w.date <= workout.date && w.exercises.contains(where: { $0.name == name }) {
-            if seen.insert(w.date).inserted { out.append(w) }
-            if out.count == 2 { break }
+    // 一次性为当前训练里的动作建立历史缓存（避免每个按键重复扫描全部训练）
+    private func refreshHistory() {
+        let targetNames = Set(workout.exercises.map(\.name).filter { !$0.isEmpty })
+        guard !targetNames.isEmpty else {
+            if !history.isEmpty { history = [:] }
+            return
         }
-        return out.reversed()
+        var prevDate: [String: String] = [:]
+        var prevEx: [String: Exercise] = [:]
+        var setupMap: [String: String] = [:]
+        var bestMap: [String: Double] = [:]
+
+        for w in store.sorted where w.id != workout.id {
+            let beforeOrSame = w.date <= workout.date
+            for x in w.exercises where targetNames.contains(x.name) {
+                if setupMap[x.name] == nil, let su = x.setup, !su.isEmpty {
+                    setupMap[x.name] = su
+                }
+                if beforeOrSame {
+                    if prevEx[x.name] == nil {
+                        prevDate[x.name] = w.date
+                        prevEx[x.name] = x
+                    }
+                    let b = x.best
+                    if b > 0, b > (bestMap[x.name] ?? 0) {
+                        bestMap[x.name] = b
+                    }
+                }
+            }
+        }
+
+        var next: [String: ExerciseHistory] = [:]
+        next.reserveCapacity(targetNames.count)
+        for name in targetNames {
+            next[name] = ExerciseHistory(
+                prevWorkoutDate: prevDate[name],
+                prevExercise: prevEx[name],
+                lastSetup: setupMap[name],
+                allBest: bestMap[name]
+            )
+        }
+        history = next
+    }
+
+    private func lookupHistory(for name: String) -> ExerciseHistory {
+        if let cached = history[name] { return cached }
+        var prevDate: String? = nil
+        var prevEx: Exercise? = nil
+        var setup: String? = nil
+        var best: Double? = nil
+        for w in store.sorted where w.id != workout.id {
+            if let x = w.exercises.first(where: { $0.name == name }) {
+                if setup == nil, let su = x.setup, !su.isEmpty { setup = su }
+                if w.date <= workout.date {
+                    if prevEx == nil {
+                        prevDate = w.date
+                        prevEx = x
+                    }
+                    let b = x.best
+                    if b > 0, b > (best ?? 0) { best = b }
+                }
+            }
+        }
+        return ExerciseHistory(prevWorkoutDate: prevDate, prevExercise: prevEx, lastSetup: setup, allBest: best)
     }
 
     // 重量和次数分别跟上次同一组比：多了绿，少了红，一样黑
@@ -863,12 +989,10 @@ struct EntryView: View {
             if cleaned.isEmpty && !PadFix.editing { if c.weight { workout.exercises[i].sets[k].inkW = nil } else { workout.exercises[i].sets[k].inkR = nil } }
         })
     }
-    // 这个动作上次写的器械设置
+    // 这个动作上次写的器械设置（优先读历史缓存）
     private func lastSetup(_ name: String) -> String? {
-        for w in store.sorted where w.id != workout.id {
-            if let su = w.exercises.first(where: { $0.name == name })?.setup, !su.isEmpty { return su }
-        }
-        return nil
+        if let h = history[name] { return h.lastSetup }
+        return lookupHistory(for: name).lastSetup
     }
 
     private var setupPresets: [String] {
@@ -949,105 +1073,6 @@ struct EntryView: View {
         withAnimation(.snappy) { writing = next }
     }
 
-    // TF 86 动作卡组行 + 每组涨跌渐变底色（涨/PR：左 4pt 绿条 + 28% systemGreen 渐隐；跌：左 4pt 红条 + 24% systemRed 渐隐；持平/无上次：无底色）
-    private func setLine(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ ps: SetRow?, _ prev: Exercise?, _ name: String) -> some View {
-        let exLb = WU.lb(for: name)
-        let exUnit = WU.symbol(for: name)
-        let d = setDelta(s, ps, inLb: exLb)
-        let isPR = (Double(s.w) ?? 0) > 0 && !(s.r.trimmingCharacters(in: .whitespaces).isEmpty) && allBest(name).map { (Double(s.w) ?? 0) > $0 + 0.001 } == true
-        let isUpRow = (isPR && ps != nil) || d?.1 == .up
-        let isDownRow = !isUpRow && d?.1 == .down
-        let rowShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-
-        let prevText: String = {
-            guard let ps else { return "—" }
-            let pw = WU.displayString(fromStoredKg: ps.w, inLb: exLb)
-            if pw.isEmpty && ps.r.isEmpty { return "—" }
-            return "\(pw.isEmpty ? "0" : pw) × \(ps.r.isEmpty ? "0" : ps.r)"
-        }()
-
-        return HStack(spacing: 8) {
-            Text("\(si + 1)")
-                .font(.system(size: 13, weight: .regular))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 16, alignment: .leading)
-
-            Text(prevText)
-                .font(.system(size: 14, weight: .regular))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(width: 64, alignment: .leading)
-
-            HStack(spacing: 6) {
-                if let cfg = store.plateCfg[name] {
-                    plateSteppers(x, s, cfg)
-                } else {
-                    cellField(
-                        prevHint(prev, si, \.w, "0", inLb: exLb),
-                        setBinding(x, s.id, \.w),
-                        WriteCell(ex: x.wrappedValue.id, set: s.id, weight: true),
-                        ink: InkStore.has(s.inkW),
-                        unitSuffix: WU.perExerciseEnabled ? exUnit : nil
-                    )
-                }
-                Text("×")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(.secondary)
-                cellField(
-                    prevHint(prev, si, \.r, "0", inLb: exLb),
-                    setBinding(x, s.id, \.r),
-                    WriteCell(ex: x.wrappedValue.id, set: s.id, weight: false),
-                    ink: InkStore.has(s.inkR)
-                )
-                .frame(maxWidth: store.plateCfg[name] != nil ? 64 : .infinity)
-            }
-            .frame(maxWidth: .infinity)
-
-            Group {
-                if isPR && ps != nil {
-                    Text("PR")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(TrendColor.up)
-                } else if let d {
-                    DeltaTag(text: d.0, t: d.1, pr: false)
-                } else {
-                    Text("")
-                }
-            }
-            .frame(width: 54, alignment: .trailing)
-        }
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .padding(.vertical, 5)
-        .background {
-            if isUpRow {
-                LinearGradient(
-                    colors: [Color(.systemGreen).opacity(0.28), Color(.systemGreen).opacity(0.0)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            } else if isDownRow {
-                LinearGradient(
-                    colors: [Color(.systemRed).opacity(0.24), Color(.systemRed).opacity(0.0)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            }
-        }
-        .overlay(alignment: .leading) {
-            if isUpRow {
-                Rectangle().fill(Color(.systemGreen)).frame(width: 4)
-            } else if isDownRow {
-                Rectangle().fill(Color(.systemRed)).frame(width: 4)
-            }
-        }
-        .clipShape(rowShape)
-        .animation(.snappy, value: d?.0)
-    }
-
     // MARK: 像素大队长：做完一组 / 破纪录时举铁加油
     private static func filledSets(_ w: Workout) -> Int {
         w.exercises.filter { !$0.isCardio }.reduce(0) { $0 + $1.sets.filter { !$0.r.isEmpty }.count }
@@ -1057,7 +1082,7 @@ struct EntryView: View {
         var out = Set<String>()
         for x in w.exercises where !x.isCardio {
             let top = x.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
-            if top > 0, let b = allBest(x.name), top > b { out.insert(x.name) }
+            if top > 0, let b = history[x.name]?.allBest, top > b { out.insert(x.name) }
         }
         return out
     }
@@ -1075,12 +1100,6 @@ struct EntryView: View {
             PetBus.shared.touch()
             PetBus.shared.cheer(n % 5 == 0 ? String(localized: "\(n) sets done — quality over quantity") : PetBus.setLines[n % PetBus.setLines.count])
         }
-    }
-
-    // 这个动作以前（今天以前）最重的一次，用来判断新纪录
-    private func allBest(_ name: String) -> Double? {
-        store.workouts.filter { $0.id != workout.id && $0.date <= workout.date }
-            .compactMap { $0.exercises.first { $0.name == name } }.map(\.best).filter { $0 > 0 }.max()
     }
 
     // 加动作 + 照着上次练
@@ -1185,11 +1204,13 @@ struct EntryView: View {
     }
     // 修改以前的训练：关掉（下滑、点关闭）也自动保存，手写改的数字和笔迹不会丢
     private func autoSave() {
-        guard !closed, !isNew, workout != original else { return }
+        guard !closed, !isNewAtOpen, workout != original else { return }
         commit()
     }
     private func commit() {
         closed = true
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
         for i in workout.exercises.indices {
             workout.exercises[i].name = workout.exercises[i].name.trimmingCharacters(in: .whitespaces)
         }
@@ -1213,6 +1234,7 @@ struct EntryView: View {
             return
         }
         store.upsert(workout)
+        isNewAtOpen = false
         EntryDraft.clear()
         if workout.date == Day.today && !DemoMode.active {
             SupplementNotifier.notifyPostWorkoutIfNeeded(store: store)
@@ -1230,9 +1252,11 @@ struct EntryView: View {
     private func add(_ name: String, sets: Int = 1) {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
+        let h = lookupHistory(for: n)
+        history[n] = h
         let cardio = Parts.of(n) == "有氧"
         var x = Exercise(name: n, sets: (0..<(cardio ? 1 : max(1, sets))).map { _ in SetRow() })
-        x.setup = lastSetup(n)   // 器械设置照上次的带过来
+        x.setup = h.lastSetup   // 器械设置照上次的带过来
         withAnimation {
             workout.exercises.append(x)
         }
@@ -1661,8 +1685,7 @@ extension EntryView {
     @ViewBuilder private func landRow(_ i: Int, _ x: Binding<Exercise>) -> some View {
         let name = x.wrappedValue.name
         let color = Parts.of(name).map(Parts.color) ?? Brand.pink
-        let prev = store.sorted.first { $0.id != workout.id && $0.date <= workout.date && $0.exercises.contains { $0.name == name } }?
-            .exercises.first { $0.name == name }
+        let prev = history[name]?.prevExercise
         HStack(alignment: .center, spacing: 8) {
             HStack(spacing: 6) {
                 Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white)
@@ -1761,5 +1784,293 @@ extension EntryView {
     private func focusFirstEmpty() {
         guard wide, inputMode != 2, let x = workout.exercises.last, !x.isCardio, let s = x.sets.first else { return }
         withAnimation(.snappy) { writing = WriteCell(ex: x.id, set: s.id, weight: store.plateCfg[x.name] == nil) }
+    }
+}
+
+// MARK: - 记录页单组行（独立 Equatable 视图：改哪一组只重画那一行）
+struct SetLineView: View, Equatable {
+    let index: Int
+    let set: SetRow
+    let prevSet: SetRow?
+    let prevWeightHint: String
+    let prevRepsHint: String
+    let exID: UUID
+    let exName: String
+    let exDisplayName: String
+    let exLb: Bool
+    let exUnit: String
+    let perExerciseUnitEnabled: Bool
+    let allBest: Double?
+    let plateCfg: PlateCfg?
+    let inputMode: Int
+    let activeWeight: Bool
+    let activeReps: Bool
+    let inkW: String?
+    let inkR: String?
+    let inkTick: Int
+    let onWeightChange: (String) -> Void
+    let onRepsChange: (String) -> Void
+    let onTapWeightCell: () -> Void
+    let onTapRepsCell: () -> Void
+    let onDoneCell: () -> Void
+    let onBumpPlate: (Int, Int) -> Void
+    let onDeleteSet: () -> Void
+
+    static func == (lhs: SetLineView, rhs: SetLineView) -> Bool {
+        lhs.index == rhs.index
+            && lhs.set == rhs.set
+            && lhs.prevSet == rhs.prevSet
+            && lhs.prevWeightHint == rhs.prevWeightHint
+            && lhs.prevRepsHint == rhs.prevRepsHint
+            && lhs.exID == rhs.exID
+            && lhs.exName == rhs.exName
+            && lhs.exDisplayName == rhs.exDisplayName
+            && lhs.exLb == rhs.exLb
+            && lhs.exUnit == rhs.exUnit
+            && lhs.perExerciseUnitEnabled == rhs.perExerciseUnitEnabled
+            && lhs.allBest == rhs.allBest
+            && lhs.plateCfg == rhs.plateCfg
+            && lhs.inputMode == rhs.inputMode
+            && lhs.activeWeight == rhs.activeWeight
+            && lhs.activeReps == rhs.activeReps
+            && lhs.inkW == rhs.inkW
+            && lhs.inkR == rhs.inkR
+            && lhs.inkTick == rhs.inkTick
+    }
+
+    private var weightDisplay: String {
+        WU.displayString(fromStoredKg: set.w, inLb: exLb)
+    }
+
+    private var weightLabel: String {
+        let field = String(localized: "Weight (\(exUnit))")
+        return String(localized: "\(exDisplayName) · Set \(index + 1) · \(field)")
+    }
+
+    private var repsLabel: String {
+        let field = String(localized: "Reps")
+        return String(localized: "\(exDisplayName) · Set \(index + 1) · \(field)")
+    }
+
+    var body: some View {
+        let d = setDelta(set, prevSet, inLb: exLb)
+        let isPR = (Double(set.w) ?? 0) > 0
+            && !(set.r.trimmingCharacters(in: .whitespaces).isEmpty)
+            && allBest.map { (Double(set.w) ?? 0) > $0 + 0.001 } == true
+        let isUpRow = (isPR && prevSet != nil) || d?.1 == .up
+        let isDownRow = !isUpRow && d?.1 == .down
+        let rowShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
+        let prevText: String = {
+            guard let prevSet else { return "—" }
+            let pw = WU.displayString(fromStoredKg: prevSet.w, inLb: exLb)
+            if pw.isEmpty && prevSet.r.isEmpty { return "—" }
+            return "\(pw.isEmpty ? "0" : pw) × \(prevSet.r.isEmpty ? "0" : prevSet.r)"
+        }()
+
+        HStack(spacing: 8) {
+            Text("\(index + 1)")
+                .font(.system(size: 13, weight: .regular))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 16, alignment: .leading)
+
+            Text(prevText)
+                .font(.system(size: 14, weight: .regular))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 64, alignment: .leading)
+
+            HStack(spacing: 6) {
+                if let cfg = plateCfg {
+                    plateSteppers(cfg)
+                } else {
+                    inputCell(
+                        hint: prevWeightHint,
+                        text: weightDisplay,
+                        isWeight: true,
+                        active: activeWeight,
+                        label: weightLabel,
+                        ink: inkW,
+                        unitSuffix: perExerciseUnitEnabled ? exUnit : nil,
+                        onChange: onWeightChange,
+                        onTap: onTapWeightCell
+                    )
+                }
+                Text("×")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(.secondary)
+                inputCell(
+                    hint: prevRepsHint,
+                    text: set.r,
+                    isWeight: false,
+                    active: activeReps,
+                    label: repsLabel,
+                    ink: inkR,
+                    unitSuffix: nil,
+                    onChange: onRepsChange,
+                    onTap: onTapRepsCell
+                )
+                .frame(maxWidth: plateCfg != nil ? 64 : .infinity)
+            }
+            .frame(maxWidth: .infinity)
+
+            Group {
+                if isPR && prevSet != nil {
+                    Text("PR")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(TrendColor.up)
+                } else if let d {
+                    DeltaTag(text: d.0, t: d.1, pr: false)
+                } else {
+                    Text("")
+                }
+            }
+            .frame(width: 54, alignment: .trailing)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .background {
+            if isUpRow {
+                LinearGradient(
+                    colors: [Color(.systemGreen).opacity(0.28), Color(.systemGreen).opacity(0.0)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            } else if isDownRow {
+                LinearGradient(
+                    colors: [Color(.systemRed).opacity(0.24), Color(.systemRed).opacity(0.0)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            }
+        }
+        .overlay(alignment: .leading) {
+            if isUpRow {
+                Rectangle().fill(Color(.systemGreen)).frame(width: 4)
+            } else if isDownRow {
+                Rectangle().fill(Color(.systemRed)).frame(width: 4)
+            }
+        }
+        .clipShape(rowShape)
+        .animation(.snappy, value: d?.0)
+        .contextMenu {
+            Button("Delete Set", role: .destructive) {
+                onDeleteSet()
+            }
+        }
+    }
+
+    private func plateSteppers(_ cfg: PlateCfg) -> some View {
+        let p = set.p ?? Array(repeating: 0, count: cfg.pegs)
+        return VStack(spacing: 3) {
+            ForEach(0..<cfg.pegs, id: \.self) { k in
+                HStack(spacing: 4) {
+                    Text(cfg.labels[k]).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: 34)
+                    Button { onBumpPlate(k, -1) } label: { Image(systemName: "minus.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(Color(.systemGray3))
+                    Text("\(k < p.count ? p[k] : 0)").font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(.primary).frame(minWidth: 18)
+                    Button { onBumpPlate(k, 1) } label: { Image(systemName: "plus.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.primary)
+                }
+                .font(.system(size: 17))
+            }
+            if set.p != nil {
+                Text("\(WU.displayText(cfg.total(p), inLb: exLb)) \(exUnit)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func inputCell(
+        hint: String,
+        text: String,
+        isWeight: Bool,
+        active: Bool,
+        label: String,
+        ink: String?,
+        unitSuffix: String?,
+        onChange: @escaping (String) -> Void,
+        onTap: @escaping () -> Void
+    ) -> some View {
+        GlassInputBox(active: active, height: 44) {
+            if inputMode == 2 {
+                HStack(spacing: 2) {
+                    NumField(
+                        value: Binding(get: { text }, set: onChange),
+                        decimal: isWeight,
+                        label: label,
+                        font: .monospacedDigitSystemFont(ofSize: 24, weight: .semibold),
+                        color: .label,
+                        allowPlus: !isWeight,
+                        onDone: onDoneCell
+                    )
+                    .overlay {
+                        if text.isEmpty {
+                            Text(hint)
+                                .font(.system(size: 24, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    if let unitSuffix {
+                        Text(verbatim: unitSuffix)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.trailing, 6)
+                            .allowsHitTesting(false)
+                    }
+                }
+            } else {
+                Button(action: onTap) {
+                    ZStack {
+                        if let ink {
+                            VStack(spacing: 0) {
+                                InkView(id: ink, height: 24).id("\(ink)-\(inkTick)")
+                                Text(text.isEmpty ? "?" : (unitSuffix.map { "\(text) \($0)" } ?? text))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(text.isEmpty ? Tone.down : .secondary)
+                            }
+                        } else if text.isEmpty {
+                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                Text(hint)
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.tertiary)
+                                if let unitSuffix {
+                                    Text(verbatim: unitSuffix)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                Text(text)
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.65)
+                                if let unitSuffix {
+                                    Text(verbatim: unitSuffix)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }

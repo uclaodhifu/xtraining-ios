@@ -888,7 +888,10 @@ struct Stars: View {
 // MARK: - 首页「打卡地球」大横条（放在「问大队长」下方，点开全屏打卡地球）
 struct GlobeHomeCard: View {
     @ObservedObject private var gs = GymStore.shared
+    var paused: Bool = false
     @State private var show = false
+    @State private var isVisible = false
+    @State private var cachedDots: [(Double, Double)] = []
 
     static func subtitle(world: GymWorld?, hasLastGym: Bool, myGymWeek: Int) -> String {
         guard let world else { return String(localized: "See where others train") }
@@ -903,11 +906,11 @@ struct GlobeHomeCard: View {
         } label: {
             GlassCard(cornerRadius: 24, padding: 0) {
                 HStack(spacing: 12) {
-                    TimelineView(.animation(minimumInterval: 1 / 15, paused: Motion.calm)) { tl in
+                    TimelineView(.animation(minimumInterval: 1 / 10, paused: Motion.calm || paused || !isVisible)) { tl in
                         let spin = Motion.calm ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 8
                         GlobeBall(
                             proj: GlobeProj(lon0: 112 - spin, lat0: 25, r: 26, c: CGPoint(x: 26, y: 26)),
-                            dots: (gs.world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) },
+                            dots: cachedDots,
                             small: true
                         )
                     }
@@ -947,6 +950,16 @@ struct GlobeHomeCard: View {
         .buttonStyle(PressScale())
         .accessibilityLabel("Gym Globe")
         .fullScreenCover(isPresented: $show) { GlobeScreen() }
+        .onAppear {
+            isVisible = true
+            cachedDots = (gs.world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }
+        }
+        .onDisappear {
+            isVisible = false
+        }
+        .onReceive(gs.$world) { world in
+            cachedDots = (world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }
+        }
         .task { await gs.refresh() }
     }
 }
@@ -1063,14 +1076,17 @@ struct FriendsTodayCard: View {
 // MARK: - 首页右上角的小地球按钮（保留兼容）
 struct GlobeButton: View {
     @ObservedObject private var gs = GymStore.shared
+    var paused: Bool = false
     @State private var show = false
+    @State private var isVisible = false
+    @State private var cachedDots: [(Double, Double)] = []
     var size: CGFloat = 38
     var body: some View {
         Button { Haptic.tap(); show = true } label: {
-            TimelineView(.animation(minimumInterval: 1 / 15, paused: Motion.calm)) { tl in
+            TimelineView(.animation(minimumInterval: 1 / 10, paused: Motion.calm || paused || !isVisible)) { tl in
                 let spin = Motion.calm ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 8
                 GlobeBall(proj: GlobeProj(lon0: 112 - spin, lat0: 25, r: size / 2, c: CGPoint(x: size / 2, y: size / 2)),
-                          dots: (gs.world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }, small: true)
+                          dots: cachedDots, small: true)
             }
             .frame(width: size, height: size)
             .clipShape(Circle())
@@ -1083,6 +1099,16 @@ struct GlobeButton: View {
         .buttonStyle(PressScale())
         .accessibilityLabel("Gym Globe")
         .fullScreenCover(isPresented: $show) { GlobeScreen() }
+        .onAppear {
+            isVisible = true
+            cachedDots = (gs.world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }
+        }
+        .onDisappear {
+            isVisible = false
+        }
+        .onReceive(gs.$world) { world in
+            cachedDots = (world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }
+        }
         .task { await gs.refresh() }
     }
 }

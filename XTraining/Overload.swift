@@ -254,7 +254,7 @@ struct ProgressSections<Sets: View>: View {
     let sets: Sets
     var body: some View {
         let sum = OverloadSummary(part: part, ss: ss, names: names)
-        VStack(spacing: 14) {
+        LazyVStack(spacing: 14) {
             SummaryCard(sum: sum)
             ExerciseCards(part: part, ss: ss, names: names)
             CheckupCard(part: part, ss: ss)

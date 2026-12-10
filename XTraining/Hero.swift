@@ -108,19 +108,24 @@ struct HeroCarousel: View {
     }
 
     private func shell(_ h: HeroItem, tint: Color, tag: String?, title: String, sub: String, button: String?, action: @escaping () -> Void) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            // 背景：自己的照片，没有就用深色渐变
+        let placeholderBg = ZStack {
+            Color(hex: 0x111114)
+            RadialGradient(colors: [tint.opacity(0.85), .clear], center: .topTrailing, startRadius: 10, endRadius: 420)
+            RadialGradient(colors: [tint.opacity(0.35), .clear], center: .bottomLeading, startRadius: 10, endRadius: 360)
+            Text("X").font(.system(size: 300, weight: .black)).italic()
+                .foregroundStyle(.white.opacity(0.06)).offset(x: 90, y: -40)
+        }
+        return ZStack(alignment: .bottomLeading) {
+            // 背景：自己的照片（ImageCache 降采样异步解码），没有就用深色渐变
             Group {
-                if let d = h.img, let ui = UIImage(data: d) {
-                    Image(uiImage: ui).resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        Color(hex: 0x111114)
-                        RadialGradient(colors: [tint.opacity(0.85), .clear], center: .topTrailing, startRadius: 10, endRadius: 420)
-                        RadialGradient(colors: [tint.opacity(0.35), .clear], center: .bottomLeading, startRadius: 10, endRadius: 360)
-                        Text("X").font(.system(size: 300, weight: .black)).italic()
-                            .foregroundStyle(.white.opacity(0.06)).offset(x: 90, y: -40)
+                if let d = h.img, !d.isEmpty {
+                    CachedDataImage(data: d, cacheKey: "hero-\(h.id)", maxPointSize: 460) { img in
+                        img.resizable().scaledToFill()
+                    } placeholder: {
+                        placeholderBg
                     }
+                } else {
+                    placeholderBg
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -210,9 +215,17 @@ struct HeroEditor: View {
     }
 
     private func thumb(_ h: HeroItem) -> some View {
-        Group {
-            if let d = h.img, let ui = UIImage(data: d) { Image(uiImage: ui).resizable().scaledToFill() }
-            else { LinearGradient(colors: [Color(hex: 0x2c2c2e), Color(hex: 0x111114)], startPoint: .top, endPoint: .bottom) }
+        let fallback = LinearGradient(colors: [Color(hex: 0x2c2c2e), Color(hex: 0x111114)], startPoint: .top, endPoint: .bottom)
+        return Group {
+            if let d = h.img, !d.isEmpty {
+                CachedDataImage(data: d, cacheKey: "heroThumb-\(h.id)", maxPointSize: 64) { img in
+                    img.resizable().scaledToFill()
+                } placeholder: {
+                    fallback
+                }
+            } else {
+                fallback
+            }
         }
         .frame(width: 44, height: 56).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }

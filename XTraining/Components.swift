@@ -1,13 +1,13 @@
 import SwiftUI
 
-// 卡片：iOS 26 以上用液态玻璃（.glassEffect），以下用毛玻璃 + 0.5pt 描边 + 顶部 1pt 高光，统一圆角 28
+// 卡片：实色表面（白天 secondarySystemGroupedBackground / 夜间 0.11 + 0.5pt 描边，无阴影），统一圆角 28
 struct CardStyle: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassSurface(in: shape)
+            .solidCardSurface(in: shape)
     }
 }
 
@@ -31,9 +31,8 @@ extension View {
     func rise(_ i: Int) -> some View { modifier(Rise(index: i)) }
 }
 
-// 部位按钮（可多选）：玻璃胶囊，选中项统一使用 Theme.accent + 白字，未选中灰字（字号 ≥15，间距 8 的倍数）
+// 部位按钮（可多选）：实色胶囊，选中项统一使用 Theme.accent + 白字，未选中 tertiarySystemFill（字号 ≥15，间距 8 的倍数）
 struct PartChips: View {
-    @Environment(\.colorScheme) private var scheme
     let parts: [String]
     @Binding var selected: [String]
 
@@ -61,44 +60,22 @@ struct PartChips: View {
                                 : Color.secondary
                         )
                         .background {
-                            if on {
-                                Capsule()
-                                    .fill(Theme.accent)
-                                    .overlay(
-                                        Capsule().strokeBorder(
-                                            LinearGradient(
-                                                colors: [.white.opacity(0.40), .white.opacity(0.05)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            ),
-                                            lineWidth: 0.8
-                                        )
-                                    )
-                            } else {
-                                Capsule()
-                                    .fill(scheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.72))
-                                    .overlay(
-                                        Capsule().strokeBorder(
-                                            scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
-                                            lineWidth: 0.5
-                                        )
-                                    )
-                            }
+                            Capsule()
+                                .fill(on ? Theme.accent : Color(.tertiarySystemFill))
                         }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(PressScale())
-                .animation(.spring(response: 0.28, dampingFraction: 0.78), value: on)
+                .animation(.spring(response: 0.25, dampingFraction: 0.8), value: on)
             }
         }
         .sensoryFeedback(.selection, trigger: selected)
     }
 }
 
-// 6 部位分段栏：液态玻璃胶囊分段，英文自适应宽度避免 Shoulders 截断
+// 6 部位分段栏：实色胶囊分段，英文自适应宽度避免 Shoulders 截断
 struct PartSegmentPicker: View {
     @EnvironmentObject var store: Store
-    @Environment(\.colorScheme) private var scheme
     @Binding var selection: String
     var showTodayDots: Bool = false
     @Namespace private var pillNS
@@ -122,7 +99,7 @@ struct PartSegmentPicker: View {
                 }
             }
             .padding(4)
-            .glassSurface(in: Capsule())
+            .background(Capsule().fill(Color(.tertiarySystemFill)))
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
@@ -132,7 +109,7 @@ struct PartSegmentPicker: View {
                 }
                 .padding(4)
             }
-            .glassSurface(in: Capsule())
+            .background(Capsule().fill(Color(.tertiarySystemFill)))
             .clipShape(Capsule())
         }
     }

@@ -68,8 +68,8 @@ func inkName(_ name: String, part: String, in ws: [Workout]) -> String? {
 // 每格是那天这个动作最重的一组：手写的显示原样笔迹，下面小字是认出来的数字；比上次进步绿↑、退步红↓
 struct TrainingLogTable: View {
     static let colCount = 4          // 竖屏显示最近几次训练
-    @EnvironmentObject var store: Store
     let part: String
+    let workouts: [Workout]          // 只传当前部位的训练（按 store.sorted 降序），无关部位改动不重建整表
     var maxRows = 5
     @State private var showAll = false
     @AppStorage(Baseline.key) private var baseData = Data()
@@ -78,10 +78,8 @@ struct TrainingLogTable: View {
 
     // 同一天练两次合成一列
     private var history: [Workout] {
-        let ws = store.workouts.filter { !$0.exercises(of: part).isEmpty }
-            .sorted { $0.date != $1.date ? $0.date < $1.date : $0.createdAt < $1.createdAt }
         var out: [Workout] = []
-        for w in ws {
+        for w in workouts.reversed() {
             guard var last = out.last, last.date == w.date else { out.append(w); continue }
             for x in w.exercises(of: part) {
                 if let k = last.exercises.firstIndex(where: { $0.name == x.name }) { last.exercises[k].sets += x.sets }
@@ -98,7 +96,7 @@ struct TrainingLogTable: View {
             .max { ($0.weight, $0.reps) < ($1.weight, $1.reps) } ?? x.sets.last
     }
     private func original(_ w: Workout) -> Workout {
-        store.workouts.filter { $0.date == w.date && !$0.exercises(of: part).isEmpty }.max { $0.createdAt < $1.createdAt } ?? w
+        workouts.filter { $0.date == w.date }.max { $0.createdAt < $1.createdAt } ?? w
     }
 
     var body: some View {
@@ -120,7 +118,7 @@ struct TrainingLogTable: View {
                     // 日期行：点日期打开那次训练修改，长按设本月初始重量
                     HStack(spacing: 0) {
                         Text("Exercise").font(.caption).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: nameW, height: headH)
-                        ForEach(Array(cols.enumerated()), id: \.offset) { _, w in
+                        ForEach(cols, id: \.date) { w in
                             let isBase = Baseline.id(baseData, part: part, month: String(w.date.prefix(7))) == w.id
                             VStack(spacing: 0) {
                                 Text(Day.shortDate(w.date)).font(.caption.bold()).monospacedDigit()
@@ -151,7 +149,7 @@ struct TrainingLogTable: View {
                             .frame(width: nameW, height: rowH)
                             .contentShape(Rectangle())
                             .contextMenu { PartMenuItems(name: n) }
-                            ForEach(Array(cols.enumerated()), id: \.offset) { ci, w in
+                            ForEach(Array(cols.enumerated()), id: \.element.date) { ci, w in
                                 cell(n, w, hist, first + ci)
                                     .frame(maxWidth: .infinity).frame(height: rowH)
                                     .overlay(alignment: .leading) { Rectangle().fill(line).frame(width: 1) }
@@ -181,6 +179,9 @@ struct TrainingLogTable: View {
                 }
                 .font(.caption)
             }
+        }
+        .onChange(of: part) { _, _ in
+            showAll = false
         }
     }
 
@@ -268,9 +269,13 @@ struct HomeLog: View {
                 selection: Binding(get: { p }, set: { v in withAnimation(.snappy) { part = v } }),
                 showTodayDots: true
             )
-            TrainingLogTable(part: p, onOpen: onOpen, onExpand: { Haptic.tap(); full = true })
-                .id("\(p)-\(store.rev)")   // 改完训练回来马上刷新（不用切部位）
-                .transition(.opacity)
+            TrainingLogTable(
+                part: p,
+                workouts: store.sorted.filter { !$0.exercises(of: p).isEmpty },
+                onOpen: onOpen,
+                onExpand: { Haptic.tap(); full = true }
+            )
+            .transition(.opacity)
         }
         .card()
         .fullScreenCover(isPresented: $full) { LogFullScreen(part: p) }
@@ -308,9 +313,13 @@ struct LogFullScreen: View {
                 } else {
                     // 竖着拿：跟首页一样，最近 4 次；转横屏才看整月
                     ScrollView {
-                        TrainingLogTable(part: part, maxRows: 99, onOpen: { w in editing = w })
-                            .id("\(part)-\(store.rev)")
-                            .card()
+                        TrainingLogTable(
+                            part: part,
+                            workouts: store.sorted.filter { !$0.exercises(of: part).isEmpty },
+                            maxRows: 99,
+                            onOpen: { w in editing = w }
+                        )
+                        .card()
                     }
                     .frame(maxHeight: .infinity, alignment: .top)
                 }

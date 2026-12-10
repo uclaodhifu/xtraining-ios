@@ -1,35 +1,72 @@
 import SwiftUI
 import UserNotifications
 
-// 所有数据存在本机（UserDefaults），改了就自动保存
+private final class DiskWriteCoordinator: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generations: [String: Int] = [:]
+
+    func nextGen(for key: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        let g = (generations[key] ?? 0) &+ 1
+        generations[key] = g
+        return g
+    }
+
+    func invalidateAll() {
+        lock.lock()
+        defer { lock.unlock() }
+        for k in generations.keys {
+            generations[k] = (generations[k] ?? 0) &+ 1
+        }
+    }
+
+    func writeIfLatest(key: String, gen: Int, data: Data?, to defaults: UserDefaults) {
+        lock.lock()
+        defer { lock.unlock() }
+        if generations[key] == gen, let data {
+            defaults.set(data, forKey: "xt." + key)
+        }
+    }
+}
+
+// 所有数据存在本机（UserDefaults），改了自动防抖后台保存，切后台/退出时立即同步写完
 @MainActor
 final class Store: ObservableObject {
-    @Published var workouts: [Workout] = [] { didSet { rev &+= 1; save(workouts, "workouts") } }
-    private(set) var rev = 0     // 训练记录改一次加 1，表格用它强制刷新
-    @Published var weights: [WeightRow] = [] { didSet { save(weights, "weights") } }
-    @Published var food: [String: [String: Meal]] = [:] { didSet { save(food, "food") } }
-    @Published var restDays: [String] = [] { didSet { save(restDays, "restDays") } }
-    @Published var doneDays: [String] = [] { didSet { save(doneDays, "doneDays") } }
-    @Published var cycle = Cycle() { didSet { save(cycle, "cycle") } }
-    @Published var liftCharts: [String: [String]] = [:] { didSet { save(liftCharts, "liftCharts") } }
-    @Published var follow: [String] = [] { didSet { save(follow, "follow") } }
+    @Published var workouts: [Workout] = [] { didSet { rev &+= 1; scheduleSave("workouts") } }
+    private(set) var rev = 0     // 训练记录改一次加 1，缓存按它失效
+    @Published var weights: [WeightRow] = [] { didSet { scheduleSave("weights") } }
+    @Published var food: [String: [String: Meal]] = [:] { didSet { scheduleSave("food") } }
+    @Published var restDays: [String] = [] { didSet { scheduleSave("restDays") } }
+    @Published var doneDays: [String] = [] { didSet { scheduleSave("doneDays") } }
+    @Published var cycle = Cycle() { didSet { scheduleSave("cycle") } }
+    @Published var liftCharts: [String: [String]] = [:] { didSet { scheduleSave("liftCharts") } }
+    @Published var follow: [String] = [] { didSet { scheduleSave("follow") } }
     @Published var avatar: Data? = nil { didSet { ud.set(avatar, forKey: "xt.avatar") } }
     @Published var nickname: String = "" { didSet { ud.set(nickname, forKey: "xt.nickname") } }
-    @Published var plateCfg: [String: PlateCfg] = [:] { didSet { save(plateCfg, "plateCfg") } }
-    @Published var machineInfo: [String: MachineInfo] = [:] { didSet { save(machineInfo, "machineInfo") } }
-    @Published var hero: [HeroItem] = HeroItem.defaults { didSet { save(hero, "hero") } }
-    @Published var homeTiles: [String] = DataWallConfig.defaults { didSet { save(homeTiles, "homeTiles") } }
-    @Published var supplements: [Supplement] = [] { didSet { save(supplements, "supplements") } }
-    @Published var intakeLogs: [IntakeLog] = [] { didSet { save(intakeLogs, "intakeLogs") } }
-    @Published var supplementReminders = SupplementReminderConfig() { didSet { save(supplementReminders, "supplementReminders") } }
-    @Published var labReports: [LabReport] = [] { didSet { save(labReports, "labReports") } }
-    @Published var improvementPlan: HealthImprovementPlan? = nil { didSet { save(improvementPlan, "improvementPlan") } }
-    @Published var preCheckupProfile = PreCheckupProfile() { didSet { save(preCheckupProfile, "preCheckupProfile") } }
-    @Published var foods: [FoodItem] = [] { didSet { save(foods, "foods") } }
-    @Published var mealLog: [MealEntry] = [] { didSet { save(mealLog, "mealLog") } }
-    @Published var dietGoal = DietGoal() { didSet { save(dietGoal, "dietGoal") } }
+    @Published var plateCfg: [String: PlateCfg] = [:] { didSet { scheduleSave("plateCfg") } }
+    @Published var machineInfo: [String: MachineInfo] = [:] { didSet { scheduleSave("machineInfo") } }
+    @Published var hero: [HeroItem] = HeroItem.defaults { didSet { scheduleSave("hero") } }
+    @Published var homeTiles: [String] = DataWallConfig.defaults { didSet { scheduleSave("homeTiles") } }
+    @Published var supplements: [Supplement] = [] { didSet { scheduleSave("supplements") } }
+    @Published var intakeLogs: [IntakeLog] = [] { didSet { scheduleSave("intakeLogs") } }
+    @Published var supplementReminders = SupplementReminderConfig() { didSet { scheduleSave("supplementReminders") } }
+    @Published var labReports: [LabReport] = [] { didSet { scheduleSave("labReports") } }
+    @Published var improvementPlan: HealthImprovementPlan? = nil { didSet { scheduleSave("improvementPlan") } }
+    @Published var preCheckupProfile = PreCheckupProfile() { didSet { scheduleSave("preCheckupProfile") } }
+    @Published var foods: [FoodItem] = [] { didSet { scheduleSave("foods") } }
+    @Published var mealLog: [MealEntry] = [] { didSet { scheduleSave("mealLog") } }
+    @Published var dietGoal = DietGoal() { didSet { scheduleSave("dietGoal") } }
 
     private let ud = UserDefaults.standard
+    private var pending = Set<String>()
+    private var saveTask: Task<Void, Never>? = nil
+    private let diskWriter = DiskWriteCoordinator()
+
+    private var _sortedCache: [Workout]? = nil
+    private var _sortedRev = -1
+    private var _allExerciseNamesCache: [String]? = nil
+    private var _allExerciseNamesRev = -1
 
     init() {
         workouts = load("workouts") ?? []
@@ -57,6 +94,9 @@ final class Store: ObservableObject {
         dietGoal = load("dietGoal") ?? DietGoal()
         migrateLegacyLbStorageIfNeeded()
         backfillMissedIntakes()
+        if !pending.isEmpty {
+            flushSaves()
+        }
     }
 
     /// 兼容老版本：若老用户此前在旧版“把记录原地转成 lb”模式下存过数据，一次性无损迁移回内部 kg 存储
@@ -103,9 +143,82 @@ final class Store: ObservableObject {
         ud.set(true, forKey: WU.storageV2Key)
     }
 
-    private func save<T: Encodable>(_ v: T, _ key: String) {
-        if let d = try? JSONEncoder().encode(v) { ud.set(d, forKey: "xt." + key) }
+    private func scheduleSave(_ key: String) {
+        pending.insert(key)
+        saveTask?.cancel()
+        saveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self else { return }
+            self.commitPendingInBackground()
+        }
     }
+
+    private func makeEncoder(for key: String) -> (() -> Data?)? {
+        switch key {
+        case "workouts": let v = workouts; return { try? JSONEncoder().encode(v) }
+        case "weights": let v = weights; return { try? JSONEncoder().encode(v) }
+        case "food": let v = food; return { try? JSONEncoder().encode(v) }
+        case "restDays": let v = restDays; return { try? JSONEncoder().encode(v) }
+        case "doneDays": let v = doneDays; return { try? JSONEncoder().encode(v) }
+        case "cycle": let v = cycle; return { try? JSONEncoder().encode(v) }
+        case "liftCharts": let v = liftCharts; return { try? JSONEncoder().encode(v) }
+        case "follow": let v = follow; return { try? JSONEncoder().encode(v) }
+        case "plateCfg": let v = plateCfg; return { try? JSONEncoder().encode(v) }
+        case "machineInfo": let v = machineInfo; return { try? JSONEncoder().encode(v) }
+        case "hero": let v = hero; return { try? JSONEncoder().encode(v) }
+        case "homeTiles": let v = homeTiles; return { try? JSONEncoder().encode(v) }
+        case "supplements": let v = supplements; return { try? JSONEncoder().encode(v) }
+        case "intakeLogs": let v = intakeLogs; return { try? JSONEncoder().encode(v) }
+        case "supplementReminders": let v = supplementReminders; return { try? JSONEncoder().encode(v) }
+        case "labReports": let v = labReports; return { try? JSONEncoder().encode(v) }
+        case "improvementPlan": let v = improvementPlan; return { try? JSONEncoder().encode(v) }
+        case "preCheckupProfile": let v = preCheckupProfile; return { try? JSONEncoder().encode(v) }
+        case "foods": let v = foods; return { try? JSONEncoder().encode(v) }
+        case "mealLog": let v = mealLog; return { try? JSONEncoder().encode(v) }
+        case "dietGoal": let v = dietGoal; return { try? JSONEncoder().encode(v) }
+        default: return nil
+        }
+    }
+
+    private func commitPendingInBackground() {
+        let keys = pending
+        pending.removeAll()
+        guard !keys.isEmpty else { return }
+
+        var jobs: [(key: String, gen: Int, encode: () -> Data?)] = []
+        jobs.reserveCapacity(keys.count)
+        for key in keys {
+            guard let enc = makeEncoder(for: key) else { continue }
+            jobs.append((key: key, gen: diskWriter.nextGen(for: key), encode: enc))
+        }
+        guard !jobs.isEmpty else { return }
+
+        let defaults = ud
+        let writer = diskWriter
+        Task.detached(priority: .utility) {
+            for job in jobs {
+                let data = job.encode()
+                writer.writeIfLatest(key: job.key, gen: job.gen, data: data, to: defaults)
+            }
+        }
+    }
+
+    /// 立刻把所有待存盘的改动同步写进 UserDefaults（切后台、退出、导入备份、清空数据、单元测试用）
+    func flushSaves() {
+        saveTask?.cancel()
+        saveTask = nil
+        let keys = pending
+        pending.removeAll()
+        guard !keys.isEmpty else { return }
+
+        for key in keys {
+            guard let enc = makeEncoder(for: key) else { continue }
+            let gen = diskWriter.nextGen(for: key)
+            let data = enc()
+            diskWriter.writeIfLatest(key: key, gen: gen, data: data, to: ud)
+        }
+    }
+
     private func load<T: Decodable>(_ key: String) -> T? {
         guard let d = ud.data(forKey: "xt." + key) else { return nil }
         return try? JSONDecoder().decode(T.self, from: d)
@@ -113,7 +226,13 @@ final class Store: ObservableObject {
 
     // MARK: 训练
     var sorted: [Workout] {
-        workouts.sorted { $0.date != $1.date ? $0.date > $1.date : $0.createdAt > $1.createdAt }
+        if let cached = _sortedCache, _sortedRev == rev {
+            return cached
+        }
+        let res = workouts.sorted { $0.date != $1.date ? $0.date > $1.date : $0.createdAt > $1.createdAt }
+        _sortedCache = res
+        _sortedRev = rev
+        return res
     }
     func upsert(_ w: Workout) {
         var w = w; w.editedAt = Date().timeIntervalSince1970
@@ -182,7 +301,12 @@ final class Store: ObservableObject {
     }
     // 今天之前最近一次做这个动作时的所有组（首页「今日训练」和上次比用）
     func previousSets(_ name: String, before day: String = Day.today) -> [SetRow]? {
-        Store.previousSets(name, in: workouts, before: day)
+        for w in sorted where w.date < day {
+            if let x = w.exercises.first(where: { $0.name == name }), !x.sets.isEmpty {
+                return x.sets
+            }
+        }
+        return nil
     }
     nonisolated static func previousSets(_ name: String, in workouts: [Workout], before day: String) -> [SetRow]? {
         let ws = workouts.filter { $0.date < day }.sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
@@ -190,8 +314,13 @@ final class Store: ObservableObject {
         return nil
     }
     var allExerciseNames: [String] {
+        if let cached = _allExerciseNamesCache, _allExerciseNamesRev == rev {
+            return cached
+        }
         var seen = Set<String>(), out: [String] = []
         for w in sorted { for x in w.exercises where !x.name.isEmpty && !seen.contains(x.name) { seen.insert(x.name); out.append(x.name) } }
+        _allExerciseNamesCache = out
+        _allExerciseNamesRev = rev
         return out
     }
 
@@ -600,6 +729,7 @@ final class Store: ObservableObject {
         workouts.append(contentsOf: fresh)
         var nw = 0
         for x in weightsRaw { if let r = one(x, WeightRow.self), r.kg > 0 { logWeight(r.kg, on: r.date); nw += 1 } }
+        flushSaves()
         return (fresh.count, nw)
     }
     func exportBackup() -> Data {
@@ -616,6 +746,11 @@ final class Store: ObservableObject {
 
     // 清空本机所有数据 + iCloud 键值存储（我 → 隐私与数据 → 清空本机所有数据）
     func eraseAllLocalData() {
+        saveTask?.cancel()
+        saveTask = nil
+        pending.removeAll()
+        diskWriter.invalidateAll()
+
         let kv = NSUbiquitousKeyValueStore.default
         kv.removeObject(forKey: "xt.sync")
         kv.removeObject(forKey: "xt.syncT")
@@ -662,6 +797,7 @@ final class Store: ObservableObject {
         foods = []
         mealLog = []
         dietGoal = DietGoal()
+        flushSaves()
     }
 }
 
