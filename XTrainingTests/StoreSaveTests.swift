@@ -111,10 +111,17 @@ final class StoreSaveTests: XCTestCase {
         w.exercises = [Exercise(name: "哑铃侧平举", sets: [SetRow(w: "12.5", r: "15")])]
         store.upsert(w)
 
-        // 等待超过 0.4s 防抖窗口 + 后台编码落盘
-        try await Task.sleep(for: .milliseconds(750))
+        // 保持 store 存活并等待超过 0.4s 防抖窗口 + 后台编码落盘（兼容 CI 模拟器调度抖动）
+        var reloaded = Store()
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(150))
+            reloaded = Store()
+            if reloaded.workouts.contains(where: { $0.id == "debounce-auto-1" }) {
+                break
+            }
+        }
 
-        let reloaded = Store()
+        XCTAssertEqual(store.workouts.count, 1)
         XCTAssertEqual(reloaded.workouts.count, 1)
         XCTAssertEqual(reloaded.workouts.first?.id, "debounce-auto-1")
         XCTAssertEqual(reloaded.workouts.first?.exercises.first?.sets.first?.w, "12.5")
