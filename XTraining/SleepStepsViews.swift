@@ -353,7 +353,8 @@ struct SleepDetailView: View {
                             Text(AppLang.isChinese ? "Apple 健康里还没有数据" : "No data in Apple Health")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, height: 190)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 190)
                         }
                     }
                 }
@@ -646,7 +647,8 @@ struct StepsDetailView: View {
                             Text(AppLang.isChinese ? "Apple 健康里还没有数据" : "No data in Apple Health")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, height: 190)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 190)
                         }
                     }
                 }
