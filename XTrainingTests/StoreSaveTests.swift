@@ -187,4 +187,36 @@ final class StoreSaveTests: XCTestCase {
         XCTAssertNotEqual(rowA, rowC)
         XCTAssertNotEqual(rowA, makeRow(set: set, activeWeight: true))
     }
+
+    func testRapidInputAndSortedReadsStaySubFrameBudget() {
+        let store = Store()
+        store.workouts = (0..<120).map { i in
+            var w = Workout()
+            w.id = "bench-\(i)"
+            w.date = String(format: "2026-%02d-%02d", (i / 28) + 1, (i % 28) + 1)
+            w.parts = ["胸"]
+            w.createdAt = Double(i) * 1000
+            w.exercises = [
+                Exercise(name: "杠铃卧推", sets: [SetRow(w: "80", r: "8"), SetRow(w: "85", r: "6")]),
+                Exercise(name: "上斜哑铃卧推", sets: [SetRow(w: "30", r: "10")]),
+            ]
+            return w
+        }
+        store.flushSaves()
+
+        let start = CFAbsoluteTimeGetCurrent()
+        // 模拟记录页连续快速输入 20 次数字 + 每次渲染多次读取 sorted / allExerciseNames
+        var w = store.workouts[0]
+        for step in 1...20 {
+            w.exercises[0].sets[0].w = "\(80 + step)"
+            store.upsert(w)
+            _ = store.sorted
+            _ = store.sorted
+            _ = store.allExerciseNames
+        }
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        print(String(format: "[PerfBenchmark] 20 rapid edits + 60 cached reads on 120 workouts: %.2f ms", elapsedMs))
+        XCTAssertLessThan(elapsedMs, 500, "20 次连续更新在防抖+缓存后应远低于卡顿阈值")
+        store.flushSaves()
+    }
 }

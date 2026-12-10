@@ -55,9 +55,6 @@ struct PartMenuItems: View {
                 }
             }
         }
-        .onChange(of: part) { _, _ in
-            showAll = false
-        }
     }
 }
 
@@ -231,9 +228,6 @@ struct TrainingLogTable: View {
             }
         } else {
             Color.clear
-        }
-        .onChange(of: part) { _, _ in
-            showAll = false
         }
     }
 }
