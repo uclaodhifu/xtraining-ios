@@ -181,6 +181,8 @@ struct SupplementsCabinetView: View {
     @State private var showReminderSettings = false
     @State private var restockToast: String? = nil
     @State private var demoModalOpened = false
+    @State private var cachedConflicts: [SupplementConflict] = []
+    @State private var cachedOverLimits: [NutrientTotalSummary] = []
 
     private var active: [Supplement] { store.activeSupplements }
 
@@ -188,9 +190,15 @@ struct SupplementsCabinetView: View {
         active.filter { store.intakeStatus(for: $0.id, on: Day.today) == nil }.count
     }
 
+    private func recomputeRules() {
+        let cur = active
+        cachedConflicts = SupplementRules.shared.detectConflicts(in: cur)
+        cachedOverLimits = SupplementRules.shared.nutrientTotals(for: cur).filter(\.isOverLimit)
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 18) {
                 topBar
                 headerTitle
 
@@ -261,6 +269,7 @@ struct SupplementsCabinetView: View {
             Button("OK") { restockToast = nil }
         }
         .onAppear {
+            recomputeRules()
             guard !demoModalOpened, let modal = initialDemoModal else { return }
             demoModalOpened = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -279,6 +288,9 @@ struct SupplementsCabinetView: View {
                     editingDose = first
                 }
             }
+        }
+        .onChange(of: store.supplements) { _, _ in
+            recomputeRules()
         }
     }
 
@@ -407,10 +419,10 @@ struct SupplementsCabinetView: View {
         }
     }
 
-    // MARK: - 按时段分组（空的时段不显示）
+    // MARK: - 按时段分组（空的时段不显示；冲突与超限缓存至 @State，仅在补剂列表变动时重算）
     private var slotSections: some View {
-        let conflicts = SupplementRules.shared.detectConflicts(in: active)
-        let overLimits = SupplementRules.shared.nutrientTotals(for: active).filter(\.isOverLimit)
+        let conflicts = cachedConflicts
+        let overLimits = cachedOverLimits
 
         return VStack(alignment: .leading, spacing: 18) {
             if !overLimits.isEmpty {

@@ -179,8 +179,30 @@ struct StepsTile: View {
 struct SleepDetailView: View {
     @ObservedObject private var health = Health.shared
     @State private var rangeTab = 0          // 0 = 近 7 天, 1 = 近 30 天
-    @State private var nights7: [SleepNight] = []
-    @State private var nights30: [SleepNight] = []
+    @State private var nights7: [SleepNight]
+    @State private var nights30: [SleepNight]
+    @State private var loaded7: Bool
+    @State private var loaded30: Bool
+
+    init() {
+        let h = Health.shared
+        if let c30 = h.cachedSleep(days: 30) {
+            _nights30 = State(initialValue: c30)
+            _nights7 = State(initialValue: Array(c30.suffix(7)))
+            _loaded7 = State(initialValue: true)
+            _loaded30 = State(initialValue: true)
+        } else if let c7 = h.cachedSleep(days: 7) {
+            _nights7 = State(initialValue: c7)
+            _nights30 = State(initialValue: [])
+            _loaded7 = State(initialValue: true)
+            _loaded30 = State(initialValue: false)
+        } else {
+            _nights7 = State(initialValue: [])
+            _nights30 = State(initialValue: [])
+            _loaded7 = State(initialValue: false)
+            _loaded30 = State(initialValue: false)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -194,8 +216,8 @@ struct SleepDetailView: View {
             .padding(.bottom, 10)
 
             TabView(selection: $rangeTab) {
-                sleepPage(nights: nights7, is30d: false).tag(0)
-                sleepPage(nights: nights30, is30d: true).tag(1)
+                sleepPage(nights: nights7, is30d: false, isLoaded: loaded7, isActive: rangeTab == 0).tag(0)
+                sleepPage(nights: nights30, is30d: true, isLoaded: loaded30, isActive: rangeTab == 1).tag(1)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
@@ -204,27 +226,49 @@ struct SleepDetailView: View {
         .navigationBarTitleDisplayMode(.large)
         .fullSwipeBack(enabled: rangeTab == 0)
         .task {
+            if loaded30 { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
             let list30 = await health.sleep(days: 30)
-            nights30 = list30
-            nights7 = Array(list30.suffix(7))
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                nights30 = list30
+                nights7 = Array(list30.suffix(7))
+                loaded7 = true
+                loaded30 = true
+            }
         }
     }
 
-    private func sleepPage(nights: [SleepNight], is30d: Bool) -> some View {
+    private func sleepPage(nights: [SleepNight], is30d: Bool, isLoaded: Bool, isActive: Bool) -> some View {
         let valid = nights.filter { $0.asleep > 0 }
         let avgSec = valid.isEmpty ? 0 : valid.reduce(0.0) { $0 + $1.asleep } / Double(valid.count)
         let goalHours = Double(health.sleepGoalMin) / 60.0
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // 顶部平均时长 + 柱状图
+                // 顶部平均时长 + 柱状图（固定高度占位，数据回来不跳动）
                 GlassCard(cornerRadius: 28, padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(AppLang.isChinese ? (is30d ? "近 30 晚平均" : "近 7 晚平均") : (is30d ? "30-Night Avg" : "7-Night Avg"))
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
-                            if avgSec > 0 {
+                            if !isLoaded {
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text("7")
+                                        .font(.system(size: 34, weight: .bold))
+                                    Text(AppLang.isChinese ? "小时" : "h")
+                                        .font(.system(size: 17, weight: .bold))
+                                    Text("20")
+                                        .font(.system(size: 34, weight: .bold))
+                                    Text(AppLang.isChinese ? "分" : "m")
+                                        .font(.system(size: 17, weight: .bold))
+                                }
+                                .foregroundStyle(.tertiary)
+                                .redacted(reason: .placeholder)
+                            } else if avgSec > 0 {
                                 let (h, m) = SleepTile.durationParts(avgSec)
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                                     Text("\(h)")
@@ -249,7 +293,12 @@ struct SleepDetailView: View {
                             }
                         }
 
-                        if !nights.isEmpty {
+                        if !isLoaded || !isActive {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.primary.opacity(0.06))
+                                .frame(height: 190)
+                                .redacted(reason: .placeholder)
+                        } else if !nights.isEmpty {
                             let maxH = max(goalHours + 1.0, (nights.map { $0.asleep / 3600.0 }.max() ?? 8.0) + 0.8)
                             let xValues: [String] = is30d
                                 ? [0, 7, 14, 21, max(0, nights.count - 1)].map { "\($0)" }
@@ -298,7 +347,13 @@ struct SleepDetailView: View {
                                     }
                                 }
                             }
+                            .transaction { $0.animation = nil }
                             .frame(height: 190)
+                        } else {
+                            Text(AppLang.isChinese ? "Apple 健康里还没有数据" : "No data in Apple Health")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, height: 190)
                         }
                     }
                 }
@@ -307,7 +362,30 @@ struct SleepDetailView: View {
                 sleepGoalCard
 
                 // 每晚入睡–醒来列表
-                if !valid.isEmpty {
+                if !isLoaded {
+                    GlassCard(cornerRadius: 28, padding: 16) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(AppLang.isChinese ? "每晚记录" : "Nightly Log")
+                                .font(.system(size: 17, weight: .semibold))
+                                .padding(.bottom, 12)
+                            ForEach(0..<4, id: \.self) { idx in
+                                if idx > 0 { GlassDivider().padding(.vertical, 10) }
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("12月8日")
+                                            .font(.system(size: 15, weight: .medium))
+                                        Text("23:30 – 07:10")
+                                            .font(.system(size: 13))
+                                    }
+                                    Spacer()
+                                    Text("7小时40分")
+                                        .font(.system(size: 16, weight: .semibold))
+                                }
+                                .redacted(reason: .placeholder)
+                            }
+                        }
+                    }
+                } else if !valid.isEmpty {
                     GlassCard(cornerRadius: 28, padding: 16) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(AppLang.isChinese ? "每晚记录" : "Nightly Log")
@@ -419,10 +497,24 @@ struct SleepDetailView: View {
 struct StepsDetailView: View {
     @ObservedObject private var health = Health.shared
     @State private var rangeTab = 0
-    @State private var rows7: [(String, Double)] = []
-    @State private var rows30: [(String, Double)] = []
+    @State private var rows7: [(String, Double)]
+    @State private var rows30: [(String, Double)]
+    @State private var loaded: Bool
     @State private var editingGoal = false
     @State private var goalDraft = ""
+
+    init() {
+        let h = Health.shared
+        if let c30 = h.cachedSteps(days: 30) {
+            _rows30 = State(initialValue: c30)
+            _rows7 = State(initialValue: Array(c30.suffix(7)))
+            _loaded = State(initialValue: true)
+        } else {
+            _rows30 = State(initialValue: [])
+            _rows7 = State(initialValue: [])
+            _loaded = State(initialValue: false)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -436,8 +528,8 @@ struct StepsDetailView: View {
             .padding(.bottom, 10)
 
             TabView(selection: $rangeTab) {
-                stepsPage(rows: rows7, is30d: false).tag(0)
-                stepsPage(rows: rows30, is30d: true).tag(1)
+                stepsPage(rows: rows7, is30d: false, isActive: rangeTab == 0).tag(0)
+                stepsPage(rows: rows30, is30d: true, isActive: rangeTab == 1).tag(1)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
@@ -458,13 +550,21 @@ struct StepsDetailView: View {
             Text(AppLang.isChinese ? "范围 2,000 – 30,000 步（按 500 步取整）。" : "Range: 2,000 – 30,000 steps (rounded to 500).")
         }
         .task {
+            if loaded { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
             let list30 = await health.steps(days: 30)
-            rows30 = list30
-            rows7 = Array(list30.suffix(7))
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                rows30 = list30
+                rows7 = Array(list30.suffix(7))
+                loaded = true
+            }
         }
     }
 
-    private func stepsPage(rows: [(String, Double)], is30d: Bool) -> some View {
+    private func stepsPage(rows: [(String, Double)], is30d: Bool, isActive: Bool) -> some View {
         let todayVal = health.todaySteps ?? rows.last?.1 ?? 0
         let pct = Health.stepPercent(steps: todayVal, goal: health.stepGoal)
         let goalDouble = Double(health.stepGoal)
@@ -492,7 +592,12 @@ struct StepsDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
 
-                        if !rows.isEmpty {
+                        if !loaded || !isActive {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.primary.opacity(0.06))
+                                .frame(height: 190)
+                                .redacted(reason: .placeholder)
+                        } else if !rows.isEmpty {
                             let maxS = max(goalDouble * 1.12, (rows.map(\.1).max() ?? 10000) * 1.1)
                             let xValues: [String] = is30d
                                 ? [0, 7, 14, 21, max(0, rows.count - 1)].map { "\($0)" }
@@ -535,7 +640,13 @@ struct StepsDetailView: View {
                                     }
                                 }
                             }
+                            .transaction { $0.animation = nil }
                             .frame(height: 190)
+                        } else {
+                            Text(AppLang.isChinese ? "Apple 健康里还没有数据" : "No data in Apple Health")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, height: 190)
                         }
                     }
                 }
@@ -575,7 +686,26 @@ struct StepsDetailView: View {
                 }
 
                 // 每日明细
-                if !rows.isEmpty {
+                if !loaded {
+                    GlassCard(cornerRadius: 28, padding: 16) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(AppLang.isChinese ? "每日步数" : "Daily Steps")
+                                .font(.system(size: 17, weight: .semibold))
+                                .padding(.bottom, 12)
+                            ForEach(0..<4, id: \.self) { idx in
+                                if idx > 0 { GlassDivider().padding(.vertical, 10) }
+                                HStack {
+                                    Text("12月8日")
+                                        .font(.system(size: 15, weight: .medium))
+                                    Spacer()
+                                    Text("8,432 步")
+                                        .font(.system(size: 16, weight: .semibold))
+                                }
+                                .redacted(reason: .placeholder)
+                            }
+                        }
+                    }
+                } else if !rows.isEmpty {
                     GlassCard(cornerRadius: 28, padding: 16) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(AppLang.isChinese ? "每日步数" : "Daily Steps")

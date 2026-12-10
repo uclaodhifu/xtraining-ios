@@ -63,6 +63,16 @@ private struct CycleStepRow: Identifiable {
     let parts: [String]
 }
 
+enum HomeRoute: Hashable, CaseIterable {
+    case supplements
+    case sleep
+    case steps
+    case diet
+    case prList
+    case progress
+    case streak
+}
+
 struct HomeView: View {
     enum TestProbe {
         case banner
@@ -79,7 +89,8 @@ struct HomeView: View {
     @State private var celebrate = false
     @State private var picked: [String]? = nil
     @State private var editing: Workout? = nil
-    @State private var hasDraft = EntryDraft.load() != nil
+    @State private var hasDraft = EntryDraft.hasDraft
+    @State private var path: [HomeRoute] = []
     @State private var showCycle = false
     @State private var showPrep = false
     @State private var showGlobe = false
@@ -193,7 +204,7 @@ struct HomeView: View {
 
     static func makeWorkout(
         parts: [String],
-        draft: Workout? = EntryDraft.load(),
+        draft: Workout?,
         existingWorkoutIDs: Set<String>
     ) -> Workout {
         if let d = draft, !existingWorkoutIDs.contains(d.id) {
@@ -202,6 +213,26 @@ struct HomeView: View {
         var w = Workout()
         w.parts = parts
         return w
+    }
+
+    @ViewBuilder
+    static func destinationView(for route: HomeRoute) -> some View {
+        switch route {
+        case .supplements:
+            SupplementsCabinetView()
+        case .sleep:
+            SleepDetailView()
+        case .steps:
+            StepsDetailView()
+        case .diet:
+            DietView()
+        case .prList:
+            PRListView()
+        case .progress:
+            ProgressDetailDestination()
+        case .streak:
+            StreakDetailView()
+        }
     }
 
     @ViewBuilder
@@ -217,7 +248,7 @@ struct HomeView: View {
     }
 
     private var mainBody: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             GeometryReader { outerGeo in
                 let safeTop = outerGeo.safeAreaInsets.top
                 ScrollViewReader { proxy in
@@ -254,14 +285,16 @@ struct HomeView: View {
             }
             .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: HomeRoute.self) { route in
+                Self.destinationView(for: route)
+            }
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
-            .sheet(item: $editing, onDismiss: { hasDraft = EntryDraft.load() != nil }) { w in EntryView(workout: w) }
+            .sheet(item: $editing, onDismiss: { hasDraft = EntryDraft.hasDraft }) { w in EntryView(workout: w) }
             .sheet(isPresented: $showCycle) { CycleEditor() }
             .sheet(isPresented: $showPrep) { PrepView() }
             .sheet(isPresented: $showWeight) { WeightView() }
             .fullScreenCover(isPresented: $showGlobe) { GlobeScreen() }
-            .task { await gs.refresh() }
         }
     }
 
@@ -288,6 +321,7 @@ struct HomeView: View {
                 DataWall(
                     onWeight: { showWeight = true },
                     onProgress: onSelectProgressTab,
+                    onOpen: { route in path.append(route) },
                     initialShowEditor: DemoMode.screen == "datawall-edit"
                 )
                 .id("bodyStatsSection")
@@ -301,16 +335,14 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
         }
         .onAppear {
-            hasDraft = EntryDraft.load() != nil
+            let nextDraft = EntryDraft.hasDraft
+            if nextDraft != hasDraft { hasDraft = nextDraft }
             if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
                 isScrolled = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
                     proxy.scrollTo("bodyStatsSection", anchor: .top)
                 }
             }
-        }
-        .task {
-            await Health.shared.loadToday()
         }
 
         if #available(iOS 26.0, *) {
@@ -889,7 +921,7 @@ struct HomeView: View {
     private func newWorkout(_ parts: [String]) -> Workout {
         Self.makeWorkout(
             parts: parts,
-            draft: EntryDraft.load(),
+            draft: EntryDraft.hasDraft ? EntryDraft.load() : nil,
             existingWorkoutIDs: Set(store.workouts.map(\.id))
         )
     }

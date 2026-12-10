@@ -9,8 +9,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        Haptic.prepareAll()
         if FeatureFlags.healthLab {
             SupplementNotifier.registerCategories()
+            Task.detached(priority: .utility) {
+                _ = SupplementRules.shared
+            }
         }
         return true
     }

@@ -59,7 +59,7 @@ struct GymInfo: Codable, Hashable, Identifiable {
     func count(_ range: Int) -> Int { range == 0 ? week : range == 1 ? month : total }
 }
 
-struct GymWorld: Codable {
+struct GymWorld: Codable, Equatable {
     var t: Double
     var weekPeople: Int
     var weekGyms: Int
@@ -67,6 +67,16 @@ struct GymWorld: Codable {
     var monthGyms: Int
     var allPeople: Int
     var gyms: [GymInfo]
+
+    /// 忽略服务器响应时间戳 t，只比较业务内容是否真的变了（避免回首页刷新导致无意义全量重画）
+    func hasSameContent(as other: GymWorld) -> Bool {
+        weekPeople == other.weekPeople
+            && weekGyms == other.weekGyms
+            && monthPeople == other.monthPeople
+            && monthGyms == other.monthGyms
+            && allPeople == other.allPeople
+            && gyms == other.gyms
+    }
 }
 
 // 本机设备密钥：32 字节随机数转 64 位十六进制，存进 Keychain（xt.deviceKey，AfterFirstUnlock）
@@ -167,8 +177,11 @@ enum GymAPI {
         return j
     }
     static func world() async -> (GymWorld, Data)? {
-        guard let d = await send(req("gyms", timeout: 20)),
-              let w = try? JSONDecoder().decode(GymWorld.self, from: d) else { return nil }
+        guard let d = await send(req("gyms", timeout: 20)) else { return nil }
+        let decoded: GymWorld? = await Task.detached(priority: .utility) {
+            try? JSONDecoder().decode(GymWorld.self, from: d)
+        }.value
+        guard let w = decoded else { return nil }
         return (w, d)
     }
     static func create(_ g: GymRef, by: String, uid: String) async -> String? {
@@ -238,6 +251,8 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var inGlobeOverlay = false
 
     private let ud = UserDefaults.standard
+    private var lastRefreshAt: Date? = nil
+    static let refreshThrottleSeconds: TimeInterval = 300
     private let lm = CLLocationManager()
 
     private(set) var uid: String = {
@@ -354,14 +369,25 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         objectWillChange.send()
     }
 
-    func refresh() async {
+    func refresh(force: Bool = false) async {
         if DemoMode.active { return }
+        if !force, let t = lastRefreshAt, Date().timeIntervalSince(t) < Self.refreshThrottleSeconds { return }
         if loading { return }
         loading = true; defer { loading = false }
+        BugLog.add("GymStore refresh(force: \(force))")
         if let (w, d) = await GymAPI.world() {
-            world = w; failed = false; ud.set(d, forKey: "xt.gymWorld")
+            lastRefreshAt = Date()
+            if let existing = world, existing.hasSameContent(as: w) {
+                if failed { failed = false }
+            } else {
+                world = w
+                if failed { failed = false }
+            }
+            ud.set(d, forKey: "xt.gymWorld")
             if seenCount == 0 { seenCount = max(1, myGymWeek) }
-        } else { failed = true }
+        } else {
+            if !failed { failed = true }
+        }
         await flush()
         if let c = ud.string(forKey: "xt.charPending"), await GymAPI.setChar(uid: uid, char: c) { ud.removeObject(forKey: "xt.charPending") }
         if pid.isEmpty, keyAuthError == nil {
@@ -379,7 +405,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     func setChar(_ c: LifterChar) {
         ud.set(c.rawValue, forKey: "xt.charPending")
         objectWillChange.send()
-        Task { if await GymAPI.setChar(uid: uid, char: c.rawValue) { ud.removeObject(forKey: "xt.charPending"); await refresh() } }
+        Task { if await GymAPI.setChar(uid: uid, char: c.rawValue) { ud.removeObject(forKey: "xt.charPending"); await refresh(force: true) } }
     }
 
     func gym(_ id: String) -> GymInfo? { world?.gyms.first { $0.id == id } }

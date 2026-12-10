@@ -16,6 +16,7 @@ struct RootView: View {
     @State private var demoDietScan = false
     @State private var demoDietLibrary = false
     @State private var demoOpened = false
+    @State private var wasInBackground = false
 
     private static func initialTab() -> Int {
         guard let screen = DemoMode.screen else { return 0 }
@@ -57,6 +58,9 @@ struct RootView: View {
         .onChange(of: tab) { _, t in logTab(t) }
         .onChange(of: phase) { _, p in
             logPhase(p)
+            if p == .background {
+                wasInBackground = true
+            }
             if p != .active {
                 store.flushSaves()
             }
@@ -122,11 +126,13 @@ struct RootView: View {
                 DietView(initialTab: 1)
             }
         }
-        // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠
+        // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠（从后台回来时强制刷新）
         .task(id: phase) {
             if phase == .active {
+                let fromBg = wasInBackground
+                wasInBackground = false
                 await RaceFeed.shared.refresh(follow: store.follow)
-                await Health.shared.loadToday()
+                await Health.shared.loadToday(force: fromBg)
             }
         }
         if #available(iOS 26.0, *) {

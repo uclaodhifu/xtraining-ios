@@ -1,21 +1,15 @@
 import SwiftUI
 import Charts
 
-// MARK: - 首页「身体数据」可编辑液态玻璃小卡（2–6 张按用户保存顺序两列排，每张都能点进去）
+// MARK: - 首页「身体数据」可编辑小卡（2–6 张按用户保存顺序两列排，路由统一交给 HomeView 外层单一 navigationDestination）
 struct DataWall: View {
     @EnvironmentObject var store: Store
     var onWeight: () -> Void
     var onProgress: (() -> Void)? = nil
+    var onOpen: (HomeRoute) -> Void = { _ in }
     var initialShowEditor: Bool = false
 
     @State private var showEditor = false
-    @State private var showPRList = false
-    @State private var showProgressPush = false
-    @State private var showStreakSheet = false
-    @State private var showSupplements = false
-    @State private var showSleepDetail = false
-    @State private var showStepsDetail = false
-    @State private var showDiet = false
     @State private var triggerDietCamera = false
     @State private var demoEditorOpened = false
 
@@ -37,30 +31,6 @@ struct DataWall: View {
         .sheet(isPresented: $showEditor) {
             DataWallEditor()
                 .presentationDetents([.medium, .large])
-        }
-        .navigationDestination(isPresented: $showPRList) {
-            PRListView()
-                .fullSwipeBack()
-        }
-        .navigationDestination(isPresented: $showProgressPush) {
-            ProgressDetailDestination()
-        }
-        .navigationDestination(isPresented: $showStreakSheet) {
-            StreakDetailView()
-                .fullSwipeBack()
-        }
-        .navigationDestination(isPresented: $showSupplements) {
-            SupplementsCabinetView()
-                .fullSwipeBack()
-        }
-        .navigationDestination(isPresented: $showSleepDetail) {
-            SleepDetailView()
-        }
-        .navigationDestination(isPresented: $showStepsDetail) {
-            StepsDetailView()
-        }
-        .navigationDestination(isPresented: $showDiet) {
-            DietView()
         }
         .modifier(DietQuickScanCoordinator(triggerCamera: $triggerDietCamera))
         .onAppear {
@@ -90,7 +60,7 @@ struct DataWall: View {
                 if let onProgress {
                     onProgress()
                 } else {
-                    showProgressPush = true
+                    onOpen(.progress)
                 }
             } label: {
                 VolumeTile()
@@ -99,25 +69,25 @@ struct DataWall: View {
         case "pr":
             Button {
                 Haptic.tap()
-                showPRList = true
+                onOpen(.prList)
             } label: {
                 PRTile()
             }
             .buttonStyle(PressScale())
         case "diet":
             DietHomeTile(
-                onOpenDiet: { showDiet = true },
+                onOpenDiet: { onOpen(.diet) },
                 onCamera: { triggerDietCamera = true }
             )
         case "supplements":
             SupplementHomeTile {
-                showSupplements = true
+                onOpen(.supplements)
             }
         case "sleep":
             Button {
                 Haptic.tap()
                 if Health.shared.connected {
-                    showSleepDetail = true
+                    onOpen(.sleep)
                 } else {
                     Task { _ = await Health.shared.connect() }
                 }
@@ -130,7 +100,7 @@ struct DataWall: View {
             Button {
                 Haptic.tap()
                 if Health.shared.connected {
-                    showStepsDetail = true
+                    onOpen(.steps)
                 } else {
                     Task { _ = await Health.shared.connect() }
                 }
@@ -142,7 +112,7 @@ struct DataWall: View {
         default:
             Button {
                 Haptic.tap()
-                showStreakSheet = true
+                onOpen(.streak)
             } label: {
                 StreakTile()
             }
@@ -448,6 +418,7 @@ struct PRListView: View {
         .background(PageBackground())
         .navigationTitle("Personal Records")
         .navigationBarTitleDisplayMode(.large)
+        .fullSwipeBack()
     }
 }
 
@@ -488,6 +459,7 @@ struct StreakDetailView: View {
         .background(PageBackground())
         .navigationTitle("Streak")
         .navigationBarTitleDisplayMode(.inline)
+        .fullSwipeBack()
     }
 }
 

@@ -18,6 +18,14 @@ struct SleepNight: Hashable {
     var end: Date?
 }
 
+// 首页 Apple 健康今日快照：一次性替换，避免连改 4 个 @Published 触发 4 次整页重画
+struct TodaySnapshot: Equatable {
+    var todaySteps: Double? = nil
+    var yesterdaySteps: Double? = nil
+    var lastNight: SleepNight? = nil
+    var recentNights: [SleepNight] = []
+}
+
 @MainActor
 final class Health: ObservableObject {
     static let shared = Health()
@@ -25,15 +33,39 @@ final class Health: ObservableObject {
     static let sleepGoalMinKey = "xt.sleepGoalMin"
     static let sleepBedKey = "xt.sleepBed"
     static let sleepWakeKey = "xt.sleepWake"
+    static let todayThrottleSeconds: TimeInterval = 60
+    static let detailCacheTTL: TimeInterval = 300
 
     let hk = HKHealthStore()
     @Published var connected = UserDefaults.standard.bool(forKey: "xt.health")
     @Published var days: [String: DayAct] = [:]
     @Published var loading = false
-    @Published var todaySteps: Double? = nil          // nil = 没连接 / 没数据
-    @Published var yesterdaySteps: Double? = nil
-    @Published var lastNight: SleepNight? = nil
-    @Published var recentNights: [SleepNight] = []    // 近 7 晚，旧→新
+    @Published var today = TodaySnapshot()
+
+    var todaySteps: Double? {
+        get { today.todaySteps }
+        set { if today.todaySteps != newValue { today.todaySteps = newValue } }
+    }
+    var yesterdaySteps: Double? {
+        get { today.yesterdaySteps }
+        set { if today.yesterdaySteps != newValue { today.yesterdaySteps = newValue } }
+    }
+    var lastNight: SleepNight? {
+        get { today.lastNight }
+        set { if today.lastNight != newValue { today.lastNight = newValue } }
+    }
+    var recentNights: [SleepNight] {
+        get { today.recentNights }
+        set { if today.recentNights != newValue { today.recentNights = newValue } }
+    }
+
+    private var lastLoadAt: Date? = nil
+    private var steps30Cache: (at: Date, rows: [(String, Double)])? = nil
+    private var sleep30Cache: (at: Date, nights: [SleepNight])? = nil
+    private var sleep7Cache: (at: Date, nights: [SleepNight])? = nil
+    var nowProvider: () -> Date = Date.init
+    /// 单测注入钩子：默认 nil 走真实 HealthKit 查询
+    var todayFetcherOverride: (() async -> (steps: [(String, Double)], nights: [SleepNight]))? = nil
 
     @Published var stepGoal: Int {
         didSet {
@@ -241,7 +273,7 @@ final class Health: ObservableObject {
             connected = true
             UserDefaults.standard.set(true, forKey: "xt.health")
             UserDefaults.standard.set(true, forKey: "xt.health2")
-            await loadToday()
+            await loadToday(force: true)
             return true
         } catch { return false }
     }
@@ -265,79 +297,191 @@ final class Health: ObservableObject {
         days = await fetch(month: month)
     }
 
-    // MARK: - 首页睡眠 & 步数数据（全部以 Apple 健康为准）
+    // MARK: - 首页睡眠 & 步数数据（全部以 Apple 健康为准，60 秒节流 + 5 分钟详情缓存 + 后台处理样本）
 
-    func loadToday() async {
+    func resetThrottleForTesting() {
+        lastLoadAt = nil
+        steps30Cache = nil
+        sleep30Cache = nil
+        sleep7Cache = nil
+        todayFetcherOverride = nil
+        nowProvider = Date.init
+    }
+
+    /// 供详情页在推入瞬间同步读取内存缓存（5 分钟内直接用，避免动画中途空态跳变）
+    func cachedSteps(days count: Int) -> [(String, Double)]? {
+        let n = max(1, count)
+        if DemoMode.active { return demoSteps(days: n) }
+        let now = nowProvider()
+        if let c = steps30Cache, now.timeIntervalSince(c.at) < Self.detailCacheTTL, c.rows.count >= min(n, 1) {
+            return Array(c.rows.suffix(n))
+        }
+        return nil
+    }
+
+    func cachedSleep(days count: Int) -> [SleepNight]? {
+        let n = max(1, count)
+        if DemoMode.active { return demoSleepNights(days: n) }
+        let now = nowProvider()
+        if let c = sleep30Cache, now.timeIntervalSince(c.at) < Self.detailCacheTTL {
+            return Array(c.nights.suffix(n))
+        }
+        if n <= 7 {
+            if let c = sleep7Cache, now.timeIntervalSince(c.at) < Self.detailCacheTTL {
+                return Array(c.nights.suffix(n))
+            }
+            if !today.recentNights.isEmpty {
+                return Array(today.recentNights.suffix(n))
+            }
+        }
+        return nil
+    }
+
+    private static func makeTodaySnapshot(steps st: [(String, Double)], nights sl: [SleepNight], todayKey: String = Day.today) -> TodaySnapshot {
+        let yestKey = Day.add(todayKey, -1)
+        let latest = sl.last.flatMap { $0.asleep > 0 ? $0 : nil }
+        return TodaySnapshot(
+            todaySteps: st.first(where: { $0.0 == todayKey })?.1,
+            yesterdaySteps: st.first(where: { $0.0 == yestKey })?.1,
+            lastNight: latest,
+            recentNights: sl
+        )
+    }
+
+    func loadToday(force: Bool = false) async {
+        let now = nowProvider()
+        if !force, let t = lastLoadAt, now.timeIntervalSince(t) < Self.todayThrottleSeconds {
+            return
+        }
+
+        if let fetcher = todayFetcherOverride {
+            lastLoadAt = now
+            let (st, sl) = await fetcher()
+            if !sl.isEmpty {
+                sleep7Cache = (at: now, nights: Array(sl.suffix(7)))
+            }
+            let snap = Self.makeTodaySnapshot(steps: st, nights: sl)
+            if today != snap {
+                today = snap
+            }
+            return
+        }
+
         if DemoMode.active {
-            if DemoMode.screen != "me" && DemoMode.screen != "me-calendar" {
+            if DemoMode.screen != "me" && DemoMode.screen != "me-calendar" && !connected {
                 connected = true
             }
-            let demoNights = demoSleepNights(days: 7)
-            todaySteps = 8432
-            yesterdaySteps = 7229
-            recentNights = demoNights
-            lastNight = demoNights.last
+            let demoNights30 = demoSleepNights(days: 30)
+            let demoNights7 = Array(demoNights30.suffix(7))
+            let demoSteps30 = demoSteps(days: 30)
+            sleep30Cache = (at: now, nights: demoNights30)
+            sleep7Cache = (at: now, nights: demoNights7)
+            steps30Cache = (at: now, rows: demoSteps30)
+            lastLoadAt = now
+            let snap = TodaySnapshot(
+                todaySteps: 8432,
+                yesterdaySteps: 7229,
+                lastNight: demoNights7.last,
+                recentNights: demoNights7
+            )
+            if today != snap {
+                today = snap
+            }
             return
         }
+
         guard connected, available else {
-            todaySteps = nil
-            yesterdaySteps = nil
-            lastNight = nil
-            recentNights = []
+            let empty = TodaySnapshot()
+            if today != empty { today = empty }
             return
         }
-        async let stepList = steps(days: 2)
-        async let sleepList = sleep(days: 7)
+
+        lastLoadAt = now
+        BugLog.add("Health loadToday(force: \(force))")
+        async let stepList = steps(days: 2, force: force)
+        async let sleepList = sleep(days: 7, force: force)
         let (st, sl) = await (stepList, sleepList)
-        let todayKey = Day.today
-        let yestKey = Day.add(todayKey, -1)
-        todaySteps = st.first(where: { $0.0 == todayKey })?.1
-        yesterdaySteps = st.first(where: { $0.0 == yestKey })?.1
-        recentNights = sl
-        if let latest = sl.last, latest.asleep > 0 {
-            lastNight = latest
-        } else {
-            lastNight = nil
+        sleep7Cache = (at: now, nights: sl)
+        let snap = Self.makeTodaySnapshot(steps: st, nights: sl)
+        if today != snap {
+            today = snap
         }
     }
 
-    /// 过去 N 天每日步数（旧 → 新，使用 HKStatisticsCollectionQueryDescriptor 自动去重 iPhone & Watch）
-    func steps(days count: Int) async -> [(String, Double)] {
-        let n = max(1, count)
-        if DemoMode.active {
-            return demoSteps(days: n)
-        }
-        guard connected, available else { return [] }
-        let cal = Calendar.current
-        let todayStart = cal.startOfDay(for: Date())
-        guard let start = cal.date(byAdding: .day, value: -(n - 1), to: todayStart) else { return [] }
-        let end = Date()
-        let pred = HKQuery.predicateForSamples(withStart: start, end: end)
-        let sq = HKStatisticsCollectionQueryDescriptor(
-            predicate: .quantitySample(type: HKQuantityType(.stepCount), predicate: pred),
-            options: .cumulativeSum,
-            anchorDate: start,
-            intervalComponents: DateComponents(day: 1)
-        )
-        var byDay: [String: Double] = [:]
-        if let coll = try? await sq.result(for: hk) {
-            coll.enumerateStatistics(from: start, to: end) { s, _ in
-                if let val = s.sumQuantity()?.doubleValue(for: .count()), val > 0 {
-                    byDay[Day.str(s.startDate)] = val
-                }
-            }
-        }
-        return (0..<n).reversed().compactMap { back in
-            let d = Day.add(Day.today, -back)
+    /// 纯计算（后台线程调用）：按天顺序组装步数数组
+    nonisolated static func buildStepRows(byDay: [String: Double], days count: Int, todayKey: String) -> [(String, Double)] {
+        (0..<count).reversed().compactMap { back in
+            let d = Day.add(todayKey, -back)
             return byDay[d].map { (d, $0) }
         }
     }
 
+    /// 纯计算（后台线程调用）：过滤入睡状态并按夜晚聚合重叠区间
+    nonisolated static func processSleepSamples(
+        _ rawSamples: [(start: Date, end: Date, value: Int)],
+        days targetDays: [String],
+        calendar: Calendar = .current
+    ) -> [SleepNight] {
+        let asleepSet = HKCategoryValueSleepAnalysis.allAsleepValues
+        let spans: [(Date, Date)] = rawSamples.compactMap { s in
+            guard let val = HKCategoryValueSleepAnalysis(rawValue: s.value),
+                  asleepSet.contains(val),
+                  s.end > s.start else { return nil }
+            return (s.start, s.end)
+        }
+        return aggregateSleepNights(from: spans, days: targetDays, calendar: calendar)
+    }
+
+    /// 过去 N 天每日步数（旧 → 新，使用 HKStatisticsCollectionQueryDescriptor 自动去重 iPhone & Watch）
+    func steps(days count: Int, force: Bool = false) async -> [(String, Double)] {
+        let n = max(1, count)
+        if DemoMode.active {
+            return demoSteps(days: n)
+        }
+        if !force, let cached = cachedSteps(days: n) {
+            return cached
+        }
+        guard connected, available else { return [] }
+        let cal = Calendar.current
+        let todayKey = Day.today
+        let todayStart = cal.startOfDay(for: Date())
+        guard let start = cal.date(byAdding: .day, value: -(n - 1), to: todayStart) else { return [] }
+        let end = Date()
+        let store = hk
+
+        let rows: [(String, Double)] = await Task.detached(priority: .userInitiated) {
+            let pred = HKQuery.predicateForSamples(withStart: start, end: end)
+            let sq = HKStatisticsCollectionQueryDescriptor(
+                predicate: .quantitySample(type: HKQuantityType(.stepCount), predicate: pred),
+                options: .cumulativeSum,
+                anchorDate: start,
+                intervalComponents: DateComponents(day: 1)
+            )
+            var byDay: [String: Double] = [:]
+            if let coll = try? await sq.result(for: store) {
+                coll.enumerateStatistics(from: start, to: end) { s, _ in
+                    if let val = s.sumQuantity()?.doubleValue(for: .count()), val > 0 {
+                        byDay[Day.str(s.startDate)] = val
+                    }
+                }
+            }
+            return Health.buildStepRows(byDay: byDay, days: n, todayKey: todayKey)
+        }.value
+
+        if n >= 30 {
+            steps30Cache = (at: nowProvider(), rows: rows)
+        }
+        return rows
+    }
+
     /// 过去 N 晚睡眠汇总（旧 → 新，前一天 18:00 到当天 18:00，只算 allAsleepValues 并合并重叠时间段）
-    func sleep(days count: Int) async -> [SleepNight] {
+    func sleep(days count: Int, force: Bool = false) async -> [SleepNight] {
         let n = max(1, count)
         if DemoMode.active {
             return demoSleepNights(days: n)
+        }
+        if !force, let cached = cachedSleep(days: n) {
+            return cached
         }
         guard connected, available else { return [] }
         let cal = Calendar.current
@@ -347,21 +491,27 @@ final class Health: ObservableObject {
         let firstWake = Day.date(firstDay)
         let queryStart = cal.date(byAdding: .day, value: -1, to: firstWake) ?? firstWake.addingTimeInterval(-86400)
         let queryEnd = Date()
+        let store = hk
 
-        let pred = HKQuery.predicateForSamples(withStart: queryStart, end: queryEnd)
-        let q = HKSampleQueryDescriptor(
-            predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: pred)],
-            sortDescriptors: [SortDescriptor(\.startDate)]
-        )
-        let asleepSet = HKCategoryValueSleepAnalysis.allAsleepValues
-        let samples = (try? await q.result(for: hk)) ?? []
-        let spans: [(Date, Date)] = samples.compactMap { s in
-            guard let val = HKCategoryValueSleepAnalysis(rawValue: s.value),
-                  asleepSet.contains(val),
-                  s.endDate > s.startDate else { return nil }
-            return (s.startDate, s.endDate)
+        let nights: [SleepNight] = await Task.detached(priority: .userInitiated) {
+            let pred = HKQuery.predicateForSamples(withStart: queryStart, end: queryEnd)
+            let q = HKSampleQueryDescriptor(
+                predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: pred)],
+                sortDescriptors: [SortDescriptor(\.startDate)]
+            )
+            let samples = (try? await q.result(for: store)) ?? []
+            let raw = samples.map { (start: $0.startDate, end: $0.endDate, value: $0.value) }
+            return Health.processSleepSamples(raw, days: targetDays, calendar: cal)
+        }.value
+
+        let now = nowProvider()
+        if n >= 30 {
+            sleep30Cache = (at: now, nights: nights)
+            sleep7Cache = (at: now, nights: Array(nights.suffix(7)))
+        } else if n >= 7 {
+            sleep7Cache = (at: now, nights: Array(nights.suffix(7)))
         }
-        return Self.aggregateSleepNights(from: spans, days: targetDays, calendar: cal)
+        return nights
     }
 
     private func demoSteps(days count: Int) -> [(String, Double)] {
