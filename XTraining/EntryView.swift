@@ -64,209 +64,228 @@ struct EntryView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-            Group {
-            if wide { landBody } else {
-            ScrollView {
-                VStack(spacing: 14) {
-                    if restored && isNewAtOpen { draftBanner }
-                    topCard
-                    notebook
-                    addCard
-                    GymLocationCard(gym: $workout.gym)
-                    noteCard
-                    if !isNewAtOpen {
-                        Button("Delete Workout", role: .destructive) { confirmDelete = true }
-                            .padding(.top, 4)
-                    }
+            entryWithLifecycle
+                .interactiveDismissDisabled(isNewAtOpen && !workout.exercises.isEmpty)
+                .navigationTitle(isNewAtOpen ? String(localized: "Log Workout") : String(localized: "Edit Workout"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { entryToolbar }
+                .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
+                .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
+                    PlateSettings(name: m.id).presentationDetents([.medium])
                 }
-                .padding(.horizontal, 14).padding(.bottom, 40)
-                .frame(maxWidth: 720).frame(maxWidth: .infinity)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            // 卡片拖到空白处松手，也要把“正在拖”的状态清掉，免得卡片一直是高亮的
-            .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
-            }
-            }
-            .overlay {
-                if petOn && !wide && !DemoMode.active { FloatingPet(topInset: 4, bottomInset: 8) }
-            }
-            .safeAreaInset(edge: .bottom) {
-                // 写重量/次数时，底下换成手写板；写完收起来又是休息计时
-                if wide {
-                    EmptyView()   // 横屏：手写板在右边
-                } else if addingByHand {
-                    HandPad(value: $newName, title: String(localized: "Handwrite Exercise"), textMode: true, nextLabel: String(localized: "Add Exercise"),
-                            onInk: { nameInk = $0 }, onNext: { addByHand() },
-                            onClose: { withAnimation(.snappy) { addingByHand = false } })
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if let c = writing {
-                    HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight,
-                            onInk: { saveInk(c, $0) },   // 只要是手写，就留原样笔迹
-                            onNext: {
-                                if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
-                                nextCell(c)
-                            },
-                            onClose: {
-                                finishedEditing(exID: c.ex, setID: c.set)
-                                withAnimation(.snappy) { writing = nil }
-                            })
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
-                    VStack(spacing: 8) {
-                        if let notice = autoRestNotice {
-                            autoRestBanner(notice)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .sheet(item: Binding(
+                    get: { machineCaptureFor.map(StrID.init) },
+                    set: { if $0 == nil { machineCaptureFor = nil; machineDemoSeed = nil } }
+                )) { m in
+                    MachineRecognizeSheet(exerciseName: m.id, demoSeed: machineDemoSeed)
+                }
+                .fullScreenCover(item: Binding(
+                    get: { machineViewFor.map(StrID.init) },
+                    set: { if $0 == nil { machineViewFor = nil } }
+                )) { m in
+                    if let info = store.machineInfo[m.id] {
+                        MachinePhotoViewer(exerciseName: m.id, info: info) {
+                            machineDemoSeed = nil
+                            machineCaptureFor = m.id
                         }
-                        RestBar(exercise: workout.exercises.last?.name ?? "")
                     }
-                    .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
                 }
-            }
-            // 打字（动作名、备注）时用系统键盘，手写板先收起
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                if PadFix.editing { return }   // 在手写板上改数字，手写板留着
-                if writing != nil || addingByHand { BugLog.add("键盘弹出，收起手写板"); withAnimation(.snappy) { writing = nil; addingByHand = false } }
-            }
-            .onChange(of: writing) { _, c in
-                if let c { withAnimation(.snappy) { proxy.scrollTo(c.set, anchor: .center) } }
-            }
-            }
+                .alert("Add Exercise", isPresented: $askName) {
+                    TextField("e.g. Bench Press", text: $newName)
+                    Button("Add") { add(newName); newName = ""; focusFirstEmpty() }
+                    Button("Cancel", role: .cancel) { newName = "" }
+                }
+                .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Delete", role: .destructive) { closed = true; store.delete(workout); dismiss() }
+                }
+        }
+    }
+
+    private var entryWithLifecycle: some View {
+        entryScrollHost
             .background(Color(.systemGroupedBackground))
-            // 新的训练边记边防抖存草稿，同时合并大队长反馈，避免每个按键都主线程同步编码
-            .onChange(of: workout) { _, w in
-                petReact(w)
-                guard isNewAtOpen else { return }
-                draftSaveTask?.cancel()
-                if w.exercises.isEmpty && w.note.isEmpty {
-                    EntryDraft.clear()
-                } else {
-                    draftSaveTask = Task {
-                        try? await Task.sleep(for: .milliseconds(600))
-                        guard !Task.isCancelled else { return }
-                        EntryDraft.save(w)
-                    }
-                }
-            }
-            .onChange(of: workout.exercises.map(\.name)) { _, _ in
-                refreshHistory()
-            }
-            .onChange(of: workout.date) { _, _ in
-                refreshHistory()
-            }
-            // 切到后台（来电话、锁屏、被系统关掉之前）再存一次草稿
+            .onChange(of: workout) { _, w in handleWorkoutChange(w) }
+            .onChange(of: workout.exercises.map(\.name)) { _, _ in refreshHistory() }
+            .onChange(of: workout.date) { _, _ in refreshHistory() }
             .onChange(of: phase) { _, p in
                 if p != .active, isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty {
                     draftSaveTask?.cancel()
                     EntryDraft.save(workout)
                 }
             }
-            .onAppear {
-                isNewAtOpen = !store.workouts.contains { $0.id == workout.id }
-                refreshHistory()
-                BugLog.add("页面 " + (isNewAtOpen ? "开始训练" : "修改训练") + "，输入方式 \(inputMode)")
-                prevLock = AppDelegate.lock
-                doneSets = Self.filledSets(workout)
-                prNames = currentPRs(workout)
-                autoRestFired = AutoRest.initialFired(workout)
-                HeartLive.shared.inEntry = true
-                HeartLive.shared.start()      // 连上打开了的心率来源（耳机/手表/手环）
-                if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
-                // 新训练：人在上次那家健身房附近就自动选上
-                if isNewAtOpen && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
-                if DemoMode.screen == "log-autorest" {
-                    let exName = workout.exercises.first?.name ?? "卧推"
-                    RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: exName)
-                    autoRestNotice = AppLang.isChinese
-                        ? "第 3 组完成 · 已自动开始休息"
-                        : "Set 3 done · Rest started"
-                } else if DemoMode.screen == "log-machine-recognize" {
-                    let exName = workout.exercises.first?.name ?? "坐姿推胸"
-                    let sample = MachineDemoSupport.makeSamplePhoto()
-                    let lib = MachineProfileLibrary.load()
-                    machineDemoSeed = MachineRecognizeSheet.DemoSeed(
-                        image: sample,
-                        candidates: [
-                            EquipmentPrediction(label: "坐姿推胸机", confidence: 0.86, profile: lib.match("坐姿推胸")),
-                            EquipmentPrediction(label: "蝴蝶机", confidence: 0.09, profile: lib.match("蝴蝶机")),
-                            EquipmentPrediction(label: "史密斯机", confidence: 0.03, profile: lib.match("史密斯机")),
-                        ],
-                        brand: "ROSEN",
-                        model: "VERTICAL CHEST"
-                    )
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        machineCaptureFor = exName
-                    }
-                }
-            }
+            .onAppear(perform: handleAppear)
             .onReceive(GymStore.shared.$location) { _ in
                 if isNewAtOpen && workout.gym == nil, let g = GymStore.shared.suggestion() { workout.gym = g }
             }
-            .onDisappear {
-                BugLog.add("关掉 训练页")
-                draftSaveTask?.cancel()
-                draftSaveTask = nil
-                HeartLive.shared.inEntry = false
-                HeartLive.shared.stopLater()
-                if land { Orientation.set(prevLock) }
-                autoSave()
-                // 新训练没点保存就关掉了：再存一次草稿，首页显示「继续训练」
-                if isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
-            }
-            // 新训练记了东西就不能下滑关掉（手写往下划、滚到顶再往下拉，容易误关）
-            .interactiveDismissDisabled(isNewAtOpen && !workout.exercises.isEmpty)
-            .navigationTitle(isNewAtOpen ? String(localized: "Log Workout") : String(localized: "Edit Workout"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(isNewAtOpen ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() }
-                        .accessibilityIdentifier("entryCancelButton")
-                }
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { setLand(!land) } label: {
-                            Label(land ? String(localized: "Portrait") : String(localized: "Landscape"), systemImage: land ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
-                                .labelStyle(.titleAndIcon).font(.subheadline)
-                        }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }.bold()
-                        .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
-                        .accessibilityIdentifier("entrySaveButton")
-                }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } }
-            }
-            .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
-            .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
-                PlateSettings(name: m.id).presentationDetents([.medium])
-            }
-            .sheet(item: Binding(
-                get: { machineCaptureFor.map(StrID.init) },
-                set: { if $0 == nil { machineCaptureFor = nil; machineDemoSeed = nil } }
-            )) { m in
-                MachineRecognizeSheet(exerciseName: m.id, demoSeed: machineDemoSeed)
-            }
-            .fullScreenCover(item: Binding(
-                get: { machineViewFor.map(StrID.init) },
-                set: { if $0 == nil { machineViewFor = nil } }
-            )) { m in
-                if let info = store.machineInfo[m.id] {
-                    MachinePhotoViewer(exerciseName: m.id, info: info) {
-                        machineDemoSeed = nil
-                        machineCaptureFor = m.id
-                    }
+            .onDisappear(perform: handleDisappear)
+    }
+
+    private var entryScrollHost: some View {
+        ScrollViewReader { proxy in
+            Group {
+                if wide {
+                    landBody
+                } else {
+                    portraitScrollBody
                 }
             }
-            .alert("Add Exercise", isPresented: $askName) {
-                TextField("e.g. Bench Press", text: $newName)
-                Button("Add") { add(newName); newName = ""; focusFirstEmpty() }
-                Button("Cancel", role: .cancel) { newName = "" }
+            .overlay {
+                if petOn && !wide && !DemoMode.active { FloatingPet(topInset: 4, bottomInset: 8) }
             }
-            .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { closed = true; store.delete(workout); dismiss() }
+            .safeAreaInset(edge: .bottom) {
+                bottomInsetBar
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if PadFix.editing { return }
+                if writing != nil || addingByHand {
+                    BugLog.add("键盘弹出，收起手写板")
+                    withAnimation(.snappy) { writing = nil; addingByHand = false }
+                }
+            }
+            .onChange(of: writing) { _, c in
+                if let c { withAnimation(.snappy) { proxy.scrollTo(c.set, anchor: .center) } }
             }
         }
+    }
+
+    private var portraitScrollBody: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                if restored && isNewAtOpen { draftBanner }
+                topCard
+                notebook
+                addCard
+                GymLocationCard(gym: $workout.gym)
+                noteCard
+                if !isNewAtOpen {
+                    Button("Delete Workout", role: .destructive) { confirmDelete = true }
+                        .padding(.top, 4)
+                }
+            }
+            .padding(.horizontal, 14).padding(.bottom, 40)
+            .frame(maxWidth: 720).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
+    }
+
+    @ViewBuilder
+    private var bottomInsetBar: some View {
+        if wide {
+            EmptyView()
+        } else if addingByHand {
+            HandPad(value: $newName, title: String(localized: "Handwrite Exercise"), textMode: true, nextLabel: String(localized: "Add Exercise"),
+                    onInk: { nameInk = $0 }, onNext: { addByHand() },
+                    onClose: { withAnimation(.snappy) { addingByHand = false } })
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let c = writing {
+            HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight,
+                    onInk: { saveInk(c, $0) },
+                    onNext: {
+                        if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
+                        nextCell(c)
+                    },
+                    onClose: {
+                        finishedEditing(exID: c.ex, setID: c.set)
+                        withAnimation(.snappy) { writing = nil }
+                    })
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else {
+            VStack(spacing: 8) {
+                if let notice = autoRestNotice {
+                    autoRestBanner(notice)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                RestBar(exercise: workout.exercises.last?.name ?? "")
+            }
+            .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var entryToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(isNewAtOpen ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() }
+                .accessibilityIdentifier("entryCancelButton")
+        }
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { setLand(!land) } label: {
+                    Label(land ? String(localized: "Portrait") : String(localized: "Landscape"), systemImage: land ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
+                        .labelStyle(.titleAndIcon).font(.subheadline)
+                }
+            }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }.bold()
+                .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
+                .accessibilityIdentifier("entrySaveButton")
+        }
+        ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } }
+    }
+
+    private func handleWorkoutChange(_ w: Workout) {
+        petReact(w)
+        guard isNewAtOpen else { return }
+        draftSaveTask?.cancel()
+        if w.exercises.isEmpty && w.note.isEmpty {
+            EntryDraft.clear()
+        } else {
+            draftSaveTask = Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled else { return }
+                EntryDraft.save(w)
+            }
+        }
+    }
+
+    private func handleAppear() {
+        isNewAtOpen = !store.workouts.contains { $0.id == workout.id }
+        refreshHistory()
+        BugLog.add("页面 " + (isNewAtOpen ? "开始训练" : "修改训练") + "，输入方式 \(inputMode)")
+        prevLock = AppDelegate.lock
+        doneSets = Self.filledSets(workout)
+        prNames = currentPRs(workout)
+        autoRestFired = AutoRest.initialFired(workout)
+        HeartLive.shared.inEntry = true
+        HeartLive.shared.start()
+        if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
+        if isNewAtOpen && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
+        if DemoMode.screen == "log-autorest" {
+            let exName = workout.exercises.first?.name ?? "卧推"
+            RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: exName)
+            autoRestNotice = AppLang.isChinese
+                ? "第 3 组完成 · 已自动开始休息"
+                : "Set 3 done · Rest started"
+        } else if DemoMode.screen == "log-machine-recognize" {
+            let exName = workout.exercises.first?.name ?? "坐姿推胸"
+            let sample = MachineDemoSupport.makeSamplePhoto()
+            let lib = MachineProfileLibrary.load()
+            machineDemoSeed = MachineRecognizeSheet.DemoSeed(
+                image: sample,
+                candidates: [
+                    EquipmentPrediction(label: "坐姿推胸机", confidence: 0.86, profile: lib.match("坐姿推胸")),
+                    EquipmentPrediction(label: "蝴蝶机", confidence: 0.09, profile: lib.match("蝴蝶机")),
+                    EquipmentPrediction(label: "史密斯机", confidence: 0.03, profile: lib.match("史密斯机")),
+                ],
+                brand: "ROSEN",
+                model: "VERTICAL CHEST"
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                machineCaptureFor = exName
+            }
+        }
+    }
+
+    private func handleDisappear() {
+        BugLog.add("关掉 训练页")
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        HeartLive.shared.inEntry = false
+        HeartLive.shared.stopLater()
+        if land { Orientation.set(prevLock) }
+        autoSave()
+        if isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
     }
 
     // 接着上次没保存的记录
