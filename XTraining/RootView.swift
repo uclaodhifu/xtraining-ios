@@ -55,7 +55,12 @@ struct RootView: View {
         }
         .sensoryFeedback(.selection, trigger: tab)
         .onChange(of: tab) { _, t in logTab(t) }
-        .onChange(of: phase) { _, p in logPhase(p) }
+        .onChange(of: phase) { _, p in
+            logPhase(p)
+            if p != .active {
+                store.flushSaves()
+            }
+        }
         .onAppear { openDemoOverlayIfNeeded() }
         .sheet(item: $demoLog) { w in EntryView(workout: w) }
         .fullScreenCover(isPresented: $demoGlobe) { GlobeScreen() }

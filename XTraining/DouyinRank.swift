@@ -686,20 +686,19 @@ private struct DouyinCreatorAvatar: View {
     var size: CGFloat = 20
 
     var body: some View {
-        if let d = localData, let ui = UIImage(data: d) {
-            Image(uiImage: ui)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(Circle())
+        if let d = localData, !d.isEmpty {
+            CachedDataImage(data: d, cacheKey: "dyAvatar-\(name)", maxPointSize: max(size, 32)) { img in
+                img.resizable().scaledToFill()
+            } placeholder: {
+                fallback
+            }
+            .frame(width: size, height: size)
+            .clipShape(Circle())
         } else if let url = EventsCDN.rewriteCoverURL(remoteURL) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let img):
-                    img.resizable().scaledToFill()
-                default:
-                    fallback
-                }
+            CachedAsyncImage(url: url, maxPointSize: max(size, 40)) { img in
+                img.resizable().scaledToFill()
+            } placeholder: {
+                fallback
             }
             .frame(width: size, height: size)
             .clipShape(Circle())
@@ -746,13 +745,10 @@ private struct DouyinCoverView: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         ZStack {
             if let url = EventsCDN.rewriteCoverURL(video.cover) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let img):
-                        img.resizable().scaledToFill()
-                    default:
-                        fallbackPoster
-                    }
+                CachedAsyncImage(url: url, maxPointSize: 220) { img in
+                    img.resizable().scaledToFill()
+                } placeholder: {
+                    fallbackPoster
                 }
             } else {
                 fallbackPoster

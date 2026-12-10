@@ -18,7 +18,10 @@ enum HeroBG {
     static func image(_ i: Int) -> Image { Image("HeroBG\(min(max(i, 1), names.count))") }
     // 0 = 自己的照片（存在 heroPhoto 里），没有照片就退回 1 号
     static func image(_ i: Int, photo: Data) -> Image {
-        if i == 0, let ui = UIImage(data: photo) { return Image(uiImage: ui) }
+        if i == 0, !photo.isEmpty,
+           let ui = ImageCache.shared.image(for: photo, key: "heroPhoto-\(photo.count)", maxPixel: 1200) {
+            return Image(uiImage: ui)
+        }
         return image(i == 0 ? 1 : i)
     }
 }
@@ -60,7 +63,15 @@ struct HeroBanner<Trailing: View>: View {
         .frame(maxWidth: .infinity, minHeight: button == nil ? 220 : 280, alignment: .bottomLeading)
         .background {
             ZStack {
-                HeroBG.image(bg, photo: photo).resizable().scaledToFill()
+                if bg == 0, !photo.isEmpty {
+                    CachedDataImage(data: photo, cacheKey: "heroPhotoBanner", maxPointSize: 460) { img in
+                        img.resizable().scaledToFill()
+                    } placeholder: {
+                        HeroBG.image(1).resizable().scaledToFill()
+                    }
+                } else {
+                    HeroBG.image(bg == 0 ? 1 : bg).resizable().scaledToFill()
+                }
                 LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
             }
             // 背景图铺满时会超出卡片（clipped 只裁画面不裁点击），不让它挡住上面的按钮（比如首页右上角的地球）
@@ -100,8 +111,12 @@ struct HeroBGPicker: View {
                     // 自定义：从相册选一张
                     PhotosPicker(selection: $pick, matching: .images) {
                         ZStack {
-                            if let ui = UIImage(data: photo) {
-                                Image(uiImage: ui).resizable().scaledToFill()
+                            if !photo.isEmpty {
+                                CachedDataImage(data: photo, cacheKey: "heroPhotoPicker", maxPointSize: 220) { img in
+                                    img.resizable().scaledToFill()
+                                } placeholder: {
+                                    Color(.tertiarySystemFill)
+                                }
                             } else {
                                 Color(.tertiarySystemFill)
                             }

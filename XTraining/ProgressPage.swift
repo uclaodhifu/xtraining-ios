@@ -53,7 +53,7 @@ struct PartProgress: View {
         let ss = sessions          // 只排一次序，下面几块都用它（以前每块各算一遍，滑动卡）
         let nm = names(ss)
         return ScrollView {
-            VStack(spacing: 14) {
+            LazyVStack(spacing: 14) {
                 if ss.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "chart.line.uptrend.xyaxis")

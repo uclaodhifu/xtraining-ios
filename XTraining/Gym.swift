@@ -547,11 +547,17 @@ struct GymAvatar: View {
 
     var body: some View {
         let inner = Group {
-            if let local, let img = UIImage(data: local) {
-                Image(uiImage: img).resizable().scaledToFill()
+            if let local, !local.isEmpty {
+                CachedDataImage(data: local, cacheKey: "gymAvatar-\(seed)", maxPointSize: max(size, 44)) { img in
+                    img.resizable().scaledToFill()
+                } placeholder: {
+                    fallback
+                }
             } else if let url, let u = URL(string: GymAPI.img(url)) {
-                AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.2))) { ph in
-                    if let img = ph.image { img.resizable().scaledToFill() } else { fallback }
+                CachedAsyncImage(url: u, maxPointSize: max(size, 60)) { img in
+                    img.resizable().scaledToFill()
+                } placeholder: {
+                    fallback
                 }
             } else { fallback }
         }

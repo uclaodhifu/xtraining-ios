@@ -47,18 +47,15 @@ struct FoodBannerPhotoView: View {
                 .frame(height: 120)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else if let urlStr = remoteImageURL, let url = URL(string: urlStr) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 120)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                default:
-                    EmptyView()
-                }
+            CachedAsyncImage(url: url, maxPointSize: 360) { image in
+                image
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 120)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            } placeholder: {
+                EmptyView()
             }
         }
     }
@@ -773,15 +770,12 @@ struct BarcodeResultSheet: View {
                         .resizable()
                         .scaledToFill()
                 } else if let urlStr = product.remoteImageURL, let url = URL(string: urlStr) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .scaledToFill()
-                        default:
-                            placeholderHero
-                        }
+                    CachedAsyncImage(url: url, maxPointSize: 420) { image in
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    } placeholder: {
+                        placeholderHero
                     }
                 } else {
                     placeholderHero

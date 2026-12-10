@@ -30,11 +30,37 @@ struct BrandXGraphic: Shape {
     }
 }
 
-private struct HomeScrollTopKey: PreferenceKey {
-    static var defaultValue: CGFloat = 100
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+private struct HomeScrollPastTopKey: PreferenceKey {
+    static var defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
         value = nextValue()
     }
+}
+
+/// iOS 17 兜底：把滚动阈值判断隔在独立小视图里，只在跨过 4pt 阈值时触发 Bool 变化
+private struct LegacyScrollThresholdReader: View {
+    let safeTop: CGFloat
+    var body: some View {
+        GeometryReader { g in
+            Color.clear.preference(
+                key: HomeScrollPastTopKey.self,
+                value: g.frame(in: .global).minY < safeTop - 4
+            )
+        }
+    }
+}
+
+private struct CheckinBadge: Identifiable {
+    let id: String
+    let text: String
+    let fill: Color
+    let zIndex: Double
+}
+
+private struct CycleStepRow: Identifiable {
+    let id: String
+    let index: Int
+    let parts: [String]
 }
 
 struct HomeView: View {
@@ -61,6 +87,7 @@ struct HomeView: View {
     @ObservedObject private var gs = GymStore.shared
     @State private var showWeight = false
     @State private var isScrolled = false
+    @State private var isScrolling = false
     @State private var didPulseStart = false
     @State private var startPulseScale: CGFloat = 1.0
 
@@ -240,18 +267,15 @@ struct HomeView: View {
 
     @ViewBuilder
     private func homeScrollView(proxy: ScrollViewProxy, safeTop: CGFloat) -> some View {
-        let scroll = ScrollView {
+        let baseScroll = ScrollView {
             VStack(spacing: 20) {
                 header
                     .id("homeTop")
-                    .background(
-                        GeometryReader { g in
-                            Color.clear.preference(
-                                key: HomeScrollTopKey.self,
-                                value: g.frame(in: .global).minY
-                            )
+                    .background {
+                        if #unavailable(iOS 18.0) {
+                            LegacyScrollThresholdReader(safeTop: safeTop)
                         }
-                    )
+                    }
                 heroCard
                 if !store.todays.isEmpty {
                     TodayTrainingCard { w in editing = w }
@@ -259,7 +283,7 @@ struct HomeView: View {
                 if FeatureFlags.coachChat {
                     CoachHomeCard()
                 }
-                GlobeHomeCard()
+                GlobeHomeCard(paused: isScrolling)
                 RaceAlert()
                 DataWall(
                     onWeight: { showWeight = true },
@@ -276,14 +300,6 @@ struct HomeView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .onPreferenceChange(HomeScrollTopKey.self) { minY in
-            let next = minY < safeTop - 4
-            if next != isScrolled {
-                withAnimation(.easeOut(duration: 0.16)) {
-                    isScrolled = next
-                }
-            }
-        }
         .onAppear {
             hasDraft = EntryDraft.load() != nil
             if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
@@ -296,10 +312,41 @@ struct HomeView: View {
         .task {
             await Health.shared.loadToday()
         }
+
         if #available(iOS 26.0, *) {
-            scroll.scrollEdgeEffectStyle(.soft, for: .top)
+            baseScroll
+                .onScrollGeometryChange(for: Bool.self) { geo in
+                    geo.contentOffset.y + geo.contentInsets.top > 4
+                } action: { _, v in
+                    if v != isScrolled {
+                        withAnimation(.easeOut(duration: 0.16)) { isScrolled = v }
+                    }
+                }
+                .onScrollPhaseChange { _, phase in
+                    let moving = phase != .idle
+                    if moving != isScrolling { isScrolling = moving }
+                }
+                .scrollEdgeEffectStyle(.soft, for: .top)
+        } else if #available(iOS 18.0, *) {
+            baseScroll
+                .onScrollGeometryChange(for: Bool.self) { geo in
+                    geo.contentOffset.y + geo.contentInsets.top > 4
+                } action: { _, v in
+                    if v != isScrolled {
+                        withAnimation(.easeOut(duration: 0.16)) { isScrolled = v }
+                    }
+                }
+                .onScrollPhaseChange { _, phase in
+                    let moving = phase != .idle
+                    if moving != isScrolling { isScrolling = moving }
+                }
         } else {
-            scroll
+            baseScroll
+                .onPreferenceChange(HomeScrollPastTopKey.self) { next in
+                    if next != isScrolled {
+                        withAnimation(.easeOut(duration: 0.16)) { isScrolled = next }
+                    }
+                }
         }
     }
 
@@ -320,45 +367,50 @@ struct HomeView: View {
 
             Spacer()
 
-            friendAvatarsCapsule
+            GlassButtonGroup(spacing: 8) {
+                friendAvatarsCapsule
 
-            GlassCircleButton(systemName: "plus", size: 40, iconSize: 17, weight: .semibold) {
-                Haptic.tap(.medium)
-                editing = newWorkout(chosen.wrappedValue)
+                GlassCircleButton(systemName: "plus", size: 40, iconSize: 17, weight: .semibold) {
+                    Haptic.tap(.medium)
+                    editing = newWorkout(chosen.wrappedValue)
+                }
+                .accessibilityLabel("Log Workout")
             }
-            .accessibilityLabel("Log Workout")
         }
         .padding(.top, 8)
     }
 
-    private var recentCheckinInitials: [(text: String, fill: Color)] {
+    private var recentCheckinBadges: [CheckinBadge] {
         let people = (gs.world?.gyms ?? [])
             .flatMap(\.recent)
             .filter { !gs.isBlocked($0.uid) && !$0.nick.trimmingCharacters(in: .whitespaces).isEmpty }
         var seen = Set<String>()
-        var out: [(String, Color)] = []
+        var pickedPeople: [(uid: String, ch: String, fill: Color)] = []
         let palette: [Color] = [Color(hex: 0x6E6E77), Color(hex: 0x6366F1), Color(hex: 0x3A3A40)]
         for p in people {
             guard seen.insert(p.uid).inserted else { continue }
             let ch = String(p.nick.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()
-            out.append((ch, palette[out.count % palette.count]))
-            if out.count == 2 { break }
+            pickedPeople.append((p.uid, ch, palette[pickedPeople.count % palette.count]))
+            if pickedPeople.count == 2 { break }
         }
-        if out.isEmpty {
+        if pickedPeople.isEmpty {
             let myInitial = String((store.nickname.isEmpty ? "X" : store.nickname).prefix(1)).uppercased()
-            out = [(myInitial, Color(hex: 0x6E6E77))]
+            return [CheckinBadge(id: "me", text: myInitial, fill: Color(hex: 0x6E6E77), zIndex: 1)]
         }
-        return out
+        let total = pickedPeople.count
+        return pickedPeople.enumerated().map { idx, item in
+            CheckinBadge(id: item.uid, text: item.ch, fill: item.fill, zIndex: Double(total - idx))
+        }
     }
 
     private var friendAvatarsCapsule: some View {
-        let badges = recentCheckinInitials
+        let badges = recentCheckinBadges
         return GlassCapsuleButton(height: 40, horizontalPadding: 8) {
             Haptic.tap()
             showGlobe = true
         } label: {
             HStack(spacing: -6) {
-                ForEach(Array(badges.enumerated()), id: \.offset) { idx, b in
+                ForEach(badges) { b in
                     ZStack {
                         Circle()
                             .fill(b.fill)
@@ -368,7 +420,7 @@ struct HomeView: View {
                     }
                     .frame(width: 28, height: 28)
                     .overlay(Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 1))
-                    .zIndex(Double(badges.count - idx))
+                    .zIndex(b.zIndex)
                 }
             }
         }
@@ -385,7 +437,7 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .clipShape(shape)
-        .glassSurface(in: shape)
+        .solidCardSurface(in: shape)
     }
 
     var heroTopBanner: some View {
@@ -455,9 +507,14 @@ struct HomeView: View {
     }
 
     private var cycleRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let rows: [CycleStepRow] = store.cycle.steps.enumerated().map { k, s in
+            CycleStepRow(id: "\(k)-\(s.joined(separator: "+"))", index: k, parts: s)
+        }
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(Array(store.cycle.steps.enumerated()), id: \.offset) { k, s in
+                ForEach(rows) { row in
+                    let k = row.index
+                    let s = row.parts
                     let on = k == cycleIndex
                     let dayTitle = AppLang.isChinese
                         ? "第\(k + 1)天 · \(Cycle.name(s))"
@@ -480,18 +537,8 @@ struct HomeView: View {
                                     : Color.secondary
                             )
                             .background {
-                                if on {
-                                    Capsule().fill(Theme.accent)
-                                } else {
-                                    Capsule()
-                                        .fill(colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.045))
-                                        .overlay(
-                                            Capsule().strokeBorder(
-                                                colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
-                                                lineWidth: 0.5
-                                            )
-                                        )
-                                }
+                                Capsule()
+                                    .fill(on ? Theme.accent : Color(.tertiarySystemFill))
                             }
                     }
                     .buttonStyle(PressScale())
@@ -511,11 +558,15 @@ struct HomeView: View {
 
     @ViewBuilder
     private var ideas: some View {
-        let names = chosen.wrappedValue.flatMap { (Parts.library[$0] ?? []).prefix(2) }
+        let raw = chosen.wrappedValue.flatMap { (Parts.library[$0] ?? []).prefix(2) }
+        let names: [String] = {
+            var seen = Set<String>()
+            return raw.filter { seen.insert($0).inserted }
+        }()
         if !names.isEmpty {
             VStack(spacing: 0) {
-                ForEach(Array(names.enumerated()), id: \.element) { idx, n in
-                    if idx > 0 {
+                ForEach(names, id: \.self) { n in
+                    if n != names.first {
                         GlassDivider()
                     }
                     HStack(spacing: 8) {
@@ -866,12 +917,12 @@ struct FlowRow: View {
     }
 }
 
-// 按下去弹簧缩放
+// 按下去弹簧缩放（按下立即响应）
 struct PressScale: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
 

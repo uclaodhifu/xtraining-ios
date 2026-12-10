@@ -41,6 +41,7 @@ final class DataWallTests: XCTestCase {
     func testReorderedTilesPersistAcrossStoreReload() {
         let store1 = Store()
         store1.setHomeTiles(["pr", "streak", "weight"])
+        store1.flushSaves()
         XCTAssertEqual(store1.visibleHomeTiles, ["pr", "streak", "weight"])
 
         let store2 = Store()

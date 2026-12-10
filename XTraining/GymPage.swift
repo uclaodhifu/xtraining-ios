@@ -178,7 +178,11 @@ struct GymPage: View {
         }
         .sheet(item: Binding(get: { big.map(StrID.init) }, set: { big = $0?.id })) { s in
             NavigationStack {
-                AsyncImage(url: URL(string: GymAPI.img(s.id))) { $0.resizable().scaledToFit() } placeholder: { ProgressView() }
+                CachedAsyncImage(url: URL(string: GymAPI.img(s.id)), maxPointSize: 800) { img in
+                    img.resizable().scaledToFit()
+                } placeholder: {
+                    ProgressView()
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.black.ignoresSafeArea())
                     .toolbar {
@@ -354,8 +358,10 @@ struct GymDouyinCard: View {
         if let dya = g.dya?.trimmingCharacters(in: .whitespacesAndNewlines),
            !dya.isEmpty,
            let u = URL(string: GymAPI.img(dya)) {
-            AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.2))) { ph in
-                if let img = ph.image { img.resizable().scaledToFill() } else { fallback }
+            CachedAsyncImage(url: u, maxPointSize: 60) { img in
+                img.resizable().scaledToFill()
+            } placeholder: {
+                fallback
             }
             .frame(width: 40, height: 40)
             .clipShape(Circle())

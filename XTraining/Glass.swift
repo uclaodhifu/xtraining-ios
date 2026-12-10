@@ -18,18 +18,17 @@ struct PageBackground: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                Theme.accent.opacity(scheme == .dark ? 0.16 : 0.09),
-                                Theme.accent.opacity(scheme == .dark ? 0.05 : 0.02),
+                                Theme.accent.opacity(scheme == .dark ? 0.14 : 0.08),
+                                Theme.accent.opacity(scheme == .dark ? 0.05 : 0.025),
                                 .clear,
                             ],
                             center: .center,
                             startRadius: 10,
-                            endRadius: 260
+                            endRadius: 380
                         )
                     )
-                    .frame(width: 520, height: 320)
-                    .blur(radius: 60)
-                    .offset(y: -150)
+                    .frame(width: 760, height: 480)
+                    .offset(y: -180)
                     .allowsHitTesting(false)
             }
         }
@@ -76,9 +75,50 @@ struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// 内容卡片统一实色表面（白天白底、夜间深灰 0.11、0.5pt 细描边、无阴影，避免列表滚动时逐卡离屏模糊）
+struct SolidCardModifier<S: InsettableShape>: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                shape.fill(scheme == .dark ? Color(white: 0.11) : Color(.secondarySystemGroupedBackground))
+            )
+            .overlay(
+                shape.strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+            )
+    }
+}
+
 extension View {
     func glassSurface<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
         modifier(GlassSurfaceModifier(shape: shape, interactive: interactive))
+    }
+
+    func solidCardSurface<S: InsettableShape>(in shape: S) -> some View {
+        modifier(SolidCardModifier(shape: shape))
+    }
+}
+
+/// iOS 26 下把同一区域的多个浮动玻璃按钮包在 GlassEffectContainer 里共享材质采样
+struct GlassButtonGroup<Content: View>: View {
+    var spacing: CGFloat = 8
+    let content: Content
+
+    init(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                HStack(spacing: spacing) { content }
+            }
+        } else {
+            HStack(spacing: spacing) { content }
+        }
     }
 }
 
@@ -105,7 +145,7 @@ struct GlassCard<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: alignment)
-            .glassSurface(in: shape)
+            .solidCardSurface(in: shape)
     }
 }
 

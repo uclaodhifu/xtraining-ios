@@ -33,6 +33,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         UIDevice.current.userInterfaceIdiom == .pad ? .all : AppDelegate.lock
     }
+    func applicationWillResignActive(_ application: UIApplication) {
+        AppDelegate.sharedStore?.flushSaves()
+    }
+    func applicationDidEnterBackground(_ application: UIApplication) {
+        AppDelegate.sharedStore?.flushSaves()
+    }
+    func applicationWillTerminate(_ application: UIApplication) {
+        AppDelegate.sharedStore?.flushSaves()
+    }
 }
 
 enum Orientation {
