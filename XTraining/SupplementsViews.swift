@@ -170,7 +170,7 @@ struct SupplementsCabinetView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
 
-    var initialDemoModal: String? = nil   // "scan" | "dose"
+    var initialDemoModal: String? = nil   // "scan" | "dose" | "dietToast"
 
     @State private var showCamera = false
     @State private var showPhotoPicker = false
@@ -180,6 +180,8 @@ struct SupplementsCabinetView: View {
     @State private var editingInfo: Supplement? = nil
     @State private var showReminderSettings = false
     @State private var restockToast: String? = nil
+    @State private var dietSyncToast: MealEntry? = nil
+    @State private var dietToastTask: Task<Void, Never>? = nil
     @State private var demoModalOpened = false
     @State private var cachedConflicts: [SupplementConflict] = []
     @State private var cachedOverLimits: [NutrientTotalSummary] = []
@@ -197,26 +199,36 @@ struct SupplementsCabinetView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                topBar
-                headerTitle
+        ZStack(alignment: .bottom) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    topBar
+                    headerTitle
 
-                if active.isEmpty {
-                    emptyCard
-                } else {
-                    slotSections
-                    adherenceAndLowStockSection
+                    if active.isEmpty {
+                        emptyCard
+                    } else {
+                        slotSections
+                        adherenceAndLowStockSection
+                    }
+
+                    disclaimerFooter
                 }
-
-                disclaimerFooter
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, dietSyncToast == nil ? 32 : 108)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
+
+            if let entry = dietSyncToast {
+                dietSyncToastBar(entry)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+            }
         }
+        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: dietSyncToast?.id)
         .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)
         .fullSwipeBack()
@@ -287,6 +299,19 @@ struct SupplementsCabinetView: View {
                     )
                 } else if modal == "dose", let first = store.activeSupplements.first(where: { $0.nutrients.contains { $0.key == "vitD" } }) ?? store.activeSupplements.first {
                     editingDose = first
+                } else if modal == "dietToast", let whey = store.activeSupplements.first(where: { $0.isLoggedToDiet }) {
+                    dietSyncToast = MealEntry(
+                        day: Day.today,
+                        meal: whey.slot.mappedDietMeal,
+                        name: whey.name,
+                        grams: whey.estimatedDietGrams,
+                        total: whey.nutrition ?? Nutrition(kcal: 120, protein: 24, fat: 1.5, carb: 3),
+                        foodId: nil,
+                        source: "supplement",
+                        createdAt: Date(),
+                        supplementId: whey.id,
+                        unitLabel: whey.doseText
+                    )
                 }
             }
         }
@@ -525,22 +550,42 @@ struct SupplementsCabinetView: View {
     private func supplementRow(_ item: Supplement, slot: Supplement.Slot) -> some View {
         let status = store.intakeStatus(for: item.id, on: Day.today)
         let overdue = isOverdue(slot: slot, status: status)
+        let showDietBadge = FeatureFlags.diet && item.isLoggedToDiet
 
         return HStack(spacing: 12) {
             Button {
                 Haptic.tap()
                 editingDose = item
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name)
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(status == .skipped ? .secondary : .primary)
-                        .lineLimit(1)
-                    Text(item.rowSubtitle)
-                        .font(.system(size: 13))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                HStack(spacing: 12) {
+                    if showDietBadge {
+                        FoodThumb(name: item.name, size: 40, cornerRadius: 12)
+                            .equatable()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(item.name)
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(status == .skipped ? .secondary : .primary)
+                                .lineLimit(1)
+                            if showDietBadge {
+                                Text(AppLang.isChinese ? "记入饮食" : "Logs to Diet")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.7)
+                                    )
+                            }
+                        }
+                        Text(showDietBadge ? item.dietRowSubtitle : item.rowSubtitle)
+                            .font(.system(size: 13))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -562,8 +607,14 @@ struct SupplementsCabinetView: View {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
                     if status == .taken {
                         store.setIntake(for: item.id, status: nil, on: Day.today)
+                        if dietSyncToast?.supplementId == item.id {
+                            dietToastTask?.cancel()
+                            dietSyncToast = nil
+                        }
                     } else {
-                        store.setIntake(for: item.id, status: .taken, on: Day.today)
+                        if let synced = store.setIntake(for: item.id, status: .taken, on: Day.today), FeatureFlags.diet {
+                            presentDietSyncToast(synced)
+                        }
                     }
                 }
             } label: {
@@ -695,6 +746,77 @@ struct SupplementsCabinetView: View {
         .padding(.top, 4)
     }
 
+    private func presentDietSyncToast(_ entry: MealEntry) {
+        dietToastTask?.cancel()
+        dietSyncToast = entry
+        dietToastTask = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if dietSyncToast?.id == entry.id {
+                    dietSyncToast = nil
+                }
+            }
+        }
+    }
+
+    private func dietSyncToastBar(_ entry: MealEntry) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let shortName: String = {
+            if AppLang.isChinese && entry.name.contains("蛋白粉") { return "蛋白粉" }
+            return entry.name
+        }()
+        let headline = AppLang.isChinese
+            ? "\(shortName)已记进今天的\(entry.meal.title)"
+            : "\(shortName) logged to today's \(entry.meal.title)"
+        let subline: String = {
+            var parts: [String] = []
+            if entry.total.protein >= 1 {
+                parts.append(AppLang.isChinese ? "蛋白 +\(fmtNum(entry.total.protein)) g" : "Protein +\(fmtNum(entry.total.protein)) g")
+            } else if entry.total.fat >= 0.5 {
+                parts.append(AppLang.isChinese ? "脂肪 +\(fmtNum(entry.total.fat)) g" : "Fat +\(fmtNum(entry.total.fat)) g")
+            } else if entry.total.carb >= 1 {
+                parts.append(AppLang.isChinese ? "碳水 +\(fmtNum(entry.total.carb)) g" : "Carbs +\(fmtNum(entry.total.carb)) g")
+            }
+            parts.append("\(Int(entry.total.kcal.rounded())) kcal")
+            return parts.joined(separator: " · ")
+        }()
+
+        return HStack(spacing: 12) {
+            FoodThumb(name: entry.name, size: 38, cornerRadius: 11)
+                .equatable()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headline)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(subline)
+                    .font(.system(size: 13))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button {
+                Haptic.tap()
+                store.deleteMealEntry(id: entry.id)
+                dietToastTask?.cancel()
+                dietSyncToast = nil
+            } label: {
+                Text(AppLang.isChinese ? "撤销" : "Undo")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("supplementDietUndoButton")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .glassSurface(in: shape)
+    }
+
     private var disclaimerFooter: some View {
         Text(AppLang.isChinese ? "仅供参考，不替代医生诊断" : String(localized: "For reference only; not a substitute for medical diagnosis"))
             .font(.system(size: 12))
@@ -795,6 +917,12 @@ struct SupplementScanResultView: View {
     @State private var bottleCountText: String
     @State private var slot: Supplement.Slot
     @State private var doseSource: Supplement.DoseSource
+    @State private var logToDiet: Bool
+    @State private var dietKcalText: String
+    @State private var dietProteinText: String
+    @State private var dietCarbText: String
+    @State private var dietFatText: String
+    @State private var userTouchedDietToggle: Bool
     let onSave: (Supplement) -> Void
 
     init(initial: ScannedSupplementDraft, onSave: @escaping (Supplement) -> Void) {
@@ -806,6 +934,13 @@ struct SupplementScanResultView: View {
         _bottleCountText = State(initialValue: initial.bottleCount.map(String.init) ?? "60")
         _slot = State(initialValue: initial.slot)
         _doseSource = State(initialValue: .custom)
+        let preset = Supplement.defaultNutritionPreset(for: initial.name)
+        _logToDiet = State(initialValue: preset != nil)
+        _dietKcalText = State(initialValue: preset.map { fmtNum($0.kcal) } ?? "")
+        _dietProteinText = State(initialValue: preset.map { fmtNum($0.protein) } ?? "")
+        _dietCarbText = State(initialValue: preset.map { fmtNum($0.carb) } ?? "")
+        _dietFatText = State(initialValue: preset.map { fmtNum($0.fat) } ?? "")
+        _userTouchedDietToggle = State(initialValue: false)
         self.onSave = onSave
     }
 
@@ -818,6 +953,12 @@ struct SupplementScanResultView: View {
         _bottleCountText = State(initialValue: s.remaining.map(String.init) ?? "")
         _slot = State(initialValue: s.slot)
         _doseSource = State(initialValue: s.doseSource)
+        _logToDiet = State(initialValue: s.isLoggedToDiet)
+        _dietKcalText = State(initialValue: s.nutrition.map { fmtNum($0.kcal) } ?? "")
+        _dietProteinText = State(initialValue: s.nutrition.map { fmtNum($0.protein) } ?? "")
+        _dietCarbText = State(initialValue: s.nutrition.map { fmtNum($0.carb) } ?? "")
+        _dietFatText = State(initialValue: s.nutrition.map { fmtNum($0.fat) } ?? "")
+        _userTouchedDietToggle = State(initialValue: true)
         self.onSave = onSave
     }
 
@@ -848,6 +989,16 @@ struct SupplementScanResultView: View {
                                     .foregroundStyle(.secondary)
                                 TextField(AppLang.isChinese ? "例如：维生素 D3" : "e.g. Vitamin D3", text: $name)
                                     .font(.system(size: 17, weight: .medium))
+                                    .onChange(of: name) { _, newName in
+                                        guard FeatureFlags.diet, !userTouchedDietToggle else { return }
+                                        if let preset = Supplement.defaultNutritionPreset(for: newName) {
+                                            logToDiet = true
+                                            dietKcalText = fmtNum(preset.kcal)
+                                            dietProteinText = fmtNum(preset.protein)
+                                            dietCarbText = fmtNum(preset.carb)
+                                            dietFatText = fmtNum(preset.fat)
+                                        }
+                                    }
                             }
 
                             GlassDivider()
@@ -961,6 +1112,46 @@ struct SupplementScanResultView: View {
                         }
                     }
 
+                    if FeatureFlags.diet {
+                        GlassCard(cornerRadius: 28, padding: 16) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Toggle(isOn: Binding(
+                                    get: { logToDiet },
+                                    set: { on in
+                                        userTouchedDietToggle = true
+                                        logToDiet = on
+                                        if on && dietKcalText.isEmpty, let p = Supplement.defaultNutritionPreset(for: name) {
+                                            dietKcalText = fmtNum(p.kcal)
+                                            dietProteinText = fmtNum(p.protein)
+                                            dietCarbText = fmtNum(p.carb)
+                                            dietFatText = fmtNum(p.fat)
+                                        }
+                                    }
+                                )) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(AppLang.isChinese ? "记入饮食" : "Log to Diet")
+                                            .font(.system(size: 16, weight: .semibold))
+                                        Text(AppLang.isChinese ? "打勾时把热量和营养同步进饮食" : "Auto-log calories & macros when checked off")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .tint(Theme.accent)
+
+                                if logToDiet {
+                                    GlassDivider()
+                                    dietMacroInputRow(AppLang.isChinese ? "热量 (kcal)" : "Calories (kcal)", text: $dietKcalText)
+                                    GlassDivider()
+                                    dietMacroInputRow(AppLang.isChinese ? "蛋白质 (g)" : "Protein (g)", text: $dietProteinText)
+                                    GlassDivider()
+                                    dietMacroInputRow(AppLang.isChinese ? "碳水 (g)" : "Carbs (g)", text: $dietCarbText)
+                                    GlassDivider()
+                                    dietMacroInputRow(AppLang.isChinese ? "脂肪 (g)" : "Fat (g)", text: $dietFatText)
+                                }
+                            }
+                        }
+                    }
+
                     AccentCapsuleButton(
                         title: existingID == nil
                             ? (AppLang.isChinese ? "放进补剂柜" : String(localized: "Add to Cabinet"))
@@ -976,6 +1167,15 @@ struct SupplementScanResultView: View {
                             return AppLang.isChinese ? "补剂" : "Supplement"
                         }()
                         let rem = Int(bottleCountText.trimmingCharacters(in: .whitespaces))
+                        let resolvedNutrition: Nutrition? = {
+                            guard logToDiet else { return nil }
+                            let k = max(0, DietNumberParse.parse(dietKcalText) ?? 0)
+                            let p = max(0, DietNumberParse.parse(dietProteinText) ?? 0)
+                            let c = max(0, DietNumberParse.parse(dietCarbText) ?? 0)
+                            let f = max(0, DietNumberParse.parse(dietFatText) ?? 0)
+                            guard k > 0 || p > 0 || c > 0 || f > 0 else { return nil }
+                            return Nutrition(kcal: k.rounded(), protein: p, fat: f, carb: c)
+                        }()
                         let model = Supplement(
                             id: existingID ?? UUID(),
                             name: finalName,
@@ -985,7 +1185,8 @@ struct SupplementScanResultView: View {
                             slot: slot,
                             doseSource: doseSource,
                             remaining: rem,
-                            active: true
+                            active: true,
+                            nutrition: resolvedNutrition
                         )
                         onSave(model)
                         dismiss()
@@ -1001,6 +1202,21 @@ struct SupplementScanResultView: View {
             }
             .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private func dietMacroInputRow(_ label: String, text: Binding<String>) -> some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 15))
+                .foregroundStyle(.primary)
+            Spacer()
+            TextField("0", text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .font(.system(size: 16, weight: .semibold))
+                .monospacedDigit()
+                .frame(width: 90)
         }
     }
 }

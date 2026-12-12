@@ -3,229 +3,232 @@ import Charts
 import PhotosUI
 import UIKit
 
-// MARK: - 辅助弹窗：每日饮食目标 / 手动添加食物 / 修改记录克数 / 从食物库加入当前餐 / 核对修改导入项
+// MARK: - 辅助弹窗：只记热量 / 餐盘清单 / 从食物库加入当前餐 / 核对修改导入项
 
-struct DietGoalSheet: View {
-    @EnvironmentObject var store: Store
+struct DietQuickKcalSheet: View {
     @Environment(\.dismiss) private var dismiss
 
-    @State private var kcalText = ""
-    @State private var proteinText = ""
-    @State private var carbText = ""
-    @State private var fatText = ""
+    let meal: DietMeal
+    let onAdd: (DietTrayItem) -> Void
 
-    private var latestWeightKg: Double? {
-        store.weights.sorted { $0.date < $1.date }.last?.kg
-    }
+    @State private var name: String = ""
+    @State private var kcalText: String = ""
+    @State private var proteinText: String = ""
+    @State private var carbText: String = ""
+    @State private var fatText: String = ""
+    @FocusState private var kcalFocused: Bool
 
-    /// 正在输入的热量（解析不了时退回当前已保存的 kcal）
-    private var draftKcal: Double {
-        if let v = DietNumberParse.parse(kcalText), v > 0 {
-            return v.rounded()
-        }
-        return store.dietGoal.kcal
-    }
-
-    private var draftManualProtein: Double? {
-        let t = proteinText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, let v = DietNumberParse.parse(t), v > 0 else { return nil }
+    private var kcalValue: Double? {
+        guard let v = DietNumberParse.parse(kcalText), v > 0 else { return nil }
         return v.rounded()
-    }
-
-    private var draftManualFat: Double? {
-        let t = fatText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, let v = DietNumberParse.parse(t), v >= 0 else { return nil }
-        return v.rounded()
-    }
-
-    private var autoProtein: Int {
-        Int(DietGoal(kcal: draftKcal, protein: nil).effectiveProteinGoal(latestWeightKg: latestWeightKg).rounded())
-    }
-
-    private var autoFat: Int {
-        Int(DietGoal(kcal: draftKcal, fat: nil).effectiveFatGoal().rounded())
-    }
-
-    private var autoCarb: Int {
-        let preview = DietGoal(
-            kcal: draftKcal,
-            protein: draftManualProtein,
-            carb: nil,
-            fat: draftManualFat
-        )
-        return Int(preview.effectiveCarbGoal(latestWeightKg: latestWeightKg).rounded())
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    goalRow(AppLang.isChinese ? "每日热量 (kcal)" : "Daily Calories (kcal)", text: $kcalText, placeholder: "2200")
-                    goalRow(AppLang.isChinese ? "蛋白质 (g)" : "Protein (g)", text: $proteinText, placeholder: AppLang.isChinese ? "自动 \(autoProtein) g" : "Auto \(autoProtein) g")
-                    goalRow(AppLang.isChinese ? "碳水 (g)" : "Carbs (g)", text: $carbText, placeholder: AppLang.isChinese ? "自动 \(autoCarb) g" : "Auto \(autoCarb) g")
-                    goalRow(AppLang.isChinese ? "脂肪 (g)" : "Fat (g)", text: $fatText, placeholder: AppLang.isChinese ? "自动 \(autoFat) g" : "Auto \(autoFat) g")
-                } footer: {
-                    Text(
-                        AppLang.isChinese
-                            ? "留空即自动：蛋白质 = 体重 (kg) × 1.6（无体重 120 g），脂肪占总热量 25%，其余热量给碳水。改总热量时自动项会一起重算。"
-                            : "Leave blank for auto: protein = body weight (kg) × 1.6 (120 g default), fat = 25% of calories, the rest goes to carbs. Auto values update when you change calories."
-                    )
+        ZStack {
+            DietAmbientBackground()
+            VStack(spacing: 16) {
+                HStack {
+                    GlassCircleButton(systemName: "xmark", size: 38, iconSize: 14) { dismiss() }
+                    Spacer()
+                    Text(AppLang.isChinese ? "只记热量" : "Quick Calories")
+                        .font(.system(size: 17, weight: .semibold))
+                    Spacer()
+                    Color.clear.frame(width: 38, height: 38)
                 }
-            }
-            .navigationTitle(AppLang.isChinese ? "饮食目标" : "Diet Goals")
-            .navigationBarTitleDisplayMode(.inline)
-            .trackPerfPage("饮食-目标")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(AppLang.isChinese ? "取消" : "Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLang.isChinese ? "保存" : "Save") {
-                        var g = store.dietGoal
-                        if let v = DietNumberParse.parse(kcalText), v > 0 { g.kcal = v.rounded() }
 
-                        let pt = proteinText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if pt.isEmpty {
-                            g.protein = nil
-                        } else if let v = DietNumberParse.parse(pt), v > 0 {
-                            g.protein = v.rounded()
-                        }
-
-                        let ct = carbText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if ct.isEmpty {
-                            g.carb = nil
-                        } else if let v = DietNumberParse.parse(ct), v >= 0 {
-                            g.carb = v.rounded()
-                        }
-
-                        let ft = fatText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if ft.isEmpty {
-                            g.fat = nil
-                        } else if let v = DietNumberParse.parse(ft), v >= 0 {
-                            g.fat = v.rounded()
-                        }
-
-                        store.dietGoal = g
-                        Haptic.success()
-                        dismiss()
+                DietCard(cornerRadius: 24, padding: 0) {
+                    VStack(spacing: 0) {
+                        inputRow(
+                            label: AppLang.isChinese ? "热量（必填）" : "Calories (Required)",
+                            placeholder: "kcal",
+                            text: $kcalText,
+                            keyboard: .decimalPad
+                        )
+                        .focused($kcalFocused)
+                        GlassDivider(inset: 16)
+                        inputRow(
+                            label: AppLang.isChinese ? "名称（选填）" : "Name (Optional)",
+                            placeholder: AppLang.isChinese ? "快速记录" : "Quick Entry",
+                            text: $name,
+                            keyboard: .default
+                        )
+                        GlassDivider(inset: 16)
+                        inputRow(
+                            label: AppLang.isChinese ? "蛋白质 g（选填）" : "Protein g",
+                            placeholder: "0",
+                            text: $proteinText,
+                            keyboard: .decimalPad
+                        )
+                        GlassDivider(inset: 16)
+                        inputRow(
+                            label: AppLang.isChinese ? "碳水 g（选填）" : "Carbs g",
+                            placeholder: "0",
+                            text: $carbText,
+                            keyboard: .decimalPad
+                        )
+                        GlassDivider(inset: 16)
+                        inputRow(
+                            label: AppLang.isChinese ? "脂肪 g（选填）" : "Fat g",
+                            placeholder: "0",
+                            text: $fatText,
+                            keyboard: .decimalPad
+                        )
                     }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Theme.accent)
+                }
+
+                Spacer(minLength: 4)
+
+                DietAccentPillButton(
+                    title: AppLang.isChinese ? "放进餐盘" : "Add to Tray",
+                    disabled: kcalValue == nil
+                ) {
+                    guard let k = kcalValue else { return }
+                    let p = max(0, DietNumberParse.parse(proteinText) ?? 0)
+                    let c = max(0, DietNumberParse.parse(carbText) ?? 0)
+                    let f = max(0, DietNumberParse.parse(fatText) ?? 0)
+                    let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let finalName = trimmedName.isEmpty ? (AppLang.isChinese ? "快速记录" : "Quick Entry") : trimmedName
+                    let nut = Nutrition(kcal: k, protein: p, fat: f, carb: c)
+                    let item = DietTrayItem(
+                        foodKey: "quick:\(UUID().uuidString)",
+                        foodId: nil,
+                        name: finalName,
+                        per100: nut,
+                        grams: 100,
+                        unitLabel: AppLang.isChinese ? "1 份" : "1 serving",
+                        photoFile: nil,
+                        source: AppLang.isChinese ? "快速记录" : "Quick",
+                        meal: meal
+                    )
+                    Haptic.success()
+                    onAdd(item)
+                    dismiss()
                 }
             }
-            .onAppear {
-                kcalText = fmtNum(store.dietGoal.kcal)
-                proteinText = store.dietGoal.protein.map { fmtNum($0) } ?? ""
-                carbText = store.dietGoal.carb.map { fmtNum($0) } ?? ""
-                fatText = store.dietGoal.fat.map { fmtNum($0) } ?? ""
+            .padding(16)
+        }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                kcalFocused = true
             }
         }
     }
 
-    private func goalRow(_ title: String, text: Binding<String>, placeholder: String) -> some View {
+    private func inputRow(label: String, placeholder: String, text: Binding<String>, keyboard: UIKeyboardType) -> some View {
         HStack {
-            Text(title)
+            Text(label)
+                .font(.system(size: 15))
+                .foregroundStyle(.primary)
             Spacer()
             TextField(placeholder, text: text)
-                .keyboardType(.decimalPad)
+                .keyboardType(keyboard)
                 .multilineTextAlignment(.trailing)
+                .font(.system(size: 16, weight: .semibold))
                 .monospacedDigit()
-                .frame(width: 120)
+                .frame(maxWidth: 150)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
     }
 }
 
-struct MealEntryEditSheet: View {
+struct DietTrayDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let entry: MealEntry
-    var onSaveGrams: (Double) -> Void
-    var onDelete: () -> Void
 
-    @State private var grams: Double
+    let meal: DietMeal
+    @Binding var tray: [DietTrayItem]
+    let onEditItem: (DietTrayItem) -> Void
+    let onCommit: () -> Void
 
-    init(entry: MealEntry, onSaveGrams: @escaping (Double) -> Void, onDelete: @escaping () -> Void) {
-        self.entry = entry
-        self.onSaveGrams = onSaveGrams
-        self.onDelete = onDelete
-        _grams = State(initialValue: max(5, entry.grams))
-    }
-
-    private var scaledKcal: Int {
-        guard entry.grams > 0 else { return Int(entry.total.kcal.rounded()) }
-        let per100 = entry.total.normalizedPer100(fromGrams: entry.grams)
-        return Int(per100.scaled(grams: grams).kcal.rounded())
+    private var totals: Nutrition {
+        tray.reduce(.zero) { $0 + $1.total }
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                GlassCard(cornerRadius: 24, padding: 18) {
-                    VStack(spacing: 16) {
-                        HStack {
-                            Text(entry.name)
-                                .font(.system(size: 18, weight: .semibold))
-                            Spacer()
-                            Text("\(scaledKcal) kcal")
-                                .font(.system(size: 22, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(TileColor.diet)
+        ZStack(alignment: .bottom) {
+            DietAmbientBackground()
+            VStack(spacing: 14) {
+                HStack {
+                    GlassCircleButton(systemName: "xmark", size: 38, iconSize: 14) { dismiss() }
+                    Spacer()
+                    Text(AppLang.isChinese ? "餐盘（\(tray.count) 样）" : "Tray (\(tray.count))")
+                        .font(.system(size: 17, weight: .semibold))
+                    Spacer()
+                    Color.clear.frame(width: 38, height: 38)
+                }
+
+                ScrollView(showsIndicators: false) {
+                    if tray.isEmpty {
+                        DietCard(cornerRadius: 24, padding: 24, alignment: .center) {
+                            Text(AppLang.isChinese ? "餐盘是空的" : "Tray is empty")
+                                .font(.system(size: 15))
+                                .foregroundStyle(.secondary)
                         }
-                        GlassDivider()
-                        HStack {
-                            Text(AppLang.isChinese ? "摄入克数" : "Amount")
-                                .font(.system(size: 16))
-                            Spacer()
-                            HStack(spacing: 12) {
-                                Button {
-                                    Haptic.tap()
-                                    grams = max(5, grams - 5)
-                                } label: {
-                                    Image(systemName: "minus")
-                                        .frame(width: 34, height: 34)
-                                        .background(Circle().fill(Color(.tertiarySystemFill)))
+                    } else {
+                        DietCard(cornerRadius: 24, padding: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(tray.enumerated()), id: \.element.id) { idx, item in
+                                    if idx > 0 { GlassDivider(inset: 68) }
+                                    HStack(spacing: 12) {
+                                        Button {
+                                            Haptic.tap()
+                                            onEditItem(item)
+                                        } label: {
+                                            HStack(spacing: 12) {
+                                                FoodThumb(name: item.name, alias: item.alias, photoFile: item.photoFile, size: 40)
+                                                    .equatable()
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(item.name)
+                                                        .font(.system(size: 15, weight: .semibold))
+                                                        .foregroundStyle(.primary)
+                                                        .lineLimit(1)
+                                                    Text("\(item.unitLabel ?? "\(Int(item.grams.rounded())) g") · \(Int(item.total.kcal.rounded())) kcal")
+                                                        .font(.system(size: 13))
+                                                        .monospacedDigit()
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                                Spacer()
+                                            }
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        Button {
+                                            Haptic.tap()
+                                            tray.removeAll { $0.id == item.id }
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.system(size: 14))
+                                                .foregroundStyle(.secondary)
+                                                .frame(width: 32, height: 32)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
                                 }
-                                .buttonStyle(.plain)
-                                Text("\(fmtNum(grams)) g")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .monospacedDigit()
-                                    .frame(minWidth: 64)
-                                Button {
-                                    Haptic.tap()
-                                    grams += 5
-                                } label: {
-                                    Image(systemName: "plus")
-                                        .frame(width: 34, height: 34)
-                                        .background(Circle().fill(Color(.tertiarySystemFill)))
-                                }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
                 }
-
-                AccentCapsuleButton(title: AppLang.isChinese ? "保存修改" : "Save Changes", height: 50) {
-                    onSaveGrams(grams)
-                    dismiss()
-                }
-
-                Button(role: .destructive) {
-                    onDelete()
-                    dismiss()
-                } label: {
-                    Text(AppLang.isChinese ? "删除这条记录" : "Delete Entry")
-                        .font(.system(size: 15, weight: .medium))
-                }
-                Spacer()
+                .padding(.bottom, 84)
             }
             .padding(16)
-            .background(PageBackground())
-            .navigationTitle(AppLang.isChinese ? "修改克数" : "Edit Portion")
-            .navigationBarTitleDisplayMode(.inline)
-            .trackPerfPage("饮食-份量")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(AppLang.isChinese ? "取消" : "Cancel") { dismiss() }
+
+            if !tray.isEmpty {
+                VStack(spacing: 0) {
+                    DietAccentPillButton(
+                        title: AppLang.isChinese
+                            ? "记入\(meal.title) · \(Int(totals.kcal.rounded())) kcal"
+                            : "Log \(meal.title) · \(Int(totals.kcal.rounded())) kcal"
+                    ) {
+                        onCommit()
+                    }
                 }
+                .padding(10)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
             }
         }
     }

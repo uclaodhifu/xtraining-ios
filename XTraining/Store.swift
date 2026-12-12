@@ -78,6 +78,7 @@ final class Store: ObservableObject {
     private var _lastPortionByNameCache: [String: LastPortion] = [:]
     private var _recentDietFoodsCache: [DietFrequentItem] = []
     private var _frequentByMealCache: [DietMeal: [DietFrequentItem]] = [:]
+    private var _recent30ByMealCache: [DietMeal: [DietFrequentItem]] = [:]
     private var intakeIndex: [String: IntakeLog.Status] = [:]
     /// 默认读取 Day.today；单元测试可覆写以模拟跨天刷新缓存
     var todayProvider: () -> String = { Day.today }
@@ -422,8 +423,10 @@ final class Store: ObservableObject {
         var lastByName: [String: LastPortion] = [:]
         var recentAgg: [String: (entry: MealEntry, count: Int)] = [:]
         var mealAgg: [DietMeal: [String: (entry: MealEntry, count: Int)]] = [:]
+        var mealAgg30: [DietMeal: [String: (entry: MealEntry, count: Int)]] = [:]
 
         let cutoff60 = Day.add(today, -60)
+        let cutoff30 = Day.add(today, -30)
 
         for entry in mealLog {
             byDay[entry.day, default: []].append(entry)
@@ -442,7 +445,8 @@ final class Store: ObservableObject {
                 total: entry.total,
                 per100: per100,
                 date: entry.createdAt,
-                source: entry.source
+                source: entry.source,
+                unitLabel: entry.unitLabel
             )
 
             if let cur = lastByKey[key] {
@@ -480,6 +484,17 @@ final class Store: ObservableObject {
                 }
                 mealAgg[entry.meal] = bucket
             }
+
+            if entry.day >= cutoff30 && entry.day <= today {
+                var bucket30 = mealAgg30[entry.meal] ?? [:]
+                if let cur = bucket30[key] {
+                    let newer = entry.createdAt >= cur.entry.createdAt ? entry : cur.entry
+                    bucket30[key] = (newer, cur.count + 1)
+                } else {
+                    bucket30[key] = (entry, 1)
+                }
+                mealAgg30[entry.meal] = bucket30
+            }
         }
 
         for day in byDay.keys {
@@ -497,7 +512,8 @@ final class Store: ObservableObject {
                 lastGrams: entry.grams,
                 lastPer100: per100,
                 lastTotal: entry.total,
-                source: entry.source
+                source: entry.source,
+                unitLabel: entry.unitLabel
             )
         }
 
@@ -507,6 +523,7 @@ final class Store: ObservableObject {
         let recentLimited = Array(recentSorted.prefix(30))
 
         var freqByMeal: [DietMeal: [DietFrequentItem]] = [:]
+        var recent30ByMeal: [DietMeal: [DietFrequentItem]] = [:]
         for meal in DietMeal.allCases {
             let bucket = mealAgg[meal] ?? [:]
             let items = bucket
@@ -516,6 +533,9 @@ final class Store: ObservableObject {
                     return $0.lastDate > $1.lastDate
                 }
             freqByMeal[meal] = Array(items.prefix(20))
+
+            let bucket30 = mealAgg30[meal] ?? [:]
+            recent30ByMeal[meal] = bucket30.map { buildFrequentItem(key: $0.key, entry: $0.value.entry, count: $0.value.count) }
         }
 
         _mealsByDayCache = byDay
@@ -524,6 +544,7 @@ final class Store: ObservableObject {
         _lastPortionByNameCache = lastByName
         _recentDietFoodsCache = recentLimited
         _frequentByMealCache = freqByMeal
+        _recent30ByMealCache = recent30ByMeal
         _dietCacheRev = mealRev
         _dietCacheToday = today
     }
@@ -577,9 +598,12 @@ final class Store: ObservableObject {
         return _mealsByDayCache[day] ?? []
     }
 
+    var latestWeightKg: Double? {
+        weights.sorted { $0.date < $1.date }.last?.kg
+    }
+
     var effectiveProteinGoal: Double {
-        let latestKg = weights.sorted { $0.date < $1.date }.last?.kg
-        return dietGoal.effectiveProteinGoal(latestWeightKg: latestKg)
+        dietGoal.effectiveProteinGoal(latestWeightKg: latestWeightKg)
     }
 
     var effectiveFatGoal: Double {
@@ -587,8 +611,163 @@ final class Store: ObservableObject {
     }
 
     var effectiveCarbGoal: Double {
-        let latestKg = weights.sorted { $0.date < $1.date }.last?.kg
-        return dietGoal.effectiveCarbGoal(latestWeightKg: latestKg)
+        dietGoal.effectiveCarbGoal(latestWeightKg: latestWeightKg)
+    }
+
+    /// 某天实际练过的部位（从 workouts 收集，若某条训练未填 parts 则按动作名推断）
+    func trainingParts(on day: String) -> [String] {
+        var result: [String] = []
+        var seen = Set<String>()
+        for w in workouts where w.date == day {
+            let list: [String] = w.parts.isEmpty
+                ? w.exercises.compactMap { Parts.of($0.name) }
+                : w.parts
+            for p in list where seen.insert(p).inserted {
+                result.append(p)
+            }
+        }
+        return result
+    }
+
+    /// 某天的饮食目标（支持训练日/休息日分开）
+    func dietTarget(on day: String) -> DietDayTarget {
+        dietGoal.target(for: trainingParts(on: day), latestWeightKg: latestWeightKg)
+    }
+
+    /// 今日页总览底栏小胶囊文案（如「练腿日 +300」；关闭分开或休息日返回 nil）
+    func dietBadgeLabel(on day: String, isChinese: Bool = AppLang.isChinese) -> String? {
+        guard dietGoal.splitByTraining else { return nil }
+        let parts = trainingParts(on: day)
+        let target = dietGoal.target(for: parts, latestWeightKg: latestWeightKg)
+        guard target.tier != .rest else { return nil }
+        let title = DietTrainingTier.badgeTitle(for: parts, tier: target.tier, isChinese: isChinese)
+        let d = Int(target.deltaFromRest.rounded())
+        if d > 0 { return "\(title) +\(d)" }
+        if d < 0 { return "\(title) \(d)" }
+        return title
+    }
+
+    /// 按最近 4 周（28 天）实际训练分布计算的一周平均目标热量
+    func weeklyAverageDietGoalKcal(asOf today: String? = nil) -> Double {
+        guard dietGoal.splitByTraining else { return dietGoal.kcal.rounded() }
+        let anchor = today ?? todayProvider()
+        var sum = 0.0
+        for back in 0..<28 {
+            let d = Day.add(anchor, -back)
+            let tier = DietTrainingTier.tier(for: trainingParts(on: d))
+            sum += dietGoal.kcal(for: tier)
+        }
+        return (sum / 28.0).rounded()
+    }
+
+    /// 查找某个食物已存的本地照片文件名
+    func foodPhotoFile(foodId: UUID?, name: String) -> String? {
+        if let fid = foodId, let f = foods.first(where: { $0.id == fid }), let pf = f.photoFile, !pf.isEmpty {
+            return pf
+        }
+        let norm = DietFoodKey.normalizedName(name)
+        if !norm.isEmpty,
+           let f = foods.first(where: { DietFoodKey.normalizedName($0.name) == norm }),
+           let pf = f.photoFile, !pf.isEmpty {
+            return pf
+        }
+        return nil
+    }
+
+    /// 照昨天同一餐记一份：复制昨天该餐全部条目为目标日新记录，返回新记录数组（用于撤销）
+    @discardableResult
+    func copyYesterdayMeal(_ meal: DietMeal, to day: String? = nil) -> [MealEntry] {
+        let targetDay = day ?? todayProvider()
+        let yesterday = Day.add(targetDay, -1)
+        let prev = mealEntries(on: yesterday).filter { $0.meal == meal }
+        guard !prev.isEmpty else { return [] }
+        let now = Date()
+        var created: [MealEntry] = []
+        for (idx, item) in prev.enumerated() {
+            let copy = MealEntry(
+                id: UUID(),
+                day: targetDay,
+                meal: meal,
+                name: item.name,
+                grams: item.grams,
+                total: item.total,
+                foodId: item.foodId,
+                source: item.source,
+                createdAt: now.addingTimeInterval(Double(idx) * 0.01),
+                supplementId: nil,
+                unitLabel: item.unitLabel
+            )
+            addMealEntry(copy)
+            created.append(copy)
+        }
+        return created
+    }
+
+    /// 蛋白建议卡推荐算法：
+    /// 仅在今天、蛋白还差 ≥ 15g、还能吃 ≥ 150 kcal 时，从近 30 天该餐次吃过 ≥ 2 次的食物中，
+    /// 选「每 100 kcal 蛋白最多」且按上次份量吃完不超过剩余热量的食物。
+    func proteinSuggestion(on day: String, meal: DietMeal, excludingKeys: Set<String> = []) -> DietProteinSuggestion? {
+        guard day == todayProvider() else { return nil }
+        ensureDietCache()
+        let target = dietTarget(on: day)
+        let eaten = dietTotal(on: day)
+        let proteinGap = target.protein - eaten.protein
+        let remainingKcal = target.kcal - eaten.kcal
+        guard proteinGap >= 15, remainingKcal >= 150 else { return nil }
+
+        let candidates = (_recent30ByMealCache[meal] ?? [])
+            .filter { item in
+                item.count >= 2
+                    && !excludingKeys.contains(item.id)
+                    && item.lastTotal.kcal > 0
+                    && item.lastTotal.kcal <= remainingKcal
+                    && item.lastTotal.protein >= 8
+                    && item.lastPer100.kcal > 0
+            }
+            .sorted { a, b in
+                let da = a.lastPer100.protein / max(1, a.lastPer100.kcal)
+                let db = b.lastPer100.protein / max(1, b.lastPer100.kcal)
+                if abs(da - db) > 0.0001 { return da > db }
+                if a.count != b.count { return a.count > b.count }
+                return a.lastDate > b.lastDate
+            }
+
+        guard let best = candidates.first else { return nil }
+        let remAfter = max(0, proteinGap - best.lastTotal.protein)
+        return DietProteinSuggestion(
+            foodKey: best.id,
+            foodId: best.foodId,
+            name: best.name,
+            grams: best.lastGrams,
+            nutrition: best.lastTotal,
+            per100: best.lastPer100,
+            photoFile: foodPhotoFile(foodId: best.foodId, name: best.name),
+            meal: meal,
+            remainingProteinAfter: remAfter,
+            source: best.source,
+            unitLabel: best.unitLabel
+        )
+    }
+
+    func updateMealEntry(id: UUID, grams: Double, meal: DietMeal, createdAt: Date, unitLabel: String? = nil) {
+        guard let i = mealLog.firstIndex(where: { $0.id == id }) else { return }
+        let g = max(1, grams)
+        let old = mealLog[i]
+        let per100: Nutrition
+        if let fid = old.foodId, let f = foods.first(where: { $0.id == fid }) {
+            per100 = f.per
+        } else if old.grams > 0 {
+            per100 = old.total.normalizedPer100(fromGrams: old.grams)
+        } else {
+            per100 = old.total
+        }
+        mealLog[i].grams = g
+        mealLog[i].total = per100.scaled(grams: g)
+        mealLog[i].meal = meal
+        mealLog[i].createdAt = createdAt
+        if let unitLabel {
+            mealLog[i].unitLabel = unitLabel
+        }
     }
 
     func addMealEntry(_ entry: MealEntry) {
@@ -769,25 +948,52 @@ final class Store: ObservableObject {
         intakeIndex[Self.intakeKey(date: date, supplementId: supplementId)]
     }
 
-    func setIntake(for supplementId: UUID, status: IntakeLog.Status?, on date: String = Day.today) {
+    @discardableResult
+    func setIntake(for supplementId: UUID, status: IntakeLog.Status?, on date: String = Day.today) -> MealEntry? {
         let oldStatus = intakeStatus(for: supplementId, on: date)
-        guard oldStatus != status else { return }
+        guard oldStatus != status else { return nil }
 
         intakeLogs.removeAll { $0.date == date && $0.supplementId == supplementId }
         if let status {
             intakeLogs.append(IntakeLog(date: date, supplementId: supplementId, status: status))
         }
 
-        if let idx = supplements.firstIndex(where: { $0.id == supplementId }),
-           let rem = supplements[idx].remaining {
-            let delta = max(1, Int(ceil(supplements[idx].dose)))
-            if status == .taken && oldStatus != .taken {
-                supplements[idx].remaining = max(0, rem - delta)
-                if !DemoMode.active {
-                    SupplementNotifier.notifyLowStockIfNeeded(supplements[idx])
+        var syncedMealEntry: MealEntry? = nil
+        if let idx = supplements.firstIndex(where: { $0.id == supplementId }) {
+            let supp = supplements[idx]
+            if let rem = supp.remaining {
+                let delta = max(1, Int(ceil(supp.dose)))
+                if status == .taken && oldStatus != .taken {
+                    supplements[idx].remaining = max(0, rem - delta)
+                    if !DemoMode.active {
+                        SupplementNotifier.notifyLowStockIfNeeded(supplements[idx])
+                    }
+                } else if oldStatus == .taken && status != .taken {
+                    supplements[idx].remaining = rem + delta
+                }
+            }
+
+            // 补剂柜联动饮食：打勾自动写入 1 条 MealEntry（同天同补剂不重复），取消打勾同步删除
+            if status == .taken, let nut = supp.nutrition, supp.isLoggedToDiet {
+                let exists = mealLog.contains { $0.day == date && $0.supplementId == supplementId }
+                if !exists {
+                    let entry = MealEntry(
+                        day: date,
+                        meal: supp.slot.mappedDietMeal,
+                        name: supp.name,
+                        grams: supp.estimatedDietGrams,
+                        total: nut,
+                        foodId: nil,
+                        source: "supplement",
+                        createdAt: Date(),
+                        supplementId: supplementId,
+                        unitLabel: supp.doseText
+                    )
+                    addMealEntry(entry)
+                    syncedMealEntry = entry
                 }
             } else if oldStatus == .taken && status != .taken {
-                supplements[idx].remaining = rem + delta
+                mealLog.removeAll { $0.day == date && $0.supplementId == supplementId }
             }
         }
 
@@ -800,12 +1006,18 @@ final class Store: ObservableObject {
                 )
             }
         }
+        return syncedMealEntry
     }
 
-    func markSlot(_ slot: Supplement.Slot, status: IntakeLog.Status, on date: String = Day.today) {
+    @discardableResult
+    func markSlot(_ slot: Supplement.Slot, status: IntakeLog.Status, on date: String = Day.today) -> [MealEntry] {
+        var created: [MealEntry] = []
         for s in activeSupplements where s.slot == slot {
-            setIntake(for: s.id, status: status, on: date)
+            if let entry = setIntake(for: s.id, status: status, on: date) {
+                created.append(entry)
+            }
         }
+        return created
     }
 
     func weeklySupplementAdherenceRate() -> Double {

@@ -58,7 +58,7 @@ struct DietHomeTile: View {
         let entries = store.mealEntries(on: Day.today)
         let hasToday = !entries.isEmpty
         let today = store.dietToday
-        let goalKcal = max(1, store.dietGoal.kcal)
+        let goalKcal = max(1, store.dietTarget(on: Day.today).kcal)
         let filledSegs = Self.progressSegments(todayKcal: today.kcal, goalKcal: goalKcal, hasEntries: hasToday)
         let sub = Self.subtitleText(todayKcal: today.kcal, protein: today.protein, goalKcal: goalKcal, hasEntries: hasToday)
 
@@ -326,35 +326,109 @@ final class DietFlowModel: ObservableObject {
     }
 }
 
-// MARK: - 3.3 饮食主页面（精简壳：只管分栏与 TabView，三个分栏拆为独立子视图）
+// MARK: - 3.3 饮食主页面（精简壳：顶栏日期切换/目标 + 分段控件 + TabView，三个分栏拆为独立子视图）
 
 struct DietView: View {
+    @MainActor static var pendingAutoOpenAdd = false
+
     @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
 
     var initialTab: Int = 0
+    var autoOpenAdd: Bool = false
     var initialScanPayload: DietScanPayload? = nil
 
     @State private var tab: Int = 0
+    @State private var selectedDay: String = Day.today
+    @State private var expandedMeals: Set<DietMeal> = []
+    @State private var showAddSheet: Bool = false
+    @State private var addSheetMeal: DietMeal = DietMeal.currentMeal()
+    @State private var editingPortionSubject: DietPortionSubject? = nil
+    @State private var demoTrayItems: [DietTrayItem] = []
     @State private var initialized = false
     @StateObject private var flow = DietFlowModel()
 
-    var body: some View {
-        VStack(spacing: 0) {
-            Picker("", selection: $tab.animation(.snappy)) {
-                Text(AppLang.isChinese ? "今日" : "Today").tag(0)
-                Text(AppLang.isChinese ? "食物库" : "Food Library").tag(1)
-                Text(AppLang.isChinese ? "记录" : "History").tag(2)
+    private var todayStr: String {
+        store.todayProvider()
+    }
+
+    private var canGoNextDay: Bool {
+        selectedDay < todayStr
+    }
+
+    private var dayCapsuleTitle: String {
+        if selectedDay == todayStr {
+            return AppLang.isChinese ? "今天" : "Today"
+        }
+        if selectedDay == Day.add(todayStr, -1) {
+            return AppLang.isChinese ? "昨天" : "Yesterday"
+        }
+        return Day.label(selectedDay)
+    }
+
+    private var dayHeaderSubline: String {
+        let d = Day.date(selectedDay)
+        let dateText: String = {
+            if AppLang.isChinese {
+                let cal = Calendar.current
+                let m = cal.component(.month, from: d)
+                let dayNum = cal.component(.day, from: d)
+                return "\(m)月\(dayNum)日"
             }
-            .pickerStyle(.segmented)
+            return Day.label(selectedDay)
+        }()
+        let parts = store.trainingParts(on: selectedDay)
+        if parts.isEmpty {
+            return AppLang.isChinese ? "\(dateText) · 休息日" : "\(dateText) · Rest Day"
+        }
+        if AppLang.isChinese {
+            let joined = parts.prefix(2).joined(separator: "、")
+            return "\(dateText) · 练了\(joined)"
+        } else {
+            let joined = parts.prefix(2).map { Parts.englishName($0) }.joined(separator: ", ")
+            return "\(dateText) · \(joined)"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                topBar
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(dayHeaderSubline)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text(AppLang.isChinese ? "饮食" : String(localized: "Diet"))
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(.primary)
+                }
+                segmentControl
+            }
             .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .padding(.top, 6)
             .padding(.bottom, 10)
-            .accessibilityIdentifier("dietSegmentPicker")
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
 
             TabView(selection: $tab) {
                 Group {
                     if tab == 0 {
-                        DietTodayTab(flow: flow)
+                        DietTodayV4Tab(
+                            selectedDay: selectedDay,
+                            expandedMeals: $expandedMeals,
+                            onOpenAdd: { meal in
+                                demoTrayItems = []
+                                addSheetMeal = meal
+                                showAddSheet = true
+                            },
+                            onEditEntry: { entry in
+                                let linked = store.foods.first(where: { $0.id == entry.foodId })
+                                    ?? store.foods.first(where: { DietFoodKey.normalizedName($0.name) == DietFoodKey.normalizedName(entry.name) })
+                                let lp = store.lastPortion(foodId: entry.foodId, name: entry.name)
+                                editingPortionSubject = .fromMealEntry(entry, linkedFood: linked, lastGrams: lp?.grams)
+                            }
+                        )
                     } else {
                         Color.clear
                     }
@@ -383,34 +457,40 @@ struct DietView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
-        .background(PageBackground())
-        .navigationTitle(AppLang.isChinese ? "饮食" : String(localized: "Diet"))
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if tab == 1 {
-                    Button(AppLang.isChinese ? "添加" : "Add") {
-                        Haptic.tap()
-                        flow.showManualFoodSheet = true
-                    }
-                    .foregroundStyle(Theme.accent)
-                    .fontWeight(.medium)
-                    .accessibilityIdentifier("dietAddFoodButton")
-                } else {
-                    Button(AppLang.isChinese ? "目标" : "Goals") {
-                        Haptic.tap()
-                        flow.showGoalSheet = true
-                    }
-                    .foregroundStyle(Theme.accent)
-                    .fontWeight(.medium)
-                    .accessibilityIdentifier("dietGoalButton")
-                }
-            }
-        }
+        .background(DietAmbientBackground())
+        .toolbar(.hidden, for: .navigationBar)
         .fullSwipeBack(enabled: tab == 0)
         .modifier(DietFlowSheetsModifier(flow: flow, onSwitchTab: { next in
             withAnimation(.snappy) { tab = next }
         }))
+        .sheet(isPresented: $showAddSheet) {
+            DietAddSheet(
+                day: selectedDay,
+                initialMeal: addSheetMeal,
+                initialTrayItems: demoTrayItems
+            ) { committedMeal in
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
+                    _ = expandedMeals.insert(committedMeal)
+                }
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $editingPortionSubject) { subject in
+            DietPortionSheet(subject: subject) { updated in
+                if case .editMealEntry(let entryId) = subject.mode {
+                    store.updateMealEntry(
+                        id: entryId,
+                        grams: updated.grams,
+                        meal: updated.meal,
+                        createdAt: updated.loggedAt,
+                        unitLabel: updated.unitLabel
+                    )
+                }
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
         .task {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
@@ -419,15 +499,125 @@ struct DietView: View {
         .onAppear {
             guard !initialized else { return }
             initialized = true
+            selectedDay = store.todayProvider()
             tab = initialTab
             if DemoMode.active {
                 setupDemoIfNeeded()
+            } else if autoOpenAdd || Self.pendingAutoOpenAdd {
+                Self.pendingAutoOpenAdd = false
+                addSheetMeal = DietMeal.currentMeal()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    showAddSheet = true
+                }
             } else if let initialScanPayload {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     flow.scanPayload = initialScanPayload
                 }
             }
         }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            GlassCircleButton(systemName: "chevron.left", size: 40, iconSize: 16) {
+                Haptic.tap()
+                dismiss()
+            }
+            .accessibilityIdentifier("dietBackButton")
+
+            Spacer()
+
+            if tab == 1 {
+                GlassCircleButton(systemName: "plus", size: 40, iconSize: 16, tint: Theme.accent) {
+                    Haptic.tap()
+                    flow.showManualFoodSheet = true
+                }
+                .accessibilityIdentifier("dietAddFoodButton")
+            } else {
+                // ‹ 今天 › 日期切换玻璃胶囊
+                HStack(spacing: 2) {
+                    Button {
+                        Haptic.tap(.light)
+                        selectedDay = Day.add(selectedDay, -1)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 30, height: 38)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("dietPrevDayButton")
+
+                    Text(dayCapsuleTitle)
+                        .font(.system(size: 15, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .frame(minWidth: 44)
+
+                    Button {
+                        guard canGoNextDay else { return }
+                        Haptic.tap(.light)
+                        selectedDay = Day.add(selectedDay, 1)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(canGoNextDay ? Color.primary : Color.secondary.opacity(0.35))
+                            .frame(width: 30, height: 38)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canGoNextDay)
+                    .accessibilityIdentifier("dietNextDayButton")
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 40)
+                .glassSurface(in: Capsule(), interactive: true)
+
+                GlassCircleButton(systemName: "target", size: 40, iconSize: 17) {
+                    Haptic.tap()
+                    flow.showGoalSheet = true
+                }
+                .accessibilityIdentifier("dietGoalButton")
+            }
+        }
+    }
+
+    private var segmentControl: some View {
+        let items: [(Int, String)] = [
+            (0, AppLang.isChinese ? "今日" : "Today"),
+            (1, AppLang.isChinese ? "食物库" : "Food Library"),
+            (2, AppLang.isChinese ? "记录" : "History"),
+        ]
+        return HStack(spacing: 4) {
+            ForEach(items, id: \.0) { item in
+                let active = (tab == item.0)
+                Button {
+                    Haptic.tap(.light)
+                    withAnimation(.snappy(duration: 0.22)) {
+                        tab = item.0
+                    }
+                } label: {
+                    Text(item.1)
+                        .font(.system(size: 14, weight: active ? .semibold : .medium))
+                        .foregroundStyle(active ? .primary : .secondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background {
+                            if active {
+                                Capsule()
+                                    .fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
+                                    .shadow(color: scheme == .light ? Color.black.opacity(0.06) : .clear, radius: 6, y: 2)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .dietCardSurface(cornerRadius: 20, shadowEnabled: false)
+        .accessibilityIdentifier("dietSegmentPicker")
     }
 
     private func setupDemoIfNeeded() {
@@ -499,6 +689,73 @@ struct DietView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 flow.showGoalSheet = true
             }
+        case "diet-v4-today":
+            tab = 0
+            seedDietV4DemoData(expandLunch: true)
+        case "diet-v4-add":
+            tab = 0
+            seedDietV4DemoData(expandLunch: false)
+            addSheetMeal = .dinner
+            let chickenPer = Nutrition(kcal: 165, protein: 31, fat: 3.6, carb: 0)
+            let ricePer = Nutrition(kcal: 116, protein: 2.6, fat: 0.3, carb: 25.9)
+            demoTrayItems = [
+                DietTrayItem(
+                    foodKey: DietFoodKey.make(foodId: nil, name: "鸡胸肉（熟）"),
+                    name: "鸡胸肉（熟）",
+                    per100: chickenPer,
+                    grams: 150,
+                    unitName: "块",
+                    unitGrams: 120,
+                    source: "常见食物",
+                    meal: .dinner
+                ),
+                DietTrayItem(
+                    foodKey: DietFoodKey.make(foodId: nil, name: "米饭"),
+                    name: "米饭",
+                    per100: ricePer,
+                    grams: 200,
+                    unitName: "碗",
+                    unitGrams: 200,
+                    unitLabel: "1 碗",
+                    source: "常见食物",
+                    meal: .dinner
+                ),
+            ]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                showAddSheet = true
+            }
+        case "diet-v4-portion":
+            tab = 0
+            seedDietV4DemoData(expandLunch: false)
+            let chickenPer = Nutrition(kcal: 165, protein: 31, fat: 3.6, carb: 0)
+            var cal = Calendar.current
+            cal.timeZone = .current
+            let t1840 = cal.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 18, minute: 40)) ?? Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                editingPortionSubject = DietPortionSubject(
+                    mode: .addToTray,
+                    foodKey: DietFoodKey.make(foodId: nil, name: "鸡胸肉（熟）"),
+                    foodId: nil,
+                    name: "鸡胸肉（熟）",
+                    alias: "鸡胸",
+                    sourceLabel: AppLang.isChinese ? "常见食物" : "Common food",
+                    per100: chickenPer,
+                    unitName: AppLang.isChinese ? "块" : "piece",
+                    unitGrams: 120,
+                    lastGrams: 150,
+                    initialGrams: 150,
+                    initialMeal: .dinner,
+                    initialTime: t1840,
+                    photoFile: nil,
+                    rawSource: AppLang.isChinese ? "常见食物" : "Common food"
+                )
+            }
+        case "diet-v4-goal":
+            tab = 0
+            seedDietV4DemoData(expandLunch: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                flow.showGoalSheet = true
+            }
         default:
             if flow.pendingImportItems.isEmpty {
                 flow.pendingImportTitle = AppLang.isChinese ? "食堂热量表" : "Canteen Menu"
@@ -510,6 +767,74 @@ struct DietView: View {
                 }
             }
         }
+    }
+
+    private func seedDietV4DemoData(expandLunch: Bool) {
+        let today = store.todayProvider()
+        let yest = Day.add(today, -1)
+        let d2 = Day.add(today, -2)
+        let d3 = Day.add(today, -3)
+        let d5 = Day.add(today, -5)
+        let now = Day.date(today).addingTimeInterval(18 * 3600)
+
+        store.weights = [WeightRow(date: today, kg: 75.0)]
+        store.dietGoal = DietGoal(
+            kcal: 2300,
+            protein: 140,
+            carb: nil,
+            fat: nil,
+            splitByTraining: true,
+            legBackKcal: 2500,
+            upperKcal: 2350,
+            cardioKcal: 2250,
+            restKcal: 2050
+        )
+
+        // 本周训练分布（让今天是练腿日 +450 / +300，周一上肢、周二练背、周三休息、周四上肢、周五练腿、周六练腿）
+        func makeWorkout(_ date: String, _ parts: [String]) -> Workout {
+            var w = Workout()
+            w.date = date
+            w.parts = parts
+            w.exercises = [Exercise(name: parts.contains("腿") ? "深蹲" : (parts.contains("背") ? "引体向上" : "卧推"), sets: [SetRow(w: "100", r: "8")])]
+            return w
+        }
+        store.workouts = [
+            makeWorkout(today, ["腿"]),
+            makeWorkout(yest, ["背"]),
+            makeWorkout(d2, ["胸"]),
+            makeWorkout(d5, ["背"]),
+            makeWorkout(Day.add(today, -6), ["胸"]),
+        ]
+
+        let suppId = UUID()
+        store.mealLog = [
+            // 今天早餐 460 kcal
+            MealEntry(day: today, meal: .breakfast, name: "燕麦牛奶", grams: 250, total: Nutrition(kcal: 317, protein: 12, fat: 8, carb: 48), source: "常见食物", createdAt: now.addingTimeInterval(-36000)),
+            MealEntry(day: today, meal: .breakfast, name: "煮鸡蛋", grams: 100, total: Nutrition(kcal: 143, protein: 12.8, fat: 9.5, carb: 1.1), source: "常见食物", createdAt: now.addingTimeInterval(-35900), unitLabel: "2 个"),
+            // 今天午餐 960 kcal
+            MealEntry(day: today, meal: .lunch, name: "鸡胸肉饭", grams: 380, total: Nutrition(kcal: 779, protein: 55.8, fat: 12.5, carb: 98.0), source: "常见食物", createdAt: now.addingTimeInterval(-21600), unitLabel: "1 份"),
+            MealEntry(day: today, meal: .lunch, name: "全麦苏打饼干", grams: 45, total: Nutrition(kcal: 181, protein: 5.4, fat: 12.0, carb: 12.9), source: "拍照", createdAt: now.addingTimeInterval(-21500)),
+            // 昨天晚餐 3 样 640 kcal（供「照昨天晚餐记一份」显示）
+            MealEntry(day: yest, meal: .dinner, name: "鸡胸肉（熟）", grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: "常见食物", createdAt: now.addingTimeInterval(-86400)),
+            MealEntry(day: yest, meal: .dinner, name: "米饭", grams: 200, total: Nutrition(kcal: 232, protein: 5.2, fat: 0.6, carb: 51.8), source: "常见食物", createdAt: now.addingTimeInterval(-86300), unitLabel: "1 碗"),
+            MealEntry(day: yest, meal: .dinner, name: "西兰花（炒）", grams: 120, total: Nutrition(kcal: 64, protein: 4.2, fat: 2.0, carb: 7.2), source: "常见食物", createdAt: now.addingTimeInterval(-86200)),
+            MealEntry(day: yest, meal: .dinner, name: "希腊酸奶", grams: 120, total: Nutrition(kcal: 96, protein: 10.0, fat: 2.0, carb: 8.0), source: "常见食物", createdAt: now.addingTimeInterval(-86100), unitLabel: "1 杯"),
+            // 前天/大前天晚餐常吃记录（满足近 30 天 ≥ 2 次，触发蛋白建议卡「再来一份鸡胸肉就够了」）
+            MealEntry(day: d2, meal: .dinner, name: "鸡胸肉（熟）", grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: "常见食物", createdAt: now.addingTimeInterval(-172800)),
+            MealEntry(day: d2, meal: .dinner, name: "米饭", grams: 200, total: Nutrition(kcal: 232, protein: 5.2, fat: 0.6, carb: 51.8), source: "常见食物", createdAt: now.addingTimeInterval(-172700), unitLabel: "1 碗"),
+            MealEntry(day: d3, meal: .dinner, name: "鸡胸肉（熟）", grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: "常见食物", createdAt: now.addingTimeInterval(-259200)),
+            MealEntry(day: d3, meal: .dinner, name: "西兰花（炒）", grams: 120, total: Nutrition(kcal: 64, protein: 4.2, fat: 2.0, carb: 7.2), source: "常见食物", createdAt: now.addingTimeInterval(-259100)),
+            MealEntry(day: d3, meal: .dinner, name: "煮鸡蛋", grams: 100, total: Nutrition(kcal: 143, protein: 12.8, fat: 9.5, carb: 1.1), source: "常见食物", createdAt: now.addingTimeInterval(-259000), unitLabel: "2 个"),
+            // 今天加餐：补剂柜同步的乳清蛋白粉（展示「补剂柜」描边标签）
+            MealEntry(day: today, meal: .snack, name: "乳清蛋白粉", grams: 30, total: Nutrition(kcal: 120, protein: 24, fat: 1.5, carb: 3), source: "supplement", createdAt: now.addingTimeInterval(-3600), supplementId: suppId, unitLabel: "1 勺 30 g"),
+        ]
+
+        // 若是目标页截图，权重/蛋白质设为自动 120g（75 × 1.6）以完美贴合效果图 diet-v4-goal.png
+        if DemoMode.screen == "diet-v4-goal" {
+            store.dietGoal.protein = nil
+        }
+
+        expandedMeals = expandLunch ? [.lunch] : []
     }
 }
 
@@ -630,9 +955,8 @@ private struct DietFlowSheetsModifier: ViewModifier {
                 )
                 .presentationDetents([.large])
             }
-            .sheet(isPresented: $flow.showGoalSheet) {
-                DietGoalSheet()
-                    .presentationDetents([.medium, .large])
+            .fullScreenCover(isPresented: $flow.showGoalSheet) {
+                DietGoalView()
             }
             .sheet(isPresented: $flow.showManualFoodSheet) {
                 FoodEditorSheet(editingFood: nil, initialPhoto: flow.demoManualInitialPhoto) { _ in
