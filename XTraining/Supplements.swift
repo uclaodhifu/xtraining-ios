@@ -56,6 +56,16 @@ struct Supplement: Codable, Identifiable, Hashable {
             case .bedtime: return (22, 30)
             }
         }
+
+        /// 补剂打卡同步进饮食时对应的餐次
+        var mappedDietMeal: DietMeal {
+            switch self {
+            case .wake, .breakfast: return .breakfast
+            case .lunch: return .lunch
+            case .dinner: return .dinner
+            case .postWorkout, .bedtime: return .snack
+            }
+        }
     }
 
     enum DoseSource: String, Codable, Hashable {
@@ -72,6 +82,63 @@ struct Supplement: Codable, Identifiable, Hashable {
     var doseSource: DoseSource
     var remaining: Int?
     var active: Bool = true
+    var nutrition: Nutrition? = nil   // 可选：每次打卡计入饮食的热量与宏量
+
+    var isLoggedToDiet: Bool {
+        guard let n = nutrition else { return false }
+        return n.kcal > 0 || n.protein > 0 || n.carb > 0 || n.fat > 0
+    }
+
+    /// 名字含蛋白粉 / 乳清 / whey / 增肌粉 / 鱼油 / 酪蛋白 时返回默认营养预设
+    static func defaultNutritionPreset(for name: String) -> Nutrition? {
+        let raw = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        let lower = raw.lowercased()
+        if raw.contains("增肌粉") || lower.contains("mass gainer") || lower.contains("weight gainer") {
+            return Nutrition(kcal: 380, protein: 30, fat: 2, carb: 60)
+        }
+        if raw.contains("蛋白粉") || raw.contains("乳清") || raw.contains("酪蛋白")
+            || lower.contains("whey") || lower.contains("casein") || lower.contains("protein powder") {
+            return Nutrition(kcal: 120, protein: 24, fat: 1.5, carb: 3)
+        }
+        if raw.contains("鱼油") || lower.contains("fish oil") || lower.contains("omega") {
+            return Nutrition(kcal: 18, protein: 0, fat: 2, carb: 0)
+        }
+        return nil
+    }
+
+    /// 同步饮食条目时使用的估算克数（仅作记录克数，总营养直接用 nutrition）
+    var estimatedDietGrams: Double {
+        let raw = name.lowercased()
+        if raw.contains("增肌粉") || raw.contains("gainer") { return max(1, (100 * max(dose, 1)).rounded()) }
+        if raw.contains("蛋白粉") || raw.contains("乳清") || raw.contains("酪蛋白") || raw.contains("whey") || raw.contains("casein") {
+            return max(1, (30 * max(dose, 1)).rounded())
+        }
+        if perServing == "g" { return max(1, dose) }
+        return max(1, dose * 2)
+    }
+
+    /// 记入饮食的补剂在列表页使用的副标题（如「1 勺 30 g · 蛋白 24 g · 120 kcal」）
+    var dietRowSubtitle: String {
+        guard let n = nutrition, isLoggedToDiet else { return rowSubtitle }
+        var parts: [String] = []
+        if let amt = primaryAmountText, amt.replacingOccurrences(of: " ", with: "") != doseText.replacingOccurrences(of: " ", with: "") {
+            parts.append("\(doseText) \(amt)")
+        } else if (name.contains("蛋白粉") || name.contains("乳清") || name.contains("酪蛋白") || name.lowercased().contains("whey") || name.lowercased().contains("casein")) && perServing == "勺" {
+            parts.append("\(doseText) \(Int(estimatedDietGrams.rounded())) g")
+        } else {
+            parts.append(doseText)
+        }
+        if n.protein >= 1 {
+            parts.append(AppLang.isChinese ? "蛋白 \(fmtNum(n.protein)) g" : "Protein \(fmtNum(n.protein)) g")
+        } else if n.fat >= 0.5 {
+            parts.append(AppLang.isChinese ? "脂肪 \(fmtNum(n.fat)) g" : "Fat \(fmtNum(n.fat)) g")
+        } else if n.carb >= 1 {
+            parts.append(AppLang.isChinese ? "碳水 \(fmtNum(n.carb)) g" : "Carbs \(fmtNum(n.carb)) g")
+        }
+        parts.append("\(Int(n.kcal.rounded())) kcal")
+        return parts.joined(separator: " · ")
+    }
 
     /// 剩余可吃天数（例如 96 粒 ÷ 每天 2 粒 = 48 天）
     var remainingDays: Int? {
@@ -954,6 +1021,8 @@ enum SupplementNotifier {
         guard let sData = ud.data(forKey: "xt.supplements"),
               var supps = try? JSONDecoder().decode([Supplement].self, from: sData) else { return }
         var logs: [IntakeLog] = (ud.data(forKey: "xt.intakeLogs").flatMap { try? JSONDecoder().decode([IntakeLog].self, from: $0) }) ?? []
+        var meals: [MealEntry] = (ud.data(forKey: "xt.mealLog").flatMap { try? JSONDecoder().decode([MealEntry].self, from: $0) }) ?? []
+        var mealsChanged = false
         let today = Day.str()
         for i in supps.indices where supps[i].active && supps[i].slot == slot {
             let sid = supps[i].id
@@ -963,8 +1032,31 @@ enum SupplementNotifier {
             if status == .taken, !alreadyTaken, let rem = supps[i].remaining {
                 supps[i].remaining = max(0, rem - Int(ceil(supps[i].dose)))
             }
+            if status == .taken, let nut = supps[i].nutrition, supps[i].isLoggedToDiet {
+                let exists = meals.contains { $0.day == today && $0.supplementId == sid }
+                if !exists {
+                    meals.append(MealEntry(
+                        day: today,
+                        meal: supps[i].slot.mappedDietMeal,
+                        name: supps[i].name,
+                        grams: supps[i].estimatedDietGrams,
+                        total: nut,
+                        foodId: nil,
+                        source: "supplement",
+                        createdAt: Date(),
+                        supplementId: sid,
+                        unitLabel: supps[i].doseText
+                    ))
+                    mealsChanged = true
+                }
+            } else if status != .taken {
+                let before = meals.count
+                meals.removeAll { $0.day == today && $0.supplementId == sid }
+                if meals.count != before { mealsChanged = true }
+            }
         }
         if let d1 = try? JSONEncoder().encode(supps) { ud.set(d1, forKey: "xt.supplements") }
         if let d2 = try? JSONEncoder().encode(logs) { ud.set(d2, forKey: "xt.intakeLogs") }
+        if mealsChanged, let d3 = try? JSONEncoder().encode(meals) { ud.set(d3, forKey: "xt.mealLog") }
     }
 }

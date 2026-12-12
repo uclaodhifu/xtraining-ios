@@ -10,7 +10,6 @@ struct DataWall: View {
     var initialShowEditor: Bool = false
 
     @State private var showEditor = false
-    @State private var triggerDietCamera = false
     @State private var demoEditorOpened = false
 
     var body: some View {
@@ -32,7 +31,6 @@ struct DataWall: View {
             DataWallEditor()
                 .presentationDetents([.medium, .large])
         }
-        .modifier(DietQuickScanCoordinator(triggerCamera: $triggerDietCamera))
         .onAppear {
             if initialShowEditor && !demoEditorOpened {
                 demoEditorOpened = true
@@ -76,8 +74,14 @@ struct DataWall: View {
             .buttonStyle(PressScale())
         case "diet":
             DietHomeTile(
-                onOpenDiet: { onOpen(.diet) },
-                onCamera: { triggerDietCamera = true }
+                onOpenDiet: {
+                    DietView.pendingAutoOpenAdd = false
+                    onOpen(.diet)
+                },
+                onCamera: {
+                    DietView.pendingAutoOpenAdd = true
+                    onOpen(.diet)
+                }
             )
         case "supplements":
             SupplementHomeTile {

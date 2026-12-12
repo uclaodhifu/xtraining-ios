@@ -123,7 +123,7 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $demoDietLibrary) {
             NavigationStack {
-                DietView(initialTab: 1)
+                DietView(initialTab: DemoMode.screen?.hasPrefix("diet-v4-") == true ? 0 : 1)
             }
         }
         // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠（从后台回来时强制刷新）
@@ -173,6 +173,8 @@ struct RootView: View {
             }
         case "supplements":
             demoSupplementsModal = IdentDemoMode(modal: nil)
+        case "diet-v4-supplement":
+            demoSupplementsModal = IdentDemoMode(modal: "dietToast")
         case "supplement-scan":
             demoSupplementsModal = IdentDemoMode(modal: "scan")
         case "supplement-dose":
@@ -193,7 +195,8 @@ struct RootView: View {
             if FeatureFlags.diet {
                 demoDietScan = true
             }
-        case "diet-search", "diet-barcode", "diet-photo", "diet-photo-filled", "diet-goal":
+        case "diet-search", "diet-barcode", "diet-photo", "diet-photo-filled", "diet-goal",
+             "diet-v4-today", "diet-v4-add", "diet-v4-portion", "diet-v4-goal":
             if FeatureFlags.diet {
                 demoDietLibrary = true
             }

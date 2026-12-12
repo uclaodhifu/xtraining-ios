@@ -524,6 +524,73 @@ enum DemoData {
 
     @MainActor
     static func seedSupplements(store: Store, today: String = DemoMode.fixedToday) {
+        if DemoMode.screen == "diet-v4-supplement" {
+            let whey = Supplement(
+                id: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
+                name: AppLang.isChinese ? "乳清蛋白粉" : "Whey Protein",
+                nutrients: [],
+                perServing: "勺",
+                dose: 1,
+                slot: .postWorkout,
+                doseSource: .custom,
+                remaining: 30,
+                active: true,
+                nutrition: Nutrition(kcal: 120, protein: 24, fat: 1.5, carb: 3)
+            )
+            let creatine = Supplement(
+                id: UUID(uuidString: "11111111-1111-1111-1111-111111111112")!,
+                name: AppLang.isChinese ? "肌酸" : "Creatine",
+                nutrients: [Nutrient(key: "creatine", amount: 1, unit: "g")],
+                perServing: "g",
+                dose: 5,
+                slot: .postWorkout,
+                doseSource: .custom,
+                remaining: 180,
+                active: true
+            )
+            let vitD = Supplement(
+                id: UUID(uuidString: "11111111-1111-1111-1111-111111111113")!,
+                name: AppLang.isChinese ? "维生素 D3" : "Vitamin D3",
+                nutrients: [Nutrient(key: "vitD", amount: 1000, unit: "IU")],
+                perServing: "粒",
+                dose: 2,
+                slot: .breakfast,
+                doseSource: .custom,
+                remaining: 96,
+                active: true
+            )
+            let fishOil = Supplement(
+                id: UUID(uuidString: "11111111-1111-1111-1111-111111111114")!,
+                name: AppLang.isChinese ? "鱼油" : "Fish Oil",
+                nutrients: [Nutrient(key: "fishOil", amount: 1000, unit: "mg")],
+                perServing: "粒",
+                dose: 2,
+                slot: .breakfast,
+                doseSource: .custom,
+                remaining: 80,
+                active: true,
+                nutrition: Nutrition(kcal: 18, protein: 0, fat: 2, carb: 0)
+            )
+            let magnesium = Supplement(
+                id: UUID(uuidString: "11111111-1111-1111-1111-111111111115")!,
+                name: AppLang.isChinese ? "甘氨酸镁" : "Magnesium Glycinate",
+                nutrients: [Nutrient(key: "magnesium", amount: 200, unit: "mg")],
+                perServing: "mg",
+                dose: 200,
+                slot: .bedtime,
+                doseSource: .custom,
+                remaining: 54,
+                active: true
+            )
+            store.supplements = [whey, creatine, vitD, fishOil, magnesium]
+            store.intakeLogs = [
+                IntakeLog(date: today, supplementId: whey.id, status: .taken),
+                IntakeLog(date: today, supplementId: creatine.id, status: .taken),
+                IntakeLog(date: today, supplementId: vitD.id, status: .taken),
+            ]
+            return
+        }
+
         let iron = Supplement(
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111101")!,
             name: AppLang.isChinese ? "铁" : "Iron",

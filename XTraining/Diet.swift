@@ -105,6 +105,42 @@ enum DietMeal: String, Codable, CaseIterable, Identifiable {
         if h >= 17 && h < 21 { return .dinner }
         return .snack
     }
+
+    /// 今日页当前时段对应餐次（5–10 早餐，10–15 午餐，15–21 晚餐，其余加餐）
+    static func currentMeal(for date: Date = Date(), calendar: Calendar = .current) -> DietMeal {
+        let h = calendar.component(.hour, from: date)
+        if h >= 5 && h < 10 { return .breakfast }
+        if h >= 10 && h < 15 { return .lunch }
+        if h >= 15 && h < 21 { return .dinner }
+        return .snack
+    }
+
+    var emptyIconName: String {
+        switch self {
+        case .breakfast: return "sunrise"
+        case .lunch: return "sun.max"
+        case .dinner: return "moon"
+        case .snack: return "cup.and.saucer"
+        }
+    }
+
+    var frequentTabTitle: String {
+        if AppLang.isChinese {
+            switch self {
+            case .breakfast: return "早上常吃"
+            case .lunch: return "中午常吃"
+            case .dinner: return "晚上常吃"
+            case .snack: return "加餐常吃"
+            }
+        } else {
+            switch self {
+            case .breakfast: return "Breakfast"
+            case .lunch: return "Lunch"
+            case .dinner: return "Dinner"
+            case .snack: return "Snacks"
+            }
+        }
+    }
 }
 
 struct MealEntry: Codable, Identifiable, Hashable {
@@ -117,6 +153,12 @@ struct MealEntry: Codable, Identifiable, Hashable {
     var foodId: UUID? = nil
     var source: String
     var createdAt: Date = Date()
+    var supplementId: UUID? = nil // 补剂柜同步过来时记录补剂 id
+    var unitLabel: String? = nil  // 可选份量标签，如 "1 碗" / "1 勺 30 g"
+
+    var isFromSupplement: Bool {
+        source == "supplement" || supplementId != nil
+    }
 }
 
 /// 某样食物的最近一次份量与营养快照（供「上次份量」与一键加餐盘使用）
@@ -129,6 +171,7 @@ struct LastPortion: Equatable {
     let per100: Nutrition
     let date: Date
     let source: String
+    let unitLabel: String?
 }
 
 /// 「常吃 / 最近」列表条目（由 Store 一次遍历 mealLog 聚合缓存）
@@ -142,6 +185,121 @@ struct DietFrequentItem: Equatable, Identifiable {
     let lastPer100: Nutrition
     let lastTotal: Nutrition
     let source: String
+    let unitLabel: String?
+}
+
+/// 蛋白建议卡片数据模型
+struct DietProteinSuggestion: Equatable {
+    let foodKey: String
+    let foodId: UUID?
+    let name: String
+    let grams: Double
+    let nutrition: Nutrition
+    let per100: Nutrition
+    let photoFile: String?
+    let meal: DietMeal
+    let remainingProteinAfter: Double
+    let source: String
+    let unitLabel: String?
+}
+
+/// 训练日 / 休息日热量档位
+enum DietTrainingTier: String, Codable, Hashable, CaseIterable {
+    case legBack
+    case upper
+    case cardio
+    case rest
+
+    var rank: Int {
+        switch self {
+        case .legBack: return 3
+        case .upper: return 2
+        case .cardio: return 1
+        case .rest: return 0
+        }
+    }
+
+    var defaultOffset: Double {
+        switch self {
+        case .legBack: return 200
+        case .upper: return 50
+        case .cardio: return -50
+        case .rest: return -250
+        }
+    }
+
+    var title: String {
+        if AppLang.isChinese {
+            switch self {
+            case .legBack: return "练腿 / 练背"
+            case .upper: return "胸 / 肩 / 手臂"
+            case .cardio: return "只做有氧"
+            case .rest: return "休息日"
+            }
+        } else {
+            switch self {
+            case .legBack: return "Legs / Back"
+            case .upper: return "Chest / Shoulders / Arms"
+            case .cardio: return "Cardio Only"
+            case .rest: return "Rest Day"
+            }
+        }
+    }
+
+    var subtitle: String? {
+        guard self == .legBack else { return nil }
+        return AppLang.isChinese ? "大肌群，多给碳水" : "Large muscles, more carbs"
+    }
+
+    static func tier(for parts: [String]) -> DietTrainingTier {
+        var best: DietTrainingTier = .rest
+        for raw in parts {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = trimmed.lowercased()
+            let cur: DietTrainingTier
+            if trimmed.contains("腿") || trimmed.contains("背") || lower.contains("leg") || lower.contains("back") {
+                cur = .legBack
+            } else if trimmed.contains("胸") || trimmed.contains("肩") || trimmed.contains("手") || trimmed.contains("臂") || trimmed.contains("腹")
+                || lower.contains("chest") || lower.contains("shoulder") || lower.contains("arm") || lower.contains("abs") || lower.contains("core") {
+                cur = .upper
+            } else if trimmed.contains("有氧") || lower.contains("cardio") {
+                cur = .cardio
+            } else {
+                cur = .rest
+            }
+            if cur.rank > best.rank {
+                best = cur
+            }
+        }
+        return best
+    }
+
+    static func badgeTitle(for parts: [String], tier: DietTrainingTier, isChinese: Bool = AppLang.isChinese) -> String {
+        switch tier {
+        case .legBack:
+            let hasLeg = parts.contains { $0.contains("腿") || $0.lowercased().contains("leg") }
+            let hasBack = parts.contains { $0.contains("背") || $0.lowercased().contains("back") }
+            if hasLeg && !hasBack { return isChinese ? "练腿日" : "Leg Day" }
+            if hasBack && !hasLeg { return isChinese ? "练背日" : "Back Day" }
+            return isChinese ? "腿背日" : "Leg/Back"
+        case .upper:
+            return isChinese ? "上肢日" : "Upper Day"
+        case .cardio:
+            return isChinese ? "有氧日" : "Cardio Day"
+        case .rest:
+            return isChinese ? "休息日" : "Rest Day"
+        }
+    }
+}
+
+struct DietDayTarget: Equatable {
+    let tier: DietTrainingTier
+    let kcal: Double
+    let protein: Double
+    let carb: Double
+    let fat: Double
+    let deltaFromRest: Double
+    let isSplitEnabled: Bool
 }
 
 enum DietFoodKey {
@@ -160,14 +318,34 @@ struct DietGoal: Codable, Hashable {
     var protein: Double? = nil   // nil = 自动
     var carb: Double? = nil      // nil = 自动
     var fat: Double? = nil       // nil = 自动
+    var splitByTraining: Bool = false
+    var legBackKcal: Double? = nil
+    var upperKcal: Double? = nil
+    var cardioKcal: Double? = nil
+    var restKcal: Double? = nil
 
     static let fatRatio = 0.25
 
-    init(kcal: Double = 2200, protein: Double? = nil, carb: Double? = nil, fat: Double? = nil) {
+    init(
+        kcal: Double = 2200,
+        protein: Double? = nil,
+        carb: Double? = nil,
+        fat: Double? = nil,
+        splitByTraining: Bool = false,
+        legBackKcal: Double? = nil,
+        upperKcal: Double? = nil,
+        cardioKcal: Double? = nil,
+        restKcal: Double? = nil
+    ) {
         self.kcal = kcal
         self.protein = protein
         self.carb = carb
         self.fat = fat
+        self.splitByTraining = splitByTraining
+        self.legBackKcal = legBackKcal
+        self.upperKcal = upperKcal
+        self.cardioKcal = cardioKcal
+        self.restKcal = restKcal
     }
 
     /// 旧数据迁移：旧版默认值 carb == 250 && fat == 70 自动迁移为 nil（自动），其他旧值保留为手动值；缺字段用默认值
@@ -187,6 +365,69 @@ struct DietGoal: Codable, Hashable {
             self.carb = decodedCarb
             self.fat = decodedFat
         }
+        self.splitByTraining = (try? c.decodeIfPresent(Bool.self, forKey: .splitByTraining)) ?? false
+        self.legBackKcal = try? c.decodeIfPresent(Double.self, forKey: .legBackKcal)
+        self.upperKcal = try? c.decodeIfPresent(Double.self, forKey: .upperKcal)
+        self.cardioKcal = try? c.decodeIfPresent(Double.self, forKey: .cardioKcal)
+        self.restKcal = try? c.decodeIfPresent(Double.self, forKey: .restKcal)
+    }
+
+    static func roundTo50(_ value: Double) -> Double {
+        max(800, (value / 50.0).rounded() * 50.0)
+    }
+
+    /// 首次打开「训练日和休息日分开」时，按当前总热量 K 自动预填四档（四舍五入到 50）
+    mutating func populateSplitDefaultsIfNeeded() {
+        if legBackKcal == nil { legBackKcal = Self.roundTo50(kcal + 200) }
+        if upperKcal == nil { upperKcal = Self.roundTo50(kcal + 50) }
+        if cardioKcal == nil { cardioKcal = Self.roundTo50(kcal - 50) }
+        if restKcal == nil { restKcal = Self.roundTo50(kcal - 250) }
+    }
+
+    func kcal(for tier: DietTrainingTier) -> Double {
+        guard splitByTraining else { return kcal }
+        switch tier {
+        case .legBack: return legBackKcal ?? Self.roundTo50(kcal + 200)
+        case .upper: return upperKcal ?? Self.roundTo50(kcal + 50)
+        case .cardio: return cardioKcal ?? Self.roundTo50(kcal - 50)
+        case .rest: return restKcal ?? Self.roundTo50(kcal - 250)
+        }
+    }
+
+    mutating func setKcal(_ value: Double, for tier: DietTrainingTier) {
+        let clamped = max(800, value.rounded())
+        switch tier {
+        case .legBack: legBackKcal = clamped
+        case .upper: upperKcal = clamped
+        case .cardio: cardioKcal = clamped
+        case .rest: restKcal = clamped
+        }
+    }
+
+    /// 纯函数：按当天训练部位计算当天热量与三大营养素目标（供 UI 与单测共用）
+    func target(for parts: [String], latestWeightKg: Double? = nil) -> DietDayTarget {
+        let tier = DietTrainingTier.tier(for: parts)
+        let dayKcal = splitByTraining ? kcal(for: tier) : kcal
+        let p = effectiveProteinGoal(latestWeightKg: latestWeightKg)
+        let f: Double = {
+            if let manualFat = fat, manualFat >= 0 { return manualFat.rounded() }
+            return (dayKcal * Self.fatRatio / 9.0).rounded()
+        }()
+        let c: Double = {
+            if let manualCarb = carb, manualCarb >= 0 { return manualCarb.rounded() }
+            return max(0, ((dayKcal - p * 4.0 - f * 9.0) / 4.0).rounded())
+        }()
+        let restBase = splitByTraining ? kcal(for: .rest) : dayKcal
+        let delta = (splitByTraining && tier != .rest) ? (dayKcal - restBase) : 0
+        return DietDayTarget(
+            tier: tier,
+            kcal: dayKcal,
+            protein: p,
+            carb: c,
+            fat: f,
+            deltaFromRest: delta,
+            isSplitEnabled: splitByTraining
+        )
     }
 
     /// 蛋白质目标为空时 = 最近体重(kg) × 1.6 四舍五入；没体重默认 120g（体重始终固定 kg）

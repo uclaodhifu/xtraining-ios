@@ -2,35 +2,16 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-// MARK: - 食物缩略图（44×44：有照片圆角 10 铺满，无照片灰色圆圈 + 首字，无彩色无 emoji）
+// MARK: - 食物缩略图（委托统一 FoodThumb：优先本地照片异步加载，无照片显示统一扁平插画）
 
 struct FoodThumbView: View, Equatable {
     let name: String
+    var alias: String? = nil
     var photoFile: String? = nil
     var size: CGFloat = 44
 
-    private var initialChar: String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = trimmed.first else { return "?" }
-        return String(first).uppercased()
-    }
-
     var body: some View {
-        if let file = photoFile, !file.isEmpty {
-            AsyncThumb(file: file, pointSize: size, cornerRadius: 10) {
-                fallbackInitial
-            }
-        } else {
-            fallbackInitial
-        }
-    }
-
-    private var fallbackInitial: some View {
-        Text(initialChar)
-            .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(.secondary)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color(.tertiarySystemFill)))
+        FoodThumb(name: name, alias: alias, photoFile: photoFile, size: size)
     }
 }
 
