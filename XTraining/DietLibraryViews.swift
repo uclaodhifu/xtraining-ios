@@ -4,7 +4,7 @@ import UIKit
 
 // MARK: - 食物缩略图（44×44：有照片圆角 10 铺满，无照片灰色圆圈 + 首字，无彩色无 emoji）
 
-struct FoodThumbView: View {
+struct FoodThumbView: View, Equatable {
     let name: String
     var photoFile: String? = nil
     var size: CGFloat = 44
@@ -16,46 +16,72 @@ struct FoodThumbView: View {
     }
 
     var body: some View {
-        if let file = photoFile, let img = FoodPhotoStore.shared.loadThumbnail(file) {
-            Image(uiImage: img)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        if let file = photoFile, !file.isEmpty {
+            AsyncThumb(file: file, pointSize: size, cornerRadius: 10) {
+                fallbackInitial
+            }
         } else {
-            Text(initialChar)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: size, height: size)
-                .background(Circle().fill(Color(.tertiarySystemFill)))
+            fallbackInitial
         }
+    }
+
+    private var fallbackInitial: some View {
+        Text(initialChar)
+            .font(.system(size: 16, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: size, height: size)
+            .background(Circle().fill(Color(.tertiarySystemFill)))
     }
 }
 
-// MARK: - FoodPickToMealSheet 顶部照片横幅（高 120、圆角 16）
+// MARK: - FoodPickToMealSheet 顶部照片横幅（高 120、圆角 16；后台异步解码）
 
 struct FoodBannerPhotoView: View {
     let photoFile: String?
     let remoteImageURL: String?
+    @State private var localImage: UIImage? = nil
 
     var body: some View {
-        if let file = photoFile, let img = FoodPhotoStore.shared.load(file) {
-            Image(uiImage: img)
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity)
-                .frame(height: 120)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        } else if let urlStr = remoteImageURL, let url = URL(string: urlStr) {
-            CachedAsyncImage(url: url, maxPointSize: 360) { image in
-                image
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 120)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            } placeholder: {
-                EmptyView()
+        let cached = FoodPhotoStore.shared.cachedThumbnail(photoFile, pixelSize: 720)
+        let img = cached ?? localImage
+
+        Group {
+            if let file = photoFile, !file.isEmpty {
+                Group {
+                    if let img {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 120)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .transition(.opacity)
+                    } else {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(.tertiarySystemFill))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 120)
+                    }
+                }
+                .task(id: file) {
+                    if FoodPhotoStore.shared.cachedThumbnail(file, pixelSize: 720) != nil { return }
+                    let decoded = await FoodPhotoStore.shared.thumbnail(file, pixelSize: 720)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeIn(duration: 0.15)) {
+                        localImage = decoded
+                    }
+                }
+            } else if let urlStr = remoteImageURL, let url = URL(string: urlStr) {
+                CachedAsyncImage(url: url, maxPointSize: 360) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 120)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                } placeholder: {
+                    EmptyView()
+                }
             }
         }
     }
@@ -298,11 +324,15 @@ struct FoodEditorSheet: View {
             .onChange(of: pickedItem) { _, item in
                 guard let item else { return }
                 Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let img = UIImage(data: data) {
-                        await MainActor.run {
-                            selectedPhoto = img
-                            photoRemoved = false
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        let img = await Task.detached(priority: .userInitiated) {
+                            FoodPhotoStore.decodeImage(from: data, maxPixel: 1600)
+                        }.value
+                        if let img {
+                            await MainActor.run {
+                                selectedPhoto = img
+                                photoRemoved = false
+                            }
                         }
                     }
                     await MainActor.run { pickedItem = nil }
@@ -752,9 +782,13 @@ struct BarcodeResultSheet: View {
             .onChange(of: pickedItem) { _, item in
                 guard let item else { return }
                 Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let img = UIImage(data: data) {
-                        await MainActor.run { customPhoto = img }
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        let img = await Task.detached(priority: .userInitiated) {
+                            FoodPhotoStore.decodeImage(from: data, maxPixel: 1600)
+                        }.value
+                        if let img {
+                            await MainActor.run { customPhoto = img }
+                        }
                     }
                     await MainActor.run { pickedItem = nil }
                 }

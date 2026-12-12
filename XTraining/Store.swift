@@ -55,7 +55,8 @@ final class Store: ObservableObject {
     @Published var improvementPlan: HealthImprovementPlan? = nil { didSet { scheduleSave("improvementPlan") } }
     @Published var preCheckupProfile = PreCheckupProfile() { didSet { scheduleSave("preCheckupProfile") } }
     @Published var foods: [FoodItem] = [] { didSet { scheduleSave("foods") } }
-    @Published var mealLog: [MealEntry] = [] { didSet { scheduleSave("mealLog") } }
+    @Published var mealLog: [MealEntry] = [] { didSet { mealRev &+= 1; scheduleSave("mealLog") } }
+    private(set) var mealRev = 0
     @Published var dietGoal = DietGoal() { didSet { scheduleSave("dietGoal") } }
 
     private let ud = UserDefaults.standard
@@ -69,6 +70,14 @@ final class Store: ObservableObject {
     private var _allExerciseNamesRev = -1
     private var _todaysCache: (rev: Int, day: String, value: [Workout])? = nil
     private var _lastTrainedByPartCache: (rev: Int, value: [String: String])? = nil
+    private var _dietCacheRev = -1
+    private var _dietCacheToday = ""
+    private var _mealsByDayCache: [String: [MealEntry]] = [:]
+    private var _dietTotalByDayCache: [String: Nutrition] = [:]
+    private var _lastPortionByFoodKeyCache: [String: LastPortion] = [:]
+    private var _lastPortionByNameCache: [String: LastPortion] = [:]
+    private var _recentDietFoodsCache: [DietFrequentItem] = []
+    private var _frequentByMealCache: [DietMeal: [DietFrequentItem]] = [:]
     private var intakeIndex: [String: IntakeLog.Status] = [:]
     /// 默认读取 Day.today；单元测试可覆写以模拟跨天刷新缓存
     var todayProvider: () -> String = { Day.today }
@@ -402,20 +411,170 @@ final class Store: ObservableObject {
     }
 
     // MARK: 饮食热量记录（内部测试）
+    private func ensureDietCache() {
+        let today = todayProvider()
+        if _dietCacheRev == mealRev && _dietCacheToday == today {
+            return
+        }
+        var byDay: [String: [MealEntry]] = [:]
+        var totalByDay: [String: Nutrition] = [:]
+        var lastByKey: [String: LastPortion] = [:]
+        var lastByName: [String: LastPortion] = [:]
+        var recentAgg: [String: (entry: MealEntry, count: Int)] = [:]
+        var mealAgg: [DietMeal: [String: (entry: MealEntry, count: Int)]] = [:]
+
+        let cutoff60 = Day.add(today, -60)
+
+        for entry in mealLog {
+            byDay[entry.day, default: []].append(entry)
+            totalByDay[entry.day] = (totalByDay[entry.day] ?? .zero) + entry.total
+
+            let key = DietFoodKey.make(foodId: entry.foodId, name: entry.name)
+            let normName = DietFoodKey.normalizedName(entry.name)
+            let per100: Nutrition = entry.grams > 0
+                ? entry.total.normalizedPer100(fromGrams: entry.grams)
+                : entry.total
+            let portion = LastPortion(
+                key: key,
+                foodId: entry.foodId,
+                name: entry.name,
+                grams: entry.grams,
+                total: entry.total,
+                per100: per100,
+                date: entry.createdAt,
+                source: entry.source
+            )
+
+            if let cur = lastByKey[key] {
+                if entry.createdAt >= cur.date {
+                    lastByKey[key] = portion
+                }
+            } else {
+                lastByKey[key] = portion
+            }
+
+            if !normName.isEmpty {
+                if let cur = lastByName[normName] {
+                    if entry.createdAt >= cur.date {
+                        lastByName[normName] = portion
+                    }
+                } else {
+                    lastByName[normName] = portion
+                }
+            }
+
+            if let cur = recentAgg[key] {
+                let newer = entry.createdAt >= cur.entry.createdAt ? entry : cur.entry
+                recentAgg[key] = (newer, cur.count + 1)
+            } else {
+                recentAgg[key] = (entry, 1)
+            }
+
+            if entry.day >= cutoff60 && entry.day <= today {
+                var bucket = mealAgg[entry.meal] ?? [:]
+                if let cur = bucket[key] {
+                    let newer = entry.createdAt >= cur.entry.createdAt ? entry : cur.entry
+                    bucket[key] = (newer, cur.count + 1)
+                } else {
+                    bucket[key] = (entry, 1)
+                }
+                mealAgg[entry.meal] = bucket
+            }
+        }
+
+        for day in byDay.keys {
+            byDay[day]?.sort { $0.createdAt < $1.createdAt }
+        }
+
+        func buildFrequentItem(key: String, entry: MealEntry, count: Int) -> DietFrequentItem {
+            let per100 = entry.grams > 0 ? entry.total.normalizedPer100(fromGrams: entry.grams) : entry.total
+            return DietFrequentItem(
+                id: key,
+                foodId: entry.foodId,
+                name: entry.name,
+                count: count,
+                lastDate: entry.createdAt,
+                lastGrams: entry.grams,
+                lastPer100: per100,
+                lastTotal: entry.total,
+                source: entry.source
+            )
+        }
+
+        let recentSorted = recentAgg
+            .map { buildFrequentItem(key: $0.key, entry: $0.value.entry, count: $0.value.count) }
+            .sorted { $0.lastDate > $1.lastDate }
+        let recentLimited = Array(recentSorted.prefix(30))
+
+        var freqByMeal: [DietMeal: [DietFrequentItem]] = [:]
+        for meal in DietMeal.allCases {
+            let bucket = mealAgg[meal] ?? [:]
+            let items = bucket
+                .map { buildFrequentItem(key: $0.key, entry: $0.value.entry, count: $0.value.count) }
+                .sorted {
+                    if $0.count != $1.count { return $0.count > $1.count }
+                    return $0.lastDate > $1.lastDate
+                }
+            freqByMeal[meal] = Array(items.prefix(20))
+        }
+
+        _mealsByDayCache = byDay
+        _dietTotalByDayCache = totalByDay
+        _lastPortionByFoodKeyCache = lastByKey
+        _lastPortionByNameCache = lastByName
+        _recentDietFoodsCache = recentLimited
+        _frequentByMealCache = freqByMeal
+        _dietCacheRev = mealRev
+        _dietCacheToday = today
+    }
+
+    var mealsByDay: [String: [MealEntry]] {
+        ensureDietCache()
+        return _mealsByDayCache
+    }
+
+    var dietTotalByDay: [String: Nutrition] {
+        ensureDietCache()
+        return _dietTotalByDayCache
+    }
+
+    var lastPortionByFoodKey: [String: LastPortion] {
+        ensureDietCache()
+        return _lastPortionByFoodKeyCache
+    }
+
+    var recentDietFoods: [DietFrequentItem] {
+        ensureDietCache()
+        return _recentDietFoodsCache
+    }
+
+    func frequentDietFoods(for meal: DietMeal) -> [DietFrequentItem] {
+        ensureDietCache()
+        return _frequentByMealCache[meal] ?? []
+    }
+
+    func lastPortion(foodId: UUID?, name: String) -> LastPortion? {
+        ensureDietCache()
+        let key = DietFoodKey.make(foodId: foodId, name: name)
+        if let hit = _lastPortionByFoodKeyCache[key] {
+            return hit
+        }
+        let norm = DietFoodKey.normalizedName(name)
+        return norm.isEmpty ? nil : _lastPortionByNameCache[norm]
+    }
+
     var dietToday: Nutrition {
-        dietTotal(on: Day.today)
+        dietTotal(on: todayProvider())
     }
 
     func dietTotal(on day: String) -> Nutrition {
-        mealLog
-            .filter { $0.day == day }
-            .reduce(.zero) { $0 + $1.total }
+        ensureDietCache()
+        return _dietTotalByDayCache[day] ?? .zero
     }
 
     func mealEntries(on day: String) -> [MealEntry] {
-        mealLog
-            .filter { $0.day == day }
-            .sorted { $0.createdAt < $1.createdAt }
+        ensureDietCache()
+        return _mealsByDayCache[day] ?? []
     }
 
     var effectiveProteinGoal: Double {

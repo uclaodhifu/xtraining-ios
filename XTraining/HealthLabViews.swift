@@ -136,14 +136,15 @@ struct HealthLabRootView: View {
         .onChange(of: pickedPhotos) { _, items in
             guard !items.isEmpty else { return }
             Task {
-                var cgs: [CGImage] = []
+                var datas: [Data] = []
                 for it in items {
-                    if let d = try? await it.loadTransferable(type: Data.self),
-                       let ui = UIImage(data: d),
-                       let cg = ui.cgImage {
-                        cgs.append(cg)
+                    if let d = try? await it.loadTransferable(type: Data.self) {
+                        datas.append(d)
                     }
                 }
+                let cgs: [CGImage] = await Task.detached(priority: .userInitiated) {
+                    datas.compactMap { FoodPhotoStore.decodeImage(from: $0, maxPixel: 2400)?.cgImage }
+                }.value
                 pickedPhotos = []
                 if !cgs.isEmpty {
                     let parsed = await LabReportParser.recognizeImages(cgs, sex: store.preCheckupProfile.sex)

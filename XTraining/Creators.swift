@@ -307,8 +307,17 @@ struct CreatorEditor: View {
                         // 点头像从相册选一张当博主头像（只存本机）
                         PhotosPicker(selection: $avatarPick, matching: .images) {
                             ZStack(alignment: .bottomTrailing) {
-                                if let a = avatar, let ui = UIImage(data: a) {
-                                    Image(uiImage: ui).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(Circle())
+                                if let a = avatar {
+                                    CachedDataImage(
+                                        data: a,
+                                        cacheKey: "creator-edit-\(a.count)",
+                                        maxPointSize: 52
+                                    ) { img in
+                                        img.resizable().scaledToFill()
+                                    } placeholder: {
+                                        Circle().fill(Color(.tertiarySystemFill))
+                                    }
+                                    .frame(width: 52, height: 52).clipShape(Circle())
                                 } else {
                                     Text(name.isEmpty ? String(localized: "Photo") : String(name.prefix(1)))
                                         .font(name.isEmpty ? .caption.bold() : .title3.bold()).foregroundStyle(.white)
@@ -405,8 +414,18 @@ struct CreatorAvatar: View {
     let c: Creator
     var size: CGFloat = 42
     var body: some View {
-        if let d = c.avatar, let ui = UIImage(data: d) {
-            Image(uiImage: ui).resizable().scaledToFill().frame(width: size, height: size).clipShape(Circle())
+        if let d = c.avatar {
+            CachedDataImage(
+                data: d,
+                cacheKey: "creator-\(c.id.uuidString)-\(d.count)",
+                maxPointSize: size
+            ) { img in
+                img.resizable().scaledToFill()
+            } placeholder: {
+                Text(String(c.name.prefix(1))).font(.headline).foregroundStyle(.white)
+                    .frame(width: size, height: size).background(Brand.gradient, in: Circle())
+            }
+            .frame(width: size, height: size).clipShape(Circle())
         } else {
             Text(String(c.name.prefix(1))).font(.headline).foregroundStyle(.white)
                 .frame(width: size, height: size).background(Brand.gradient, in: Circle())
