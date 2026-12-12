@@ -32,7 +32,6 @@ struct BrandXGraphic: Shape {
 }
 
 /// 首页滚动状态：抽离到独立 ObservableObject，只有真正依赖它的小视图（顶部遮罩 / 小地球）去观察
-@MainActor
 final class HomeScrollState: ObservableObject {
     @Published var isScrolled = false
     @Published var isScrolling = false
@@ -51,7 +50,6 @@ final class HomeScrollState: ObservableObject {
 }
 
 /// 零 @Published 的生命周期容器：让 HomeView 用 @StateObject 稳定持有 HomeScrollState，却不订阅其 objectWillChange
-@MainActor
 private final class HomeScrollBox: ObservableObject {
     let state: HomeScrollState
     init(state: HomeScrollState = HomeScrollState()) {
