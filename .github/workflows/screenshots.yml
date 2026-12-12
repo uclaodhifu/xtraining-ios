@@ -22,69 +22,7 @@ on:
         default: ""
 
 jobs:
-  perf_audit:
-    if: ${{ github.event.inputs.theme == 'perf-audit' }}
-    runs-on: macos-15
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        role: [before, after]
-    steps:
-      - name: 检出当前分支以获取测试套件
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 50
-
-      - name: 切换到待测版本（before=origin/main, after=当前分支）
-        if: ${{ matrix.role == 'before' }}
-        run: |
-          set -euo pipefail
-          cp XTrainingUITests/PerfHitchAuditTests.swift /tmp/PerfHitchAuditTests.swift
-          git fetch origin main
-          git checkout origin/main -- .
-          cp /tmp/PerfHitchAuditTests.swift XTrainingUITests/PerfHitchAuditTests.swift
-          git rev-parse --short HEAD
-
-      - name: 选最新的 Xcode
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-          xcodebuild -version
-
-      - name: 准备内部版资源并生成工程
-        run: |
-          set -euo pipefail
-          bash scripts/prepare_internal.sh
-          brew install xcodegen
-          xcodegen generate
-
-      - name: 跑 Hitches 实测（${{ matrix.role }}）
-        run: |
-          set -o pipefail
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if 'iPhone 17 Pro' in x['name'] or 'iPhone 16 Pro' in x['name'] or x['name'].startswith('iPhone')))")
-          echo "Simulator UDID: $UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-
-          xcodebuild test \
-            -project XTraining.xcodeproj \
-            -scheme XTrainingUITests \
-            -destination "id=$UDID" \
-            -derivedDataPath "build-perf-${{ matrix.role }}" \
-            -only-testing:XTrainingUITests/PerfHitchAuditTests \
-            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) INTERNAL' \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "perf-${{ matrix.role }}.log" \
-            | grep -E "Test Case|measured \[|PerfHitchAudit|Hitch|TEST (SUCCEEDED|FAILED)|error:" || true
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: perf-hitch-${{ matrix.role }}
-          path: perf-${{ matrix.role }}.log
-          retention-days: 3
-
   capture:
-    if: ${{ github.event.inputs.theme != 'perf-audit' }}
     runs-on: macos-15
     timeout-minutes: 35
     strategy:
@@ -341,7 +279,7 @@ jobs:
 
   package:
     needs: capture
-    if: ${{ github.event.inputs.theme != 'perf-audit' && !cancelled() && needs.capture.result == 'success' }}
+    if: ${{ !cancelled() && needs.capture.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       IS_CUSTOM: ${{ (github.event.inputs.custom_batches != '' || github.event.inputs.theme == 'internal-pr') && 'true' || 'false' }}

@@ -86,7 +86,9 @@ private struct LegacyScrollThresholdReader: View {
     }
 }
 
-/// 仅 iOS 17–25 使用的顶部磨砂渐隐遮罩：常驻视图树用 opacity 切换，内部自读安全区，不包裹首页主体
+/// 顶部渐隐遮罩：独立观察 scroll，常驻视图树用 opacity 切换，内部自读安全区，不包裹首页主体。
+/// iOS 26 已去掉昂贵的 .ultraThinMaterial 材质层，仅保留极轻量的背景色渐变以防隐藏导航栏时内容与状态栏重叠；
+/// iOS 17–25 保持原有 .ultraThinMaterial + 背景色外观。
 private struct HomeTopFade: View {
     @ObservedObject var scroll: HomeScrollState
     @Environment(\.colorScheme) private var colorScheme
@@ -95,24 +97,19 @@ private struct HomeTopFade: View {
         GeometryReader { geo in
             let safeTop = geo.safeAreaInsets.top
             VStack(spacing: 0) {
-                ZStack {
-                    Rectangle()
-                        .fill(.ultraThinMaterial)
-                    Theme.bg(colorScheme)
-                        .opacity(0.88)
-                }
-                .frame(height: max(0, safeTop + 18))
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0.0),
-                            .init(color: .black, location: 0.78),
-                            .init(color: .clear, location: 1.0),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
+                topFill
+                    .frame(height: max(0, safeTop + 18))
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0.0),
+                                .init(color: .black, location: 0.78),
+                                .init(color: .clear, location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     )
-                )
                 Spacer(minLength: 0)
             }
             .ignoresSafeArea(edges: .top)
@@ -120,6 +117,20 @@ private struct HomeTopFade: View {
             .animation(.easeOut(duration: 0.16), value: scroll.isScrolled)
         }
         .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var topFill: some View {
+        if #available(iOS 26.0, *) {
+            Theme.bg(colorScheme).opacity(0.96)
+        } else {
+            ZStack {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                Theme.bg(colorScheme)
+                    .opacity(0.88)
+            }
+        }
     }
 }
 
@@ -818,9 +829,7 @@ struct HomeView: View {
                 homeScrollView(proxy: proxy, scroll: scroll)
             }
             .overlay {
-                if #unavailable(iOS 26.0) {
-                    HomeTopFade(scroll: scroll)
-                }
+                HomeTopFade(scroll: scroll)
             }
             .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
@@ -896,9 +905,6 @@ struct HomeView: View {
                 }
                 .onScrollPhaseChange { _, phase in
                     scroll.setScrolling(phase != .idle)
-                }
-                .safeAreaBar(edge: .top, spacing: 0) {
-                    Color.clear.frame(height: 1)
                 }
                 .scrollEdgeEffectStyle(.soft, for: .top)
         } else if #available(iOS 18.0, *) {
