@@ -985,6 +985,8 @@ struct ActivityCard: View {
         }
         .sheet(isPresented: $comparing) { MonthCompare(a: String(Day.str(month).prefix(7))) }
         .task(id: Day.str(month).prefix(7) + (health.connected ? "1" : "0")) {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
             await health.load(month: month)
             prevMonthHealthDays = await health.fetch(month: prevMonthDate)
         }

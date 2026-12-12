@@ -430,6 +430,7 @@ struct AnchorView: View {
             }
         }
         .navigationTitle("Phase Comparison")
+        .trackPerfPage("阶段对比")
         .sheet(item: $editPhase) { p in PhaseEditor(p: p) }
         .sheet(item: $editAnchor) { a in AnchorEditor(a: a) }
     }

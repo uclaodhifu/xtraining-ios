@@ -185,6 +185,9 @@ private struct FullSwipeBackInstaller: UIViewControllerRepresentable {
             }
             coord.attach(to: nav)
             coord.isEnabled = enabled
+            #if INTERNAL
+            HitchMonitor.shared.registerNavigationController(nav)
+            #endif
         }
 
         private func findNavigationController() -> UINavigationController? {

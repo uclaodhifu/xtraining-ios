@@ -61,23 +61,41 @@ struct HealthLabRootView: View {
                     .padding(.bottom, 8)
 
                 TabView(selection: $tab) {
-                    HealthOverviewTab(
-                        report: report,
-                        previous: previousReport,
-                        allReports: reports,
-                        healthSnap: healthSnap,
-                        onOpenPreCheckup: { showPreCheckup = true },
-                        onOpenPhenoAge: { showPhenoAge = true },
-                        onOpenPlan: { showPlan = true },
-                        onOpenCalendar: { showCalendar = true }
-                    )
+                    Group {
+                        if tab == 0 {
+                            HealthOverviewTab(
+                                report: report,
+                                previous: previousReport,
+                                allReports: reports,
+                                healthSnap: healthSnap,
+                                onOpenPreCheckup: { showPreCheckup = true },
+                                onOpenPhenoAge: { showPhenoAge = true },
+                                onOpenPlan: { showPlan = true },
+                                onOpenCalendar: { showCalendar = true }
+                            )
+                        } else {
+                            Color.clear
+                        }
+                    }
                     .tag(0)
 
-                    HealthIndicatorsTab(report: report, allReports: reports)
-                        .tag(1)
+                    Group {
+                        if tab == 1 {
+                            HealthIndicatorsTab(report: report, allReports: reports)
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .tag(1)
 
-                    HealthRecheckTab(report: report)
-                        .tag(2)
+                    Group {
+                        if tab == 2 {
+                            HealthRecheckTab(report: report)
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .tag(2)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
             } else {
@@ -87,6 +105,7 @@ struct HealthLabRootView: View {
         .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)
         .fullSwipeBack(enabled: tab == 0)
+        .trackPerfPage("体检解读")
         .onAppear {
             tab = initialTab
             if selectedReportId == nil { selectedReportId = reports.first?.id }
@@ -104,7 +123,14 @@ struct HealthLabRootView: View {
             }
         }
         .task {
-            healthSnap = await Health.shared.fetchHealthLabSnapshot()
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            let snap = await Health.shared.fetchHealthLabSnapshot()
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                healthSnap = snap
+            }
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickedPhotos, maxSelectionCount: 6, matching: .images)
         .onChange(of: pickedPhotos) { _, items in

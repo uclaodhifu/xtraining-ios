@@ -288,6 +288,7 @@ struct DouyinRankPage: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("热门视频")
+            .trackPerfPage("热门")
         }
     }
 }

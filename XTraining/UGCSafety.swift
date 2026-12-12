@@ -317,6 +317,7 @@ struct BlockedUsersView: View {
         }
         .navigationTitle("Blocked Users")
         .navigationBarTitleDisplayMode(.inline)
+        .trackPerfPage("已屏蔽用户")
     }
 }
 

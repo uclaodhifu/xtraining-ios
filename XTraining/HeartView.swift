@@ -212,13 +212,18 @@ struct HeartPage: View {
         .background(PageBackground())
         .navigationTitle("HR Recovery")
         .navigationBarTitleDisplayMode(.inline)
+        .trackPerfPage("组间心率")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { sheet = true } label: { Image(systemName: "gearshape") }
             }
         }
         .sheet(isPresented: $sheet) { HeartSheet().presentationDetents([.medium, .large]) }
-        .task(id: health.connected) { await reload() }
+        .task(id: health.connected) {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            await reload()
+        }
     }
 
     // 顶部：组间恢复能力（液态玻璃卡，无多彩渐变背景）

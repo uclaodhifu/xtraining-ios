@@ -225,6 +225,7 @@ struct SleepDetailView: View {
         .navigationTitle(String(localized: "Sleep"))
         .navigationBarTitleDisplayMode(.large)
         .fullSwipeBack(enabled: rangeTab == 0)
+        .trackPerfPage("睡眠详情")
         .task {
             if loaded30 { return }
             try? await Task.sleep(for: .milliseconds(350))
@@ -538,6 +539,7 @@ struct StepsDetailView: View {
         .navigationTitle(String(localized: "Steps"))
         .navigationBarTitleDisplayMode(.large)
         .fullSwipeBack(enabled: rangeTab == 0)
+        .trackPerfPage("步数详情")
         .alert(AppLang.isChinese ? "每日步数目标" : "Daily Step Goal", isPresented: $editingGoal) {
             TextField(AppLang.isChinese ? "2000 – 30000" : "2000 – 30000", text: $goalDraft)
                 .keyboardType(.numberPad)

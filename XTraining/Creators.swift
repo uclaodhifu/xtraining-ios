@@ -122,6 +122,7 @@ struct CreatorsView: View {
             }
         }
         .navigationTitle("Creators")
+        .trackPerfPage("关注博主")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

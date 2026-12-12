@@ -220,6 +220,7 @@ struct SupplementsCabinetView: View {
         .background(PageBackground())
         .toolbar(.hidden, for: .navigationBar)
         .fullSwipeBack()
+        .trackPerfPage("补剂柜")
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickedPhoto, matching: .images)
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }

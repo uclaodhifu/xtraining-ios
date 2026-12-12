@@ -401,6 +401,7 @@ struct ExerciseLibView: View {
         }
         .searchable(text: $q, prompt: "Search exercises")
         .navigationTitle("Exercise Library")
+        .trackPerfPage("动作库")
     }
 }
 
@@ -433,6 +434,7 @@ struct ExerciseDetail: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(ex.displayName)
+        .trackPerfPage("动作详情")
     }
 
     private var muscleCard: some View {
