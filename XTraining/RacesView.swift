@@ -323,6 +323,7 @@ struct RacesView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Races")
+            .trackPerfPage("赛事")
             .task {
                 // 停在赛事页时每分钟看一次直播状态
                 while !Task.isCancelled {

@@ -86,6 +86,9 @@ enum BugLog {
     }
     func stop() {
         guard start != nil else { return }
+        #if INTERNAL
+        HitchMonitor.shared.flushIfNeeded()
+        #endif
         BugLog.add("■ Recording stopped")
         start = nil; BugLog.recording = false
         pill?.isHidden = true; pill = nil

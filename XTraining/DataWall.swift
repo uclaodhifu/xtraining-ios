@@ -347,7 +347,7 @@ struct PRListView: View {
     var body: some View {
         let rows = PRRecord.latestPerExercise(in: store.workouts)
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 if rows.isEmpty {
                     GlassCard(cornerRadius: 28, padding: 24, alignment: .center) {
                         VStack(spacing: 8) {
@@ -419,6 +419,7 @@ struct PRListView: View {
         .navigationTitle("Personal Records")
         .navigationBarTitleDisplayMode(.large)
         .fullSwipeBack()
+        .trackPerfPage("个人纪录")
     }
 }
 
@@ -460,6 +461,7 @@ struct StreakDetailView: View {
         .navigationTitle("Streak")
         .navigationBarTitleDisplayMode(.inline)
         .fullSwipeBack()
+        .trackPerfPage("坚持详情")
     }
 }
 
@@ -473,7 +475,14 @@ struct ProgressDetailDestination: View {
                 .padding(.bottom, 8)
             TabView(selection: $part) {
                 ForEach(Parts.strength, id: \.self) { p in
-                    PartProgress(part: p).tag(p)
+                    Group {
+                        if p == part {
+                            PartProgress(part: p)
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .tag(p)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -482,6 +491,7 @@ struct ProgressDetailDestination: View {
         .navigationTitle("Progress")
         .navigationBarTitleDisplayMode(.inline)
         .fullSwipeBack(enabled: part == Parts.strength.first)
+        .trackPerfPage("进步详情")
     }
 }
 

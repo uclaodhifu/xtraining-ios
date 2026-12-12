@@ -310,6 +310,7 @@ struct MeView: View {
                 })
             }
             .navigationTitle("Me")
+            .trackPerfPage("我")
             .sheet(isPresented: $syncing) { SyncRestoreView() }
             .sheet(isPresented: $importing) {
                 DocPicker { url in
@@ -592,6 +593,7 @@ struct ExerciseUnitsView: View {
         }
         .navigationTitle(AppLang.isChinese ? "单独设了单位的动作" : "Customized Exercises")
         .navigationBarTitleDisplayMode(.inline)
+        .trackPerfPage("动作单位")
     }
 }
 
@@ -655,5 +657,6 @@ struct DataSourcesView: View {
         .background(PageBackground())
         .navigationTitle(AppLang.isChinese ? "数据来源" : "Data Sources")
         .navigationBarTitleDisplayMode(.inline)
+        .trackPerfPage("数据来源")
     }
 }

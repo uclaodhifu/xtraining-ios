@@ -886,9 +886,28 @@ struct Stars: View {
 }
 
 // MARK: - 首页「打卡地球」大横条（放在「问大队长」下方，点开全屏打卡地球）
+private struct GlobeHomeSpinThumb: View {
+    @ObservedObject var scroll: HomeScrollState
+    let dots: [(Double, Double)]
+    let isVisible: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 10, paused: Motion.calm || scroll.isScrolling || !isVisible)) { tl in
+            let spin = Motion.calm ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 8
+            GlobeBall(
+                proj: GlobeProj(lon0: 112 - spin, lat0: 25, r: 26, c: CGPoint(x: 26, y: 26)),
+                dots: dots,
+                small: true
+            )
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(Circle())
+    }
+}
+
 struct GlobeHomeCard: View {
     @ObservedObject private var gs = GymStore.shared
-    var paused: Bool = false
+    let scroll: HomeScrollState
     @State private var show = false
     @State private var isVisible = false
     @State private var cachedDots: [(Double, Double)] = []
@@ -906,16 +925,7 @@ struct GlobeHomeCard: View {
         } label: {
             GlassCard(cornerRadius: 24, padding: 0) {
                 HStack(spacing: 12) {
-                    TimelineView(.animation(minimumInterval: 1 / 10, paused: Motion.calm || paused || !isVisible)) { tl in
-                        let spin = Motion.calm ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 8
-                        GlobeBall(
-                            proj: GlobeProj(lon0: 112 - spin, lat0: 25, r: 26, c: CGPoint(x: 26, y: 26)),
-                            dots: cachedDots,
-                            small: true
-                        )
-                    }
-                    .frame(width: 52, height: 52)
-                    .clipShape(Circle())
+                    GlobeHomeSpinThumb(scroll: scroll, dots: cachedDots, isVisible: isVisible)
                     .overlay(Circle().strokeBorder(.white, lineWidth: 2))
                     .shadow(color: Color(hex: 0x8134af).opacity(0.45), radius: 6)
                     .overlay(alignment: .topTrailing) {

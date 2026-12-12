@@ -214,12 +214,18 @@ struct DietView: View {
             .accessibilityIdentifier("dietSegmentPicker")
 
             TabView(selection: $tab) {
-                todayTab
-                    .tag(0)
-                libraryTab
-                    .tag(1)
-                historyTab
-                    .tag(2)
+                Group {
+                    if tab == 0 { todayTab } else { Color.clear }
+                }
+                .tag(0)
+                Group {
+                    if tab == 1 { libraryTab } else { Color.clear }
+                }
+                .tag(1)
+                Group {
+                    if tab == 2 { historyTab } else { Color.clear }
+                }
+                .tag(2)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
@@ -249,6 +255,7 @@ struct DietView: View {
         }
         // 在「今日」页（第一页）全屏任意位置右滑返回首页；在「食物库 / 记录」页右滑切回上一分栏
         .fullSwipeBack(enabled: tab == 0)
+        .trackPerfPage("饮食")
         .overlay {
             if isProcessingScan || isLookingUpBarcode {
                 ZStack {
@@ -273,6 +280,8 @@ struct DietView: View {
             }
         }
         .task {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
             await foodDB.refreshIfNeeded()
         }
         .onChange(of: searchText) { _, newQuery in

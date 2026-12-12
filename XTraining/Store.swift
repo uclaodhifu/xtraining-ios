@@ -67,7 +67,11 @@ final class Store: ObservableObject {
     private var _sortedRev = -1
     private var _allExerciseNamesCache: [String]? = nil
     private var _allExerciseNamesRev = -1
+    private var _todaysCache: (rev: Int, day: String, value: [Workout])? = nil
+    private var _lastTrainedByPartCache: (rev: Int, value: [String: String])? = nil
     private var intakeIndex: [String: IntakeLog.Status] = [:]
+    /// 默认读取 Day.today；单元测试可覆写以模拟跨天刷新缓存
+    var todayProvider: () -> String = { Day.today }
 
     init() {
         workouts = load("workouts") ?? []
@@ -285,12 +289,39 @@ final class Store: ObservableObject {
         CloudSync.shared.noteDelete([w.id]); workouts.removeAll { $0.id == w.id }
         if todays.isEmpty { doneDays.removeAll { $0 == Day.today } }   // 今天的都删了，「练完了」也撤掉
     }
-    // 今天的训练（空的、一个动作都没有的不算）
-    var todays: [Workout] { workouts.filter { $0.date == Day.today && !$0.exercises.isEmpty } }
+    // 今天的训练（空的、一个动作都没有的不算）；按 rev 与日期缓存
+    var todays: [Workout] {
+        let today = todayProvider()
+        if let c = _todaysCache, c.rev == rev, c.day == today {
+            return c.value
+        }
+        let res = workouts.filter { $0.date == today && !$0.exercises.isEmpty }
+        _todaysCache = (rev, today, res)
+        return res
+    }
+
+    // 一次遍历 workouts 算出每个部位最后练的日期，按 rev 缓存
+    var lastTrainedByPart: [String: String] {
+        if let c = _lastTrainedByPartCache, c.rev == rev {
+            return c.value
+        }
+        var out: [String: String] = [:]
+        for w in workouts {
+            for p in w.parts {
+                if let cur = out[p] {
+                    if w.date > cur { out[p] = w.date }
+                } else {
+                    out[p] = w.date
+                }
+            }
+        }
+        _lastTrainedByPartCache = (rev, out)
+        return out
+    }
 
     // 每个部位上次是哪天练的
     func lastTrained(_ part: String) -> String? {
-        workouts.filter { $0.parts.contains(part) }.map(\.date).max()
+        lastTrainedByPart[part]
     }
     // 某部位最近一次训练（记录页“上次练”用）
     func lastSession(_ part: String, before day: String = Day.today, skip: String? = nil) -> Workout? {

@@ -20,7 +20,14 @@ struct ProgressPage: View {
                     .padding(.horizontal, 16).padding(.bottom, 8)
                 TabView(selection: $part) {
                     ForEach(Parts.strength, id: \.self) { p in
-                        PartProgress(part: p).tag(p)
+                        Group {
+                            if p == part {
+                                PartProgress(part: p)
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .tag(p)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -35,6 +42,7 @@ struct ProgressPage: View {
             }
             .background(PageBackground())
             .navigationTitle("Progress")
+            .trackPerfPage("进步")
         }
     }
 }
