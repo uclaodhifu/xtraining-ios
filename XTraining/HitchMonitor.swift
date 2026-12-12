@@ -158,8 +158,8 @@ final class HitchMonitor {
     }
 
     func flushIfNeeded(now: CFTimeInterval = CACurrentMediaTime()) {
-        lastFlushTime = now
         guard !buckets.isEmpty else { return }
+        lastFlushTime = now
         let snapshot = buckets
         buckets.removeAll(keepingCapacity: true)
         let sortedKeys = snapshot.keys.sorted {

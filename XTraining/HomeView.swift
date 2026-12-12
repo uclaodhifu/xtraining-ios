@@ -898,7 +898,7 @@ struct HomeView: View {
                     scroll.setScrolling(phase != .idle)
                 }
                 .safeAreaBar(edge: .top, spacing: 0) {
-                    Color.clear.frame(height: 0)
+                    Color.clear.frame(height: 1)
                 }
                 .scrollEdgeEffectStyle(.soft, for: .top)
         } else if #available(iOS 18.0, *) {

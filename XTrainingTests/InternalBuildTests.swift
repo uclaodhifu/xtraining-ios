@@ -32,6 +32,7 @@ final class InternalBuildTests: XCTestCase {
     func testHitchMonitorRecordsPopHitchesAndFlushesToBugLog() {
         let monitor = HitchMonitor.shared
         monitor.stop()
+        HitchMonitor.currentPage = "步数详情"
         monitor.resetForTesting()
         defer {
             monitor.resetForTesting()
@@ -44,7 +45,6 @@ final class InternalBuildTests: XCTestCase {
             BugLog.add(line)
         }
         monitor.isPoppingOverride = { true }
-        HitchMonitor.currentPage = "步数详情"
 
         let expected: CFTimeInterval = 1.0 / 120.0 // 8.333ms
         var t: CFTimeInterval = 100.0
