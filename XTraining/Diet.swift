@@ -119,6 +119,42 @@ struct MealEntry: Codable, Identifiable, Hashable {
     var createdAt: Date = Date()
 }
 
+/// 某样食物的最近一次份量与营养快照（供「上次份量」与一键加餐盘使用）
+struct LastPortion: Equatable {
+    let key: String
+    let foodId: UUID?
+    let name: String
+    let grams: Double
+    let total: Nutrition
+    let per100: Nutrition
+    let date: Date
+    let source: String
+}
+
+/// 「常吃 / 最近」列表条目（由 Store 一次遍历 mealLog 聚合缓存）
+struct DietFrequentItem: Equatable, Identifiable {
+    let id: String          // 稳定 foodKey
+    let foodId: UUID?
+    let name: String
+    let count: Int
+    let lastDate: Date
+    let lastGrams: Double
+    let lastPer100: Nutrition
+    let lastTotal: Nutrition
+    let source: String
+}
+
+enum DietFoodKey {
+    static func make(foodId: UUID?, name: String) -> String {
+        if let foodId { return "id:\(foodId.uuidString)" }
+        return "name:\(normalizedName(name))"
+    }
+
+    static func normalizedName(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+}
+
 struct DietGoal: Codable, Hashable {
     var kcal: Double = 2200
     var protein: Double? = nil   // nil = 自动
