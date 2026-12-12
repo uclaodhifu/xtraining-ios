@@ -31,8 +31,12 @@ final class InternalBuildTests: XCTestCase {
     @MainActor
     func testHitchMonitorRecordsPopHitchesAndFlushesToBugLog() {
         let monitor = HitchMonitor.shared
+        monitor.stop()
         monitor.resetForTesting()
-        defer { monitor.resetForTesting() }
+        defer {
+            monitor.resetForTesting()
+            monitor.start()
+        }
 
         var emitted: [String] = []
         monitor.logSink = { line in

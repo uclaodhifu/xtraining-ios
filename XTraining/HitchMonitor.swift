@@ -121,35 +121,38 @@ final class HitchMonitor {
             lastTimestamp = timestamp
             lastTargetTimestamp = targetTimestamp
         }
-        guard lastTimestamp > 0 else { return }
-
-        let dt = timestamp - lastTimestamp
-        guard dt > 0, dt < 1.0 else { return }
-
-        let threshold = expectedFrameDuration * 1.5
-        if dt > threshold {
-            let missedPlannedVSync: Bool
-            if lastTargetTimestamp > 0 {
-                missedPlannedVSync = (timestamp - lastTargetTimestamp) > expectedFrameDuration * 0.5
-            } else {
-                missedPlannedVSync = true
-            }
-
-            if missedPlannedVSync {
-                let scene = isPoppingNow(mediaNow: mediaNow ?? timestamp) ? "返回" : "浏览"
-                let key = SummaryKey(page: Self.currentPage, scene: scene)
-                let ms = Int((dt * 1000.0).rounded())
-                var b = buckets[key] ?? Bucket()
-                b.count += 1
-                if ms > b.maxMs { b.maxMs = ms }
-                buckets[key] = b
-            }
-        }
 
         let clock = mediaNow ?? timestamp
         if lastFlushTime == 0 {
             lastFlushTime = clock
-        } else if clock - lastFlushTime >= 5.0 {
+        }
+
+        if lastTimestamp > 0 {
+            let dt = timestamp - lastTimestamp
+            if dt > 0, dt < 1.0 {
+                let threshold = expectedFrameDuration * 1.5
+                if dt > threshold {
+                    let missedPlannedVSync: Bool
+                    if lastTargetTimestamp > 0 {
+                        missedPlannedVSync = (timestamp - lastTargetTimestamp) > expectedFrameDuration * 0.5
+                    } else {
+                        missedPlannedVSync = true
+                    }
+
+                    if missedPlannedVSync {
+                        let scene = isPoppingNow(mediaNow: clock) ? "返回" : "浏览"
+                        let key = SummaryKey(page: Self.currentPage, scene: scene)
+                        let ms = Int((dt * 1000.0).rounded())
+                        var b = buckets[key] ?? Bucket()
+                        b.count += 1
+                        if ms > b.maxMs { b.maxMs = ms }
+                        buckets[key] = b
+                    }
+                }
+            }
+        }
+
+        if clock - lastFlushTime >= 5.0 {
             flushIfNeeded(now: clock)
         }
     }
