@@ -175,11 +175,9 @@ struct DietGoalView: View {
 
     private var headerBlock: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(
-                AppLang.isChinese
-                    ? "一周平均 \(weeklyAverageKcal) kcal"
-                    : "Weekly avg \(weeklyAverageKcal) kcal"
-            )
+            Text(verbatim: AppLang.isChinese
+                ? "一周平均 \(weeklyAverageKcal) kcal"
+                : "Weekly avg \(weeklyAverageKcal) kcal")
             .font(.system(size: 14, weight: .medium))
             .monospacedDigit()
             .foregroundStyle(.secondary)
@@ -249,7 +247,7 @@ struct DietGoalView: View {
                         let ratio = max(0.35, min(1.0, (item.kcal - minK * 0.72) / span))
                         let barH = CGFloat(ratio) * 102
                         VStack(spacing: 6) {
-                            Text("\(Int(item.kcal.rounded()))")
+                            Text(verbatim: "\(Int(item.kcal.rounded()))")
                                 .font(.system(size: 12, weight: item.isToday ? .bold : .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(item.isToday ? .primary : .secondary)
@@ -311,7 +309,7 @@ struct DietGoalView: View {
                             }
                             Spacer()
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text("\(Int(draft.kcal(for: tier).rounded()))")
+                                Text(verbatim: "\(Int(draft.kcal(for: tier).rounded()))")
                                     .font(.system(size: 19, weight: .bold))
                                     .monospacedDigit()
                                     .foregroundStyle(.primary)
@@ -350,7 +348,7 @@ struct DietGoalView: View {
                     }
                     Spacer()
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(Int(draft.kcal.rounded()))")
+                        Text(verbatim: "\(Int(draft.kcal.rounded()))")
                             .font(.system(size: 20, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
