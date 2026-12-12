@@ -470,7 +470,7 @@ struct DietView: View {
                 initialTrayItems: demoTrayItems
             ) { committedMeal in
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
-                    expandedMeals.insert(committedMeal)
+                    _ = expandedMeals.insert(committedMeal)
                 }
             }
             .presentationDetents([.large])

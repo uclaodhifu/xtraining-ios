@@ -128,9 +128,9 @@ struct DietTodayV4Tab: View {
                                 Haptic.tap(.light)
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
                                     if expandedMeals.contains(meal) {
-                                        expandedMeals.remove(meal)
+                                        _ = expandedMeals.remove(meal)
                                     } else {
-                                        expandedMeals.insert(meal)
+                                        _ = expandedMeals.insert(meal)
                                     }
                                 }
                             },
@@ -231,7 +231,7 @@ struct DietTodayV4Tab: View {
         store.addMealEntry(entry)
         dismissedSuggestionKeys.insert(s.foodKey)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
-            expandedMeals.insert(s.meal)
+            _ = expandedMeals.insert(s.meal)
         }
     }
 
@@ -240,7 +240,7 @@ struct DietTodayV4Tab: View {
         guard !created.isEmpty else { return }
         Haptic.success()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
-            expandedMeals.insert(meal)
+            _ = expandedMeals.insert(meal)
         }
         let kcal = Int(created.reduce(0.0) { $0 + $1.total.kcal }.rounded())
         undoDismissTask?.cancel()
