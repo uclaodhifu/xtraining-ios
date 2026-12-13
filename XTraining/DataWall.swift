@@ -263,7 +263,7 @@ struct WeightTile: View {
         return isChinese ? "30 天 \(deltaStr)" : "30d \(deltaStr)"
     }
 
-    private func recentStatus(_ rows: [WeightEntry]) -> String? {
+    private func recentStatus(_ rows: [WeightRow]) -> String? {
         guard rows.count >= 2, let last = rows.last else { return nil }
         let prev = rows[rows.count - 2]
         let diff = last.kg - prev.kg
