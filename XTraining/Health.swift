@@ -1248,4 +1248,51 @@ extension Health {
             avg30RHR: avgRHR
         )
     }
+
+    // MARK: - PR4 习惯追踪读写（HealthKit 喝水写回 + 9 项健康指标读取）
+
+    func saveDietaryWater(ml: Double, date: Date = Date()) async {
+        guard available, connected, ml > 0 else { return }
+        let type = HKQuantityType(.dietaryWater)
+        let qty = HKQuantity(unit: .literUnit(with: .milli), doubleValue: ml)
+        let sample = HKQuantitySample(type: type, quantity: qty, start: date, end: date)
+        _ = try? await hk.save(sample)
+    }
+
+    func fetchHabitHealthSnapshot() async -> HabitHealthSnapshot {
+        guard available, connected else { return HabitHealthSnapshot() }
+        async let water = fetchQuantitySeries(identifier: .dietaryWater, unit: .literUnit(with: .milli), days: 1, cumulative: true)
+        async let active = fetchQuantitySeries(identifier: .activeEnergyBurned, unit: .kilocalorie(), days: 7, cumulative: true)
+        async let exercise = fetchQuantitySeries(identifier: .appleExerciseTime, unit: .minute(), days: 7, cumulative: true)
+        async let rhr = fetchQuantitySeries(identifier: .restingHeartRate, unit: HKUnit.count().unitDivided(by: .minute()), days: 7, cumulative: false)
+        async let vo2 = fetchQuantitySeries(identifier: .vo2Max, unit: HKUnit.literUnit(with: .milli).unitDivided(by: HKUnit.gramUnit(with: .kilo).unitMultiplied(by: .minute())), days: 30, cumulative: false)
+        async let protein = fetchQuantitySeries(identifier: .dietaryProtein, unit: .gram(), days: 1, cumulative: true)
+
+        let (w, a, e, r, v, p) = await (water, active, exercise, rhr, vo2, protein)
+        return HabitHealthSnapshot(
+            waterML: w.first(where: { $0.0 == Day.today })?.1 ?? 0,
+            activeKcal: a.first(where: { $0.0 == Day.today })?.1 ?? 0,
+            exerciseMin: e.first(where: { $0.0 == Day.today })?.1 ?? 0,
+            restingHR: r.last?.1,
+            vo2Max: v.last?.1,
+            dietaryProteinG: p.first(where: { $0.0 == Day.today })?.1 ?? 0,
+            recentActiveKcal: a.map(\.1),
+            recentExerciseMin: e.map(\.1),
+            recentRHR: r.map(\.1),
+            recentVO2: Array(v.suffix(5).map(\.1))
+        )
+    }
+}
+
+struct HabitHealthSnapshot: Equatable {
+    var waterML: Double = 0
+    var activeKcal: Double = 0
+    var exerciseMin: Double = 0
+    var restingHR: Double? = nil
+    var vo2Max: Double? = nil
+    var dietaryProteinG: Double = 0
+    var recentActiveKcal: [Double] = []
+    var recentExerciseMin: [Double] = []
+    var recentRHR: [Double] = []
+    var recentVO2: [Double] = []
 }

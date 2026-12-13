@@ -916,6 +916,10 @@ struct HomeView: View {
                     initialShowEditor: DemoMode.screen == "datawall-edit"
                 )
                 .id("bodyStatsSection")
+                if FeatureFlags.habitTracker {
+                    HabitTrackerSection()
+                        .id("habitTrackerSection")
+                }
                 FriendsTodayCard()
                 HomeLog { w in editing = w }
             }
@@ -940,6 +944,11 @@ struct HomeView: View {
                 scroll.setScrolled(true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
                     proxy.scrollTo("bodyStatsSection", anchor: .top)
+                }
+            } else if DemoMode.screen == "home-habits" {
+                scroll.setScrolled(true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                    proxy.scrollTo("habitTrackerSection", anchor: .top)
                 }
             }
         }

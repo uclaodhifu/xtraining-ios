@@ -78,6 +78,7 @@ final class ScreenshotTests: XCTestCase {
         let nameMap: [String: String] = [
             "home": "01-home",
             "home-scroll": "01b-home-scroll",
+            "home-habits": "01h-home-habits",
             "home-untrained": "01c-home-untrained",
             "log": "02-log",
             "log-empty": "02b-log-empty",
