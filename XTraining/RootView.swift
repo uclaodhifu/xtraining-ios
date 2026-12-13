@@ -15,6 +15,7 @@ struct RootView: View {
     @State private var demoSleepDetail = false
     @State private var demoStepsDetail = false
     @State private var demoBodyAge = false
+    @State private var demoMusicLog = false
     @State private var demoDietScan = false
     @State private var demoDietLibrary = false
     @State private var demoOpened = false
@@ -121,6 +122,12 @@ struct RootView: View {
                 BodyAgeDetailView(report: BodyAgeEngine.demoReport())
             }
         }
+        .fullScreenCover(isPresented: $demoMusicLog) {
+            WorkoutMusicDetailSheet(
+                session: WorkoutMusicStore.demoSession(workoutID: "demo-music-log"),
+                workoutSubtitle: AppLang.isChinese ? "今天 · 71 分钟 · 8 组 · 3,240 kg" : "Today · 71m · 8 sets · 3,240 kg"
+            )
+        }
         .sheet(isPresented: $demoDietScan) {
             DietScanResultSheet(
                 payload: DietDemoSupport.sampleScanPayload(),
@@ -216,6 +223,8 @@ struct RootView: View {
             demoStepsDetail = true
         case "body-age":
             demoBodyAge = true
+        case "music-log":
+            demoMusicLog = true
         case "diet-scan":
             if FeatureFlags.diet {
                 demoDietScan = true

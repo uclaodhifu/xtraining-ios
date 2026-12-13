@@ -84,6 +84,7 @@ final class ScreenshotTests: XCTestCase {
             "log-empty": "02b-log-empty",
             "progress": "03-progress",
             "body-age": "03b-body-age",
+            "music-log": "03c-music-log",
             "races": "04-races",
             "globe": "05-globe",
             "resistance": "06-resistance",

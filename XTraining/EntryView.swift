@@ -48,6 +48,7 @@ struct EntryView: View {
     @State private var machineCaptureFor: String? = nil
     @State private var machineDemoSeed: MachineRecognizeSheet.DemoSeed? = nil
     @State private var machineViewFor: String? = nil
+    @State private var showSessionMusic = false
     @Environment(\.colorScheme) private var colorScheme
 
     init(workout: Workout) {
@@ -97,6 +98,15 @@ struct EntryView: View {
                 }
                 .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete", role: .destructive) { closed = true; store.delete(workout); dismiss() }
+                }
+                .sheet(isPresented: $showSessionMusic) {
+                    if let sess = WorkoutMusicStore.shared.session(for: workout.id) ?? WorkoutMusicRecorder.shared.activeSession {
+                        let dur = max(10, workout.setCount * 4)
+                        let sub = AppLang.isChinese
+                            ? "\(Day.label(workout.date)) · \(dur) 分钟 · \(workout.setCount) 组 · \(Int(workout.volume.rounded())) kg"
+                            : "\(Day.label(workout.date)) · \(dur)m · \(workout.setCount) sets · \(Int(workout.volume.rounded())) kg"
+                        WorkoutMusicDetailSheet(session: sess, workoutSubtitle: sub)
+                    }
                 }
         }
     }
@@ -157,6 +167,43 @@ struct EntryView: View {
                 addCard
                 GymLocationCard(gym: $workout.gym)
                 noteCard
+                if FeatureFlags.workoutMusic,
+                   let sess = WorkoutMusicStore.shared.session(for: workout.id) ?? WorkoutMusicRecorder.shared.activeSession,
+                   !sess.tracks.isEmpty {
+                    Button {
+                        Haptic.tap()
+                        showSessionMusic = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            TrackArtworkView(
+                                artworkData: sess.favoriteTrack?.artworkData,
+                                tintHex: sess.favoriteTrack?.artworkTintHex ?? 0xD63BA8,
+                                size: 42,
+                                radius: 10
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(sess.favoriteTrack?.title ?? (AppLang.isChinese ? "本次音乐" : "Workout Music"))
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(AppLang.isChinese ? "本次音乐 · \(sess.tracks.count) 首" : "Session Music · \(sess.tracks.count) tracks")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(Color(.secondarySystemGroupedBackground))
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
                 if !isNewAtOpen {
                     Button("Delete Workout", role: .destructive) { confirmDelete = true }
                         .padding(.top, 4)
@@ -249,6 +296,9 @@ struct EntryView: View {
         autoRestFired = AutoRest.initialFired(workout)
         HeartLive.shared.inEntry = true
         HeartLive.shared.start()
+        if FeatureFlags.workoutMusic && (isNewAtOpen || workout.date == Day.today) {
+            WorkoutMusicRecorder.shared.start(workoutID: workout.id, title: workout.displayTitle, date: workout.date)
+        }
         if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
         if isNewAtOpen && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
         if DemoMode.screen == "log-autorest" {
@@ -283,6 +333,9 @@ struct EntryView: View {
         draftSaveTask = nil
         HeartLive.shared.inEntry = false
         HeartLive.shared.stopLater()
+        if FeatureFlags.workoutMusic {
+            WorkoutMusicRecorder.shared.stopPollingOnly()
+        }
         if land { Orientation.set(prevLock) }
         autoSave()
         if isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
@@ -1089,6 +1142,12 @@ struct EntryView: View {
     private func petReact(_ w: Workout) {
         let n = Self.filledSets(w)
         let prs = currentPRs(w)
+        let newPRName = prs.subtracting(prNames).first
+        if FeatureFlags.workoutMusic && (newPRName != nil || n > doneSets) {
+            let exName = newPRName ?? w.exercises.last(where: { !$0.name.isEmpty })?.name ?? ""
+            let exSets = w.exercises.first(where: { $0.name == exName })?.sets.count ?? max(1, n)
+            WorkoutMusicRecorder.shared.markSetActivity(exerciseName: exName, setCount: exSets, isPR: newPRName != nil)
+        }
         defer { doneSets = n; prNames = prNames.union(prs) }
         guard petOn else { return }
         if let name = prs.subtracting(prNames).first {
@@ -1234,6 +1293,9 @@ struct EntryView: View {
             return
         }
         store.upsert(workout)
+        if FeatureFlags.workoutMusic {
+            WorkoutMusicRecorder.shared.finishAndSave(workoutTitle: workout.displayTitle)
+        }
         isNewAtOpen = false
         EntryDraft.clear()
         if workout.date == Day.today && !DemoMode.active {
