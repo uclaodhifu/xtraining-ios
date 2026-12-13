@@ -15,44 +15,36 @@ struct TrainingShareView: View {
     private var current: Int { gs.isPublic ? gs.shareLevel : 0 }
     var body: some View {
         List {
-            if FeatureFlags.gymGlobe {
-                Section {
-                    ForEach(options, id: \.0) { o in
-                        Button {
-                            Haptic.tap()
-                            if o.0 == 0 { gs.isPublic = false }
-                            else { if !gs.isPublic { gs.isPublic = true }; gs.shareLevel = o.0 }
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(o.1).foregroundStyle(.primary)
-                                    Text(o.2).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: current == o.0 ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3).foregroundStyle(current == o.0 ? Brand.pink : Color(.tertiaryLabel))
+            Section {
+                ForEach(options, id: \.0) { o in
+                    Button {
+                        Haptic.tap()
+                        if o.0 == 0 { gs.isPublic = false }
+                        else { if !gs.isPublic { gs.isPublic = true }; gs.shareLevel = o.0 }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(o.1).foregroundStyle(.primary)
+                                Text(o.2).font(.caption).foregroundStyle(.secondary)
                             }
-                            .contentShape(Rectangle())
+                            Spacer()
+                            Image(systemName: current == o.0 ? "checkmark.circle.fill" : "circle")
+                                .font(.title3).foregroundStyle(current == o.0 ? Brand.pink : Color(.tertiaryLabel))
                         }
-                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
                     }
-                } header: {
-                    Text("What others see when they tap your avatar on Gym Globe")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("• Body weight is never uploaded.")
-                        Text("• Only today's workout is shared and hides automatically the next day.")
-                        Text("• Changes take effect immediately and update anything already shared.")
-                        Text("• Tap \"Public on Globe / Only Me\" when picking a gym to toggle per workout.")
-                    }
-                    .padding(.top, 4)
+                    .buttonStyle(.plain)
                 }
-            } else {
-                Section {
-                    Text(AppLang.isChinese ? "你的训练记录仅保存在手机本地和你自己的 iCloud 中。" : "Your workouts are stored only on this device and in your personal iCloud.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            } header: {
+                Text("What others see when they tap your avatar on Gym Globe")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("• Body weight is never uploaded.")
+                    Text("• Only today's workout is shared and hides automatically the next day.")
+                    Text("• Changes take effect immediately and update anything already shared.")
+                    Text("• Tap \"Public on Globe / Only Me\" when picking a gym to toggle per workout.")
                 }
+                .padding(.top, 4)
             }
         }
         .navigationTitle("Workout Sharing")
@@ -145,7 +137,7 @@ struct TodayCard: View {
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.12)))
         .task(id: pick.id) {
             loading = true; item = nil
-            if FeatureFlags.gymGlobe, isToday, let r = await GymAPI.today(uid: p.uid) { item = r }
+            if isToday, let r = await GymAPI.today(uid: p.uid) { item = r }
             loading = false
         }
         .sheet(item: $reportTarget) { target in

@@ -264,7 +264,7 @@ final class Health: ObservableObject {
     }
 
     func connect() async -> Bool {
-        guard PrivacyConsent.granted, available else { return false }
+        guard available else { return false }
         let read = readTypes
         // 在 iPhone 上开始训练读耳机心率时，练完要把这次训练存进 Apple 健康
         let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
@@ -280,7 +280,7 @@ final class Health: ObservableObject {
 
     // 心率需要的权限：没问过就问一次（已经问过不会再弹）
     func ensureHeart() async -> Bool {
-        guard PrivacyConsent.granted, available else { return false }
+        guard available else { return false }
         let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
         let read = readTypes
         if let st = try? await hk.statusForAuthorizationRequest(toShare: share, read: read), st == .unnecessary {
@@ -349,7 +349,6 @@ final class Health: ObservableObject {
     }
 
     func loadToday(force: Bool = false) async {
-        guard PrivacyConsent.granted else { return }
         let now = nowProvider()
         if !force, let t = lastLoadAt, now.timeIntervalSince(t) < Self.todayThrottleSeconds {
             return

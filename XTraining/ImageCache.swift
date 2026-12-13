@@ -64,7 +64,6 @@ final class ImageCache {
     }
 
     func loadRemoteImage(from url: URL, maxPixel: CGFloat = 900) async -> UIImage? {
-        guard Net.allowed else { return nil }
         let key = "url:\(url.absoluteString)"
         if let hit = cachedImage(key: key, maxPixel: maxPixel) {
             return hit

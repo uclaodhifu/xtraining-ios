@@ -4,7 +4,6 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var phase
-    @ObservedObject private var privacyConsent = PrivacyConsentStore.shared
     @State private var tab: Int = RootView.initialTab()
     @State private var demoLog: Workout? = nil
     @State private var demoGlobe = false
@@ -19,39 +18,41 @@ struct RootView: View {
     @State private var demoOpened = false
     @State private var wasInBackground = false
 
-    private static var showRacesTab: Bool { FeatureFlags.races }
-    private static var progressTag: Int { (showRacesTab ? 1 : 0) + (FeatureFlags.hotTab ? 1 : 0) + 1 }
-    private static var meTag: Int { progressTag + 1 }
-
     private static func initialTab() -> Int {
         guard let screen = DemoMode.screen else { return 0 }
+        let progressTag = FeatureFlags.hotTab ? 3 : 2
+        let meTag = FeatureFlags.hotTab ? 4 : 3
         switch screen {
-        case "races": return showRacesTab ? 1 : 0
+        case "races": return 1
         case "progress": return progressTag
-        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest", "china-me", "china-me-bottom": return meTag
+        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest": return meTag
         default: return 0
         }
     }
 
     var body: some View {
-        let showRaces = Self.showRacesTab
-        let pTag = Self.progressTag
-        let mTag = Self.meTag
         let tv = TabView(selection: $tab) {
-            HomeView(onSelectProgressTab: { tab = pTag })
-                .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
-            if showRaces {
+            if FeatureFlags.hotTab {
+                HomeView(onSelectProgressTab: { tab = 3 })
+                    .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                 RacesView()
                     .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
-            }
-            if FeatureFlags.hotTab {
                 DouyinRankPage()
-                    .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(showRaces ? 2 : 1)
+                    .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(2)
+                ProgressPage()
+                    .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
+                MeView()
+                    .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(4)
+            } else {
+                HomeView(onSelectProgressTab: { tab = 2 })
+                    .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
+                RacesView()
+                    .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
+                ProgressPage()
+                    .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(2)
+                MeView()
+                    .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(3)
             }
-            ProgressPage()
-                .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(pTag)
-            MeView()
-                .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(mTag)
         }
         .sensoryFeedback(.selection, trigger: tab)
         .onChange(of: tab) { _, t in logTab(t) }
@@ -125,14 +126,12 @@ struct RootView: View {
                 DietView(initialTab: DemoMode.screen?.hasPrefix("diet-v4-") == true ? 0 : 1)
             }
         }
-        // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠（从后台回来时强制刷新；未同意隐私政策前不发任何请求）
-        .task(id: "\(phase)-\(privacyConsent.isGranted)") {
-            if phase == .active, PrivacyConsent.granted {
+        // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠（从后台回来时强制刷新）
+        .task(id: phase) {
+            if phase == .active {
                 let fromBg = wasInBackground
                 wasInBackground = false
-                if FeatureFlags.races && Net.allowed {
-                    await RaceFeed.shared.refresh(follow: store.follow)
-                }
+                await RaceFeed.shared.refresh(follow: store.follow)
                 await Health.shared.loadToday(force: fromBg)
             }
         }
@@ -206,10 +205,7 @@ struct RootView: View {
         }
     }
     private func logTab(_ t: Int) {
-        var names: [String] = ["Home"]
-        if Self.showRacesTab { names.append("Races") }
-        if FeatureFlags.hotTab { names.append("Trending") }
-        names.append(contentsOf: ["Progress", "Me"])
+        let names: [String] = FeatureFlags.hotTab ? ["Home", "Races", "Trending", "Progress", "Me"] : ["Home", "Races", "Progress", "Me"]
         BugLog.add("Tab " + names[max(0, min(t, names.count - 1))])
     }
     private func logPhase(_ p: ScenePhase) {

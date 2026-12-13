@@ -49,10 +49,8 @@ struct MeView: View {
                             Button("Remove Avatar", role: .destructive) { withAnimation { store.avatar = nil } }
                                 .frame(maxWidth: .infinity, alignment: .leading).meRow()
                         }
-                        if FeatureFlags.gymGlobe {
-                            MeDivider()
-                            MeLifterRow()
-                        }
+                        MeDivider()
+                        MeLifterRow()
                     }
                     MeGroup {
                         if FeatureFlags.healthLab {
@@ -201,10 +199,8 @@ struct MeView: View {
                         .meRow()
                     }
                     .id("restTimerSection")
-                    if FeatureFlags.bugUpload {
-                        MeGroup(header: String(localized: "Report a Problem"), footer: String(localized: "Tap Start, reproduce the issue as usual, then tap Stop at the top to upload. Records taps, screen transitions, typed numbers, handwriting recognition, and cell edits. No screen video, photos, or personal info.")) {
-                            BugRecordRow().buttonStyle(.plain).meRow()
-                        }
+                    MeGroup(header: String(localized: "Report a Problem"), footer: String(localized: "Tap Start, reproduce the issue as usual, then tap Stop at the top to upload. Records taps, screen transitions, typed numbers, handwriting recognition, and cell edits. No screen video, photos, or personal info.")) {
+                        BugRecordRow().buttonStyle(.plain).meRow()
                     }
                     MeGroup(header: String(localized: "Theme Color")) {
                         HStack(spacing: 10) {
@@ -283,7 +279,7 @@ struct MeView: View {
             .background(PageBackground())
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
-                if DemoMode.screen == "privacy" || DemoMode.screen == "china-me-bottom" {
+                if DemoMode.screen == "privacy" {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                         proxy.scrollTo("privacySection", anchor: .center)
                     }
@@ -364,7 +360,7 @@ extension MeView {
             message = String(localized: "Please choose a different nickname.")
             return
         }
-        if FeatureFlags.gymGlobe && !UGCConsent.agreed {
+        if !UGCConsent.agreed {
             pendingNick = trimmed
             askNickConsent = true
             return
