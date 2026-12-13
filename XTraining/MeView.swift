@@ -9,6 +9,7 @@ struct MeView: View {
     @AppStorage("xt.entryLandscape") private var alwaysLand = false
     @AppStorage(AutoRest.enabledKey) private var autoRestOn = true
     @AppStorage("restSec") private var restSec = 90
+    @AppStorage(HomeWeatherStore.enabledKey) private var showHomeWeather = false
     @AppStorage("brandTitle") private var brandTitle = ""
     @AppStorage("skin") private var skin = "ins"
     @State private var notesImport = false
@@ -228,6 +229,29 @@ struct MeView: View {
                             Text("Dark").tag("dark")
                         }
                         .pickerStyle(.segmented).meRow()
+                        if FeatureFlags.homeTopWeatherMood {
+                            MeDivider()
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(AppLang.isChinese ? "首页显示天气" : "Show Weather on Home")
+                                        .font(.system(size: 17))
+                                    Text(AppLang.isChinese ? "仅使用大致位置查看户外训练天气" : "Uses approximate location for outdoor workout weather")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                Toggle("", isOn: Binding(
+                                    get: { showHomeWeather },
+                                    set: { next in
+                                        showHomeWeather = next
+                                        HomeWeatherStore.shared.setEnabled(next)
+                                    }
+                                ))
+                                .labelsHidden()
+                                .accessibilityIdentifier("showHomeWeatherToggle")
+                            }
+                            .meRow()
+                        }
                     }
                     MeGroup(header: String(localized: "Data"), footer: FeatureFlags.webSync
                             ? String(localized: "Recommended: Restore with Sync Code from the web app under Me → Sync Code. Exported .json backups include body weight and handwriting strokes. Duplicate imports are skipped.")

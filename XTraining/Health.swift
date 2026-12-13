@@ -251,23 +251,44 @@ final class Health: ObservableObject {
     }
 
     private var readTypes: Set<HKObjectType> {
-        [
+        var set: Set<HKObjectType> = [
             HKObjectType.workoutType(),
             HKQuantityType(.activeEnergyBurned),
             HKQuantityType(.stepCount),
             HKQuantityType(.heartRate),
             HKQuantityType(.restingHeartRate),
+            HKQuantityType(.heartRateVariabilitySDNN),
+            HKQuantityType(.appleExerciseTime),
+            HKQuantityType(.vo2Max),
+            HKQuantityType(.oxygenSaturation),
+            HKQuantityType(.dietaryProtein),
             HKQuantityType(.timeInDaylight),
             HKQuantityType(.dietaryWater),
             HKCategoryType(.sleepAnalysis),
         ]
+        if #available(iOS 18.0, *) {
+            set.insert(HKObjectType.stateOfMindType())
+        }
+        return set
+    }
+
+    private var shareTypes: Set<HKSampleType> {
+        var set: Set<HKSampleType> = [
+            HKObjectType.workoutType(),
+            HKQuantityType(.heartRate),
+            HKQuantityType(.activeEnergyBurned),
+            HKQuantityType(.dietaryWater),
+        ]
+        if #available(iOS 18.0, *) {
+            set.insert(HKObjectType.stateOfMindType())
+        }
+        return set
     }
 
     func connect() async -> Bool {
         guard available else { return false }
         let read = readTypes
-        // 在 iPhone 上开始训练读耳机心率时，练完要把这次训练存进 Apple 健康
-        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
+        let share = shareTypes
         do {
             try await hk.requestAuthorization(toShare: share, read: read)
             connected = true
@@ -281,7 +302,7 @@ final class Health: ObservableObject {
     // 心率需要的权限：没问过就问一次（已经问过不会再弹）
     func ensureHeart() async -> Bool {
         guard available else { return false }
-        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
+        let share = shareTypes
         let read = readTypes
         if let st = try? await hk.statusForAuthorizationRequest(toShare: share, read: read), st == .unnecessary {
             if !connected { connected = true; UserDefaults.standard.set(true, forKey: "xt.health") }
@@ -1112,4 +1133,119 @@ struct ActivityCard: View {
 
 extension String {
     func ifEmpty(_ s: String) -> String { isEmpty ? s : self }
+}
+
+// MARK: - PR3 心情（HKStateOfMind iOS 18+）与恢复参考（HRV / 静息心率 / 睡眠）
+
+struct RecoveryBaselineMetrics {
+    var lastSleepMin: Double?
+    var avg30SleepMin: Double?
+    var latestHRV: Double?
+    var avg30HRV: Double?
+    var latestRHR: Double?
+    var avg30RHR: Double?
+}
+
+extension Health {
+    /// 写入今日心境到 Apple Health（iOS 18+）
+    func saveDailyMood(valence: Double, date: Date) async {
+        guard available, connected else { return }
+        if #available(iOS 18.0, *) {
+            let clamped = max(-1.0, min(1.0, valence))
+            let sample = HKStateOfMind(
+                date: date,
+                kind: .dailyMood,
+                valence: clamped,
+                labels: [],
+                associations: [.fitness]
+            )
+            _ = try? await hk.save(sample)
+        }
+    }
+
+    /// 读取今天在苹果健康（或手表「正念」）里已记的心境 valence
+    func fetchTodayDailyMoodValence() async -> Double? {
+        guard available, connected else { return nil }
+        if #available(iOS 18.0, *) {
+            let cal = Calendar.current
+            let start = cal.startOfDay(for: Date())
+            let end = cal.date(byAdding: .day, value: 1, to: start) ?? Date()
+            let pred = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+            let desc = HKSampleQueryDescriptor(
+                predicates: [.stateOfMind(pred)],
+                sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)],
+                limit: 10
+            )
+            guard let samples = try? await desc.result(for: hk) else { return nil }
+            if let daily = samples.first(where: { $0.kind == .dailyMood }) {
+                return daily.valence
+            }
+            return samples.first?.valence
+        }
+        return nil
+    }
+
+    /// 查询近 N 天某一数量类型的每日平均值或最新值
+    func fetchQuantitySeries(
+        identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        days: Int,
+        cumulative: Bool = false
+    ) async -> [(String, Double)] {
+        guard available, connected, let type = HKObjectType.quantityType(forIdentifier: identifier) else { return [] }
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
+        let start = cal.date(byAdding: .day, value: -(max(1, days) - 1), to: todayStart) ?? todayStart
+        let end = cal.date(byAdding: .day, value: 1, to: todayStart) ?? Date()
+        let pred = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        let options: HKStatisticsOptions = cumulative ? .cumulativeSum : .discreteAverage
+
+        return await withCheckedContinuation { cont in
+            let q = HKStatisticsCollectionQuery(
+                quantityType: type,
+                quantitySamplePredicate: pred,
+                options: options,
+                anchorDate: start,
+                intervalComponents: DateComponents(day: 1)
+            )
+            q.initialResultsHandler = { _, results, _ in
+                var out: [(String, Double)] = []
+                results?.enumerateStatistics(from: start, to: todayStart) { stats, _ in
+                    let val = cumulative
+                        ? stats.sumQuantity()?.doubleValue(for: unit)
+                        : stats.averageQuantity()?.doubleValue(for: unit)
+                    if let val, val > 0 {
+                        out.append((Day.str(stats.startDate), val))
+                    }
+                }
+                cont.resume(returning: out)
+            }
+            self.hk.execute(q)
+        }
+    }
+
+    func fetchRecoveryBaseline() async -> RecoveryBaselineMetrics {
+        guard available, connected else { return RecoveryBaselineMetrics() }
+        async let hrvSeries = fetchQuantitySeries(identifier: .heartRateVariabilitySDNN, unit: .secondUnit(with: .milli), days: 30)
+        async let rhrSeries = fetchQuantitySeries(identifier: .restingHeartRate, unit: HKUnit.count().unitDivided(by: .minute()), days: 30)
+        let (hrv, rhr) = await (hrvSeries, rhrSeries)
+
+        let lastSleepMin = lastNight.map { $0.asleep / 60.0 }
+        let validNights = recentNights.filter { $0.asleep > 0 }
+        let avgSleepMin: Double? = validNights.isEmpty ? nil : (validNights.reduce(0.0) { $0 + $1.asleep } / Double(validNights.count) / 60.0)
+
+        let latestHRV = hrv.last?.1
+        let avgHRV: Double? = hrv.isEmpty ? nil : (hrv.reduce(0.0) { $0 + $1.1 } / Double(hrv.count))
+        let latestRHR = rhr.last?.1
+        let avgRHR: Double? = rhr.isEmpty ? nil : (rhr.reduce(0.0) { $0 + $1.1 } / Double(rhr.count))
+
+        return RecoveryBaselineMetrics(
+            lastSleepMin: lastSleepMin,
+            avg30SleepMin: avgSleepMin,
+            latestHRV: latestHRV,
+            avg30HRV: avgHRV,
+            latestRHR: latestRHR,
+            avg30RHR: avgRHR
+        )
+    }
 }

@@ -908,6 +908,7 @@ private struct GlobeHomeSpinThumb: View {
 struct GlobeHomeCard: View {
     @ObservedObject private var gs = GymStore.shared
     let scroll: HomeScrollState
+    var compact: Bool = false
     @State private var show = false
     @State private var isVisible = false
     @State private var cachedDots: [(Double, Double)] = []
@@ -918,43 +919,79 @@ struct GlobeHomeCard: View {
         return String(localized: "\(world.weekPeople) checked in this week · \(myGymWeek) at my gym")
     }
 
+    static func compactSubtitle(world: GymWorld?) -> String {
+        guard let world else {
+            return AppLang.isChinese ? "看看大家在哪练" : "Explore check-ins"
+        }
+        return AppLang.isChinese ? "本周 \(world.weekPeople) 人打卡" : "\(world.weekPeople) this week"
+    }
+
     var body: some View {
         Button {
             Haptic.tap()
             show = true
         } label: {
-            GlassCard(cornerRadius: 24, padding: 0) {
-                HStack(spacing: 12) {
-                    GlobeHomeSpinThumb(scroll: scroll, dots: cachedDots, isVisible: isVisible)
-                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-                    .shadow(color: Color(hex: 0x8134af).opacity(0.45), radius: 6)
-                    .overlay(alignment: .topTrailing) {
-                        if gs.hasNew {
-                            Circle().fill(Color.red).frame(width: 11, height: 11)
-                                .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-                                .offset(x: 1, y: -1)
+            if compact {
+                GlassCard(cornerRadius: 24, padding: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        GlobeHomeSpinThumb(scroll: scroll, dots: cachedDots, isVisible: isVisible)
+                            .scaleEffect(48.0 / 52.0)
+                            .frame(width: 48, height: 48)
+                            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
+                            .overlay(alignment: .topTrailing) {
+                                if gs.hasNew {
+                                    Circle().fill(Color.red).frame(width: 10, height: 10)
+                                        .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                                        .offset(x: 1, y: -1)
+                                }
+                            }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Gym Globe")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text(Self.compactSubtitle(world: gs.world))
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
                     }
-                    .frame(width: 56, height: 56)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Gym Globe")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        Text(Self.subtitle(world: gs.world, hasLastGym: gs.lastGym != nil, myGymWeek: gs.myGymWeek))
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "globe.asia.australia.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(Theme.accent.opacity(0.12)))
+                    .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+            } else {
+                GlassCard(cornerRadius: 24, padding: 0) {
+                    HStack(spacing: 12) {
+                        GlobeHomeSpinThumb(scroll: scroll, dots: cachedDots, isVisible: isVisible)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                        .shadow(color: Color(hex: 0x8134af).opacity(0.45), radius: 6)
+                        .overlay(alignment: .topTrailing) {
+                            if gs.hasNew {
+                                Circle().fill(Color.red).frame(width: 11, height: 11)
+                                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                                    .offset(x: 1, y: -1)
+                            }
+                        }
+                        .frame(width: 56, height: 56)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Gym Globe")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(.primary)
+                            Text(Self.subtitle(world: gs.world, hasLastGym: gs.lastGym != nil, myGymWeek: gs.myGymWeek))
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "globe.asia.australia.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(Theme.accent.opacity(0.12)))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
             }
         }
         .buttonStyle(PressScale())

@@ -662,6 +662,10 @@ struct HomeView: View {
     }
 
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject private var weatherStore = HomeWeatherStore.shared
+    @ObservedObject private var moodStore = MoodStore.shared
+    @ObservedObject private var musicStore = WorkoutMusicStore.shared
     var onSelectProgressTab: (() -> Void)? = nil
     var testProbe: TestProbe? = nil
     var onBodyEval: (() -> Void)? = nil
@@ -678,6 +682,10 @@ struct HomeView: View {
     @State private var showPrep = false
     @State private var showGlobe = false
     @State private var showWeight = false
+    @State private var showMoodSheet = false
+    @State private var showWeatherSheet = false
+    @State private var musicDetailSession: WorkoutMusicSession? = nil
+    @State private var todayDateTick = Date()
     @State private var contentAppeared = DemoMode.active || Motion.reduce
 
     init(
@@ -843,7 +851,29 @@ struct HomeView: View {
             .sheet(isPresented: $showCycle) { CycleEditor() }
             .sheet(isPresented: $showPrep) { PrepView() }
             .sheet(isPresented: $showWeight) { WeightView() }
+            .sheet(isPresented: $showMoodSheet) {
+                MoodPickerSheet()
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showWeatherSheet) {
+                if let snap = weatherStore.activeSnapshot(for: colorScheme) {
+                    WeatherDetailSheet(snapshot: snap)
+                        .presentationDetents([.medium, .large])
+                }
+            }
+            .sheet(item: $musicDetailSession) { session in
+                WorkoutMusicDetailSheet(session: session)
+            }
             .fullScreenCover(isPresented: $showGlobe) { GlobeScreen() }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                todayDateTick = Date()
+            }
+            .task {
+                if FeatureFlags.homeTopWeatherMood {
+                    await weatherStore.refreshIfNeeded()
+                    await moodStore.refreshTodayFromHealthIfNeeded()
+                }
+            }
             .trackPerfPage("首页")
         }
     }
@@ -862,13 +892,22 @@ struct HomeView: View {
                     }
                 makeHeroCard(todays: todays)
                     .equatable()
+                if FeatureFlags.homeTopWeatherMood, let latestMusic = musicStore.latestSession {
+                    HStack(spacing: 12) {
+                        HomeFavoriteMusicCard(session: latestMusic) {
+                            musicDetailSession = latestMusic
+                        }
+                        GlobeHomeCard(scroll: scroll, compact: true)
+                    }
+                } else {
+                    GlobeHomeCard(scroll: scroll, compact: false)
+                }
                 if !todays.isEmpty {
                     TodayTrainingCard { w in editing = w }
                 }
                 if FeatureFlags.coachChat {
                     CoachHomeCard()
                 }
-                GlobeHomeCard(scroll: scroll)
                 RaceAlert()
                 DataWall(
                     onWeight: { showWeight = true },
@@ -934,40 +973,71 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - 顶部：左 XTRAINING 字标，右 好友头像组（玻璃胶囊）+ 玻璃圆形「＋」
+    // MARK: - 首页顶部日期格式化（按系统语言，跨午夜自动刷新）
+    static func formattedHeaderDate(_ date: Date, isChinese: Bool = AppLang.isChinese) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: isChinese ? "zh_CN" : "en_US")
+        f.dateFormat = isChinese ? "M 月 d 日 EEEE" : "EEEE, MMM d"
+        return f.string(from: date)
+    }
+
+    // MARK: - 顶部：左 日期 + XTRAINING 字标，右 今日心情 + 天气胶囊（40pt 高，间距 8）
     private func header(todays: [Workout]) -> some View {
-        let todaysParts = Array(Set(todays.flatMap(\.parts)))
-        let currentChosen = Self.resolvedChosen(
-            picked: picked,
-            cycleOn: cycleOn,
-            cycleStep: cycleStep,
-            todaysParts: todaysParts
-        )
-        return HStack(spacing: 8) {
-            Button { editTitle = true } label: {
-                if brandTitle.isEmpty {
-                    XLogo(size: 28)
-                } else {
-                    Text(brandTitle)
-                        .font(.system(size: 28, weight: .heavy))
+        let headerDate: Date = DemoMode.active ? Day.date(DemoMode.fixedToday) : todayDateTick
+        let _ = todays
+        return HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                if FeatureFlags.homeTopWeatherMood {
+                    Text(Self.formattedHeaderDate(headerDate))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.65)
                 }
+                Button { editTitle = true } label: {
+                    if brandTitle.isEmpty {
+                        XLogo(size: 28)
+                    } else {
+                        Text(brandTitle)
+                            .font(.system(size: 28, weight: .heavy))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
 
             Spacer()
 
-            GlassButtonGroup(spacing: 8) {
-                HomeFriendAvatarsCapsule(fallbackNickname: store.nickname) {
-                    showGlobe = true
+            if FeatureFlags.homeTopWeatherMood {
+                GlassButtonGroup(spacing: 8) {
+                    HomeMoodButton(entry: moodStore.todayEntry(for: colorScheme)) {
+                        showMoodSheet = true
+                    }
+                    if weatherStore.shouldShowCapsule, let snap = weatherStore.activeSnapshot(for: colorScheme) {
+                        HomeWeatherCapsule(snapshot: snap) {
+                            showWeatherSheet = true
+                        }
+                    }
                 }
+            } else {
+                let todaysParts = Array(Set(todays.flatMap(\.parts)))
+                let currentChosen = Self.resolvedChosen(
+                    picked: picked,
+                    cycleOn: cycleOn,
+                    cycleStep: cycleStep,
+                    todaysParts: todaysParts
+                )
+                GlassButtonGroup(spacing: 8) {
+                    HomeFriendAvatarsCapsule(fallbackNickname: store.nickname) {
+                        showGlobe = true
+                    }
 
-                GlassCircleButton(systemName: "plus", size: 40, iconSize: 17, weight: .semibold) {
-                    Haptic.tap(.medium)
-                    editing = newWorkout(currentChosen)
+                    GlassCircleButton(systemName: "plus", size: 40, iconSize: 17, weight: .semibold) {
+                        Haptic.tap(.medium)
+                        editing = newWorkout(currentChosen)
+                    }
+                    .accessibilityLabel("Log Workout")
                 }
-                .accessibilityLabel("Log Workout")
             }
         }
         .padding(.top, 8)
