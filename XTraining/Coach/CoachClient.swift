@@ -181,6 +181,9 @@ enum CoachClient {
         let body: [String: Any] = ["model": cfg.model, "temperature": 0.78, "stream": true, "messages": msgs]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
+        guard Net.allowed, FeatureFlags.coachChat else {
+            throw CoachError(message: AppLang.isChinese ? "当前地区已关闭网络请求。" : "Network requests are disabled in this region.")
+        }
         let (bytes, resp) = try await URLSession.shared.bytes(for: req)
         guard let http = resp as? HTTPURLResponse else { throw CoachError(message: String(localized: "No response received from provider.")) }
         if http.statusCode != 200 {
@@ -223,6 +226,9 @@ enum CoachClient {
         let body: [String: Any] = ["model": cfg.model, "temperature": 0.2, "stream": false, "messages": msgs]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
+        guard Net.allowed else {
+            throw CoachError(message: AppLang.isChinese ? "当前地区已关闭网络请求。" : "Network requests are disabled in this region.")
+        }
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else {
             throw CoachError(message: String(localized: "No response received from provider."))

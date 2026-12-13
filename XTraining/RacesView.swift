@@ -219,7 +219,7 @@ final class RaceFeed: ObservableObject {
 
     // 拉后台设的直播状态（国内先连 api.linshan.cloud）
     func refreshLive() async {
-        guard PrivacyConsent.granted else { return }
+        guard Net.allowed, FeatureFlags.races, PrivacyConsent.granted else { return }
         for u in Self.liveURLs {
             guard let url = URL(string: u) else { continue }
             let req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
@@ -234,7 +234,7 @@ final class RaceFeed: ObservableObject {
 
     // 拉最新清单；追了的比赛改了时间就重新排提醒，取消了的比赛就撤掉提醒
     func refresh(follow: [String]) async {
-        guard PrivacyConsent.granted else { return }
+        guard Net.allowed, FeatureFlags.races, PrivacyConsent.granted else { return }
         if DemoMode.active { return }
         await refreshLive()
         guard let data = await EventsCDN.fetch("/events.json"),
@@ -600,7 +600,7 @@ struct RaceAlert: View {
             let h = t.timeIntervalSinceNow / 3600
             return h > -6 && h < 36
         }
-        if let e = soon.first {
+        if FeatureFlags.races, let e = soon.first {
             HStack(spacing: 10) {
                 Image(systemName: "bell.badge.fill").foregroundStyle(Brand.gradient)
                     .symbolEffect(.bounce, options: .repeat(3), value: e.id)

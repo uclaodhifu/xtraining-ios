@@ -102,6 +102,7 @@ struct SyncRestoreView: View {
     }
 
     private func restore() async {
+        guard Net.allowed, FeatureFlags.webSync else { return }
         busy = true; defer { busy = false }
         let base = URL(string: "https://fitnote-nine.vercel.app")!
         do {

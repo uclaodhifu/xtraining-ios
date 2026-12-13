@@ -150,6 +150,7 @@ enum EventsCDN {
     static var activeBase: String = bases[0]
 
     static func fetch(_ path: String) async -> Data? {
+        guard Net.allowed, PrivacyConsent.granted else { return nil }
         let p = path.hasPrefix("/") ? path : "/\(path)"
         let ordered = [activeBase] + bases.filter { $0 != activeBase }
         for base in ordered {
@@ -204,7 +205,7 @@ final class DouyinRankFeed: ObservableObject {
     }
 
     func refresh() async {
-        guard FeatureFlags.hotTab else { return }
+        guard Net.allowed, FeatureFlags.hotTab else { return }
         guard let data = await EventsCDN.fetch("/douyin-rank.json"),
               let p = try? JSONDecoder().decode(DouyinRankPayload.self, from: data), !p.items.isEmpty else { return }
         UserDefaults.standard.set(data, forKey: Self.cacheKey)
@@ -235,6 +236,7 @@ enum DouyinLinkResolver {
     // 跟随 v.douyin.com 短链重定向拿到真实 URL 里的视频 ID（只读 Location，不下载网页）
     static func resolveVideoID(from rawURL: String) async -> String? {
         if let id = extractVideoID(from: rawURL) { return id }
+        guard Net.allowed else { return nil }
         guard let url = URL(string: rawURL), rawURL.contains("douyin.com") else { return nil }
         final class RedirectCatcher: NSObject, URLSessionTaskDelegate {
             var foundID: String?
@@ -493,9 +495,10 @@ struct DouyinRankView: View {
         withAnimation(.snappy) {
             cs.list.append(newCreator)
         }
-        if let url = EventsCDN.rewriteCoverURL(v.creatorAvatar) {
+        if Net.allowed, let url = EventsCDN.rewriteCoverURL(v.creatorAvatar) {
             let cid = newCreator.id
             Task {
+                guard Net.allowed else { return }
                 if let (data, resp) = try? await URLSession.shared.data(from: url),
                    (resp as? HTTPURLResponse)?.statusCode == 200,
                    UIImage(data: data) != nil {

@@ -141,6 +141,7 @@ struct PrivacyConsentView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("privacyConsentPolicyLink")
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -164,6 +165,7 @@ struct PrivacyConsentView: View {
                             detail: isZh ? "同意后才会按你的操作请求 Apple 健康或提醒权限。" : "Apple Health and reminder permissions are only asked when you use them."
                         )
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)

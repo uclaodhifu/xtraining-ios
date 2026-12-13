@@ -144,7 +144,7 @@ enum GymAPI {
     }
     // 依次试每个地址，返回第一个 200 的结果；403 bad_key 立即停止并提示用户，不换 uid
     private static func send(_ r: URLRequest) async -> Data? {
-        guard FeatureFlags.gymGlobe, PrivacyConsent.granted else { return nil }
+        guard Net.allowed, FeatureFlags.gymGlobe, PrivacyConsent.granted else { return nil }
         for b in bases {
             var x = r
             x.url = URL(string: r.url!.absoluteString.replacingOccurrences(of: base, with: b))

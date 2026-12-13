@@ -870,7 +870,9 @@ struct HomeView: View {
                 if FeatureFlags.gymGlobe {
                     GlobeHomeCard(scroll: scroll)
                 }
-                RaceAlert()
+                if FeatureFlags.races {
+                    RaceAlert()
+                }
                 DataWall(
                     onWeight: { showWeight = true },
                     onProgress: onSelectProgressTab,

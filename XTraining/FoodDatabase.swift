@@ -165,7 +165,7 @@ final class FoodDatabase: ObservableObject {
     /// 进入饮食页时调用：先读本地缓存，一天最多检查一次远端版本，version 变大才下载 foods.json
     func refreshIfNeeded(force: Bool = false) async {
         loadCacheIfNeeded()
-        guard PrivacyConsent.granted else { return }
+        guard Net.allowed, PrivacyConsent.granted else { return }
         if DemoMode.active { return }
         guard !isRefreshing else { return }
 
@@ -258,6 +258,7 @@ enum OpenFoodFacts {
 
     /// 优先国内转发线路 api.linshan.cloud，失败再直连 world.openfoodfacts.org；每次超时 8 秒
     static func lookup(barcode rawCode: String) async -> OFFLookupOutcome {
+        guard Net.allowed else { return .networkError }
         let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
             .filter { $0.isNumber }
         guard code.count >= 6 else { return .notFound }

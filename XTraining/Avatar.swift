@@ -38,7 +38,7 @@ final class AvatarCache: ObservableObject {
     }
 
     func image(_ url: String) -> UIImage? {
-        guard FeatureFlags.gymGlobe, PrivacyConsent.granted else { return nil }
+        guard Net.allowed, FeatureFlags.gymGlobe, PrivacyConsent.granted else { return nil }
         if let i = imgs[url] { return i }
         if !loading.contains(url), let u = URL(string: url) {
             loading.insert(url)

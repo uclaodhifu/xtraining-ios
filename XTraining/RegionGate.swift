@@ -57,3 +57,9 @@ enum RegionGate {
         #endif
     }
 }
+
+/// 全局网络开关兜底：中国大陆区非 INTERNAL 版本完全离线，一个网络请求都不发（Apple 系统服务除外）。
+enum Net {
+    static var allowed: Bool { !RegionGate.isChinaMainland }
+}
+
