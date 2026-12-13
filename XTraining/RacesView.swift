@@ -219,6 +219,7 @@ final class RaceFeed: ObservableObject {
 
     // 拉后台设的直播状态（国内先连 api.linshan.cloud）
     func refreshLive() async {
+        guard PrivacyConsent.granted else { return }
         for u in Self.liveURLs {
             guard let url = URL(string: u) else { continue }
             let req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
@@ -233,6 +234,7 @@ final class RaceFeed: ObservableObject {
 
     // 拉最新清单；追了的比赛改了时间就重新排提醒，取消了的比赛就撤掉提醒
     func refresh(follow: [String]) async {
+        guard PrivacyConsent.granted else { return }
         if DemoMode.active { return }
         await refreshLive()
         guard let data = await EventsCDN.fetch("/events.json"),
@@ -258,6 +260,7 @@ final class RaceFeed: ObservableObject {
 // MARK: 提醒（前一天 + 开赛前 30 分钟 + 开赛时）
 enum Reminders {
     static func schedule(_ e: Race, confirm: Bool = false) {
+        guard PrivacyConsent.granted else { return }
         guard let t = e.startAt else { return }
         let c = UNUserNotificationCenter.current()
         c.requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in

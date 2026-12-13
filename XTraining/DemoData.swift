@@ -33,6 +33,19 @@ enum DemoMode {
         default: return nil
         }
     }
+
+    /// 可选：强制模拟商店地区（-demoRegion CHN 或 -demoScreen china-*）
+    static var regionOverride: String? {
+        guard active else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-demoRegion"), i + 1 < args.count {
+            return args[i + 1].uppercased()
+        }
+        if let s = screen, s.hasPrefix("china-") {
+            return "CHN"
+        }
+        return nil
+    }
 }
 
 enum DemoData {

@@ -271,6 +271,7 @@ struct BugReportView: View {
 enum BugUpload {
     static let urls = [URL(string: "https://api.linshan.cloud/api/upload")!, URL(string: "https://xt-bugs.vercel.app/api/upload")!]
     static func send(_ text: String) async -> String? {
+        guard FeatureFlags.bugUpload, PrivacyConsent.granted else { return nil }
         for u in urls { if let id = await send(text, to: u) { return id } }
         return nil
     }
@@ -284,6 +285,7 @@ enum BugUpload {
         return r
     }
     private static func send(_ text: String, to url: URL) async -> String? {
+        guard FeatureFlags.bugUpload, PrivacyConsent.granted else { return nil }
         let r = makeRequest(text, to: url)
         guard let (d, resp) = try? await URLSession.shared.data(for: r),
               (resp as? HTTPURLResponse)?.statusCode == 200,

@@ -73,6 +73,7 @@ struct XTrainingApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var store: Store
     @ObservedObject private var gymStore = GymStore.shared
+    @ObservedObject private var privacyConsent = PrivacyConsentStore.shared
     @AppStorage("theme") private var theme = "system"
     @AppStorage("skin") private var skin = "ins"
 
@@ -95,9 +96,21 @@ struct XTrainingApp: App {
             SplashHost()
                 .environmentObject(store)
                 .task {
-                    if !DemoMode.active {
-                        CloudSync.shared.start(store)
+                    RegionGate.start()
+                    privacyConsent.refresh()
+                }
+                .task(id: privacyConsent.isGranted) {
+                    guard privacyConsent.isGranted, !DemoMode.active else { return }
+                    CloudSync.shared.start(store)
+                }
+                .fullScreenCover(isPresented: Binding(
+                    get: { !privacyConsent.isGranted },
+                    set: { _ in }
+                )) {
+                    PrivacyConsentView {
+                        privacyConsent.accept()
                     }
+                    .interactiveDismissDisabled(true)
                 }
                 .alert(gymStore.keyAuthError ?? "", isPresented: Binding(get: { !gymStore.inGlobeOverlay && gymStore.keyAuthError != nil }, set: { if !$0 { gymStore.keyAuthError = nil } })) {
                     Button("OK") { gymStore.keyAuthError = nil }

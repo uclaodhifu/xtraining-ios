@@ -867,7 +867,9 @@ struct HomeView: View {
                 if FeatureFlags.coachChat {
                     CoachHomeCard()
                 }
-                GlobeHomeCard(scroll: scroll)
+                if FeatureFlags.gymGlobe {
+                    GlobeHomeCard(scroll: scroll)
+                }
                 RaceAlert()
                 DataWall(
                     onWeight: { showWeight = true },
@@ -876,7 +878,9 @@ struct HomeView: View {
                     initialShowEditor: DemoMode.screen == "datawall-edit"
                 )
                 .id("bodyStatsSection")
-                FriendsTodayCard()
+                if FeatureFlags.gymGlobe {
+                    FriendsTodayCard()
+                }
                 HomeLog { w in editing = w }
             }
             .padding(.horizontal, 16)
@@ -950,8 +954,10 @@ struct HomeView: View {
             Spacer()
 
             GlassButtonGroup(spacing: 8) {
-                HomeFriendAvatarsCapsule(fallbackNickname: store.nickname) {
-                    showGlobe = true
+                if FeatureFlags.gymGlobe {
+                    HomeFriendAvatarsCapsule(fallbackNickname: store.nickname) {
+                        showGlobe = true
+                    }
                 }
 
                 GlassCircleButton(systemName: "plus", size: 40, iconSize: 17, weight: .semibold) {

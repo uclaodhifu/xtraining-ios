@@ -124,6 +124,7 @@ final class Science: ObservableObject {
         else { doc = Doc(updated: "2026-11-27", refs: Overload.refs.map { Ref(year: $0.year, text: $0.text, src: $0.src) }, rules: Rules()) }
     }
     @MainActor func refresh() async {
+        guard PrivacyConsent.granted else { return }
         guard let d = await EventsCDN.fetch("/science.json"),
               let x = try? JSONDecoder().decode(Doc.self, from: d), !x.refs.isEmpty else { return }
         doc = x
@@ -659,6 +660,7 @@ final class PaperFeed: ObservableObject {
     private struct Cache: Codable { let papers: [Paper]; let at: Double }
 
     @MainActor func refresh(force: Bool = false) async {
+        guard PrivacyConsent.granted else { return }
         let now = Date().timeIntervalSince1970
         guard force || papers.isEmpty || now - updated > 7 * 86400 else { return }
         let term = "(\"progressive overload\" OR \"resistance training\") AND (hypertrophy OR strength) AND (meta-analysis[pt] OR systematic review[pt]) AND 2023:3000[dp]"

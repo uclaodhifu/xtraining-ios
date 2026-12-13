@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var phase
+    @ObservedObject private var privacyConsent = PrivacyConsentStore.shared
     @State private var tab: Int = RootView.initialTab()
     @State private var demoLog: Workout? = nil
     @State private var demoGlobe = false
@@ -25,7 +26,7 @@ struct RootView: View {
         switch screen {
         case "races": return 1
         case "progress": return progressTag
-        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest": return meTag
+        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest", "china-me", "china-me-bottom": return meTag
         default: return 0
         }
     }
@@ -126,9 +127,9 @@ struct RootView: View {
                 DietView(initialTab: DemoMode.screen?.hasPrefix("diet-v4-") == true ? 0 : 1)
             }
         }
-        // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠（从后台回来时强制刷新）
-        .task(id: phase) {
-            if phase == .active {
+        // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠（从后台回来时强制刷新；未同意隐私政策前不发任何请求）
+        .task(id: "\(phase)-\(privacyConsent.isGranted)") {
+            if phase == .active, PrivacyConsent.granted {
                 let fromBg = wasInBackground
                 wasInBackground = false
                 await RaceFeed.shared.refresh(follow: store.follow)
