@@ -48,8 +48,8 @@ enum WorkoutIntensityTier: Equatable {
         let setRatio = averageSets > 0 ? sets / averageSets : sets / 12.0
         let volRatio = averageVolume > 0 && vol > 0 ? vol / averageVolume : setRatio
         let blended = setRatio * 0.45 + volRatio * 0.55
-        // 0.6x → 轻松(0.28), 1.0x → 中等(0.54), 1.25x → 高强度(0.75), 1.5x+ → 练爆了(0.92)
-        let mapped = 0.22 + min(1.8, max(0.2, blended)) * 0.42
+        // 0.5x → 轻松(0.30), 1.0x → 中等(0.54), 1.3x → 高强度(0.68), 1.65x+ → 练爆了(0.85+)
+        let mapped = 0.06 + min(1.85, max(0.2, blended)) * 0.48
         return evaluate(score: mapped)
     }
 }
