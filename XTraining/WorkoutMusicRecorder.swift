@@ -95,10 +95,11 @@ final class WorkoutMusicRecorder: ObservableObject {
         } else {
             let tintHex = DominantColorExtractor.averageHex(from: snapshot.artworkData)
                 ?? Self.fallbackTintHex(for: snapshot.trackID)
-            var track = WorkoutTrackPlay(
+            let cleanArtist = snapshot.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+            let track = WorkoutTrackPlay(
                 trackID: snapshot.trackID,
                 title: cleanTitle,
-                artist: snapshot.artist.trimmingCharacters(in: .whitespacesAndNewlines),
+                artist: cleanArtist.isEmpty ? "Apple Music" : cleanArtist,
                 startedAt: now,
                 endedAt: now.addingTimeInterval(Double(Self.pollIntervalSeconds)),
                 playCount: 1,
@@ -107,9 +108,6 @@ final class WorkoutMusicRecorder: ObservableObject {
                 artworkTintHex: tintHex,
                 artworkData: snapshot.artworkData
             )
-            if track.artist.isEmpty {
-                track.artist = "Apple Music"
-            }
             session.tracks.append(track)
         }
 
