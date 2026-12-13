@@ -144,6 +144,7 @@ enum GymAPI {
     }
     // 依次试每个地址，返回第一个 200 的结果；403 bad_key 立即停止并提示用户，不换 uid
     private static func send(_ r: URLRequest) async -> Data? {
+        guard Net.allowed, FeatureFlags.gymGlobe, PrivacyConsent.granted else { return nil }
         for b in bases {
             var x = r
             x.url = URL(string: r.url!.absoluteString.replacingOccurrences(of: base, with: b))
@@ -340,6 +341,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         ud.set(Array(blockedUIDs).sorted(), forKey: "xt.blockedUIDs")
         ud.set(blockedNames, forKey: "xt.blockedNames")
+        guard FeatureFlags.gymGlobe else { return }
         let myUID = uid
         Task { _ = await GymAPI.report(uid: myUID, targetType: "user", targetId: targetUID, reason: "block") }
     }
@@ -370,6 +372,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func refresh(force: Bool = false) async {
+        guard FeatureFlags.gymGlobe, PrivacyConsent.granted else { return }
         if DemoMode.active { return }
         if !force, let t = lastRefreshAt, Date().timeIntervalSince(t) < Self.refreshThrottleSeconds { return }
         if loading { return }
@@ -399,10 +402,12 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     // 在「我」页换了小人：告诉服务器，地球上马上换（没网就下次打开地球再补）
     // 上传自己的头像照片（失败了下次打开再传）
     func uploadAvatar(_ jpg: Data) {
+        guard FeatureFlags.gymGlobe else { return }
         ud.set(true, forKey: "xt.avatarPending")
         Task { if await GymAPI.avatar(uid: uid, jpg: jpg) { ud.removeObject(forKey: "xt.avatarPending") } }
     }
     func setChar(_ c: LifterChar) {
+        guard FeatureFlags.gymGlobe else { return }
         ud.set(c.rawValue, forKey: "xt.charPending")
         objectWillChange.send()
         Task { if await GymAPI.setChar(uid: uid, char: c.rawValue) { ud.removeObject(forKey: "xt.charPending"); await refresh(force: true) } }
@@ -412,6 +417,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     // MARK: 定位（只用来排附近的健身房，不上传）
     func locate() {
+        guard FeatureFlags.gymGlobe, PrivacyConsent.granted else { return }
         if DemoMode.active { return }
         switch lm.authorizationStatus {
         case .notDetermined: lm.requestWhenInUseAuthorization()
@@ -446,6 +452,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     // MARK: 建健身房 / 打卡 / 传照片
     func ensureID(_ g: GymRef) async -> GymRef? {
+        guard FeatureFlags.gymGlobe else { return nil }
         if !g.id.isEmpty { return g }
         guard NickFilter.isValidGymName(g.name) else { return nil }
         let safeNick = NickFilter.isValidNickname(Store.nick) ? Store.nick : String(localized: "Lifter")
@@ -455,6 +462,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     // 保存训练时调用：公开且已同意社区规则才传；同一次训练只传一次；传不上就排队
     func checkin(workoutID: String, gym: GymRef, parts: [String], date: String) {
+        guard FeatureFlags.gymGlobe else { return }
         lastGym = gym
         guard isPublic, UGCConsent.agreed, date == Day.today else { return }
         let key = workoutID + "|" + gym.name + "|" + parts.joined(separator: ",")
@@ -467,12 +475,14 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     // 保存训练时：把今天的动作按公开档位传上去（体重从不上传）；隔天的不传
     func shareToday(_ w: Workout) {
+        guard FeatureFlags.gymGlobe else { return }
         guard w.date == Day.today, w.gym != nil else { return }
         if let d = try? JSONEncoder().encode(w) { ud.set(d, forKey: "xt.todayWorkout") }
         reshareToday()
     }
     // 改了公开设置：马上按新档位重传（档位降低时服务器会删掉多余的内容）
     func reshareToday() {
+        guard FeatureFlags.gymGlobe else { return }
         guard UGCConsent.agreed, let d = ud.data(forKey: "xt.todayWorkout"), let w = try? JSONDecoder().decode(Workout.self, from: d),
               w.date == Day.today, let g = w.gym else { return }
         let level = isPublic ? shareLevel : 1
@@ -505,6 +515,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private var flushing = false
     func flush() async {
+        guard FeatureFlags.gymGlobe, PrivacyConsent.granted else { return }
         guard !flushing else { return }
         flushing = true; defer { flushing = false }
         for item in queue {
@@ -526,6 +537,7 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func upload(photo: UIImage, gym: String) async -> Bool {
+        guard FeatureFlags.gymGlobe else { return false }
         guard let jpg = photo.gymJPEG() else { return false }
         let ok = await GymAPI.photo(gym: gym, uid: uid, jpg: jpg)
         if ok { myUploads[gym, default: []].append(jpg) }
@@ -579,7 +591,7 @@ struct GymAvatar: View {
                 } placeholder: {
                     fallback
                 }
-            } else if let url, let u = URL(string: GymAPI.img(url)) {
+            } else if FeatureFlags.gymGlobe, let url, let u = URL(string: GymAPI.img(url)) {
                 CachedAsyncImage(url: u, maxPointSize: max(size, 60)) { img in
                     img.resizable().scaledToFill()
                 } placeholder: {

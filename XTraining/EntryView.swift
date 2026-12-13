@@ -115,7 +115,7 @@ struct EntryView: View {
             }
             .onAppear(perform: handleAppear)
             .onReceive(GymStore.shared.$location) { _ in
-                if isNewAtOpen && workout.gym == nil, let g = GymStore.shared.suggestion() { workout.gym = g }
+                if FeatureFlags.gymGlobe && isNewAtOpen && workout.gym == nil, let g = GymStore.shared.suggestion() { workout.gym = g }
             }
             .onDisappear(perform: handleDisappear)
     }
@@ -155,7 +155,9 @@ struct EntryView: View {
                 topCard
                 notebook
                 addCard
-                GymLocationCard(gym: $workout.gym)
+                if FeatureFlags.gymGlobe {
+                    GymLocationCard(gym: $workout.gym)
+                }
                 noteCard
                 if !isNewAtOpen {
                     Button("Delete Workout", role: .destructive) { confirmDelete = true }
@@ -250,7 +252,7 @@ struct EntryView: View {
         HeartLive.shared.inEntry = true
         HeartLive.shared.start()
         if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
-        if isNewAtOpen && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
+        if FeatureFlags.gymGlobe && isNewAtOpen && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
         if DemoMode.screen == "log-autorest" {
             let exName = workout.exercises.first?.name ?? "卧推"
             RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: exName)
@@ -1243,7 +1245,7 @@ struct EntryView: View {
         let n = workout.setCount
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { PetBus.shared.cheer(n > 0 ? String(localized: "Workout logged! \(n) sets today 💪") : String(localized: "Workout logged!"), seconds: 4) }
         // 选了健身房：打卡到地球（公开才传，只传当天的）
-        if let g = workout.gym {
+        if FeatureFlags.gymGlobe, let g = workout.gym {
             GymStore.shared.checkin(workoutID: workout.id, gym: g, parts: workout.parts, date: workout.date)
             GymStore.shared.shareToday(workout)
         }

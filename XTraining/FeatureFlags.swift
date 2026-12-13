@@ -20,4 +20,9 @@ enum FeatureFlags {
     static let healthLab = false
     static let diet = false
 #endif
+
+    // 中国大陆区非 INTERNAL 版本关闭所有联网功能（完全离线），其他国家/地区与 INTERNAL 不受影响
+    static var races: Bool { !RegionGate.isChinaMainland }      // 赛事 tab 与联网更新
+    static var gymGlobe: Bool { !RegionGate.isChinaMainland }   // 打卡地球 + 所有相关上传
+    static var bugUpload: Bool { !RegionGate.isChinaMainland }  // 「问题记录」上传按钮
 }

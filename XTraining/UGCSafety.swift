@@ -4,8 +4,14 @@ import SafariServices
 // MARK: - 法律与支持链接
 
 enum LegalLinks {
+    static var chinaPrivacyURL: URL {
+        URL(string: "https://xtraining-events.vercel.app/privacy-zh.html#cn")!
+    }
     static var privacyURL: URL {
-        URL(string: AppLang.isChinese
+        if RegionGate.isChinaMainland {
+            return chinaPrivacyURL
+        }
+        return URL(string: AppLang.isChinese
             ? "https://xtraining-events.vercel.app/privacy-zh.html"
             : "https://xtraining-events.vercel.app/privacy.html")!
     }
@@ -353,29 +359,31 @@ struct PrivacyDataSection: View {
                 .meRow().contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            MeDivider()
-            MeNav { BlockedUsersView() } label: {
-                HStack {
-                    Label("Blocked Users", systemImage: "person.slash")
-                    Spacer()
-                    if !gs.blockedUIDs.isEmpty {
-                        Text("\(gs.blockedUIDs.count)").foregroundStyle(.secondary)
+            if FeatureFlags.gymGlobe {
+                MeDivider()
+                MeNav { BlockedUsersView() } label: {
+                    HStack {
+                        Label("Blocked Users", systemImage: "person.slash")
+                        Spacer()
+                        if !gs.blockedUIDs.isEmpty {
+                            Text("\(gs.blockedUIDs.count)").foregroundStyle(.secondary)
+                        }
                     }
                 }
-            }
-            MeDivider()
-            Button(role: .destructive) { confirmDeleteGlobe = true } label: {
-                HStack {
-                    Label("Delete My Gym Globe Data", systemImage: "globe.badge.chevron.backward")
-                        .foregroundStyle(.red)
-                    Spacer()
-                    if busy { ProgressView() }
+                MeDivider()
+                Button(role: .destructive) { confirmDeleteGlobe = true } label: {
+                    HStack {
+                        Label("Delete My Gym Globe Data", systemImage: "globe.badge.chevron.backward")
+                            .foregroundStyle(.red)
+                        Spacer()
+                        if busy { ProgressView() }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                .disabled(busy)
+                .meRow()
             }
-            .disabled(busy)
-            .meRow()
             MeDivider()
             Button(role: .destructive) { confirmEraseLocal = true } label: {
                 Label("Erase All Data on This Device", systemImage: "trash.fill")

@@ -42,7 +42,9 @@ struct HeroCarousel: View {
     @State private var page = 0
     @State private var editing = false
 
-    private var items: [HeroItem] { store.hero.filter(\.on) }
+    private var items: [HeroItem] {
+        store.hero.filter { $0.on && (FeatureFlags.races || $0.kind != "race") }
+    }
 
     var body: some View {
         let list = items
