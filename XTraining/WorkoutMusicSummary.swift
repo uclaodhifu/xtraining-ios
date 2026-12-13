@@ -13,7 +13,7 @@ struct WorkoutTrackPlay: Identifiable, Codable, Equatable {
     var playCount: Int = 1
     var matchedSets: [String] = []
     var accompaniedPR: Bool = false
-    var artworkTintHex: UInt = 0xD83B8A
+    var artworkTintHex: UInt32 = 0xD83B8A
     var artworkData: Data? = nil
 
     var durationMinutes: Int {
@@ -43,7 +43,7 @@ struct WorkoutMusicSession: Identifiable, Codable, Equatable {
 
 enum DominantColorExtractor {
     /// 取图片平均主色（用于首页最爱听卡片淡底色）
-    static func averageHex(from imageData: Data?) -> UInt? {
+    static func averageHex(from imageData: Data?) -> UInt32? {
         guard let imageData, let uiImage = UIImage(data: imageData), let cg = uiImage.cgImage else { return nil }
         let width = 16, height = 16
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -69,9 +69,9 @@ enum DominantColorExtractor {
             count += 1
         }
         guard count > 0 else { return nil }
-        let r = UInt(rSum / count)
-        let g = UInt(gSum / count)
-        let b = UInt(bSum / count)
+        let r = UInt32(rSum / count)
+        let g = UInt32(gSum / count)
+        let b = UInt32(bSum / count)
         return (r << 16) | (g << 8) | b
     }
 }
@@ -184,7 +184,7 @@ final class WorkoutMusicStore: ObservableObject {
 
 struct TrackArtworkView: View {
     let artworkData: Data?
-    let tintHex: UInt
+    let tintHex: UInt32
     var size: CGFloat = 48
     var radius: CGFloat = 12
 
@@ -272,124 +272,13 @@ struct WorkoutMusicDetailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let fav = session.favoriteTrack {
-                        let hex = DominantColorExtractor.averageHex(from: fav.artworkData) ?? fav.artworkTintHex
-                        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack {
-                                HStack(spacing: 6) {
-                                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
-                                    Text(AppLang.isChinese ? "本次训练最爱听" : "Top Track of Workout")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(.white.opacity(0.8))
-                                }
-                                Spacer()
-                                if session.totalPRCount > 0 {
-                                    Text(AppLang.isChinese ? "伴随 \(session.totalPRCount) 个 PR" : "\(session.totalPRCount) PR")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(Color(hex: 0xFFD60A))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 4)
-                                        .background(Capsule().fill(Color(hex: 0xFFD60A).opacity(0.18)))
-                                }
-                            }
-                            HStack(spacing: 14) {
-                                TrackArtworkView(artworkData: fav.artworkData, tintHex: hex, size: 68, radius: 14)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(fav.title)
-                                        .font(.system(size: 20, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .lineLimit(1)
-                                    Text(fav.artist)
-                                        .font(.system(size: 14))
-                                        .foregroundStyle(.white.opacity(0.7))
-                                        .lineLimit(1)
-                                }
-                            }
-                            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
-                            HStack(spacing: 20) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(AppLang.isChinese ? "\(fav.playCount) 遍" : "\(fav.playCount)×")
-                                        .font(.system(size: 18, weight: .bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.white)
-                                    Text(AppLang.isChinese ? "循环次数" : "Loops")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.white.opacity(0.6))
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(AppLang.isChinese ? "\(fav.durationMinutes) 分钟" : "\(fav.durationMinutes) min")
-                                        .font(.system(size: 18, weight: .bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.white)
-                                    Text(AppLang.isChinese ? "播放时长" : "Duration")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.white.opacity(0.6))
-                                }
-                                if let firstSet = fav.matchedSets.first {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(firstSet)
-                                            .font(.system(size: 16, weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .lineLimit(1)
-                                        Text(AppLang.isChinese ? "陪你练的组" : "Matched Sets")
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(.white.opacity(0.6))
-                                    }
-                                }
-                            }
-                        }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background {
-                            ZStack {
-                                shape.fill(Color(hex: 0x16121C))
-                                shape.fill(
-                                    LinearGradient(
-                                        colors: [Color(hex: hex).opacity(0.32), .clear],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                            }
-                        }
+                        favoriteCard(fav)
                     }
 
                     Text(AppLang.isChinese ? "本次音乐 · \(session.tracks.count) 首" : "Session Tracks · \(session.tracks.count)")
                         .font(.system(size: 18, weight: .bold))
 
-                    GlassCard(cornerRadius: 24, padding: 14) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(session.tracks.enumerated()), id: \.element.id) { idx, track in
-                                if idx > 0 { GlassDivider().padding(.vertical, 10) }
-                                HStack(spacing: 12) {
-                                    TrackArtworkView(artworkData: track.artworkData, tintHex: track.artworkTintHex, size: 42, radius: 10)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(track.title)
-                                            .font(.system(size: 15, weight: .semibold))
-                                            .lineLimit(1)
-                                        Text(track.artist)
-                                            .font(.system(size: 13))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer()
-                                    VStack(alignment: .trailing, spacing: 2) {
-                                        if let s = track.matchedSets.first {
-                                            Text(s)
-                                                .font(.system(size: 13))
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
-                                        if track.accompaniedPR {
-                                            Text(AppLang.isChinese ? "破纪录" : "PR")
-                                                .font(.system(size: 12, weight: .bold))
-                                                .foregroundStyle(Theme.accent)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    tracksListCard
                 }
                 .padding(16)
             }
@@ -399,6 +288,124 @@ struct WorkoutMusicDetailSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(AppLang.isChinese ? "完成" : "Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func favoriteCard(_ fav: WorkoutTrackPlay) -> some View {
+        let hex: UInt32 = DominantColorExtractor.averageHex(from: fav.artworkData) ?? fav.artworkTintHex
+        let accent = Color(hex: hex)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                HStack(spacing: 6) {
+                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
+                    Text(AppLang.isChinese ? "本次训练最爱听" : "Top Track of Workout")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                }
+                Spacer()
+                if session.totalPRCount > 0 {
+                    Text(AppLang.isChinese ? "伴随 \(session.totalPRCount) 个 PR" : "\(session.totalPRCount) PR")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xFFD60A))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color(hex: 0xFFD60A).opacity(0.18)))
+                }
+            }
+            HStack(spacing: 14) {
+                TrackArtworkView(artworkData: fav.artworkData, tintHex: hex, size: 68, radius: 14)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(fav.title)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(fav.artist)
+                        .font(.system(size: 14))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .lineLimit(1)
+                }
+            }
+            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
+            HStack(spacing: 20) {
+                metricBlock(
+                    value: AppLang.isChinese ? "\(fav.playCount) 遍" : "\(fav.playCount)×",
+                    label: AppLang.isChinese ? "循环次数" : "Loops"
+                )
+                metricBlock(
+                    value: AppLang.isChinese ? "\(fav.durationMinutes) 分钟" : "\(fav.durationMinutes) min",
+                    label: AppLang.isChinese ? "播放时长" : "Duration"
+                )
+                if let firstSet = fav.matchedSets.first {
+                    metricBlock(
+                        value: firstSet,
+                        label: AppLang.isChinese ? "陪你练的组" : "Matched Sets"
+                    )
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                shape.fill(Color(hex: 0x16121C))
+                shape.fill(
+                    LinearGradient(
+                        colors: [accent.opacity(0.32), .clear],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            }
+        }
+    }
+
+    private func metricBlock(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 17, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Text(label)
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.6))
+        }
+    }
+
+    private var tracksListCard: some View {
+        GlassCard(cornerRadius: 24, padding: 14) {
+            VStack(spacing: 0) {
+                ForEach(Array(session.tracks.enumerated()), id: \.element.id) { idx, track in
+                    if idx > 0 { GlassDivider().padding(.vertical, 10) }
+                    HStack(spacing: 12) {
+                        TrackArtworkView(artworkData: track.artworkData, tintHex: track.artworkTintHex, size: 42, radius: 10)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(track.title)
+                                .font(.system(size: 15, weight: .semibold))
+                                .lineLimit(1)
+                            Text(track.artist)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            if let s = track.matchedSets.first {
+                                Text(s)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            if track.accompaniedPR {
+                                Text(AppLang.isChinese ? "破纪录" : "PR")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                        }
+                    }
                 }
             }
         }
