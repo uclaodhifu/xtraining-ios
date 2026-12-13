@@ -24,7 +24,7 @@ final class WorkoutMusicRecorder: ObservableObject {
 
     /// 可注入的正在播放读取器（默认读系统 Apple Music 播放器，单测可注入 mock）
     var nowPlayingProvider: () -> AppleMusicNowPlayingSnapshot? = {
-        Self.readSystemAppleMusic()
+        WorkoutMusicRecorder.readSystemAppleMusic()
     }
 
     func start(workoutID: String, title: String, date: String) {
