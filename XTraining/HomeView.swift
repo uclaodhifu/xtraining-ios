@@ -684,6 +684,8 @@ struct HomeView: View {
     @State private var showWeight = false
     @State private var showMoodSheet = false
     @State private var showWeatherSheet = false
+    @State private var showCardioSetup = false
+    @State private var showCardioLive = false
     @State private var musicDetailSession: WorkoutMusicSession? = nil
     @State private var todayDateTick = Date()
     @State private var contentAppeared = DemoMode.active || Motion.reduce
@@ -863,6 +865,26 @@ struct HomeView: View {
             }
             .sheet(item: $musicDetailSession) { session in
                 WorkoutMusicDetailSheet(session: session)
+            }
+            .sheet(isPresented: $showCardioSetup) {
+                CardioSetupSheet(
+                    onStarted: {
+                        showCardioLive = true
+                    },
+                    onManualLog: {
+                        editing = newWorkout(["有氧"])
+                    }
+                )
+                .presentationDetents([.height(540), .large])
+                .presentationDragIndicator(.visible)
+            }
+            .fullScreenCover(isPresented: $showCardioLive) {
+                CardioLiveView()
+            }
+            .onReceive(CardioController.shared.$isActive) { active in
+                if active && !DemoMode.active && !showCardioLive {
+                    showCardioLive = true
+                }
             }
             .fullScreenCover(isPresented: $showGlobe) { GlobeScreen() }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
@@ -1125,6 +1147,11 @@ struct HomeView: View {
                 }
                 if isRest && !trained {
                     store.setRest(false)
+                }
+                if FeatureFlags.cardioWatch, !hasDraft, currentChosen == ["有氧"],
+                   (!trained || (picked == ["有氧"] && !todays.contains(where: { $0.parts.contains("有氧") }))) {
+                    showCardioSetup = true
+                    return
                 }
                 editing = hasDraft
                     ? newWorkout(currentChosen)
