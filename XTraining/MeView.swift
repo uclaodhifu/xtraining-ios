@@ -86,6 +86,9 @@ struct MeView: View {
                         ActivityCard()
                     }
                     .id("activityCalendarSection")
+                    if FeatureFlags.progressRedesign, !store.workouts.isEmpty {
+                        MeRecentIntensityGroup()
+                    }
                     CloudSection()
                     MeGroup(
                         header: String(localized: "Unit"),
@@ -490,6 +493,47 @@ struct ClearDataView: View {
 
 
 // MARK: - 「我」页的分组卡片（代替 Form，样式跟系统分组列表一样）
+
+// 历史训练强度条复用卡片（「我」页）
+private struct MeRecentIntensityGroup: View {
+    @EnvironmentObject var store: Store
+    @State private var editing: Workout? = nil
+
+    var body: some View {
+        let recent = Array(store.sorted.prefix(3))
+        let allStrength = store.workouts.filter { $0.setCount > 0 && $0.volume > 0 }
+        let avgVol = allStrength.isEmpty ? 3000 : allStrength.reduce(0.0) { $0 + $1.volume } / Double(allStrength.count)
+        let avgSets = allStrength.isEmpty ? 12 : Double(allStrength.reduce(0) { $0 + $1.setCount }) / Double(allStrength.count)
+
+        MeGroup(header: AppLang.isChinese ? "最近训练" : "Recent Workouts") {
+            ForEach(Array(recent.enumerated()), id: \.element.id) { idx, w in
+                if idx > 0 { MeDivider() }
+                let intensity = WorkoutIntensityTier.score(for: w, averageVolume: avgVol, averageSets: avgSets)
+                Button {
+                    Haptic.tap()
+                    editing = w
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(w.parts.isEmpty ? String(localized: "Workout") : DataVocab.partsJoined(w.parts, separator: " + "))
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(Day.label(w.date))
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                        }
+                        WorkoutIntensityBar(tier: intensity.tier, position: intensity.position)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .meRow(vertical: 10)
+            }
+        }
+        .sheet(item: $editing) { w in EntryView(workout: w) }
+    }
+}
 
 struct MeGroup<Content: View>: View {
     var header: String? = nil

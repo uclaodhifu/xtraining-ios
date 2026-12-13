@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var demoHealthLab: IdentHealthDemoMode? = nil
     @State private var demoSleepDetail = false
     @State private var demoStepsDetail = false
+    @State private var demoBodyAge = false
     @State private var demoDietScan = false
     @State private var demoDietLibrary = false
     @State private var demoOpened = false
@@ -115,6 +116,11 @@ struct RootView: View {
                 StepsDetailView()
             }
         }
+        .fullScreenCover(isPresented: $demoBodyAge) {
+            NavigationStack {
+                BodyAgeDetailView(report: BodyAgeEngine.demoReport())
+            }
+        }
         .sheet(isPresented: $demoDietScan) {
             DietScanResultSheet(
                 payload: DietDemoSupport.sampleScanPayload(),
@@ -208,6 +214,8 @@ struct RootView: View {
             demoSleepDetail = true
         case "steps-detail":
             demoStepsDetail = true
+        case "body-age":
+            demoBodyAge = true
         case "diet-scan":
             if FeatureFlags.diet {
                 demoDietScan = true
