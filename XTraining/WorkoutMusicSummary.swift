@@ -265,25 +265,86 @@ struct HomeFavoriteMusicCard: View {
 
 struct WorkoutMusicDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     let session: WorkoutMusicSession
+    var workoutSubtitle: String? = nil
+
+    @State private var savingPlaylist = false
+    @State private var playlistMessage: String? = nil
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(session.workoutTitle)
+                            .font(.system(size: 32, weight: .heavy))
+                            .foregroundStyle(.primary)
+                        Text(workoutSubtitle ?? "\(Day.label(session.date)) · \(AppLang.isChinese ? "本次训练音乐记录" : "Workout Music Log")")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                    }
+
                     if let fav = session.favoriteTrack {
                         favoriteCard(fav)
                     }
 
-                    Text(AppLang.isChinese ? "本次音乐 · \(session.tracks.count) 首" : "Session Tracks · \(session.tracks.count)")
-                        .font(.system(size: 18, weight: .bold))
+                    HStack {
+                        Text(AppLang.isChinese ? "本次音乐 · \(session.tracks.count) 首" : "Session Music · \(session.tracks.count)")
+                            .font(.system(size: 18, weight: .bold))
+                        Spacer()
+                        Text(AppLang.isChinese ? "全部" : "All")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                    }
 
                     tracksListCard
+
+                    Button {
+                        guard !savingPlaylist else { return }
+                        Haptic.tap()
+                        savingPlaylist = true
+                        Task {
+                            defer { savingPlaylist = false }
+                            do {
+                                let name = try await AppleMusicPlaylistSaver.save(session: session)
+                                Haptic.success()
+                                playlistMessage = AppLang.isChinese ? "已保存歌单「\(name)」到 Apple Music" : "Saved \"\(name)\" to Apple Music"
+                            } catch {
+                                playlistMessage = error.localizedDescription
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if savingPlaylist {
+                                ProgressView()
+                                    .tint(scheme == .dark ? .black : .white)
+                            }
+                            Text(AppLang.isChinese ? "存成 Apple Music 歌单" : "Save as Apple Music Playlist")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(scheme == .dark ? Color.black : Color.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(
+                            Capsule()
+                                .fill(scheme == .dark ? Color.white : Color.black)
+                        )
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityIdentifier("saveAppleMusicPlaylistButton")
+
+                    if let playlistMessage {
+                        Text(playlistMessage)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
                 }
                 .padding(16)
             }
             .background(PageBackground())
-            .navigationTitle(session.workoutTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
