@@ -462,7 +462,7 @@ final class CardioController: NSObject, ObservableObject {
         w.note = noteParts.joined(separator: " · ")
         w.createdAt = start.timeIntervalSince1970 * 1000
         w.editedAt = end.timeIntervalSince1970
-        store.save(w)
+        store.upsert(w)
         lastSavedSummary = w.note
     }
 
