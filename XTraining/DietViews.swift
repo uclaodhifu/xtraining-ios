@@ -67,17 +67,17 @@ struct DietHomeTile: View {
                 Haptic.tap()
                 onOpenDiet()
             } label: {
-                Tile(title: AppLang.isChinese ? "饮食" : String(localized: "Diet"), icon: "fork.knife", tint: TileColor.diet) {
+                Tile(title: AppLang.isChinese ? "饮食" : String(localized: "Diet"), icon: "fork.knife", tint: TileColor.diet, surfaceKind: .diet) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(hasToday ? DietFmt.kcalComma(today.kcal) : "0")
-                            .font(.system(size: 30, weight: .semibold))
+                            .font(.system(size: 28, weight: .bold))
                             .monospacedDigit()
-                            .foregroundStyle(TileColor.diet)
+                            .foregroundStyle(.primary)
                             .contentTransition(.numericText())
                             .lineLimit(1)
                             .minimumScaleFactor(0.72)
                         Text(verbatim: "kcal")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(TileColor.diet)
                     }
                     .animation(.spring(response: 0.35, dampingFraction: 0.8), value: Int(today.kcal.rounded()))

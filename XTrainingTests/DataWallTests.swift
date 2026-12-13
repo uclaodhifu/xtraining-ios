@@ -90,19 +90,33 @@ final class DataWallTests: XCTestCase {
 
     func testTileColorHexInLightAndDarkModes() {
         let cases: [(UIColor, String, String, String)] = [
-            (UIColor(TileColor.weight), "#7B61E8", "#A08CF5", "weight"),
-            (UIColor(TileColor.volume), "#E8264B", "#FA2D55", "volume"),
-            (UIColor(TileColor.pr), "#C79500", "#FFD60A", "pr"),
+            (UIColor(TileColor.weight), "#1F9D68", "#30D158", "weight"),
+            (UIColor(TileColor.volume), "#79A81E", "#FFD60A", "volume"),
+            (UIColor(TileColor.pr), "#E57A1F", "#FF9F0A", "pr"),
             (UIColor(TileColor.streak), "#F07C00", "#FF9F0A", "streak"),
-            (UIColor(TileColor.supplementPending), "#0A84C6", "#5AC8FA", "supplementPending"),
-            (UIColor(TileColor.supplementDone), "#2DAA48", "#B4F000", "supplementDone"),
-            (UIColor(TileColor.sleep), "#4B5BDC", "#8A94FF", "sleep"),
-            (UIColor(TileColor.steps), "#F07C00", "#FF9F0A", "steps"),
-            (UIColor(TileColor.diet), "#0A84C6", "#5AC8FA", "diet"),
+            (UIColor(TileColor.supplementPending), "#2E7CF6", "#64D2FF", "supplementPending"),
+            (UIColor(TileColor.supplementDone), "#1F9D68", "#30D158", "supplementDone"),
+            (UIColor(TileColor.sleep), "#6E56CF", "#BF5AF2", "sleep"),
+            (UIColor(TileColor.steps), "#E57A1F", "#FF9F0A", "steps"),
+            (UIColor(TileColor.diet), "#2E7CF6", "#64D2FF", "diet"),
         ]
         for (uiColor, lightHex, darkHex, name) in cases {
             XCTAssertEqual(hexString(of: uiColor, style: .light), lightHex, "\(name) light hex mismatch")
             XCTAssertEqual(hexString(of: uiColor, style: .dark), darkHex, "\(name) dark hex mismatch")
+        }
+    }
+
+    func testTileSurfaceLightPastelsAndDarkCardBase() {
+        let surfaceCases: [(TileColor.SurfaceKind, String, String)] = [
+            (.weight, "#E2F3EC", "weight"),
+            (.volume, "#EDF5D9", "volume"),
+            (.pr, "#FCECE1", "pr"),
+            (.supplements, "#E8EEF9", "supplements"),
+        ]
+        for (kind, lightHex, name) in surfaceCases {
+            let ui = TileColor.surfaceUIColor(kind)
+            XCTAssertEqual(hexString(of: ui, style: .light), lightHex, "\(name) light surface mismatch")
+            XCTAssertEqual(hexString(of: ui, style: .dark), "#1C1C1E", "\(name) dark surface mismatch")
         }
     }
 
