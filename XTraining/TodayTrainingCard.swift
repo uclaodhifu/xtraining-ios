@@ -187,6 +187,14 @@ struct TodayTrainingCard: View {
                         }
                         row(it)
                     }
+                    if FeatureFlags.progressRedesign, let latestToday = ws.last, latestToday.setCount > 0 {
+                        GlassDivider().padding(.vertical, 12)
+                        let allStrength = store.workouts.filter { $0.setCount > 0 && $0.volume > 0 }
+                        let avgVol = allStrength.isEmpty ? 3000 : allStrength.reduce(0.0) { $0 + $1.volume } / Double(allStrength.count)
+                        let avgSets = allStrength.isEmpty ? 12 : Double(allStrength.reduce(0) { $0 + $1.setCount }) / Double(allStrength.count)
+                        let intensity = WorkoutIntensityTier.score(for: latestToday, averageVolume: avgVol, averageSets: avgSets)
+                        WorkoutIntensityBar(tier: intensity.tier, position: intensity.position)
+                    }
                 }
             }
         }

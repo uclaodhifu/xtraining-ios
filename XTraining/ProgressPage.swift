@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import HealthKit
 
 // 进步页：按部位左右滑动看
 // 进步页上哪张图的长按弹框开着（同一时间只开一个，点空白处收起）
@@ -11,39 +12,205 @@ final class ChartPopup: ObservableObject {
 struct ProgressPage: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var popup = ChartPopup.shared
+    @ObservedObject private var health = Health.shared
     @State private var part = "胸"
+    @State private var selectedPetalPart: String? = nil
+    @State private var showBodyAge = false
+    @State private var editingWorkout: Workout? = nil
+    @State private var trendRHR: [Double] = []
+    @State private var trendHRV: [Double] = []
+    @State private var trendSpO2: [Double] = []
+    @State private var latestVO2: Double? = nil
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                PartSegmentPicker(selection: $part)
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-                TabView(selection: $part) {
-                    ForEach(Parts.strength, id: \.self) { p in
-                        Group {
-                            if p == part {
-                                PartProgress(part: p)
-                            } else {
-                                Color.clear
-                            }
-                        }
-                        .tag(p)
-                    }
+            if FeatureFlags.progressRedesign {
+                redesignedBody
+            } else {
+                legacyBody
+            }
+        }
+    }
+
+    private var redesignedBody: some View {
+        let report = computeBodyAgeReport()
+        let trends = buildHealthTrends()
+        let monthPrefix = String(Day.today.prefix(7))
+        let petalSummary: MonthlyPetalSummary = DemoMode.active
+            ? PetalProgressCalculator.demoSummary()
+            : PetalProgressCalculator.compute(workouts: store.workouts, monthPrefix: monthPrefix)
+        let monthTitle = Self.formattedMonthTitle(Day.today)
+
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                HealthTrendsRow(
+                    bodyAgeReport: report,
+                    trends: trends,
+                    onTapBodyAge: { showBodyAge = true }
+                )
+
+                MonthlyPetalCard(
+                    summary: petalSummary,
+                    monthLabel: monthTitle,
+                    onSelectPart: { p in selectedPetalPart = p }
+                )
+
+                MonthlyWorkoutsSection { w in
+                    editingWorkout = w
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                // 长按弹框开着时，点屏幕任意地方（包括空白处）都收起
-                .overlay {
-                    if popup.owner != nil {
-                        Color.black.opacity(0.001).contentShape(Rectangle())
-                            .onTapGesture { popup.owner = nil }
-                            .gesture(DragGesture(minimumDistance: 8).onEnded { _ in popup.owner = nil })
+
+                MuscleMapCard()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 30)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .background(PageBackground())
+        .navigationTitle("Progress")
+        .navigationBarTitleDisplayMode(.large)
+        .navigationDestination(isPresented: $showBodyAge) {
+            BodyAgeDetailView(report: report)
+        }
+        .navigationDestination(item: $selectedPetalPart) { p in
+            PartProgressDetailView(part: p)
+        }
+        .sheet(item: $editingWorkout) { w in
+            EntryView(workout: w)
+        }
+        .task {
+            await loadHealthTrendsIfNeeded()
+        }
+        .trackPerfPage("进步")
+    }
+
+    private var legacyBody: some View {
+        VStack(spacing: 0) {
+            PartSegmentPicker(selection: $part)
+                .padding(.horizontal, 16).padding(.bottom, 8)
+            TabView(selection: $part) {
+                ForEach(Parts.strength, id: \.self) { p in
+                    Group {
+                        if p == part {
+                            PartProgress(part: p)
+                        } else {
+                            Color.clear
+                        }
                     }
+                    .tag(p)
                 }
             }
-            .background(PageBackground())
-            .navigationTitle("Progress")
-            .trackPerfPage("进步")
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .overlay {
+                if popup.owner != nil {
+                    Color.black.opacity(0.001).contentShape(Rectangle())
+                        .onTapGesture { popup.owner = nil }
+                        .gesture(DragGesture(minimumDistance: 8).onEnded { _ in popup.owner = nil })
+                }
+            }
         }
+        .background(PageBackground())
+        .navigationTitle("Progress")
+        .trackPerfPage("进步")
+    }
+
+    private static func formattedMonthTitle(_ dayStr: String) -> String {
+        let parts = dayStr.split(separator: "-")
+        guard parts.count >= 2, let y = Int(parts[0]), let m = Int(parts[1]) else { return String(dayStr.prefix(7)) }
+        if AppLang.isChinese { return "\(y) 年 \(m) 月" }
+        let d = Day.date(dayStr)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = "MMM yyyy"
+        return f.string(from: d)
+    }
+
+    private func computeBodyAgeReport() -> BodyAgeReport {
+        if DemoMode.active {
+            return BodyAgeEngine.demoReport()
+        }
+        let age = store.labReports.last?.age ?? 32
+        let abnormal = store.labReports.last?.abnormalItems ?? []
+        let hint = abnormal.first.map { $0.name }
+        let proteinGoal = store.dietTarget(on: Day.today).protein
+        let proteinGap = max(0, Int((proteinGoal - store.dietToday.protein).rounded()))
+        return BodyAgeEngine.compute(
+            input: BodyAgeInput(
+                chronologicalAge: age,
+                vo2Max: latestVO2,
+                restingHR: trendRHR.last,
+                hrvMS: trendHRV.last,
+                sleepMinutes: health.lastNight.map { $0.asleep / 60.0 },
+                weeklySets: store.sets7,
+                dailySteps: health.todaySteps,
+                bodyFatPercent: nil,
+                abnormalLabCount: abnormal.count,
+                abnormalLabHint: hint,
+                proteinGapGrams: proteinGap
+            ),
+            updatedDay: BodyAgeEngine.mondayKey(for: Date())
+        )
+    }
+
+    private func buildHealthTrends() -> [HealthTrendItem] {
+        if DemoMode.active {
+            return [
+                HealthTrendItem(id: "rhr", icon: "heart.fill", iconColor: Color(hex: 0xFF375F), value: "58", unit: AppLang.isChinese ? "静息 bpm" : "RHR bpm", values7d: [62, 61, 60, 59, 60, 59, 58], lowThreshold: 58.5, highThreshold: 68, footer: AppLang.isChinese ? "今日" : "Today"),
+                HealthTrendItem(id: "hrv", icon: "waveform.path.ecg", iconColor: Color(hex: 0x30D158), value: "36", unit: "HRV ms", values7d: [38, 49, 34, 48, 42, 46, 56], lowThreshold: 38, highThreshold: 52, footer: AppLang.isChinese ? "今日" : "Today"),
+                HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: Color(hex: 0xBF5AF2), value: "7:33", unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: [7.1, 7.6, 7.2, 7.8, 7.4, 7.5, 7.55], lowThreshold: 7.0, highThreshold: 8.5, footer: AppLang.isChinese ? "昨晚" : "Last night"),
+                HealthTrendItem(id: "spo2", icon: "lungs.fill", iconColor: Color(hex: 0x38BDF8), value: "98%", unit: AppLang.isChinese ? "血氧" : "SpO₂", values7d: [98, 99, 98, 98, 99, 98, 98], lowThreshold: 95, highThreshold: 100, footer: AppLang.isChinese ? "今日" : "Today"),
+                HealthTrendItem(id: "weight", icon: "scalemass.fill", iconColor: TileColor.weight, value: "75.0", unit: AppLang.isChinese ? "体重 kg" : "Weight kg", values7d: [75.4, 75.3, 75.2, 75.2, 75.1, 75.1, 75.0], lowThreshold: 72, highThreshold: 78, footer: AppLang.isChinese ? "今日" : "Today"),
+            ]
+        }
+        var list: [HealthTrendItem] = []
+        if !trendRHR.isEmpty {
+            list.append(HealthTrendItem(id: "rhr", icon: "heart.fill", iconColor: Color(hex: 0xFF375F), value: "\(Int((trendRHR.last ?? 0).rounded()))", unit: AppLang.isChinese ? "静息 bpm" : "RHR bpm", values7d: trendRHR, lowThreshold: 52, highThreshold: 72, footer: AppLang.isChinese ? "近 7 天" : "7d"))
+        }
+        if !trendHRV.isEmpty {
+            list.append(HealthTrendItem(id: "hrv", icon: "waveform.path.ecg", iconColor: Color(hex: 0x30D158), value: "\(Int((trendHRV.last ?? 0).rounded()))", unit: "HRV ms", values7d: trendHRV, lowThreshold: 35, highThreshold: 65, footer: AppLang.isChinese ? "近 7 天" : "7d"))
+        }
+        let sleepHrs = health.recentNights.suffix(7).map { $0.asleep / 3600.0 }.filter { $0 > 0 }
+        if let night = health.lastNight, night.asleep > 0 {
+            let (h, m) = SleepTile.durationParts(night.asleep)
+            list.append(HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: Color(hex: 0xBF5AF2), value: String(format: "%d:%02d", h, m), unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: sleepHrs.isEmpty ? [night.asleep / 3600.0] : sleepHrs, lowThreshold: 7.0, highThreshold: 9.0, footer: AppLang.isChinese ? "昨晚" : "Last night"))
+        }
+        if !trendSpO2.isEmpty {
+            let pcts = trendSpO2.map { $0 <= 1.0 ? $0 * 100.0 : $0 }
+            list.append(HealthTrendItem(id: "spo2", icon: "lungs.fill", iconColor: Color(hex: 0x38BDF8), value: "\(Int((pcts.last ?? 98).rounded()))%", unit: AppLang.isChinese ? "血氧" : "SpO₂", values7d: pcts, lowThreshold: 95, highThreshold: 100, footer: AppLang.isChinese ? "近 7 天" : "7d"))
+        }
+        let wRows = store.weights.sorted { $0.date < $1.date }.suffix(7).map(\.kg)
+        if let lastW = wRows.last {
+            list.append(HealthTrendItem(id: "weight", icon: "scalemass.fill", iconColor: TileColor.weight, value: WeightTile.formattedKg(lastW), unit: AppLang.isChinese ? "体重 kg" : "Weight kg", values7d: Array(wRows), lowThreshold: lastW - 2.0, highThreshold: lastW + 2.0, footer: AppLang.isChinese ? "最近" : "Latest"))
+        }
+        return list
+    }
+
+    private func loadHealthTrendsIfNeeded() async {
+        guard !DemoMode.active, health.connected else { return }
+        async let rhr = health.fetchQuantitySeries(identifier: .restingHeartRate, unit: HKUnit.count().unitDivided(by: .minute()), days: 7)
+        async let hrv = health.fetchQuantitySeries(identifier: .heartRateVariabilitySDNN, unit: .secondUnit(with: .milli), days: 7)
+        async let spo2 = health.fetchQuantitySeries(identifier: .oxygenSaturation, unit: .percent(), days: 7)
+        async let vo2 = health.fetchQuantitySeries(identifier: .vo2Max, unit: HKUnit.literUnit(with: .milli).unitDivided(by: HKUnit.gramUnit(with: .kilo).unitMultiplied(by: .minute())), days: 30)
+        let (r, h, s, v) = await (rhr, hrv, spo2, vo2)
+        trendRHR = r.map(\.1)
+        trendHRV = h.map(\.1)
+        trendSpO2 = s.map(\.1)
+        latestVO2 = v.last?.1
+    }
+}
+
+/// 点击花瓣后进入该部位二级页（保留原有的按动作对比与渐进超负荷）
+struct PartProgressDetailView: View {
+    let part: String
+
+    var body: some View {
+        PartProgress(part: part)
+            .background(PageBackground())
+            .navigationTitle(DataVocab.part(part))
+            .navigationBarTitleDisplayMode(.inline)
+            .fullSwipeBack()
+            .trackPerfPage("部位进度")
     }
 }
 
