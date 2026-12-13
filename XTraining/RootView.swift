@@ -16,6 +16,8 @@ struct RootView: View {
     @State private var demoStepsDetail = false
     @State private var demoBodyAge = false
     @State private var demoMusicLog = false
+    @State private var demoCardioSetup = false
+    @State private var demoCardioLive = false
     @State private var demoDietScan = false
     @State private var demoDietLibrary = false
     @State private var demoOpened = false
@@ -128,6 +130,14 @@ struct RootView: View {
                 workoutSubtitle: AppLang.isChinese ? "今天 · 71 分钟 · 8 组 · 3,240 kg" : "Today · 71m · 8 sets · 3,240 kg"
             )
         }
+        .sheet(isPresented: $demoCardioSetup) {
+            CardioSetupSheet(onStarted: { demoCardioLive = true })
+                .presentationDetents([.height(540), .large])
+                .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(isPresented: $demoCardioLive) {
+            CardioLiveView()
+        }
         .sheet(isPresented: $demoDietScan) {
             DietScanResultSheet(
                 payload: DietDemoSupport.sampleScanPayload(),
@@ -225,6 +235,12 @@ struct RootView: View {
             demoBodyAge = true
         case "music-log":
             demoMusicLog = true
+        case "cardio-setup":
+            CardioController.shared.isWatchConnected = true
+            demoCardioSetup = true
+        case "cardio-live":
+            CardioController.shared.seedDemoLiveMetrics()
+            demoCardioLive = true
         case "diet-scan":
             if FeatureFlags.diet {
                 demoDietScan = true

@@ -19,6 +19,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 _ = SupplementRules.shared
             }
         }
+        if FeatureFlags.cardioWatch {
+            CardioController.shared.installMirroringHandler()
+        }
         return true
     }
     // App 开着的时候，休息结束也弹横幅、响提示音
