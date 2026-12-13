@@ -678,6 +678,7 @@ struct HomeView: View {
     @State private var showPrep = false
     @State private var showGlobe = false
     @State private var showWeight = false
+    @State private var contentAppeared = DemoMode.active || Motion.reduce
 
     init(
         onSelectProgressTab: (() -> Void)? = nil,
@@ -884,8 +885,16 @@ struct HomeView: View {
             .padding(.bottom, 20)
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
+            .scaleEffect(contentAppeared ? 1.0 : 0.97)
+            .offset(y: contentAppeared ? 0 : 8)
+            .opacity(contentAppeared ? 1.0 : 0.0)
         }
         .onAppear {
+            if !contentAppeared {
+                withAnimation(.spring(response: 0.46, dampingFraction: 0.86)) {
+                    contentAppeared = true
+                }
+            }
             let nextDraft = EntryDraft.hasDraft
             if nextDraft != hasDraft { hasDraft = nextDraft }
             if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
