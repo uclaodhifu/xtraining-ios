@@ -14,22 +14,51 @@ struct PageBackground: View {
         ZStack(alignment: .top) {
             Theme.bg(scheme)
             if showGlow {
-                Ellipse()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Theme.accent.opacity(scheme == .dark ? 0.14 : 0.08),
-                                Theme.accent.opacity(scheme == .dark ? 0.05 : 0.025),
-                                .clear,
-                            ],
-                            center: .center,
-                            startRadius: 10,
-                            endRadius: 380
-                        )
-                    )
-                    .frame(width: 760, height: 480)
-                    .offset(y: -180)
+                if FeatureFlags.newPalette {
+                    ZStack(alignment: .top) {
+                        Ellipse()
+                            .fill(
+                                RadialGradient(
+                                    colors: [Theme.ambientGlowMint(scheme), .clear],
+                                    center: .center,
+                                    startRadius: 10,
+                                    endRadius: 280
+                                )
+                            )
+                            .frame(width: 520, height: 380)
+                            .offset(x: -130, y: -150)
+
+                        Ellipse()
+                            .fill(
+                                RadialGradient(
+                                    colors: [Theme.ambientGlowCream(scheme), .clear],
+                                    center: .center,
+                                    startRadius: 10,
+                                    endRadius: 280
+                                )
+                            )
+                            .frame(width: 520, height: 380)
+                            .offset(x: 150, y: -140)
+                    }
                     .allowsHitTesting(false)
+                } else {
+                    Ellipse()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    Theme.accent.opacity(scheme == .dark ? 0.14 : 0.08),
+                                    Theme.accent.opacity(scheme == .dark ? 0.05 : 0.025),
+                                    .clear,
+                                ],
+                                center: .center,
+                                startRadius: 10,
+                                endRadius: 380
+                            )
+                        )
+                        .frame(width: 760, height: 480)
+                        .offset(y: -180)
+                        .allowsHitTesting(false)
+                }
             }
         }
         .ignoresSafeArea()
@@ -75,18 +104,19 @@ struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// 内容卡片统一实色表面（白天白底、夜间深灰 0.11、0.5pt 细描边、无阴影，避免列表滚动时逐卡离屏模糊）
+/// 内容卡片统一实色表面（白天白底或指定淡色、夜间深灰 #1C1C1E、0.5pt 细描边、无阴影，避免列表滚动时逐卡离屏模糊）
 struct SolidCardModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     let shape: S
+    var customFill: Color? = nil
 
     func body(content: Content) -> some View {
         content
             .background(
-                shape.fill(scheme == .dark ? Color(white: 0.11) : Color(.secondarySystemGroupedBackground))
+                shape.fill(customFill ?? (scheme == .dark ? Theme.darkCardBase : Color(.secondarySystemGroupedBackground)))
             )
             .overlay(
-                shape.strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+                shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.08 : 0.05), lineWidth: 0.5)
             )
     }
 }
@@ -96,8 +126,8 @@ extension View {
         modifier(GlassSurfaceModifier(shape: shape, interactive: interactive))
     }
 
-    func solidCardSurface<S: InsettableShape>(in shape: S) -> some View {
-        modifier(SolidCardModifier(shape: shape))
+    func solidCardSurface<S: InsettableShape>(in shape: S, fill: Color? = nil) -> some View {
+        modifier(SolidCardModifier(shape: shape, customFill: fill))
     }
 }
 
@@ -126,17 +156,20 @@ struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat
     var padding: CGFloat
     var alignment: Alignment
+    var surfaceFill: Color?
     let content: Content
 
     init(
         cornerRadius: CGFloat = 28,
         padding: CGFloat = 16,
         alignment: Alignment = .leading,
+        surfaceFill: Color? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.cornerRadius = cornerRadius
         self.padding = padding
         self.alignment = alignment
+        self.surfaceFill = surfaceFill
         self.content = content()
     }
 
@@ -145,7 +178,7 @@ struct GlassCard<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: alignment)
-            .solidCardSurface(in: shape)
+            .solidCardSurface(in: shape, fill: surfaceFill)
     }
 }
 

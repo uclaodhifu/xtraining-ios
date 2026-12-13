@@ -45,20 +45,26 @@ struct SupplementHomeTile: View {
         let activeColor: Color = allCompleted ? TileColor.supplementDone : TileColor.supplementPending
         let segTotal = max(1, total)
 
-        GlassCard(cornerRadius: 26, padding: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+        GlassCard(cornerRadius: 24, padding: 14, surfaceFill: FeatureFlags.newPalette ? TileColor.surface(.supplements) : nil) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 5) {
+                    if FeatureFlags.newPalette {
+                        Image(systemName: "pills.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(activeColor)
+                    }
                     Text(
                         isEmpty
                             ? (AppLang.isChinese ? "补剂" : String(localized: "Supplements"))
-                            : (AppLang.isChinese ? "补剂 · \(done)/\(total)" : "Supplements · \(done)/\(total)")
+                            : (AppLang.isChinese ? "补剂 · \(done)/\(total)" : "Supps · \(done)/\(total)")
                     )
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
                     Spacer(minLength: 4)
-                    // 右上角小圆圈：有待吃补剂时一键把「下一顿」全部打勾；为空或全部吃完时点进补剂柜
+                    // 右上角状态小点按钮：有待吃补剂时点一下快捷打勾「下一顿」；为空或全部吃完时进补剂柜
                     Button {
                         if let next {
                             Haptic.success()
@@ -70,30 +76,23 @@ struct SupplementHomeTile: View {
                             onOpenCabinet()
                         }
                     } label: {
-                        ZStack {
+                        HStack(spacing: 4) {
                             Circle()
-                                .fill(allCompleted ? TileColor.supplementDone : Color.clear)
-                                .frame(width: 24, height: 24)
-                                .overlay(
-                                    Circle().strokeBorder(
-                                        allCompleted
-                                            ? TileColor.supplementDone
-                                            : (isEmpty ? Color.primary.opacity(0.25) : TileColor.supplementPending.opacity(0.6)),
-                                        lineWidth: 1.5
-                                    )
-                                )
-                            if allCompleted {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(scheme == .dark ? Color.black : Color.white)
-                            } else if isEmpty {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(.secondary)
-                            }
+                                .fill(isEmpty ? Color.primary.opacity(0.25) : activeColor)
+                                .frame(width: 6, height: 6)
+                            Text(
+                                isEmpty
+                                    ? (AppLang.isChinese ? "添加" : "Add")
+                                    : (allCompleted
+                                        ? (AppLang.isChinese ? "已完成" : "Done")
+                                        : (AppLang.isChinese ? "进行中" : "Active"))
+                            )
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                         }
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("supplementHomeActionButton")
@@ -106,7 +105,7 @@ struct SupplementHomeTile: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(AppLang.isChinese ? "拍瓶子自动识别" : String(localized: "Scan bottle to add"))
-                        .font(.system(size: 13))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else if allCompleted {
@@ -115,37 +114,35 @@ struct SupplementHomeTile: View {
                         .foregroundStyle(TileColor.supplementDone)
                         .lineLimit(1)
                     Text(AppLang.isChinese ? "共 \(total) 种" : "\(total) items")
-                        .font(.system(size: 13))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else if let next {
-                    let firstNames = next.items.prefix(2).map(\.name).joined(separator: " ")
-                    Text("\(next.slot.shortTitle) \(firstNames)")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(TileColor.supplementPending)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text(store.supplementReminders.timeLabel(for: next.slot))
-                        .font(.system(size: 13))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    let firstName = next.items.first?.name ?? ""
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(next.slot.shortTitle)
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(firstName)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(TileColor.supplementPending)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .padding(.top, 2)
                 } else {
                     Text(AppLang.isChinese ? "今日已处理" : "Handled Today")
                         .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(TileColor.supplementPending)
-                        .lineLimit(1)
-                    Text(AppLang.isChinese ? "共 \(total) 种" : "\(total) items")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                 }
 
                 Spacer(minLength: 2)
 
-                // N 段迷你进度条（没吃完蓝色，全部吃完绿色）
+                // N 段迷你进度条（没吃完蓝/青，全部吃完绿）
                 HStack(spacing: 4) {
-                    let segs = isEmpty ? 4 : min(segTotal, 10)
+                    let segs = isEmpty ? 6 : min(max(segTotal, 4), 10)
                     let filledSegs = isEmpty ? 0 : (allCompleted ? segs : Int(round(Double(done) / Double(segTotal) * Double(segs))))
                     ForEach(0..<segs, id: \.self) { i in
                         Capsule()
@@ -154,7 +151,7 @@ struct SupplementHomeTile: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
             .contentShape(Rectangle())
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: allCompleted)
         }

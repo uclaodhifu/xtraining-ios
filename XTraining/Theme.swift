@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// 首页「身体数据」小卡固定配色（只给大数字+单位上色，不随主题 Skin 改变）
+// 首页「身体数据」小卡固定配色（PR2 新配色：白天淡色卡 + 鲜明图标/单位，夜间纯黑底 + #1C1C1E 深灰卡 + 鲜艳色）
 enum TileColor {
     static func dynamic(light: UInt, dark: UInt) -> UIColor {
         UIColor { traits in
@@ -15,15 +15,15 @@ enum TileColor {
         }
     }
 
-    static let weightUIColor = dynamic(light: 0x7B61E8, dark: 0xA08CF5)
-    static let volumeUIColor = dynamic(light: 0xE8264B, dark: 0xFA2D55)
-    static let prUIColor = dynamic(light: 0xC79500, dark: 0xFFD60A)
+    static let weightUIColor = dynamic(light: 0x1F9D68, dark: 0x30D158)
+    static let volumeUIColor = dynamic(light: 0x79A81E, dark: 0xFFD60A)
+    static let prUIColor = dynamic(light: 0xE57A1F, dark: 0xFF9F0A)
     static let streakUIColor = dynamic(light: 0xF07C00, dark: 0xFF9F0A)
-    static let supplementPendingUIColor = dynamic(light: 0x0A84C6, dark: 0x5AC8FA)
-    static let supplementDoneUIColor = dynamic(light: 0x2DAA48, dark: 0xB4F000)
-    static let sleepUIColor = dynamic(light: 0x4B5BDC, dark: 0x8A94FF)
-    static let stepsUIColor = dynamic(light: 0xF07C00, dark: 0xFF9F0A)
-    static let dietUIColor = dynamic(light: 0x0A84C6, dark: 0x5AC8FA)
+    static let supplementPendingUIColor = dynamic(light: 0x2E7CF6, dark: 0x64D2FF)
+    static let supplementDoneUIColor = dynamic(light: 0x1F9D68, dark: 0x30D158)
+    static let sleepUIColor = dynamic(light: 0x6E56CF, dark: 0xBF5AF2)
+    static let stepsUIColor = dynamic(light: 0xE57A1F, dark: 0xFF9F0A)
+    static let dietUIColor = dynamic(light: 0x2E7CF6, dark: 0x64D2FF)
 
     static var weight: Color { Color(uiColor: weightUIColor) }
     static var volume: Color { Color(uiColor: volumeUIColor) }
@@ -34,14 +34,59 @@ enum TileColor {
     static var sleep: Color { Color(uiColor: sleepUIColor) }
     static var steps: Color { Color(uiColor: stepsUIColor) }
     static var diet: Color { Color(uiColor: dietUIColor) }
+
+    // 首页四张核心数据卡淡色底（白天淡色，夜间统一深灰 #1C1C1E）
+    enum SurfaceKind {
+        case weight, volume, pr, supplements, streak, sleep, steps, diet
+    }
+
+    static func surfaceUIColor(_ kind: SurfaceKind) -> UIColor {
+        let lightHex: UInt
+        switch kind {
+        case .weight: lightHex = 0xE2F3EC       // 薄荷淡底
+        case .volume: lightHex = 0xEDF5D9       // 浅黄绿淡底
+        case .pr: lightHex = 0xFCECE1           // 蜜桃淡底
+        case .supplements: lightHex = 0xE8EEF9  // 雾蓝淡底
+        case .streak: lightHex = 0xFDF1DF       // 暖杏淡底
+        case .sleep: lightHex = 0xEFEAFF        // 淡紫底
+        case .steps: lightHex = 0xFDF0E2        // 浅橙底
+        case .diet: lightHex = 0xE7F2FB         // 浅蓝底
+        }
+        return dynamic(light: lightHex, dark: 0x1C1C1E)
+    }
+
+    static func surface(_ kind: SurfaceKind) -> Color {
+        Color(uiColor: surfaceUIColor(kind))
+    }
 }
 
-// 全局唯一强调色与页面底色定义（specs/ui-rules.md）
+// 全局唯一强调色与页面底色定义（specs/ui-rules.md + PR2 新配色）
 enum Theme {
     static var accent: Color { Skin.current.accent }
 
     static func bg(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? .black : Color(hex: 0xF4F3F7)
+    }
+
+    /// 顶部环境光：白天淡薄荷（左上）+ 淡奶油（右上）；夜间纯黑底上的微弱环境晕染
+    static func ambientGlowMint(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x224A38).opacity(0.24) : Color(hex: 0xBFEAD9).opacity(0.55)
+    }
+
+    static func ambientGlowCream(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x5C1D2E).opacity(0.26) : Color(hex: 0xFCE6D2).opacity(0.55)
+    }
+
+    /// 夜间深灰卡片基准色 #1C1C1E
+    static let darkCardBase = Color(hex: 0x1C1C1E)
+
+    /// 底栏选中胶囊颜色：白天纯黑底白字，夜间纯白底黑字
+    static func tabSelectedFill(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? .white : .black
+    }
+
+    static func tabSelectedInk(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? .black : .white
     }
 
     // 品牌时刻唯一渐变（首页渐变 X 大卡：橙 → 粉 → 紫）

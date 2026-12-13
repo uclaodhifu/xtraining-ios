@@ -3,6 +3,14 @@ import Foundation
 // 送审版（默认）全关；只有 testflight.yml 选 internal=true 编译时才打开。
 // 以后只上 TF 的功能都加在这里的 #if INTERNAL 里。
 enum FeatureFlags {
+    // 2026.12.13 新界面与新能力（送审版与内部版均开启，统一由 FeatureFlags 管理）
+    static let newPalette = true
+    static let homeTopWeatherMood = true
+    static let habitTracker = true
+    static let progressRedesign = true
+    static let workoutMusic = true
+    static let cardioWatch = true
+
 #if INTERNAL
     static let isInternal = true
     static let hotTab = true       // 抖音「热门」页

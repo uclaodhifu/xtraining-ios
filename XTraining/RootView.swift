@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var colorScheme
     @State private var tab: Int = RootView.initialTab()
     @State private var demoLog: Workout? = nil
     @State private var demoGlobe = false
@@ -34,25 +35,41 @@ struct RootView: View {
         let tv = TabView(selection: $tab) {
             if FeatureFlags.hotTab {
                 HomeView(onSelectProgressTab: { tab = 3 })
+                    .tint(Theme.accent)
                     .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                 RacesView()
+                    .tint(Theme.accent)
                     .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
                 DouyinRankPage()
+                    .tint(Theme.accent)
                     .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(2)
                 ProgressPage()
+                    .tint(Theme.accent)
                     .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
                 MeView()
+                    .tint(Theme.accent)
                     .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(4)
             } else {
                 HomeView(onSelectProgressTab: { tab = 2 })
+                    .tint(Theme.accent)
                     .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
                 RacesView()
+                    .tint(Theme.accent)
                     .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
                 ProgressPage()
+                    .tint(Theme.accent)
                     .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(2)
                 MeView()
+                    .tint(Theme.accent)
                     .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(3)
             }
+        }
+        .tint(FeatureFlags.newPalette ? Theme.tabSelectedFill(colorScheme) : Theme.accent)
+        .onAppear {
+            Self.applyLegacyTabBarCapsuleStyleIfNeeded(dark: colorScheme == .dark)
+        }
+        .onChange(of: colorScheme) { _, next in
+            Self.applyLegacyTabBarCapsuleStyleIfNeeded(dark: next == .dark)
         }
         .sensoryFeedback(.selection, trigger: tab)
         .onChange(of: tab) { _, t in logTab(t) }
@@ -216,6 +233,35 @@ struct RootView: View {
         default: s = "App inactive"
         }
         BugLog.add(s)
+    }
+
+    /// iOS 17–25 下把底栏选中项做成白天纯黑实心胶囊/夜间纯白实心胶囊；iOS 26+ 保留原生液态玻璃可拖动底栏
+    private static func applyLegacyTabBarCapsuleStyleIfNeeded(dark: Bool) {
+        guard FeatureFlags.newPalette else { return }
+        if #available(iOS 26.0, *) { return }
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        let selectedInk: UIColor = dark ? .black : .white
+        let normalInk: UIColor = dark ? UIColor(white: 0.62, alpha: 1) : UIColor(white: 0.42, alpha: 1)
+        let layouts = [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance]
+        for layout in layouts {
+            layout.selected.iconColor = selectedInk
+            layout.selected.titleTextAttributes = [.foregroundColor: selectedInk]
+            layout.normal.iconColor = normalInk
+            layout.normal.titleTextAttributes = [.foregroundColor: normalInk]
+        }
+        let pillColor: UIColor = dark ? .white : .black
+        let pillSize = CGSize(width: 78, height: 44)
+        let renderer = UIGraphicsImageRenderer(size: pillSize)
+        let pill = renderer.image { ctx in
+            let rect = CGRect(origin: .zero, size: pillSize).insetBy(dx: 3, dy: 2)
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: rect.height / 2)
+            pillColor.setFill()
+            path.fill()
+        }
+        appearance.selectionIndicatorImage = pill
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 }
 

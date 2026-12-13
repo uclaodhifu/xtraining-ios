@@ -27,7 +27,15 @@ struct SleepTile: View {
     }
 
     var body: some View {
-        Tile(title: String(localized: "Sleep"), icon: "bed.double", tint: TileColor.sleep) {
+        let hitSleepGoal = health.lastNight.map { $0.asleep >= Double(health.sleepGoalMin) * 60.0 } ?? false
+        Tile(
+            title: String(localized: "Sleep"),
+            icon: "moon.fill",
+            tint: TileColor.sleep,
+            surfaceKind: .sleep,
+            statusText: (health.connected && health.lastNight != nil) ? (hitSleepGoal ? (AppLang.isChinese ? "达标" : "Met") : (AppLang.isChinese ? "偏少" : "Low")) : nil,
+            statusColor: TileColor.sleep
+        ) {
             if !health.connected {
                 Text("—")
                     .font(.system(size: 32, weight: .semibold))
@@ -43,18 +51,18 @@ struct SleepTile: View {
 
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text("\(h)")
-                        .font(.system(size: 32, weight: .semibold))
+                        .font(.system(size: 30, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(TileColor.sleep)
+                        .foregroundStyle(.primary)
                     Text(AppLang.isChinese ? "小时" : "h")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(TileColor.sleep)
                     Text("\(m)")
-                        .font(.system(size: 32, weight: .semibold))
+                        .font(.system(size: 30, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(TileColor.sleep)
+                        .foregroundStyle(.primary)
                     Text(AppLang.isChinese ? "分" : "m")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(TileColor.sleep)
                 }
                 .lineLimit(1)
@@ -115,7 +123,15 @@ struct StepsTile: View {
     @ObservedObject private var health = Health.shared
 
     var body: some View {
-        Tile(title: String(localized: "Steps"), icon: "figure.walk", tint: TileColor.steps) {
+        let hitStepGoal = (health.todaySteps ?? 0) >= Double(health.stepGoal)
+        Tile(
+            title: String(localized: "Steps"),
+            icon: "figure.walk",
+            tint: TileColor.steps,
+            surfaceKind: .steps,
+            statusText: (health.connected && health.todaySteps != nil) ? (hitStepGoal ? (AppLang.isChinese ? "达标" : "Met") : (AppLang.isChinese ? "进行中" : "Active")) : nil,
+            statusColor: TileColor.steps
+        ) {
             if !health.connected {
                 Text("—")
                     .font(.system(size: 32, weight: .semibold))
@@ -132,13 +148,13 @@ struct StepsTile: View {
 
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(Health.formatIntWithCommas(intSteps))
-                        .font(.system(size: 32, weight: .semibold))
+                        .font(.system(size: 30, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(TileColor.steps)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
                     Text(AppLang.isChinese ? "步" : "steps")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(TileColor.steps)
                         .lineLimit(1)
                 }
