@@ -191,6 +191,11 @@ final class PR7ConsolidationTests: XCTestCase {
             parts: ["胸"],
             exercises: [("卧推", Array(repeating: (80.0, 10.0), count: 8))]
         )
+        let highStrength = makeStrengthWorkout(
+            date: "2026-12-11",
+            parts: ["背"],
+            exercises: [("划船", Array(repeating: (80.0, 10.0), count: 11))]
+        )
         let extremeStrength = makeStrengthWorkout(
             date: "2026-12-12",
             parts: ["腿"],
@@ -201,6 +206,7 @@ final class PR7ConsolidationTests: XCTestCase {
         let avgSets = 8.0
         XCTAssertEqual(WorkoutIntensityTier.score(for: easyStrength, averageVolume: avgVol, averageSets: avgSets).tier, .easy)
         XCTAssertEqual(WorkoutIntensityTier.score(for: moderateStrength, averageVolume: avgVol, averageSets: avgSets).tier, .moderate)
+        XCTAssertEqual(WorkoutIntensityTier.score(for: highStrength, averageVolume: avgVol, averageSets: avgSets).tier, .high)
         XCTAssertEqual(WorkoutIntensityTier.score(for: extremeStrength, averageVolume: avgVol, averageSets: avgSets).tier, .extreme)
 
         var cardioShort = Workout()
