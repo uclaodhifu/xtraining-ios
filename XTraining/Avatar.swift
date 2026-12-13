@@ -38,7 +38,6 @@ final class AvatarCache: ObservableObject {
     }
 
     func image(_ url: String) -> UIImage? {
-        guard Net.allowed, FeatureFlags.gymGlobe, PrivacyConsent.granted else { return nil }
         if let i = imgs[url] { return i }
         if !loading.contains(url), let u = URL(string: url) {
             loading.insert(url)
@@ -99,10 +98,8 @@ struct AvatarCropper: View {
                 }
                 .frame(height: 400)
                 Text("Pinch to zoom and drag to center your face").font(.footnote).foregroundStyle(.secondary)
-                if FeatureFlags.gymGlobe {
-                    Text("Your photo is visible on Gym Globe after review. Turn off \"Share on Gym Globe\" to hide it.")
-                        .font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center).padding(.horizontal, 24)
-                }
+                Text("Your photo is visible on Gym Globe after review. Turn off \"Share on Gym Globe\" to hide it.")
+                    .font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center).padding(.horizontal, 24)
                 Spacer()
             }
             .padding(.top, 20)
@@ -170,10 +167,8 @@ struct AvatarPickCell<Label: View>: View {
             AvatarCropper(image: x.img) { jpg in
                 AvatarCache.shared.setMine(jpg)
                 LifterChar.mine = .photo
-                if FeatureFlags.gymGlobe {
-                    GymStore.shared.setChar(.photo)
-                    GymStore.shared.uploadAvatar(jpg)
-                }
+                GymStore.shared.setChar(.photo)
+                GymStore.shared.uploadAvatar(jpg)
                 onDone()
             }
         }

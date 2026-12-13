@@ -970,11 +970,7 @@ struct GlobeHomeCard: View {
         .onReceive(gs.$world) { world in
             cachedDots = (world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }
         }
-        .task {
-            if FeatureFlags.gymGlobe && PrivacyConsent.granted {
-                await gs.refresh()
-            }
-        }
+        .task { await gs.refresh() }
     }
 }
 
@@ -1123,11 +1119,7 @@ struct GlobeButton: View {
         .onReceive(gs.$world) { world in
             cachedDots = (world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }
         }
-        .task {
-            if FeatureFlags.gymGlobe && PrivacyConsent.granted {
-                await gs.refresh()
-            }
-        }
+        .task { await gs.refresh() }
     }
 }
 

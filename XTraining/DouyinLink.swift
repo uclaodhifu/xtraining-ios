@@ -193,7 +193,6 @@ enum DouyinLink {
             }
         }
 
-        guard Net.allowed else { return nil }
         let catcher = RedirectCatcher()
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 3.0
