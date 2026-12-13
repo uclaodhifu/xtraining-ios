@@ -2,15 +2,18 @@ import SwiftUI
 
 // 打开 App 的动画：深色背景上，渐变 X 弹出来，TRAINING 一个字母一个字母亮起，然后整个画面放大淡出
 struct SplashHost: View {
+    /// RootView（含系统 TabView 底栏）严禁参与 scale/offset 弹簧动画，防止底栏先上弹再下落
+    static let rootUsesScaleTransition = false
+
     @State private var done = DemoMode.active
     var body: some View {
         ZStack {
-            // 动画结束再放出首页，首页卡片的浮现动画正好接上
+            // RootView 只做纯透明度过渡，不缩放，确保液态玻璃底栏一出现就在最终底部位置
             if done {
-                RootView().transition(.scale(scale: 0.94).combined(with: .opacity))
+                RootView().transition(.opacity)
             }
             if !done {
-                SplashView { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { done = true } }
+                SplashView { withAnimation(.easeOut(duration: 0.42)) { done = true } }
                     .transition(.opacity.combined(with: .scale(scale: 1.6)))
                     .zIndex(1)
             }
