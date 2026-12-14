@@ -82,7 +82,7 @@ struct ProgressPage: View {
             PartProgressDetailView(part: p)
         }
         .sheet(item: $editingWorkout) { w in
-            EntryView(workout: w)
+            WorkoutEditor(workout: w)
         }
         .task {
             await loadHealthTrendsIfNeeded()
@@ -264,7 +264,7 @@ struct PartProgress: View {
             .padding(.horizontal, 16).padding(.bottom, 30)
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
-        .sheet(item: $editing) { w in EntryView(workout: w) }
+        .sheet(item: $editing) { w in WorkoutEditor(workout: w) }
     }
 
     // 每次训练的日期框，左右滑，点开看那次练了什么

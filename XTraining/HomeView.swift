@@ -737,6 +737,7 @@ struct HomeView: View {
     @State private var celebrate = false
     @State private var picked: [String]? = nil
     @State private var editing: Workout? = nil
+    @State private var viewing: Workout? = nil   // 点已有记录：纯有氧开有氧详情，其他开记录页
     @State private var hasDraft = EntryDraft.hasDraft
     @State private var path: [HomeRoute] = []
     @State private var showCycle = false
@@ -913,6 +914,7 @@ struct HomeView: View {
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
             .sheet(item: $editing, onDismiss: { hasDraft = EntryDraft.hasDraft }) { w in EntryView(workout: w) }
+            .sheet(item: $viewing, onDismiss: { hasDraft = EntryDraft.hasDraft }) { w in WorkoutEditor(workout: w) }
             .sheet(isPresented: $showCycle) { CycleEditor() }
             .sheet(isPresented: $showPrep) { PrepView() }
             .sheet(isPresented: $showWeight) { WeightView() }
@@ -1009,7 +1011,7 @@ struct HomeView: View {
                     GlobeHomeCard(scroll: scroll, compact: false)
                 }
                 if !todays.isEmpty {
-                    TodayTrainingCard { w in editing = w }
+                    TodayTrainingCard { w in viewing = w }
                 }
                 if FeatureFlags.coachChat {
                     CoachHomeCard()
@@ -1027,7 +1029,7 @@ struct HomeView: View {
                         .id("habitTrackerSection")
                 }
                 FriendsTodayCard()
-                HomeLog { w in editing = w }
+                HomeLog { w in viewing = w }
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
