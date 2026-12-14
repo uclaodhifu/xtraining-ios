@@ -1,3 +1,4 @@
+import MusicKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,7 +10,8 @@ struct MeView: View {
     @AppStorage("xt.entryLandscape") private var alwaysLand = false
     @AppStorage(AutoRest.enabledKey) private var autoRestOn = true
     @AppStorage("restSec") private var restSec = 90
-    @AppStorage(HomeWeatherStore.enabledKey) private var showHomeWeather = false
+    @AppStorage(HomeWeatherStore.enabledKey) private var showHomeWeather = true
+    @AppStorage(WorkoutMusicRecorder.enabledKey) private var recordWorkoutMusic = true
     @AppStorage("brandTitle") private var brandTitle = ""
     @AppStorage("skin") private var skin = "ins"
     @State private var notesImport = false
@@ -252,6 +254,36 @@ struct MeView: View {
                                 ))
                                 .labelsHidden()
                                 .accessibilityIdentifier("showHomeWeatherToggle")
+                            }
+                            .meRow()
+                        }
+                        if FeatureFlags.workoutMusic {
+                            MeDivider()
+                            let musicDenied = MusicAuthorization.currentStatus == .denied || MusicAuthorization.currentStatus == .restricted
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(AppLang.isChinese ? "训练时记录 Apple Music" : "Record Apple Music in Workouts")
+                                        .font(.system(size: 17))
+                                    Text(AppLang.isChinese
+                                         ? "只能记录 Apple Music（音乐 App）播放的歌曲，QQ 音乐 / 网易云等第三方 App 系统不开放"
+                                         : "Only records songs played in Apple Music. Third-party apps like Spotify / QQ Music are restricted by iOS.")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                if musicDenied {
+                                    Button(AppLang.isChinese ? "去设置" : "Settings") {
+                                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                                            UIApplication.shared.open(url)
+                                        }
+                                    }
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Theme.accent)
+                                } else {
+                                    Toggle("", isOn: $recordWorkoutMusic)
+                                        .labelsHidden()
+                                        .accessibilityIdentifier("recordWorkoutMusicToggle")
+                                }
                             }
                             .meRow()
                         }

@@ -684,6 +684,8 @@ struct HomeView: View {
     @State private var showWeight = false
     @State private var showMoodSheet = false
     @State private var showWeatherSheet = false
+    @State private var showWeatherPermissionAlert = false
+    @State private var showMusicEmptyGuide = false
     @State private var showCardioSetup = false
     @State private var showCardioLive = false
     @State private var musicDetailSession: WorkoutMusicSession? = nil
@@ -866,23 +868,37 @@ struct HomeView: View {
             .sheet(item: $musicDetailSession) { session in
                 WorkoutMusicDetailSheet(session: session)
             }
-            .sheet(isPresented: $showCardioSetup) {
-                CardioSetupSheet(
-                    onStarted: {
-                        showCardioLive = true
-                    },
+            .sheet(isPresented: $showMusicEmptyGuide) {
+                WorkoutMusicEmptyGuideSheet()
+                    .presentationDetents([.medium])
+            }
+            .alert(
+                AppLang.isChinese ? "需要定位权限" : "Location Permission Needed",
+                isPresented: $showWeatherPermissionAlert
+            ) {
+                Button(AppLang.isChinese ? "去设置" : "Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button(AppLang.isChinese ? "取消" : "Cancel", role: .cancel) {}
+            } message: {
+                Text(AppLang.isChinese
+                     ? "开启「使用 App 期间」大致定位后，首页右上角才能显示当地户外天气。"
+                     : "Allow approximate location while using the app to show local outdoor workout weather.")
+            }
+            .fullScreenCover(isPresented: $showCardioSetup) {
+                CardioWorkoutListView(
                     onManualLog: {
                         editing = newWorkout(["有氧"])
                     }
                 )
-                .presentationDetents([.height(540), .large])
-                .presentationDragIndicator(.visible)
             }
             .fullScreenCover(isPresented: $showCardioLive) {
                 CardioLiveView()
             }
             .onReceive(CardioController.shared.$isActive) { active in
-                if active && !DemoMode.active && !showCardioLive {
+                if active && !DemoMode.active && !showCardioSetup && !showCardioLive {
                     showCardioLive = true
                 }
             }
@@ -914,10 +930,16 @@ struct HomeView: View {
                     }
                 makeHeroCard(todays: todays)
                     .equatable()
-                if FeatureFlags.homeTopWeatherMood, let latestMusic = musicStore.latestSession {
+                if FeatureFlags.homeTopWeatherMood {
                     HStack(spacing: 12) {
-                        HomeFavoriteMusicCard(session: latestMusic) {
-                            musicDetailSession = latestMusic
+                        if let latestMusic = musicStore.latestSession {
+                            HomeFavoriteMusicCard(session: latestMusic) {
+                                musicDetailSession = latestMusic
+                            }
+                        } else {
+                            HomeEmptyMusicCard {
+                                showMusicEmptyGuide = true
+                            }
                         }
                         GlobeHomeCard(scroll: scroll, compact: true)
                     }
@@ -1047,6 +1069,16 @@ struct HomeView: View {
                     if weatherStore.shouldShowCapsule, let snap = weatherStore.activeSnapshot(for: colorScheme) {
                         HomeWeatherCapsule(snapshot: snap) {
                             showWeatherSheet = true
+                        }
+                    } else if weatherStore.shouldShowPlaceholder {
+                        HomeWeatherPlaceholderCapsule(isLoading: weatherStore.isLoading) {
+                            if weatherStore.isLocationDenied {
+                                showWeatherPermissionAlert = true
+                            } else if weatherStore.authorizationStatus == .notDetermined {
+                                weatherStore.requestPermissionAndRefresh()
+                            } else {
+                                Task { await weatherStore.refreshIfNeeded(force: true) }
+                            }
                         }
                     }
                 }

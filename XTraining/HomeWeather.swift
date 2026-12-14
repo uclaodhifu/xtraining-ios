@@ -180,30 +180,49 @@ final class HomeWeatherStore: NSObject, ObservableObject {
     @Published var snapshot: HomeWeatherSnapshot? = nil
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
     @Published var isLoading = false
+    @Published var lastErrorMessage: String? = nil
 
+    private let defaults: UserDefaults
+    private let locationManagerEnabled: Bool
     private let locationManager = CLLocationManager()
     private var locationContinuation: CheckedContinuation<CLLocation?, Never>? = nil
+    private var requestedAuthThisSession = false
 
-    override init() {
+    init(defaults: UserDefaults = .standard, startLocationManager: Bool = true) {
+        self.defaults = defaults
+        self.locationManagerEnabled = startLocationManager
         super.init()
-        locationManager.delegate = self
-        locationManager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
-        authorizationStatus = locationManager.authorizationStatus
+        if startLocationManager {
+            locationManager.delegate = self
+            locationManager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+            authorizationStatus = locationManager.authorizationStatus
+        }
         loadCache()
     }
 
     var isEnabled: Bool {
-        UserDefaults.standard.bool(forKey: Self.enabledKey)
+        defaults.object(forKey: Self.enabledKey) as? Bool ?? true
     }
 
     var hasLocationPermission: Bool {
         authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways
     }
 
+    var isLocationDenied: Bool {
+        authorizationStatus == .denied || authorizationStatus == .restricted
+    }
+
     var shouldShowCapsule: Bool {
         guard FeatureFlags.homeTopWeatherMood else { return false }
         if DemoMode.active { return true }
         return isEnabled && hasLocationPermission && snapshot != nil
+    }
+
+    /// 开关打开但尚无天气数据时显示同尺寸「--°」占位胶囊（不整颗消失）
+    var shouldShowPlaceholder: Bool {
+        guard FeatureFlags.homeTopWeatherMood else { return false }
+        if DemoMode.active { return false }
+        return isEnabled && !shouldShowCapsule
     }
 
     func activeSnapshot(for scheme: ColorScheme) -> HomeWeatherSnapshot? {
@@ -214,18 +233,19 @@ final class HomeWeatherStore: NSObject, ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool) {
-        UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+        defaults.set(enabled, forKey: Self.enabledKey)
+        objectWillChange.send()
         if enabled {
             requestPermissionAndRefresh()
-        } else {
-            objectWillChange.send()
         }
     }
 
     func requestPermissionAndRefresh() {
+        guard locationManagerEnabled else { return }
         authorizationStatus = locationManager.authorizationStatus
         switch authorizationStatus {
         case .notDetermined:
+            requestedAuthThisSession = true
             locationManager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse, .authorizedAlways:
             Task { await refresh(force: true) }
@@ -239,6 +259,13 @@ final class HomeWeatherStore: NSObject, ObservableObject {
         if DemoMode.active { return }
         guard isEnabled else { return }
         authorizationStatus = locationManager.authorizationStatus
+        if authorizationStatus == .notDetermined {
+            if !requestedAuthThisSession {
+                requestedAuthThisSession = true
+                locationManager.requestWhenInUseAuthorization()
+            }
+            return
+        }
         guard hasLocationPermission else { return }
         if !force, let snap = snapshot, Date().timeIntervalSince(snap.updatedAt) < Self.throttleSeconds {
             return
@@ -254,7 +281,10 @@ final class HomeWeatherStore: NSObject, ObservableObject {
         isLoading = true
         defer { isLoading = false }
 
-        guard let location = await fetchCoarseLocation() else { return }
+        guard let location = await fetchCoarseLocation() else {
+            BugLog.add("weather: location unavailable")
+            return
+        }
         do {
             let service = WeatherService.shared
             let weather = try await service.weather(for: location)
@@ -292,9 +322,11 @@ final class HomeWeatherStore: NSObject, ObservableObject {
                 updatedAt: Date()
             )
             snapshot = snap
+            lastErrorMessage = nil
             saveCache(snap)
         } catch {
-            // 静默回退缓存，不打扰用户也不崩溃
+            lastErrorMessage = error.localizedDescription
+            BugLog.add("weather: \(error)")
         }
     }
 
@@ -326,14 +358,14 @@ final class HomeWeatherStore: NSObject, ObservableObject {
     }
 
     private func loadCache() {
-        guard let data = UserDefaults.standard.data(forKey: Self.cacheKey),
+        guard let data = defaults.data(forKey: Self.cacheKey),
               let decoded = try? JSONDecoder().decode(HomeWeatherSnapshot.self, from: data) else { return }
         snapshot = decoded
     }
 
     private func saveCache(_ snap: HomeWeatherSnapshot) {
         if let data = try? JSONEncoder().encode(snap) {
-            UserDefaults.standard.set(data, forKey: Self.cacheKey)
+            defaults.set(data, forKey: Self.cacheKey)
         }
     }
 
@@ -421,6 +453,7 @@ extension HomeWeatherStore: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
+            BugLog.add("weather location: \(error)")
             if let cont = self.locationContinuation {
                 self.locationContinuation = nil
                 cont.resume(returning: nil)
@@ -472,6 +505,41 @@ struct HomeWeatherCapsule: View {
         .buttonStyle(PressScale())
         .accessibilityIdentifier("homeWeatherCapsule")
         .accessibilityLabel("\(tempInt)° \(verdict.title)")
+    }
+}
+
+/// 无定位权限 / 正在加载 / 拉取失败时的同尺寸「--°」兜底占位胶囊
+struct HomeWeatherPlaceholderCapsule: View {
+    let isLoading: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptic.tap()
+            action()
+        } label: {
+            HStack(spacing: 5) {
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "cloud.sun")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                Text("--°")
+                    .font(.system(size: 15, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .glassSurface(in: Capsule(), interactive: true)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityIdentifier("homeWeatherPlaceholderCapsule")
+        .accessibilityLabel(AppLang.isChinese ? "天气暂未获取，点击重试或去设置" : "Weather unavailable, tap to retry or open Settings")
     }
 }
 
