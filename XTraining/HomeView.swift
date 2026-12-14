@@ -579,7 +579,7 @@ struct PlanBottomBar: View, Equatable {
                     .lineLimit(1)
             }
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .frame(height: 32)
             .background(
                 Capsule()

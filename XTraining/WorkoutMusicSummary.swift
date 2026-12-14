@@ -127,7 +127,13 @@ final class WorkoutMusicStore: ObservableObject {
         }
         return sessionsByWorkout.values
             .filter { !$0.tracks.isEmpty }
-            .sorted { $0.date > $1.date }
+            .sorted { a, b in
+                if a.date != b.date { return a.date > b.date }
+                let aEnd = a.tracks.map(\.endedAt).max() ?? .distantPast
+                let bEnd = b.tracks.map(\.endedAt).max() ?? .distantPast
+                if aEnd != bEnd { return aEnd > bEnd }
+                return a.workoutID > b.workoutID
+            }
             .first
     }
 

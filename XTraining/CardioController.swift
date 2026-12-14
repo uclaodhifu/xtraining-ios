@@ -86,6 +86,31 @@ enum CardioEntryRouter {
     }
 }
 
+// MARK: - HKWorkoutSession 轻量句柄协议（便于单元测试验证 end() 与孤儿清理）
+
+protocol CardioWorkoutSessionHandle: AnyObject {
+    var activityTypeRaw: UInt { get }
+    func pause()
+    func resume()
+    func end()
+    func sendData(_ data: Data) async throws
+    func setDelegate(_ delegate: HKWorkoutSessionDelegate?)
+}
+
+extension HKWorkoutSession: CardioWorkoutSessionHandle {
+    var activityTypeRaw: UInt {
+        workoutConfiguration.activityType.rawValue
+    }
+
+    func sendData(_ data: Data) async throws {
+        try await sendToRemoteWorkoutSession(data: data)
+    }
+
+    func setDelegate(_ delegate: HKWorkoutSessionDelegate?) {
+        self.delegate = delegate
+    }
+}
+
 // MARK: - iPhone 有氧训练主控制器（Apple Watch 镜像 / 小米手环 BLE 心率广播 / 手机计时）
 
 @MainActor
@@ -123,21 +148,28 @@ final class CardioController: NSObject, ObservableObject {
     /// 单测可观察的会话启动钩子
     var onStartSessionForTesting: ((CardioSportKind, CardioDeviceMode, Int?) -> Void)? = nil
 
+    /// 可注入的手表指令发送器（默认走 WCSession.default.sendMessage，不可达/失败自动回退 transferUserInfo）
+    var watchCommandSender: ([String: Any]) -> Void = { payload in
+        CardioController.defaultSendWatchCommand(payload)
+    }
+
     private let defaults: UserDefaults
     private var startedAt: Date? = nil
     private var pausedAt: Date? = nil
     private var accumulatedPause: TimeInterval = 0
     private var lastHRAt: Date? = nil
     private var hrSamples: [Int] = []
-    private var watchMirrorConnected: Bool = false
+    private(set) var watchMirrorConnected: Bool = false
     private var watchSavedWorkout: Bool = false
+    private var watchLaunchAttempted: Bool = false
+    private var didRunOrphanCleanup: Bool = false
 
     private var tickTask: Task<Void, Never>? = nil
     private var watchTimeoutTask: Task<Void, Never>? = nil
     private var phoneMetricsTask: Task<Void, Never>? = nil
-    private var mirroredSession: HKWorkoutSession? = nil
+    private var mirroredSession: (any CardioWorkoutSessionHandle)? = nil
     private var ble: HRBLE? = nil
-    private var installedMirrorHandler = false
+    private(set) var installedMirrorHandler = false
 
     init(defaults: UserDefaults = .standard, activateWatchSession: Bool = true) {
         self.defaults = defaults
@@ -225,36 +257,116 @@ final class CardioController: NSObject, ObservableObject {
         }
     }
 
-    // MARK: - 安装 iOS 17+ Apple Watch 镜像回调
+    // MARK: - WatchConnectivity 发送手表控制指令（sendMessage 优先，不可达/失败回退 transferUserInfo）
+
+    private static func defaultSendWatchCommand(_ payload: [String: Any]) {
+        guard !DemoMode.active, WCSession.isSupported() else { return }
+        let s = WCSession.default
+        if s.activationState != .activated {
+            s.activate()
+        }
+        let cmd = payload["cmd"] as? String ?? "unknown"
+        if s.isReachable {
+            s.sendMessage(payload, replyHandler: nil) { err in
+                BugLog.add("Cardio WC sendMessage(\(cmd)) failed: \(err.localizedDescription), fallback transferUserInfo")
+                s.transferUserInfo(payload)
+            }
+        } else {
+            s.transferUserInfo(payload)
+        }
+        BugLog.add("Cardio WC sent cmd=\(cmd) reachable=\(s.isReachable)")
+    }
+
+    func sendWatchEndCommand(discard: Bool, source: String) {
+        let payload: [String: Any] = [
+            "cmd": "end",
+            "discard": discard,
+            "source": source,
+            "ts": Date().timeIntervalSince1970,
+        ]
+        watchCommandSender(payload)
+        BugLog.add("Cardio: sent watch end command (discard=\(discard), source=\(source))")
+    }
+
+    // MARK: - 安装 iOS 17+ Apple Watch 镜像回调 & iOS 26 启动孤儿会话清理
 
     func installMirroringHandler() {
         guard !installedMirrorHandler else { return }
         installedMirrorHandler = true
-        guard HKHealthStore.isHealthDataAvailable() else { return }
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        guard !DemoMode.active, !isUnitTest, HKHealthStore.isHealthDataAvailable() else { return }
         Health.shared.hk.workoutSessionMirroringStartHandler = { [weak self] mirrored in
             Task { @MainActor in
                 self?.attachMirroredSession(mirrored)
             }
         }
+        BugLog.add("Cardio: installed workoutSessionMirroringStartHandler")
     }
 
-    private func attachMirroredSession(_ session: HKWorkoutSession) {
+    /// 启动时清理 iOS 26 残留孤儿 HKWorkoutSession（防止杀掉 App 重开后控制中心仍一直显示体能训练图标）
+    func cleanupOrphanWorkoutSessionIfNeeded() {
+        guard !didRunOrphanCleanup else { return }
+        didRunOrphanCleanup = true
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        guard !DemoMode.active, !isUnitTest, HKHealthStore.isHealthDataAvailable() else { return }
+        if #available(iOS 26.0, *) {
+            Health.shared.hk.recoverActiveWorkoutSession { [weak self] recovered, error in
+                if let error {
+                    BugLog.add("Cardio: recoverActiveWorkoutSession error: \(error.localizedDescription)")
+                    return
+                }
+                guard let recovered else { return }
+                Task { @MainActor in
+                    let isHRCurrent = HeartLive.shared.isCurrentSession(recovered)
+                    self?.handleRecoveredWorkoutSession(recovered, isHeartLiveCurrent: isHRCurrent)
+                }
+            }
+        }
+    }
+
+    /// 处理启动恢复出的训练会话（供单测直接覆盖）：若非当前进行中的有氧/记录，则立刻 end() 并记录 BugLog
+    func handleRecoveredWorkoutSession(_ session: any CardioWorkoutSessionHandle, isHeartLiveCurrent: Bool = false) {
+        let isCurrentCardio = isActive && (mirroredSession.map { ObjectIdentifier($0) == ObjectIdentifier(session) } ?? false)
+        let isCurrentRecord = isHeartLiveCurrent || (HeartLive.shared.inEntry && HeartLive.shared.sessionOn)
+        guard !isCurrentCardio && !isCurrentRecord else { return }
+        session.end()
+        BugLog.add("Cardio: ended orphan workout session")
+        BugLog.workoutSession(
+            action: "end",
+            type: "orphan(\(session.activityTypeRaw))",
+            source: "AppLaunch.recoverActiveWorkoutSession"
+        )
+    }
+
+    /// 接管 Apple Watch 镜像会话：仅当当前正在等待手表镜像时才接上；否则直接 end()，绝不自启新计时
+    func attachMirroredSession(_ session: any CardioWorkoutSessionHandle) {
+        let waitingForWatch = isActive && deviceMode == .appleWatch && !watchMirrorConnected
+        guard waitingForWatch else {
+            session.end()
+            BugLog.workoutSession(
+                action: "end",
+                type: "mirrored-rejected(\(session.activityTypeRaw))",
+                source: "CardioController.attachMirroredSession(isActive=\(isActive),mode=\(deviceMode.rawValue),connected=\(watchMirrorConnected))"
+            )
+            if !isActive || deviceMode != .appleWatch {
+                sendWatchEndCommand(discard: true, source: "attachMirroredSession-rejected")
+            }
+            return
+        }
+
         watchTimeoutTask?.cancel()
         watchTimeoutTask = nil
         mirroredSession = session
-        session.delegate = self
+        session.setDelegate(self)
         watchMirrorConnected = true
         watchSavedWorkout = true
-        if !isActive {
-            startedAt = Date()
-            accumulatedPause = 0
-            isActive = true
-            isPaused = false
-            deviceMode = .appleWatch
-            startTicker()
-        }
         statusBanner = nil
         BugLog.add("Cardio: attached mirrored Apple Watch workout session")
+        BugLog.workoutSession(
+            action: "start",
+            type: "mirrored(\(sport.rawValue))",
+            source: "CardioController.attachMirroredSession"
+        )
     }
 
     // MARK: - 启动有氧会话（从 0 开始计时）
@@ -286,6 +398,11 @@ final class CardioController: NSObject, ObservableObject {
         if DemoMode.active || isUnitTest {
             if DemoMode.active { startTicker() }
             return
+        }
+
+        // 若记录页的 iPhone 耳机心率会话正开着，先关闭它避免与有氧 HKWorkoutSession 冲突
+        if HeartLive.shared.sessionOn {
+            HeartLive.shared.stopSessionForCardio()
         }
 
         if FeatureFlags.workoutMusic {
@@ -339,20 +456,28 @@ final class CardioController: NSObject, ObservableObject {
     }
 
     private func launchWatchWorkoutOrFallback(sport: CardioSportKind) async {
+        installMirroringHandler()
         let isZh = AppLang.isChinese
         guard HKHealthStore.isHealthDataAvailable() else {
-            fallbackToPhone(reason: isZh ? "当前设备不支持 Apple Watch 联动，已切换为手机计时" : "Apple Watch unavailable — switched to phone timer")
+            fallbackToPhone(
+                reason: isZh ? "当前设备不支持 Apple Watch 联动，已切换为手机计时" : "Apple Watch unavailable — switched to phone timer",
+                notifyWatchEnd: false
+            )
             return
         }
         if WCSession.isSupported() {
             refreshWatchConnectionState(session: WCSession.default)
         }
         if !isWatchConnected {
-            fallbackToPhone(reason: isZh ? "未检测到已配对且安装 X Training 的 Apple Watch，已自动切换为手机计时" : "No paired Apple Watch with X Training found — switched to phone timer")
+            fallbackToPhone(
+                reason: isZh ? "未检测到已配对且安装 X Training 的 Apple Watch，已自动切换为手机计时" : "No paired Apple Watch with X Training found — switched to phone timer",
+                notifyWatchEnd: false
+            )
             return
         }
 
         statusBanner = isZh ? "正在唤起 Apple Watch…" : "Launching Apple Watch…"
+        watchLaunchAttempted = true
         let cfg = sport.makeHKConfiguration()
         do {
             try await startWatchAppAsync(configuration: cfg)
@@ -362,8 +487,9 @@ final class CardioController: NSObject, ObservableObject {
                 guard let self, !Task.isCancelled, self.isActive, self.deviceMode == .appleWatch, !self.watchMirrorConnected else { return }
                 self.fallbackToPhone(
                     reason: isZh
-                        ? "手表暂未响应，已自动切换为手机计时（手表端仍可独立记录）"
-                        : "Watch did not respond — switched to phone timer"
+                        ? "手表暂未响应，已自动切换为手机计时"
+                        : "Watch did not respond — switched to phone timer",
+                    notifyWatchEnd: true
                 )
             }
         } catch {
@@ -371,7 +497,8 @@ final class CardioController: NSObject, ObservableObject {
             fallbackToPhone(
                 reason: isZh
                     ? "无法唤起 Apple Watch，已自动退回手机计时"
-                    : "Could not start Apple Watch — switched to phone timer"
+                    : "Could not start Apple Watch — switched to phone timer",
+                notifyWatchEnd: true
             )
         }
     }
@@ -390,14 +517,29 @@ final class CardioController: NSObject, ObservableObject {
         }
     }
 
-    private func fallbackToPhone(reason: String) {
+    func fallbackToPhone(reason: String, notifyWatchEnd: Bool = true) {
         watchTimeoutTask?.cancel()
         watchTimeoutTask = nil
+        if let existing = mirroredSession {
+            existing.end()
+            BugLog.workoutSession(
+                action: "end",
+                type: "mirrored(\(sport.rawValue))",
+                source: "CardioController.fallbackToPhone"
+            )
+            mirroredSession = nil
+        }
         deviceMode = .phoneOnly
         watchMirrorConnected = false
         watchSavedWorkout = false
         statusBanner = reason
-        startPhoneMetricsPolling()
+        if notifyWatchEnd {
+            sendWatchEndCommand(discard: true, source: "fallbackToPhone")
+        }
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !DemoMode.active && !isUnitTest {
+            startPhoneMetricsPolling()
+        }
     }
 
     // MARK: - 小米手环心率广播 BLE (0x180D / 0x2A37)
@@ -544,8 +686,43 @@ final class CardioController: NSObject, ObservableObject {
             command: cmd
         )
         if let data = try? JSONEncoder().encode(pkt) {
-            Task { try? await session.sendToRemoteWorkoutSession(data: data) }
+            Task { try? await session.sendData(data) }
         }
+    }
+
+    /// 放弃/关闭本次有氧计时：同时通过镜像与 WatchConnectivity 通知手表结束并丢弃，绝不残留会话
+    func discardSession(reason: String = "user-discard") {
+        let shouldNotifyWatch = (deviceMode == .appleWatch) || watchLaunchAttempted || watchMirrorConnected
+        let savedSport = sport
+
+        sendMirrorCommand("end")
+        if let session = mirroredSession {
+            session.end()
+            BugLog.workoutSession(
+                action: "end",
+                type: "mirrored(\(savedSport.rawValue))",
+                source: "CardioController.discardSession(\(reason))"
+            )
+            mirroredSession = nil
+        }
+        if shouldNotifyWatch {
+            sendWatchEndCommand(discard: true, source: "discardSession:\(reason)")
+        }
+        ble?.stop()
+        ble = nil
+        tickTask?.cancel(); tickTask = nil
+        watchTimeoutTask?.cancel(); watchTimeoutTask = nil
+        phoneMetricsTask?.cancel(); phoneMetricsTask = nil
+        if FeatureFlags.workoutMusic {
+            WorkoutMusicRecorder.shared.stopPollingOnly()
+        }
+        HRLog.flush()
+
+        isActive = false
+        isPaused = false
+        watchMirrorConnected = false
+        watchSavedWorkout = false
+        watchLaunchAttempted = false
     }
 
     func finishAndSave(store: Store) async {
@@ -557,13 +734,24 @@ final class CardioController: NSObject, ObservableObject {
         let savedSport = sport
         let savedMode = deviceMode
         let didWatchSave = watchSavedWorkout
+        let shouldNotifyWatch = (savedMode == .appleWatch) || watchLaunchAttempted || didWatchSave
         let localDist = distanceMeters
         let localKcal = activeEnergyKcal
         let avgHR: Int? = hrSamples.isEmpty ? currentBPM : Int((Double(hrSamples.reduce(0, +)) / Double(hrSamples.count)).rounded())
 
         sendMirrorCommand("end")
-        mirroredSession?.end()
-        mirroredSession = nil
+        if let session = mirroredSession {
+            session.end()
+            BugLog.workoutSession(
+                action: "end",
+                type: "mirrored(\(savedSport.rawValue))",
+                source: "CardioController.finishAndSave"
+            )
+            mirroredSession = nil
+        }
+        if shouldNotifyWatch {
+            sendWatchEndCommand(discard: !didWatchSave, source: "finishAndSave")
+        }
         ble?.stop()
         ble = nil
         tickTask?.cancel(); tickTask = nil
@@ -573,6 +761,9 @@ final class CardioController: NSObject, ObservableObject {
 
         isActive = false
         isPaused = false
+        watchMirrorConnected = false
+        watchSavedWorkout = false
+        watchLaunchAttempted = false
 
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if DemoMode.active || isUnitTest { return }
@@ -633,15 +824,16 @@ final class CardioController: NSObject, ObservableObject {
         lastSavedWorkoutID = mergedWorkout.id
         lastSavedSummary = summaryNote
 
-        // 有氧计时结束时也采集本段耳机音频分贝并写入音乐记录
+        // 有氧计时结束时也采集本段耳机音频分贝并写入本次训练对应的音乐记录（对齐 mergedWorkout.id）
         if FeatureFlags.workoutMusic {
             let exposure = await Health.shared.fetchHeadphoneExposure(start: start, end: end)
             if WorkoutMusicRecorder.shared.activeSession != nil {
                 WorkoutMusicRecorder.shared.finishAndSave(
-                    workoutTitle: savedSport.title(isChinese: AppLang.isChinese),
+                    workoutTitle: mergedWorkout.displayTitle,
                     startDate: start,
                     endDate: end,
-                    headphoneExposure: exposure
+                    headphoneExposure: exposure,
+                    overrideWorkoutID: mergedWorkout.id
                 )
             } else if let exposure, var existingMusic = WorkoutMusicStore.shared.sessionsByWorkout[mergedWorkout.id] {
                 existingMusic.headphoneExposure = exposure
@@ -752,7 +944,15 @@ final class CardioController: NSObject, ObservableObject {
         watchTimeoutTask?.cancel(); watchTimeoutTask = nil
         phoneMetricsTask?.cancel(); phoneMetricsTask = nil
         ble?.stop(); ble = nil
-        mirroredSession = nil
+        if let existing = mirroredSession {
+            existing.end()
+            BugLog.workoutSession(
+                action: "end",
+                type: "mirrored(\(sport.rawValue))",
+                source: "CardioController.resetSessionState"
+            )
+            mirroredSession = nil
+        }
         elapsedSeconds = 0
         currentBPM = nil
         averageBPM = nil
@@ -768,6 +968,7 @@ final class CardioController: NSObject, ObservableObject {
         hrSamples = []
         watchMirrorConnected = false
         watchSavedWorkout = false
+        watchLaunchAttempted = false
     }
 
     func seedDemoLiveMetrics() {
@@ -822,6 +1023,12 @@ extension CardioController: HKWorkoutSessionDelegate {
                 self.isPaused = false
             case .ended, .stopped:
                 self.watchMirrorConnected = false
+                BugLog.workoutSession(
+                    action: "end",
+                    type: "mirrored(\(self.sport.rawValue))",
+                    source: "CardioController.didChangeTo(\(toState.rawValue))",
+                    at: date
+                )
             default:
                 break
             }

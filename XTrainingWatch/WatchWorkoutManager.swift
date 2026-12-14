@@ -1,7 +1,8 @@
 import Foundation
 import HealthKit
+import WatchConnectivity
 
-// MARK: - watchOS 10+ 伴侣端有氧训练管理器（HKWorkoutSession + HKLiveWorkoutBuilder + 镜像到 iPhone）
+// MARK: - watchOS 10+ 伴侣端有氧训练管理器（HKWorkoutSession + HKLiveWorkoutBuilder + 镜像到 iPhone + WC 兜底结束）
 
 @MainActor
 final class WatchWorkoutManager: NSObject, ObservableObject {
@@ -24,6 +25,18 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var accumulatedPause: TimeInterval = 0
     private var uiTimerTask: Task<Void, Never>? = nil
     private var lastMirrorSentAt: Date = .distantPast
+
+    override init() {
+        super.init()
+        setupWatchConnectivity()
+    }
+
+    private func setupWatchConnectivity() {
+        guard WCSession.isSupported() else { return }
+        let wc = WCSession.default
+        wc.delegate = self
+        wc.activate()
+    }
 
     func start(sport: CardioSportKind) {
         let cfg = HKWorkoutConfiguration()
@@ -72,6 +85,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     }
 
     func start(configuration: HKWorkoutConfiguration) {
+        if session != nil || isRunning {
+            end(discard: true)
+        }
         self.sport = Self.sportKind(from: configuration.activityType)
         Task {
             await requestPermissionsIfNeeded()
@@ -127,13 +143,15 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         sendMirrorPacket(command: nil)
     }
 
-    func end() {
+    func end(discard: Bool = false) {
         uiTimerTask?.cancel()
         uiTimerTask = nil
         let s = session
         let b = builder
         session = nil
         builder = nil
+        startedAt = nil
+        pausedAt = nil
         isRunning = false
         isPaused = false
 
@@ -142,8 +160,42 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         Task {
             if let b {
                 try? await b.endCollection(at: endDate)
-                _ = try? await b.finishWorkout()
+                if discard {
+                    b.discardWorkout()
+                } else {
+                    _ = try? await b.finishWorkout()
+                }
             }
+        }
+    }
+
+    /// 处理来自 iPhone 的 WatchConnectivity 控制指令（含 sendMessage 实时指令与 transferUserInfo 兜底指令）
+    private func handleWatchConnectivityCommand(cmd: String, discard: Bool, sentTs: TimeInterval?, isDelayedTransfer: Bool) {
+        // transferUserInfo 可能延迟到达：如果当前已开始了一场比该指令更新的训练，忽略旧指令以免误杀新会话
+        if isDelayedTransfer,
+           let sentTs,
+           let startedAt,
+           startedAt.timeIntervalSince1970 - sentTs > 5 {
+            return
+        }
+        switch cmd {
+        case "end":
+            end(discard: discard)
+        case "pause":
+            if !isPaused { togglePause() }
+        case "resume":
+            if isPaused { togglePause() }
+        default:
+            break
+        }
+    }
+
+    private nonisolated func dispatchWatchCommand(_ payload: [String: Any], isDelayedTransfer: Bool) {
+        guard let cmd = payload["cmd"] as? String else { return }
+        let discard = (payload["discard"] as? Bool) ?? false
+        let sentTs = payload["ts"] as? TimeInterval
+        Task { @MainActor in
+            self.handleWatchConnectivityCommand(cmd: cmd, discard: discard, sentTs: sentTs, isDelayedTransfer: isDelayedTransfer)
         }
     }
 
@@ -300,4 +352,21 @@ extension WatchWorkoutManager: HKLiveWorkoutBuilderDelegate {
     }
 
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
+}
+
+extension WatchWorkoutManager: WCSessionDelegate {
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        dispatchWatchCommand(message, isDelayedTransfer: false)
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        dispatchWatchCommand(message, isDelayedTransfer: false)
+        replyHandler(["ok": true])
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        dispatchWatchCommand(userInfo, isDelayedTransfer: true)
+    }
 }

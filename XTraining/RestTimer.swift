@@ -35,11 +35,14 @@ final class RestTimer: ObservableObject {
         start = now; end = now.addingTimeInterval(TimeInterval(sec))
         hrHit = nil
         HRLog.addRest(exercise, at: now)    // 记下这组练完的时间，练完能看每组心率
-        HeartLive.shared.start()
-        schedule()
-        Task { await live() }
-        watch()
-        Haptic.tap(.medium)
+        HeartLive.shared.start(source: "RestTimer")
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !isUnitTest {
+            schedule()
+            Task { await live() }
+            watch()
+            Haptic.tap(.medium)
+        }
     }
 
     func add(_ sec: Int) {
@@ -52,15 +55,28 @@ final class RestTimer: ObservableObject {
     }
 
     func stop(keepAlert: Bool = false) {
+        let wasActive = (start != nil || end != nil)
         tick?.cancel()
+        tick = nil
         if start != nil { HRLog.endRest(at: min(Date(), end ?? Date())) }
         start = nil; end = nil
-        // 手动停才取消提醒；时间到了自然结束时让通知照常响
-        if !keepAlert { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest-end"]) }
-        let a = activity; activity = nil
-        Task { await a?.end(nil, dismissalPolicy: .immediate) }
-        // 清掉上次没关掉的
-        Task { for x in Activity<RestAttributes>.activities { await x.end(nil, dismissalPolicy: .immediate) } }
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !isUnitTest {
+            // 手动停才取消提醒；时间到了自然结束时让通知照常响
+            if !keepAlert { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest-end"]) }
+            let a = activity; activity = nil
+            Task { await a?.end(nil, dismissalPolicy: .immediate) }
+            // 清掉上次没关掉的
+            Task { for x in Activity<RestAttributes>.activities { await x.end(nil, dismissalPolicy: .immediate) } }
+        }
+        // 休息计时结束（倒计时到 0、手动跳过或心率达标）且不在记录页 → 让 HeartLive 进入 stopLater（或在后台立即停）
+        if wasActive && !HeartLive.shared.inEntry {
+            if HeartLive.shared.isInBackground {
+                HeartLive.shared.stop(reason: "restFinishedInBackground")
+            } else {
+                HeartLive.shared.stopLater(reason: "restFinished")
+            }
+        }
     }
 
     private func watch() {

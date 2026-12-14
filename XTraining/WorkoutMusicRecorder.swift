@@ -56,6 +56,12 @@ final class WorkoutMusicRecorder: ObservableObject {
         lastSampledTrackID = nil
 
         guard !DemoMode.active else { return }
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !isUnitTest {
+            Task { @MainActor in
+                await Health.shared.ensureHeadphoneAudioPermission()
+            }
+        }
         pollTask = Task { [weak self] in
             guard let self else { return }
             var status = MusicAuthorization.currentStatus
@@ -148,23 +154,45 @@ final class WorkoutMusicRecorder: ObservableObject {
         workoutTitle: String? = nil,
         startDate: Date? = nil,
         endDate: Date = Date(),
-        headphoneExposure: HeadphoneExposureSummary? = nil
+        headphoneExposure: HeadphoneExposureSummary? = nil,
+        overrideWorkoutID: String? = nil
     ) {
         stopPollingOnly()
         let effectiveStart = startDate ?? sessionStartedAt ?? endDate.addingTimeInterval(-1800)
         sessionStartedAt = nil
         guard var session = activeSession else { return }
-        if let workoutTitle, !workoutTitle.isEmpty {
-            session = WorkoutMusicSession(
-                workoutID: session.workoutID,
-                workoutTitle: workoutTitle,
-                date: session.date,
-                tracks: session.tracks,
-                headphoneExposure: headphoneExposure ?? session.headphoneExposure
-            )
-        } else if let headphoneExposure {
-            session.headphoneExposure = headphoneExposure
+        let targetID = (overrideWorkoutID?.isEmpty == false ? overrideWorkoutID! : session.workoutID)
+        let targetTitle = (workoutTitle?.isEmpty == false ? workoutTitle! : session.workoutTitle)
+        var mergedTracks = session.tracks
+        var mergedExposure = headphoneExposure ?? session.headphoneExposure
+        if targetID != session.workoutID,
+           let existing = WorkoutMusicStore.shared.sessionsByWorkout[targetID] {
+            var combined = existing.tracks
+            for track in mergedTracks {
+                if let idx = combined.firstIndex(where: { $0.trackID == track.trackID }) {
+                    combined[idx].endedAt = max(combined[idx].endedAt, track.endedAt)
+                    combined[idx].playCount += track.playCount
+                    for label in track.matchedSets where !combined[idx].matchedSets.contains(label) {
+                        combined[idx].matchedSets.append(label)
+                    }
+                    if track.accompaniedPR { combined[idx].accompaniedPR = true }
+                    if combined[idx].artworkData == nil { combined[idx].artworkData = track.artworkData }
+                } else {
+                    combined.append(track)
+                }
+            }
+            mergedTracks = combined
+            if mergedExposure == nil {
+                mergedExposure = existing.headphoneExposure
+            }
         }
+        session = WorkoutMusicSession(
+            workoutID: targetID,
+            workoutTitle: targetTitle,
+            date: session.date,
+            tracks: mergedTracks,
+            headphoneExposure: mergedExposure
+        )
 
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if (!session.tracks.isEmpty || session.headphoneExposure != nil) && !DemoMode.active {

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if FeatureFlags.cardioWatch {
             CardioController.shared.installMirroringHandler()
         }
+        CardioController.shared.cleanupOrphanWorkoutSessionIfNeeded()
         return true
     }
     // App 开着的时候，休息结束也弹横幅、响提示音
@@ -48,9 +49,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
     func applicationDidEnterBackground(_ application: UIApplication) {
         AppDelegate.sharedStore?.flushSaves()
+        HeartLive.shared.handleAppDidEnterBackground()
     }
     func applicationWillTerminate(_ application: UIApplication) {
         AppDelegate.sharedStore?.flushSaves()
+        HeartLive.shared.stop(reason: "appTerminate")
     }
 }
 
