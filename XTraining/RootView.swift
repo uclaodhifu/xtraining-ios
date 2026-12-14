@@ -71,6 +71,10 @@ struct RootView: View {
         .tint(FeatureFlags.newPalette ? Theme.tabSelectedFill(colorScheme) : Theme.accent)
         .onAppear {
             Self.applyLegacyTabBarCapsuleStyleIfNeeded(dark: colorScheme == .dark)
+        }
+        .task {
+            // 开屏动画结束后再做（AppDelegate 启动时已做过一次，这里是兜底）
+            await LaunchGate.shared.waitUntilSplashDone()
             if FeatureFlags.cardioWatch {
                 CardioController.shared.installMirroringHandler()
             }
@@ -174,6 +178,8 @@ struct RootView: View {
         // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠（从后台回来时强制刷新）
         .task(id: phase) {
             if phase == .active {
+                // 冷启动时等开屏动画结束再联网 / 读 HealthKit，避免和 X 放大动画抢主线程
+                await LaunchGate.shared.waitUntilSplashDone()
                 let fromBg = wasInBackground
                 wasInBackground = false
                 await RaceFeed.shared.refresh(follow: store.follow)

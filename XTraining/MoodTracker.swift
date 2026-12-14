@@ -182,7 +182,16 @@ final class MoodStore: ObservableObject {
         }
     }
 
-    func refreshTodayFromHealthIfNeeded() async {
+    /// 上次从 Apple 健康刷新心情/恢复状态的时间；10 分钟内切回首页不重复读，避免无谓重绘
+    private var lastHealthRefreshAt: Date?
+    static let healthRefreshThrottleSeconds: TimeInterval = 600
+
+    func refreshTodayFromHealthIfNeeded(force: Bool = false) async {
+        if !force, !DemoMode.active, let last = lastHealthRefreshAt,
+           Date().timeIntervalSince(last) < Self.healthRefreshThrottleSeconds {
+            return
+        }
+        lastHealthRefreshAt = Date()
         guard !DemoMode.active else {
             recoveryStatus = .good
             recoveryDetail = AppLang.isChinese ? "昨晚睡眠 7h33m · HRV 正常 · 静息心率平稳" : "Sleep 7h33m · Normal HRV · Steady RHR"
@@ -211,7 +220,7 @@ final class MoodStore: ObservableObject {
             return
         }
         let metrics = await Health.shared.fetchRecoveryBaseline()
-        recoveryStatus = BodyRecoveryStatus.evaluate(
+        let nextStatus = BodyRecoveryStatus.evaluate(
             sleepMinutes: metrics.lastSleepMin,
             avgSleepMinutes: metrics.avg30SleepMin,
             hrvMS: metrics.latestHRV,
@@ -230,7 +239,10 @@ final class MoodStore: ObservableObject {
         if let rhr = metrics.latestRHR, rhr > 0 {
             parts.append(AppLang.isChinese ? "静息 \(Int(rhr.rounded()))" : "RHR \(Int(rhr.rounded()))")
         }
-        recoveryDetail = parts.joined(separator: " · ")
+        let nextDetail = parts.joined(separator: " · ")
+        // 值没变就不写 @Published，避免首页整页重绘
+        if recoveryStatus != nextStatus { recoveryStatus = nextStatus }
+        if recoveryDetail != nextDetail { recoveryDetail = nextDetail }
     }
 
     func clearForTesting() {
@@ -463,7 +475,7 @@ struct MoodPickerSheet: View {
                 }
             }
             .task {
-                await moodStore.refreshTodayFromHealthIfNeeded()
+                await moodStore.refreshTodayFromHealthIfNeeded(force: true)
             }
         }
     }

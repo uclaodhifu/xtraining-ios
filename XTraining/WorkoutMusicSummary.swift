@@ -105,7 +105,23 @@ final class WorkoutMusicStore: ObservableObject {
     static let shared = WorkoutMusicStore()
     static let storageKey = "xt.workoutMusic.v1"
 
-    @Published private(set) var sessionsByWorkout: [String: WorkoutMusicSession] = [:]
+    @Published private(set) var sessionsByWorkout: [String: WorkoutMusicSession] = [:] {
+        didSet { cachedLatest = Self.computeLatest(sessionsByWorkout) }
+    }
+    /// latestSession 只在数据变化时算一次（以前每次 body 都要 filter + sort 全部 session）
+    private var cachedLatest: WorkoutMusicSession?
+    private let ioQueue = DispatchQueue(label: "xt.workoutMusic.io", qos: .utility)
+
+    /// 封面图单独存文件，不再塞进 UserDefaults（UserDefaults 一变，所有 @AppStorage 页面都会重算）
+    nonisolated static var artworkDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("WorkoutMusic", isDirectory: true)
+    }
+
+    nonisolated static func artworkFileURL(workoutID: String, trackID: String) -> URL {
+        let safe = "\(workoutID)-\(trackID)".replacingOccurrences(of: "/", with: "_")
+        return artworkDirectory.appendingPathComponent(safe + ".img")
+    }
 
     init() {
         load()
@@ -125,7 +141,11 @@ final class WorkoutMusicStore: ObservableObject {
             }
             return nil
         }
-        return sessionsByWorkout.values
+        return cachedLatest
+    }
+
+    static func computeLatest(_ sessions: [String: WorkoutMusicSession]) -> WorkoutMusicSession? {
+        sessions.values
             .filter { !$0.tracks.isEmpty }
             .sorted { a, b in
                 if a.date != b.date { return a.date > b.date }
@@ -144,13 +164,50 @@ final class WorkoutMusicStore: ObservableObject {
 
     private func load() {
         guard let data = UserDefaults.standard.data(forKey: Self.storageKey),
-              let decoded = try? JSONDecoder().decode([String: WorkoutMusicSession].self, from: data) else { return }
+              var decoded = try? JSONDecoder().decode([String: WorkoutMusicSession].self, from: data) else { return }
+        var needsMigration = false
+        for (wid, var session) in decoded {
+            for i in session.tracks.indices {
+                let url = Self.artworkFileURL(workoutID: wid, trackID: session.tracks[i].trackID)
+                if session.tracks[i].artworkData != nil {
+                    // 老数据：封面还在 UserDefaults 里，迁到文件
+                    needsMigration = true
+                } else if let art = try? Data(contentsOf: url) {
+                    session.tracks[i].artworkData = art
+                }
+            }
+            decoded[wid] = session
+        }
         sessionsByWorkout = decoded
+        if needsMigration { persist() }
     }
 
+    /// 后台写盘：UserDefaults 只存曲目元数据（不含封面），封面写成独立文件
     private func persist() {
-        if let data = try? JSONEncoder().encode(sessionsByWorkout) {
-            UserDefaults.standard.set(data, forKey: Self.storageKey)
+        let snapshot = sessionsByWorkout
+        ioQueue.async {
+            Self.write(snapshot)
+        }
+    }
+
+    nonisolated static func write(_ sessions: [String: WorkoutMusicSession]) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: artworkDirectory, withIntermediateDirectories: true)
+        var stripped = sessions
+        for (wid, var session) in sessions {
+            for i in session.tracks.indices {
+                if let art = session.tracks[i].artworkData {
+                    let url = artworkFileURL(workoutID: wid, trackID: session.tracks[i].trackID)
+                    if !fm.fileExists(atPath: url.path) {
+                        try? art.write(to: url, options: .atomic)
+                    }
+                    session.tracks[i].artworkData = nil
+                }
+            }
+            stripped[wid] = session
+        }
+        if let data = try? JSONEncoder().encode(stripped) {
+            UserDefaults.standard.set(data, forKey: "xt.workoutMusic.v1")
         }
     }
 
@@ -216,6 +273,37 @@ final class WorkoutMusicStore: ObservableObject {
     }
 }
 
+// MARK: - 专辑封面解码缓存（同一张封面只解码 + 缩小一次，body 里只读缓存）
+
+enum ArtworkImageCache {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 120
+        return c
+    }()
+
+    static func key(for data: Data, pointSize: CGFloat) -> NSString {
+        // 用长度 + 头尾各 64 字节做键：比对整块 Data 便宜得多，封面之间几乎不可能撞
+        var hasher = Hasher()
+        hasher.combine(data.count)
+        hasher.combine(data.prefix(64))
+        hasher.combine(data.suffix(64))
+        hasher.combine(Int(pointSize))
+        return NSString(string: String(hasher.finalize()))
+    }
+
+    static func image(for data: Data?, pointSize: CGFloat) -> UIImage? {
+        guard let data, !data.isEmpty else { return nil }
+        let k = key(for: data, pointSize: pointSize)
+        if let hit = cache.object(forKey: k) { return hit }
+        guard let full = UIImage(data: data) else { return nil }
+        let px = pointSize * 3
+        let thumb = full.preparingThumbnail(of: CGSize(width: px, height: px)) ?? full
+        cache.setObject(thumb, forKey: k)
+        return thumb
+    }
+}
+
 // MARK: - 专辑封面视图（有真实封面用封面，无则用专辑主色圆角渐变块）
 
 struct TrackArtworkView: View {
@@ -227,7 +315,7 @@ struct TrackArtworkView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Group {
-            if let data = artworkData, let ui = UIImage(data: data) {
+            if let ui = ArtworkImageCache.image(for: artworkData, pointSize: size) {
                 Image(uiImage: ui)
                     .resizable()
                     .scaledToFill()
@@ -258,7 +346,8 @@ struct HomeFavoriteMusicCard: View {
 
     var body: some View {
         let fav = session.favoriteTrack
-        let hex = DominantColorExtractor.averageHex(from: fav?.artworkData) ?? fav?.artworkTintHex ?? 0xD63BA8
+        // 主色在录歌时已算好存进 artworkTintHex，body 里不再解码图片
+        let hex = fav?.artworkTintHex ?? 0xD63BA8
         let baseColor = scheme == .dark ? Theme.darkCardBase : Color.white
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
@@ -618,7 +707,7 @@ struct WorkoutMusicDetailSheet: View {
     }
 
     private func favoriteCard(_ fav: WorkoutTrackPlay) -> some View {
-        let hex: UInt32 = DominantColorExtractor.averageHex(from: fav.artworkData) ?? fav.artworkTintHex
+        let hex: UInt32 = fav.artworkTintHex
         let accent = Color(hex: hex)
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return VStack(alignment: .leading, spacing: 14) {

@@ -115,6 +115,7 @@ enum CardioSportKind: String, CaseIterable, Codable, Identifiable {
 enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
     case appleWatch
     case xiaomiBand
+    case airpods
     case phoneOnly
 
     var id: String { rawValue }
@@ -123,6 +124,7 @@ enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .appleWatch: return "Apple Watch"
         case .xiaomiBand: return isChinese ? "小米手环" : "Mi Band"
+        case .airpods: return "AirPods"
         case .phoneOnly: return isChinese ? "只用手机" : "Phone Only"
         }
     }
@@ -131,6 +133,7 @@ enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .appleWatch: return isChinese ? "自动开始" : "Auto-start"
         case .xiaomiBand: return isChinese ? "心率广播" : "HR Broadcast"
+        case .airpods: return isChinese ? "耳机心率（AirPods Pro 3）" : "Earbud HR (AirPods Pro 3)"
         case .phoneOnly: return isChinese ? "计时" : "Timer"
         }
     }
@@ -144,6 +147,8 @@ enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
             return isChinese ? "Apple Watch" : "Apple Watch"
         case .xiaomiBand:
             return isChinese ? "小米手环" : "Mi Band"
+        case .airpods:
+            return "AirPods"
         case .phoneOnly:
             return isChinese ? "只用手机" : "Phone Only"
         }
@@ -153,6 +158,7 @@ enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .appleWatch: return "applewatch"
         case .xiaomiBand: return "dot.radiowaves.left.and.right"
+        case .airpods: return "airpodspro"
         case .phoneOnly: return "iphone"
         }
     }
@@ -161,6 +167,7 @@ enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .appleWatch: return isChinese ? "在手表上开始" : "Start on Watch"
         case .xiaomiBand: return isChinese ? "开始蓝牙心率计时" : "Start with Band HR"
+        case .airpods: return isChinese ? "开始 AirPods 心率计时" : "Start with AirPods HR"
         case .phoneOnly: return isChinese ? "开始手机计时" : "Start Phone Timer"
         }
     }
@@ -169,6 +176,7 @@ enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .appleWatch: return isChinese ? "手表记录中" : "Recording on Watch"
         case .xiaomiBand: return isChinese ? "小米手环心率广播" : "Mi Band HR Broadcast"
+        case .airpods: return isChinese ? "AirPods 心率" : "AirPods HR"
         case .phoneOnly: return isChinese ? "手机计时中" : "Phone Timer"
         }
     }
@@ -312,6 +320,7 @@ enum CardioWorkoutDedup {
     static func decide(
         deviceMode: CardioDeviceMode,
         watchSavedWorkout: Bool,
+        phoneBuilderSavedWorkout: Bool = false,
         sessionStart: Date,
         sessionEnd: Date,
         localDistanceMeters: Double,
@@ -328,6 +337,17 @@ enum CardioWorkoutDedup {
                 mergedEnergyKcal: localEnergyKcal,
                 mergedAvgHeartRateBPM: localAvgHR,
                 matchedExternalSource: "Apple Watch"
+            )
+        }
+
+        // 1b. AirPods 模式：手机端 HKLiveWorkoutBuilder 已带心率写入 HealthKit，不能再写第二条
+        if deviceMode == .airpods && phoneBuilderSavedWorkout {
+            return CardioSaveDecision(
+                shouldWriteToHealthKit: false,
+                mergedDistanceMeters: localDistanceMeters,
+                mergedEnergyKcal: localEnergyKcal,
+                mergedAvgHeartRateBPM: localAvgHR,
+                matchedExternalSource: "AirPods"
             )
         }
 
