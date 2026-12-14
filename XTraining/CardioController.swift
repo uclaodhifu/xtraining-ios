@@ -309,6 +309,7 @@ final class CardioController: NSObject, ObservableObject {
     func cleanupOrphanWorkoutSessionIfNeeded() {
         guard !didRunOrphanCleanup else { return }
         didRunOrphanCleanup = true
+        if !isActive { CardioLiveActivityManager.shared.endAll() }   // 上次被杀掉残留的有氧灵动岛
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         guard !DemoMode.active, !isUnitTest, HKHealthStore.isHealthDataAvailable() else { return }
         if #available(iOS 26.0, *) {
@@ -416,6 +417,7 @@ final class CardioController: NSObject, ObservableObject {
             )
         }
 
+        CardioLiveActivityManager.shared.start(sport: sport, state: liveActivityState)
         _ = await ensureCardioHealthPermissions()
         startTicker()
 
@@ -630,6 +632,26 @@ final class CardioController: NSObject, ObservableObject {
         HRLog.add(bpm)
     }
 
+    // MARK: - 灵动岛 / 锁屏实时活动
+
+    var liveActivityState: CardioActivityAttributes.ContentState {
+        CardioLiveActivityLogic.makeState(
+            elapsed: elapsedSeconds,
+            isPaused: isPaused,
+            bpm: currentBPM,
+            hrDisconnected: hrDisconnectWarning,
+            distanceMeters: distanceMeters,
+            kcal: activeEnergyKcal,
+            goalMinutes: goalMinutes,
+            now: Date()
+        )
+    }
+
+    private func syncLiveActivity() {
+        guard isActive else { return }
+        CardioLiveActivityManager.shared.update(liveActivityState)
+    }
+
     // MARK: - 定时刷新 & 10 秒心率断连监测 & 手机端步数/距离同步
 
     private func startTicker() {
@@ -667,6 +689,7 @@ final class CardioController: NSObject, ObservableObject {
         } else {
             hrDisconnectWarning = false
         }
+        syncLiveActivity()
     }
 
     private func startPhoneMetricsPolling() {
@@ -723,6 +746,7 @@ final class CardioController: NSObject, ObservableObject {
             mirroredSession?.pause()
             sendMirrorCommand("pause")
         }
+        syncLiveActivity()
     }
 
     private func sendMirrorCommand(_ cmd: String) {
@@ -770,6 +794,7 @@ final class CardioController: NSObject, ObservableObject {
             WorkoutMusicRecorder.shared.stopPollingOnly()
         }
         HRLog.flush()
+        CardioLiveActivityManager.shared.endAll()
 
         isActive = false
         isPaused = false
@@ -811,6 +836,7 @@ final class CardioController: NSObject, ObservableObject {
         watchTimeoutTask?.cancel(); watchTimeoutTask = nil
         phoneMetricsTask?.cancel(); phoneMetricsTask = nil
         HRLog.flush()
+        CardioLiveActivityManager.shared.endAll()
 
         isActive = false
         isPaused = false
@@ -997,6 +1023,7 @@ final class CardioController: NSObject, ObservableObject {
     }
 
     private func resetSessionState() {
+        CardioLiveActivityManager.shared.endAll()
         stopAirPodsSessionDiscarding(source: "CardioController.resetSessionState")
         tickTask?.cancel(); tickTask = nil
         watchTimeoutTask?.cancel(); watchTimeoutTask = nil
@@ -1084,8 +1111,10 @@ extension CardioController: HKWorkoutSessionDelegate {
             switch toState {
             case .paused:
                 self.isPaused = true
+                self.syncLiveActivity()
             case .running:
                 self.isPaused = false
+                self.syncLiveActivity()
             case .ended, .stopped:
                 self.watchMirrorConnected = false
                 BugLog.workoutSession(

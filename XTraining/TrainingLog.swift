@@ -349,7 +349,7 @@ struct LogFullScreen: View {
                     }
                 }
             }
-            .sheet(item: $editing) { w in EntryView(workout: w) }
+            .sheet(item: $editing) { w in WorkoutEditor(workout: w) }
             .sheet(isPresented: $picking) { MonthPicker(month: month) { month = $0 }.presentationDetents([.height(320)]) }
             .sheet(isPresented: $comparing) { MonthCompare(a: month) }
         }

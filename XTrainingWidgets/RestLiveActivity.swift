@@ -4,7 +4,10 @@ import WidgetKit
 
 @main
 struct XTrainingWidgets: WidgetBundle {
-    var body: some Widget { RestLiveActivity() }
+    var body: some Widget {
+        RestLiveActivity()
+        CardioLiveActivity()
+    }
 }
 
 struct RestLiveActivity: Widget {

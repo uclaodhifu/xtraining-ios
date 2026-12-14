@@ -580,7 +580,7 @@ private struct MeRecentIntensityGroup: View {
                 .meRow(vertical: 10)
             }
         }
-        .sheet(item: $editing) { w in EntryView(workout: w) }
+        .sheet(item: $editing) { w in WorkoutEditor(workout: w) }
     }
 }
 
