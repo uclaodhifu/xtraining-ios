@@ -5,13 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       internal:
-        description: "内部版（热门 + 大队长 + 饮食等全部功能）"
+        description: "全功能内部版（发 TF 默认 true，内外部测试组一起发；只有送审 App Store 才关 internal）"
         type: boolean
-        default: false
+        default: true
       external:
-        description: "推送到现有外部测试组并提交外部测试审核（配合 internal=true 可将全部功能版推给外部组）"
+        description: "推送到外部测试组并提交外部测试审核（发 TF 默认 true，与 internal 一起开）"
         type: boolean
-        default: false
+        default: true
       distribute_only_build:
         description: "可选：仅对已上传的指定构建号执行自动分发（跳过编译与上传，留空则正常打包上传）"
         type: string
@@ -29,6 +29,12 @@ jobs:
       TEAM_ID: ${{ secrets.TEAM_ID }}
       APP_BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.kaigreen.xtraining' }}
     steps:
+      - name: 防呆校验（外部测试组禁止发阉割版）
+        if: ${{ inputs.internal == false && inputs.external == true }}
+        run: |
+          echo "::error::禁止在 internal=false 时开启 external=true：外部测试组必须发全功能内部版（internal=true + external=true）。送审 App Store 时请同时关闭 internal 与 external。"
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 50

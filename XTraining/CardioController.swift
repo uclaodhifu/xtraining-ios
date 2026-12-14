@@ -3,20 +3,26 @@ import HealthKit
 import SwiftUI
 import WatchConnectivity
 
-// MARK: - CardioSportKind -> HealthKit 映射
+// MARK: - CardioSportKind -> HealthKit 映射（支持 13 种有氧运动）
 
 extension CardioSportKind {
     var hkActivityType: HKWorkoutActivityType {
         switch self {
-        case .outdoorRun: return .running
-        case .indoorCycle: return .cycling
+        case .outdoorRun, .indoorRun: return .running
+        case .outdoorWalk, .indoorWalk: return .walking
+        case .indoorCycle, .outdoorCycle: return .cycling
         case .stairStepper: return .stairClimbing
         case .elliptical: return .elliptical
+        case .rowing: return .rowing
+        case .jumpRope: return .jumpRope
+        case .swimming: return .swimming
+        case .hiit: return .highIntensityIntervalTraining
+        case .other: return .other
         }
     }
 
     var hkLocationType: HKWorkoutSessionLocationType {
-        isIndoor ? .indoor : .outdoor
+        usesGPS ? .outdoor : .indoor
     }
 
     func makeHKConfiguration() -> HKWorkoutConfiguration {
@@ -32,16 +38,25 @@ extension CardioSportKind {
 @MainActor
 final class CardioController: NSObject, ObservableObject {
     static let shared = CardioController()
+    static let lastSportKey = "xt.cardioLastSport"
+    static let preferredDeviceKey = "xt.cardioPreferredDevice"
+    static let goalKeyPrefix = "xt.cardioGoal."
 
     @Published var isWatchConnected: Bool = false
     @Published var isActive: Bool = false
     @Published var isPaused: Bool = false
     @Published var sport: CardioSportKind = .outdoorRun
-    @Published var deviceMode: CardioDeviceMode = .appleWatch
-    @Published var goalMinutes: Int = 30
+    @Published var deviceMode: CardioDeviceMode = .phoneOnly
+    @Published var goalMinutes: Int? = nil
+
+    @Published var lastUsedSport: CardioSportKind = .outdoorRun
+    @Published var savedDevicePreference: CardioDeviceMode? = nil
+    @Published var sportGoals: [CardioSportKind: Int] = [:]
 
     @Published var elapsedSeconds: TimeInterval = 0
     @Published var currentBPM: Int? = nil
+    @Published var averageBPM: Int? = nil
+    @Published var sessionSteps: Int = 0
     @Published var distanceMeters: Double = 0
     @Published var activeEnergyKcal: Double = 0
     @Published var statusBanner: String? = nil
@@ -49,6 +64,10 @@ final class CardioController: NSObject, ObservableObject {
     @Published var bleStatusText: String = ""
     @Published var lastSavedSummary: String? = nil
 
+    /// 单测可观察的会话启动钩子
+    var onStartSessionForTesting: ((CardioSportKind, CardioDeviceMode, Int?) -> Void)? = nil
+
+    private let defaults: UserDefaults
     private var startedAt: Date? = nil
     private var pausedAt: Date? = nil
     private var accumulatedPause: TimeInterval = 0
@@ -64,12 +83,69 @@ final class CardioController: NSObject, ObservableObject {
     private var ble: HRBLE? = nil
     private var installedMirrorHandler = false
 
-    override init() {
+    init(defaults: UserDefaults = .standard, activateWatchSession: Bool = true) {
+        self.defaults = defaults
         super.init()
+        loadPreferences()
         if DemoMode.active {
             isWatchConnected = true
         }
-        setupWatchConnectivity()
+        if activateWatchSession {
+            setupWatchConnectivity()
+        }
+        deviceMode = effectiveDeviceMode
+    }
+
+    // MARK: - 偏好与自动设备选择
+
+    var isBandPaired: Bool {
+        if let saved = defaults.string(forKey: "xt.hrBLEId"), !saved.isEmpty {
+            return true
+        }
+        return HeartLive.shared.bleName != nil
+    }
+
+    var effectiveDeviceMode: CardioDeviceMode {
+        CardioDeviceResolver.resolve(
+            isWatchConnected: isWatchConnected,
+            isBandPaired: isBandPaired,
+            savedPreferenceRaw: savedDevicePreference?.rawValue
+        )
+    }
+
+    func selectDeviceMode(_ mode: CardioDeviceMode) {
+        savedDevicePreference = mode
+        deviceMode = mode
+        defaults.set(mode.rawValue, forKey: Self.preferredDeviceKey)
+    }
+
+    func goal(for sport: CardioSportKind) -> Int? {
+        sportGoals[sport]
+    }
+
+    func setGoal(_ minutes: Int?, for sport: CardioSportKind) {
+        if let minutes, minutes > 0 {
+            sportGoals[sport] = minutes
+            defaults.set(minutes, forKey: Self.goalKeyPrefix + sport.rawValue)
+        } else {
+            sportGoals.removeValue(forKey: sport)
+            defaults.removeObject(forKey: Self.goalKeyPrefix + sport.rawValue)
+        }
+    }
+
+    private func loadPreferences() {
+        if let raw = defaults.string(forKey: Self.lastSportKey), let s = CardioSportKind(rawValue: raw) {
+            lastUsedSport = s
+        }
+        if let raw = defaults.string(forKey: Self.preferredDeviceKey), let m = CardioDeviceMode(rawValue: raw) {
+            savedDevicePreference = m
+        }
+        var loaded: [CardioSportKind: Int] = [:]
+        for s in CardioSportKind.allCases {
+            let v = defaults.integer(forKey: Self.goalKeyPrefix + s.rawValue)
+            if v > 0 { loaded[s] = v }
+        }
+        sportGoals = loaded
     }
 
     // MARK: - WatchConnectivity 配对检测
@@ -88,6 +164,9 @@ final class CardioController: NSObject, ObservableObject {
             return
         }
         isWatchConnected = session.isPaired && session.isWatchAppInstalled
+        if !isActive {
+            deviceMode = effectiveDeviceMode
+        }
     }
 
     // MARK: - 安装 iOS 17+ Apple Watch 镜像回调
@@ -111,7 +190,6 @@ final class CardioController: NSObject, ObservableObject {
         watchMirrorConnected = true
         watchSavedWorkout = true
         if !isActive {
-            // 手表主动发起时同步进入实时界面
             startedAt = Date()
             accumulatedPause = 0
             isActive = true
@@ -123,27 +201,41 @@ final class CardioController: NSObject, ObservableObject {
         BugLog.add("Cardio: attached mirrored Apple Watch workout session")
     }
 
-    // MARK: - 启动有氧会话
+    // MARK: - 启动有氧会话（从 0 开始计时）
 
-    func startSession(sport: CardioSportKind, deviceMode: CardioDeviceMode, goalMinutes: Int) async {
+    func startSession(
+        sport: CardioSportKind,
+        deviceMode: CardioDeviceMode? = nil,
+        goalMinutes: Int? = nil,
+        at now: Date = Date()
+    ) async {
+        let resolvedMode = deviceMode ?? effectiveDeviceMode
+        let resolvedGoal = goalMinutes ?? sportGoals[sport]
         resetSessionState()
+
         self.sport = sport
-        self.deviceMode = deviceMode
-        self.goalMinutes = max(5, goalMinutes)
-        self.startedAt = Date()
+        self.deviceMode = resolvedMode
+        self.goalMinutes = resolvedGoal
+        self.lastUsedSport = sport
+        defaults.set(sport.rawValue, forKey: Self.lastSportKey)
+
+        self.startedAt = now
+        self.elapsedSeconds = 0
         self.isActive = true
         self.isPaused = false
 
-        if DemoMode.active {
-            seedDemoLiveMetrics()
+        onStartSessionForTesting?(sport, resolvedMode, resolvedGoal)
+
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if DemoMode.active || isUnitTest {
+            if DemoMode.active { startTicker() }
             return
         }
 
-        // 确保 HealthKit 有氧读写权限（权限被拒也不崩溃，照常手机计时）
         _ = await ensureCardioHealthPermissions()
         startTicker()
 
-        switch deviceMode {
+        switch resolvedMode {
         case .appleWatch:
             await launchWatchWorkoutOrFallback(sport: sport)
         case .xiaomiBand:
@@ -197,7 +289,6 @@ final class CardioController: NSObject, ObservableObject {
         let cfg = sport.makeHKConfiguration()
         do {
             try await startWatchAppAsync(configuration: cfg)
-            // 等待最多 10 秒建立镜像，超时则明确提示并自动退回手机计时
             watchTimeoutTask?.cancel()
             watchTimeoutTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(10))
@@ -275,6 +366,7 @@ final class CardioController: NSObject, ObservableObject {
         lastHRAt = Date()
         hrDisconnectWarning = false
         hrSamples.append(bpm)
+        averageBPM = Int((Double(hrSamples.reduce(0, +)) / Double(hrSamples.count)).rounded())
         HRLog.add(bpm)
     }
 
@@ -286,18 +378,18 @@ final class CardioController: NSObject, ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, self.isActive else { break }
-                self.onSecondTick()
+                self.advanceTick(now: Date())
             }
         }
     }
 
-    private func onSecondTick() {
-        let now = Date()
+    /// 每秒推进计时与断连检查（可由单元测试传入自定义时间戳验证暂停不增长）
+    func advanceTick(now: Date) {
+        guard isActive else { return }
         if !isPaused, let startedAt {
             if !(deviceMode == .appleWatch && watchMirrorConnected) {
                 elapsedSeconds = max(0, now.timeIntervalSince(startedAt) - accumulatedPause)
             }
-            // 手机/手环模式若没有实时卡路里，用 MET 公式平滑估算
             if deviceMode != .appleWatch || !watchMirrorConnected {
                 let hours = elapsedSeconds / 3600.0
                 let estKcal = max(activeEnergyKcal, sport.estimatedMET * 70.0 * hours)
@@ -305,7 +397,6 @@ final class CardioController: NSObject, ObservableObject {
             }
         }
 
-        // 心率断连 10 秒提示（Apple Watch 与小米手环模式生效；连接后或超过 12 秒无心率触发）
         if (deviceMode == .appleWatch && watchMirrorConnected) || deviceMode == .xiaomiBand {
             if let last = lastHRAt {
                 hrDisconnectWarning = CardioMetricsFormatter.isHRDisconnected(lastHRDate: last, now: now, threshold: 10)
@@ -332,7 +423,8 @@ final class CardioController: NSObject, ObservableObject {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let hk = Health.shared.hk
         let pred = HKQuery.predicateForSamples(withStart: start, end: Date())
-        let distType: HKQuantityType = (sport == .indoorCycle) ? HKQuantityType(.distanceCycling) : HKQuantityType(.distanceWalkingRunning)
+        let isCycle = (sport == .indoorCycle || sport == .outdoorCycle)
+        let distType: HKQuantityType = isCycle ? HKQuantityType(.distanceCycling) : HKQuantityType(.distanceWalkingRunning)
         let qDist = HKStatisticsQueryDescriptor(predicate: .quantitySample(type: distType, predicate: pred), options: .cumulativeSum)
         if let stats = try? await qDist.result(for: hk),
            let meters = stats.sumQuantity()?.doubleValue(for: .meter()), meters > distanceMeters {
@@ -343,24 +435,30 @@ final class CardioController: NSObject, ObservableObject {
            let kcal = stats.sumQuantity()?.doubleValue(for: .kilocalorie()), kcal > activeEnergyKcal {
             activeEnergyKcal = kcal
         }
+        let qSteps = HKStatisticsQueryDescriptor(predicate: .quantitySample(type: HKQuantityType(.stepCount), predicate: pred), options: .cumulativeSum)
+        if let stats = try? await qSteps.result(for: hk),
+           let steps = stats.sumQuantity()?.doubleValue(for: .count()), Int(steps) > sessionSteps {
+            sessionSteps = Int(steps.rounded())
+        }
     }
 
     // MARK: - 暂停 / 继续 / 结束并保存
 
-    func togglePause() {
+    func togglePause(at now: Date = Date()) {
         guard isActive else { return }
         Haptic.tap(.medium)
         if isPaused {
             isPaused = false
             if let pausedAt {
-                accumulatedPause += Date().timeIntervalSince(pausedAt)
+                accumulatedPause += max(0, now.timeIntervalSince(pausedAt))
             }
             pausedAt = nil
             mirroredSession?.resume()
             sendMirrorCommand("resume")
         } else {
+            advanceTick(now: now)
             isPaused = true
-            pausedAt = Date()
+            pausedAt = now
             mirroredSession?.pause()
             sendMirrorCommand("pause")
         }
@@ -386,7 +484,9 @@ final class CardioController: NSObject, ObservableObject {
     func finishAndSave(store: Store) async {
         let end = Date()
         let start = startedAt ?? end.addingTimeInterval(-max(60, elapsedSeconds))
-        let finalElapsed = max(elapsedSeconds, isPaused ? elapsedSeconds : end.timeIntervalSince(start) - accumulatedPause)
+        let finalElapsed = isPaused
+            ? elapsedSeconds
+            : max(elapsedSeconds, end.timeIntervalSince(start) - accumulatedPause)
         let savedSport = sport
         let savedMode = deviceMode
         let didWatchSave = watchSavedWorkout
@@ -394,7 +494,6 @@ final class CardioController: NSObject, ObservableObject {
         let localKcal = activeEnergyKcal
         let avgHR: Int? = hrSamples.isEmpty ? currentBPM : Int((Double(hrSamples.reduce(0, +)) / Double(hrSamples.count)).rounded())
 
-        // 停止镜像与蓝牙
         sendMirrorCommand("end")
         mirroredSession?.end()
         mirroredSession = nil
@@ -408,9 +507,9 @@ final class CardioController: NSObject, ObservableObject {
         isActive = false
         isPaused = false
 
-        if DemoMode.active { return }
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if DemoMode.active || isUnitTest { return }
 
-        // 读取同时段外部 HealthKit workout（如小米运动健康 / Apple Watch 已同步记录），执行合并与去重
         let external = await fetchOverlappingExternalWorkouts(start: start, end: end)
         let bundleID = Bundle.main.bundleIdentifier ?? "com.kaigreen.xtraining"
         let decision = CardioWorkoutDedup.decide(
@@ -425,7 +524,6 @@ final class CardioController: NSObject, ObservableObject {
             appBundleID: bundleID
         )
 
-        // 若需要写回 HealthKit（手机计时或小米手环未在健康里重复写入），写且仅写一条 HKWorkout
         if decision.shouldWriteToHealthKit && finalElapsed >= 30 {
             await saveSingleWorkoutToHealthKit(
                 sport: savedSport,
@@ -436,7 +534,6 @@ final class CardioController: NSObject, ObservableObject {
             )
         }
 
-        // 写入 App Store（今日训练 + 进步页强度条 + 历史）
         let mins = max(1, Int((finalElapsed / 60.0).rounded()))
         var w = Workout()
         w.date = Day.today
@@ -511,7 +608,8 @@ final class CardioController: NSObject, ObservableObject {
                 samples.append(HKQuantitySample(type: HKQuantityType(.activeEnergyBurned), quantity: q, start: start, end: end))
             }
             if distanceMeters > 0 {
-                let t: HKQuantityType = (sport == .indoorCycle) ? HKQuantityType(.distanceCycling) : HKQuantityType(.distanceWalkingRunning)
+                let isCycle = (sport == .indoorCycle || sport == .outdoorCycle)
+                let t: HKQuantityType = isCycle ? HKQuantityType(.distanceCycling) : HKQuantityType(.distanceWalkingRunning)
                 let q = HKQuantity(unit: .meter(), doubleValue: distanceMeters)
                 samples.append(HKQuantitySample(type: t, quantity: q, start: start, end: end))
             }
@@ -534,6 +632,8 @@ final class CardioController: NSObject, ObservableObject {
         mirroredSession = nil
         elapsedSeconds = 0
         currentBPM = nil
+        averageBPM = nil
+        sessionSteps = 0
         distanceMeters = 0
         activeEnergyKcal = 0
         statusBanner = nil
@@ -550,9 +650,11 @@ final class CardioController: NSObject, ObservableObject {
     func seedDemoLiveMetrics() {
         sport = .outdoorRun
         deviceMode = .appleWatch
-        goalMinutes = 30
+        goalMinutes = nil
         elapsedSeconds = 12 * 60 + 34
         currentBPM = 142
+        averageBPM = 136
+        sessionSteps = 2140
         distanceMeters = 1860
         activeEnergyKcal = 148
         isActive = true

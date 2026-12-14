@@ -1,3 +1,4 @@
+import MusicKit
 import SwiftUI
 import UIKit
 
@@ -258,6 +259,141 @@ struct HomeFavoriteMusicCard: View {
         }
         .buttonStyle(PressScale())
         .accessibilityIdentifier("homeFavoriteMusicCard")
+    }
+}
+
+// MARK: - 首页「最爱听」空状态小卡（尚无音乐记录时与打卡地球并排展示，不整块消失）
+
+struct HomeEmptyMusicCard: View {
+    @Environment(\.colorScheme) private var scheme
+    let onTap: () -> Void
+
+    var body: some View {
+        let baseColor = scheme == .dark ? Theme.darkCardBase : Color.white
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+
+        Button {
+            Haptic.tap()
+            onTap()
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(hex: 0xFA2D48).opacity(scheme == .dark ? 0.22 : 0.14))
+                    .frame(width: 48, height: 48)
+                    .overlay(
+                        Image(systemName: "music.note")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(Color(hex: 0xFA2D48))
+                    )
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(AppLang.isChinese ? "最爱听" : "Top Track")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(AppLang.isChinese ? "训练时用 Apple Music 放歌，这里会出现你最爱听的" : "Play Apple Music during workouts to see your top track")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
+            .background {
+                ZStack {
+                    shape.fill(baseColor)
+                    shape.fill(Color(hex: 0xFA2D48).opacity(scheme == .dark ? 0.10 : 0.06))
+                }
+            }
+            .overlay(
+                shape.strokeBorder(
+                    Color(hex: 0xFA2D48).opacity(scheme == .dark ? 0.22 : 0.16),
+                    lineWidth: 0.7
+                )
+            )
+            .shadow(color: scheme == .dark ? .clear : Color.black.opacity(0.05), radius: 10, y: 4)
+        }
+        .buttonStyle(PressScale())
+        .accessibilityIdentifier("homeEmptyMusicCard")
+    }
+}
+
+struct WorkoutMusicEmptyGuideSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var authStatus: MusicAuthorization.Status = MusicAuthorization.currentStatus
+    private var isZh: Bool { AppLang.isChinese }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color(hex: 0xFA2D48).opacity(0.16))
+                        .frame(width: 56, height: 56)
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .font(.system(size: 24, weight: .bold))
+                                .foregroundStyle(Color(hex: 0xFA2D48))
+                        )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(isZh ? "训练音乐自动记录" : "Workout Music Tracking")
+                            .font(.system(size: 19, weight: .bold))
+                        Text(isZh ? "仅支持系统「音乐」App（Apple Music）" : "Works with Apple Music only")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Text(
+                    isZh
+                        ? "开始训练后，用系统「音乐」App 播放歌曲，X Training 会自动记下每次训练循环最多的「最爱听」和每组对应的伴奏，破纪录那首歌还会特别标出。\n\n受 iOS 系统限制，QQ 音乐、网易云音乐、Spotify 等第三方 App 正在播放的歌曲系统不开放读取。"
+                        : "Play music in Apple Music during a workout and X Training automatically records your top track, matched sets, and PR songs.\n\niOS restricts third-party apps like Spotify, QQ Music, or NetEase Music from being read."
+                )
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+                if authStatus == .notDetermined {
+                    Button {
+                        Task {
+                            authStatus = await MusicAuthorization.request()
+                        }
+                    } label: {
+                        Text(isZh ? "授权访问 Apple Music" : "Allow Apple Music Access")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background(Capsule().fill(Color(hex: 0xFA2D48)))
+                    }
+                    .buttonStyle(PressScale())
+                } else if authStatus == .denied || authStatus == .restricted {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Text(isZh ? "去系统设置打开 Apple Music 权限" : "Open Settings for Apple Music")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background(Capsule().fill(Color(hex: 0xFA2D48)))
+                    }
+                    .buttonStyle(PressScale())
+                }
+
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle(isZh ? "训练音乐" : "Workout Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isZh ? "完成" : "Done") { dismiss() }
+                }
+            }
+        }
     }
 }
 

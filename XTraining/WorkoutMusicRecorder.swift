@@ -17,10 +17,16 @@ struct AppleMusicNowPlayingSnapshot: Equatable {
 final class WorkoutMusicRecorder: ObservableObject {
     static let shared = WorkoutMusicRecorder()
     static let pollIntervalSeconds: UInt64 = 15
+    static let enabledKey = "xt.workoutMusicEnabled"
 
     @Published private(set) var activeSession: WorkoutMusicSession? = nil
     private var lastSampledTrackID: String? = nil
     private var pollTask: Task<Void, Never>? = nil
+    private var loggedNoTrackThisWorkout = false
+
+    static func isRecordingEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: enabledKey) as? Bool ?? true
+    }
 
     /// 可注入的正在播放读取器（默认读系统 Apple Music 播放器，单测可注入 mock）
     var nowPlayingProvider: () -> AppleMusicNowPlayingSnapshot? = {
@@ -28,8 +34,13 @@ final class WorkoutMusicRecorder: ObservableObject {
     }
 
     func start(workoutID: String, title: String, date: String) {
-        guard FeatureFlags.workoutMusic else { return }
+        guard FeatureFlags.workoutMusic, Self.isRecordingEnabled() else {
+            stopPollingOnly()
+            activeSession = nil
+            return
+        }
         stopPollingOnly()
+        loggedNoTrackThisWorkout = false
         if let existing = WorkoutMusicStore.shared.sessionsByWorkout[workoutID] {
             activeSession = existing
         } else {
@@ -45,6 +56,15 @@ final class WorkoutMusicRecorder: ObservableObject {
         guard !DemoMode.active else { return }
         pollTask = Task { [weak self] in
             guard let self else { return }
+            var status = MusicAuthorization.currentStatus
+            if status == .notDetermined {
+                status = await MusicAuthorization.request()
+            }
+            guard !Task.isCancelled else { return }
+            guard status == .authorized else {
+                self.logMissingTrackOnce("music: permission \(status), skip polling")
+                return
+            }
             while !Task.isCancelled {
                 self.sampleOnce(activeSetLabel: nil, isPR: false, at: Date())
                 try? await Task.sleep(nanoseconds: Self.pollIntervalSeconds * 1_000_000_000)
@@ -53,7 +73,7 @@ final class WorkoutMusicRecorder: ObservableObject {
     }
 
     func markSetActivity(exerciseName: String, setCount: Int, isPR: Bool, at now: Date = Date()) {
-        guard FeatureFlags.workoutMusic, activeSession != nil else { return }
+        guard FeatureFlags.workoutMusic, Self.isRecordingEnabled(), activeSession != nil else { return }
         let label = exerciseName.isEmpty
             ? nil
             : (AppLang.isChinese ? "\(DataVocab.exercise(exerciseName)) 第 \(max(1, setCount)) 组" : "\(DataVocab.exercise(exerciseName)) Set \(max(1, setCount))")
@@ -63,9 +83,16 @@ final class WorkoutMusicRecorder: ObservableObject {
     func sampleOnce(activeSetLabel: String?, isPR: Bool, at now: Date = Date()) {
         guard let snap = nowPlayingProvider() else {
             lastSampledTrackID = nil
+            logMissingTrackOnce("music: no Apple Music track playing (auth=\(MusicAuthorization.currentStatus))")
             return
         }
         ingest(snapshot: snap, activeSetLabel: activeSetLabel, isPR: isPR, at: now)
+    }
+
+    private func logMissingTrackOnce(_ msg: String) {
+        guard !loggedNoTrackThisWorkout, !DemoMode.active else { return }
+        loggedNoTrackThisWorkout = true
+        BugLog.add(msg)
     }
 
     /// 纯采样归并逻辑（单测覆盖）：同曲连续播放合并延长时长，切歌后切回累加 playCount，关联组与 PR

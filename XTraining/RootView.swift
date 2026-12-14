@@ -130,10 +130,8 @@ struct RootView: View {
                 workoutSubtitle: AppLang.isChinese ? "今天 · 71 分钟 · 8 组 · 3,240 kg" : "Today · 71m · 8 sets · 3,240 kg"
             )
         }
-        .sheet(isPresented: $demoCardioSetup) {
-            CardioSetupSheet(onStarted: { demoCardioLive = true })
-                .presentationDetents([.height(540), .large])
-                .presentationDragIndicator(.visible)
+        .fullScreenCover(isPresented: $demoCardioSetup) {
+            CardioWorkoutListView()
         }
         .fullScreenCover(isPresented: $demoCardioLive) {
             CardioLiveView()

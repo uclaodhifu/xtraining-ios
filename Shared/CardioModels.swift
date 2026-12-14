@@ -3,49 +3,92 @@ import Foundation
 // MARK: - 有氧运动与设备模式（iOS 主 App 与 watchOS 伴侣 App 共享纯数据模型）
 
 enum CardioSportKind: String, CaseIterable, Codable, Identifiable {
-    case outdoorRun
-    case indoorCycle
-    case stairStepper
-    case elliptical
+    // 兼容旧版 4 个 rawValue 不变
+    case outdoorRun = "outdoorRun"
+    case indoorRun = "indoorRun"
+    case outdoorWalk = "outdoorWalk"
+    case indoorWalk = "indoorWalk"
+    case indoorCycle = "indoorCycle"
+    case outdoorCycle = "outdoorCycle"
+    case stairStepper = "stairStepper"
+    case elliptical = "elliptical"
+    case rowing = "rowing"
+    case jumpRope = "jumpRope"
+    case swimming = "swimming"
+    case hiit = "hiit"
+    case other = "other"
 
     var id: String { rawValue }
 
     func title(isChinese: Bool) -> String {
         switch self {
         case .outdoorRun: return isChinese ? "户外跑步" : "Outdoor Run"
+        case .indoorRun: return isChinese ? "室内跑步" : "Indoor Run"
+        case .outdoorWalk: return isChinese ? "户外步行" : "Outdoor Walk"
+        case .indoorWalk: return isChinese ? "室内步行" : "Indoor Walk"
         case .indoorCycle: return isChinese ? "动感单车" : "Indoor Cycle"
-        case .stairStepper: return isChinese ? "爬楼梯" : "Stair Stepper"
+        case .outdoorCycle: return isChinese ? "户外骑行" : "Outdoor Cycle"
+        case .stairStepper: return isChinese ? "爬楼机" : "Stair Stepper"
         case .elliptical: return isChinese ? "椭圆机" : "Elliptical"
+        case .rowing: return isChinese ? "划船机" : "Rowing"
+        case .jumpRope: return isChinese ? "跳绳" : "Jump Rope"
+        case .swimming: return isChinese ? "游泳" : "Swimming"
+        case .hiit: return "HIIT"
+        case .other: return isChinese ? "其他" : "Other"
         }
     }
 
     func subtitle(isChinese: Bool) -> String {
-        switch self {
-        case .outdoorRun: return isChinese ? "GPS · 配速" : "GPS · Pace"
-        case .indoorCycle, .stairStepper, .elliptical: return isChinese ? "室内" : "Indoor"
+        if usesGPS {
+            return isChinese ? "GPS · 配速" : "GPS · Pace"
         }
+        return isChinese ? "室内" : "Indoor"
     }
 
+    /// 全部采用 iOS 17+ / watchOS 10+ 原生 SF Symbols
     var symbolName: String {
         switch self {
         case .outdoorRun: return "figure.run"
-        case .indoorCycle: return "bicycle"
+        case .indoorRun: return "figure.run.circle"
+        case .outdoorWalk: return "figure.walk"
+        case .indoorWalk: return "figure.walk.circle"
+        case .indoorCycle: return "figure.indoor.cycle"
+        case .outdoorCycle: return "figure.outdoor.cycle"
         case .stairStepper: return "figure.stairs"
         case .elliptical: return "figure.elliptical"
+        case .rowing: return "figure.rower"
+        case .jumpRope: return "figure.jumprope"
+        case .swimming: return "figure.pool.swim"
+        case .hiit: return "figure.highintensity.intervaltraining"
+        case .other: return "figure.mixed.cardio"
+        }
+    }
+
+    var usesGPS: Bool {
+        switch self {
+        case .outdoorRun, .outdoorWalk, .outdoorCycle:
+            return true
+        default:
+            return false
         }
     }
 
     var isIndoor: Bool {
-        self != .outdoorRun
+        !usesGPS
     }
 
     /// 写入 XTraining Store 训练记录时使用的动作名称（与 Parts.library["有氧"] 一致）
     var exerciseName: String {
         switch self {
-        case .outdoorRun: return "跑步"
-        case .indoorCycle: return "单车"
+        case .outdoorRun, .indoorRun: return "跑步"
+        case .outdoorWalk, .indoorWalk: return "快走"
+        case .indoorCycle, .outdoorCycle: return "单车"
         case .stairStepper: return "爬楼机"
         case .elliptical: return "椭圆机"
+        case .rowing: return "划船机"
+        case .jumpRope: return "跳绳"
+        case .swimming: return "游泳"
+        case .hiit, .other: return "有氧"
         }
     }
 
@@ -53,9 +96,18 @@ enum CardioSportKind: String, CaseIterable, Codable, Identifiable {
     var estimatedMET: Double {
         switch self {
         case .outdoorRun: return 8.8
+        case .indoorRun: return 8.2
+        case .outdoorWalk: return 3.8
+        case .indoorWalk: return 3.5
         case .indoorCycle: return 7.5
+        case .outdoorCycle: return 8.0
         case .stairStepper: return 8.0
         case .elliptical: return 6.5
+        case .rowing: return 7.8
+        case .jumpRope: return 10.5
+        case .swimming: return 8.5
+        case .hiit: return 9.5
+        case .other: return 6.0
         }
     }
 }
@@ -83,6 +135,28 @@ enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    func pillLabel(isWatchConnected: Bool, isChinese: Bool) -> String {
+        switch self {
+        case .appleWatch:
+            if isWatchConnected {
+                return isChinese ? "Apple Watch 已连接" : "Watch Connected"
+            }
+            return isChinese ? "Apple Watch" : "Apple Watch"
+        case .xiaomiBand:
+            return isChinese ? "小米手环" : "Mi Band"
+        case .phoneOnly:
+            return isChinese ? "只用手机" : "Phone Only"
+        }
+    }
+
+    var pillSymbol: String {
+        switch self {
+        case .appleWatch: return "applewatch"
+        case .xiaomiBand: return "dot.radiowaves.left.and.right"
+        case .phoneOnly: return "iphone"
+        }
+    }
+
     func startButtonTitle(isChinese: Bool) -> String {
         switch self {
         case .appleWatch: return isChinese ? "在手表上开始" : "Start on Watch"
@@ -97,6 +171,22 @@ enum CardioDeviceMode: String, CaseIterable, Codable, Identifiable {
         case .xiaomiBand: return isChinese ? "小米手环心率广播" : "Mi Band HR Broadcast"
         case .phoneOnly: return isChinese ? "手机计时中" : "Phone Timer"
         }
+    }
+}
+
+enum CardioDeviceResolver {
+    /// 自动选择设备：若用户手动切换过则记住上次选择；否则优先 Apple Watch → 小米手环 → 只用手机
+    static func resolve(
+        isWatchConnected: Bool,
+        isBandPaired: Bool,
+        savedPreferenceRaw: String?
+    ) -> CardioDeviceMode {
+        if let raw = savedPreferenceRaw, let pref = CardioDeviceMode(rawValue: raw) {
+            return pref
+        }
+        if isWatchConnected { return .appleWatch }
+        if isBandPaired { return .xiaomiBand }
+        return .phoneOnly
     }
 }
 
@@ -143,7 +233,7 @@ struct CardioLivePacket: Codable, Equatable {
     var activeEnergyKcal: Double
     var isPaused: Bool
     var sportRaw: String
-    var goalMinutes: Int
+    var goalMinutes: Int?
     /// 控制指令："pause" / "resume" / "end" / nil（遥测帧）
     var command: String? = nil
 }

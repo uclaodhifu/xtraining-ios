@@ -31,14 +31,41 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         case .outdoorRun:
             cfg.activityType = .running
             cfg.locationType = .outdoor
+        case .indoorRun:
+            cfg.activityType = .running
+            cfg.locationType = .indoor
+        case .outdoorWalk:
+            cfg.activityType = .walking
+            cfg.locationType = .outdoor
+        case .indoorWalk:
+            cfg.activityType = .walking
+            cfg.locationType = .indoor
         case .indoorCycle:
             cfg.activityType = .cycling
             cfg.locationType = .indoor
+        case .outdoorCycle:
+            cfg.activityType = .cycling
+            cfg.locationType = .outdoor
         case .stairStepper:
             cfg.activityType = .stairClimbing
             cfg.locationType = .indoor
         case .elliptical:
             cfg.activityType = .elliptical
+            cfg.locationType = .indoor
+        case .rowing:
+            cfg.activityType = .rowing
+            cfg.locationType = .indoor
+        case .jumpRope:
+            cfg.activityType = .jumpRope
+            cfg.locationType = .indoor
+        case .swimming:
+            cfg.activityType = .swimming
+            cfg.locationType = .indoor
+        case .hiit:
+            cfg.activityType = .highIntensityIntervalTraining
+            cfg.locationType = .indoor
+        case .other:
+            cfg.activityType = .other
             cfg.locationType = .indoor
         }
         start(configuration: cfg)
@@ -164,7 +191,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             activeEnergyKcal: activeEnergyKcal,
             isPaused: isPaused,
             sportRaw: sport.rawValue,
-            goalMinutes: 30,
+            goalMinutes: nil,
             command: command
         )
         guard let data = try? JSONEncoder().encode(pkt) else { return }
@@ -175,9 +202,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
     private static func sportKind(from type: HKWorkoutActivityType) -> CardioSportKind {
         switch type {
+        case .running: return .outdoorRun
+        case .walking: return .outdoorWalk
         case .cycling: return .indoorCycle
         case .stairClimbing: return .stairStepper
         case .elliptical: return .elliptical
+        case .rowing: return .rowing
+        case .jumpRope: return .jumpRope
+        case .swimming: return .swimming
+        case .highIntensityIntervalTraining: return .hiit
+        case .other: return .other
         default: return .outdoorRun
         }
     }
