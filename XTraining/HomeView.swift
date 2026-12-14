@@ -201,6 +201,54 @@ private struct HomeFriendAvatarsCapsule: View {
     }
 }
 
+/// 首页固定「有氧」小胶囊按钮：独立观察 CardioController，计时中点击直接回到计时页
+private struct HomeCardioQuickButton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject private var cardio = CardioController.shared
+    let onTap: () -> Void
+
+    var body: some View {
+        let active = cardio.isActive
+        let dark = (colorScheme == .dark)
+        Button {
+            Haptic.tap()
+            onTap()
+        } label: {
+            HStack(spacing: 6) {
+                if active {
+                    Circle()
+                        .fill(Color(hex: 0x30D158))
+                        .frame(width: 7, height: 7)
+                } else {
+                    Image(systemName: "figure.run")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                Text(active
+                     ? (AppLang.isChinese ? "有氧计时中" : "Cardio Live")
+                     : (AppLang.isChinese ? "有氧" : "Cardio"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(dark ? Color(hex: 0x30D158) : Color(hex: 0x168A38))
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(
+                Capsule()
+                    .fill(Color(hex: 0x30D158).opacity(dark ? 0.16 : 0.12))
+                    .overlay(
+                        Capsule().strokeBorder(
+                            Color(hex: 0x30D158).opacity(dark ? 0.36 : 0.28),
+                            lineWidth: 0.7
+                        )
+                    )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityIdentifier("homeCardioQuickButton")
+    }
+}
+
 /// 备赛入口小按钮：独立观察 PrepStore，避免影响 HomeView 与 HeroCardView 等值比较
 private struct HomePrepButton: View {
     @ObservedObject private var prep = PrepStore.shared
@@ -455,6 +503,7 @@ struct PlanBottomBar: View, Equatable {
     let onToggleRest: () -> Void
     let onFinishWorkout: () -> Void
     let onKeepTraining: () -> Void
+    let onOpenCardio: () -> Void
     let onShowCycle: () -> Void
     let onShowPrep: () -> Void
 
@@ -475,6 +524,9 @@ struct PlanBottomBar: View, Equatable {
                     action: onToggleRest
                 )
                 .accessibilityIdentifier("homeRestToggleButton")
+                if FeatureFlags.cardioWatch {
+                    HomeCardioQuickButton(onTap: onOpenCardio)
+                }
                 Spacer(minLength: 8)
                 cycleAndPrepButtons
             }
@@ -488,8 +540,11 @@ struct PlanBottomBar: View, Equatable {
                 )
                 .accessibilityIdentifier("homeFinishWorkoutButton")
 
-                HStack(spacing: 16) {
-                    Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    if FeatureFlags.cardioWatch {
+                        HomeCardioQuickButton(onTap: onOpenCardio)
+                    }
+                    Spacer(minLength: 8)
                     cycleAndPrepButtons
                 }
             }
@@ -501,6 +556,9 @@ struct PlanBottomBar: View, Equatable {
                     action: onKeepTraining
                 )
                 .accessibilityIdentifier("homeKeepTrainingButton")
+                if FeatureFlags.cardioWatch {
+                    HomeCardioQuickButton(onTap: onOpenCardio)
+                }
                 Spacer(minLength: 8)
                 cycleAndPrepButtons
             }
@@ -579,6 +637,7 @@ struct HeroCardView: View, Equatable {
     let onToggleRest: () -> Void
     let onFinishWorkout: () -> Void
     let onKeepTraining: () -> Void
+    let onOpenCardio: () -> Void
     let onShowCycle: () -> Void
     let onShowPrep: () -> Void
 
@@ -632,6 +691,7 @@ struct HeroCardView: View, Equatable {
                     onToggleRest: onToggleRest,
                     onFinishWorkout: onFinishWorkout,
                     onKeepTraining: onKeepTraining,
+                    onOpenCardio: onOpenCardio,
                     onShowCycle: onShowCycle,
                     onShowPrep: onShowPrep
                 )
@@ -1173,16 +1233,27 @@ struct HomeView: View {
                     }
                     return
                 }
-                if isDoneGlass {
-                    editing = todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(currentChosen)
-                    return
-                }
                 if isRest && !trained {
                     store.setRest(false)
                 }
-                if FeatureFlags.cardioWatch, !hasDraft, currentChosen == ["有氧"],
-                   (!trained || (picked == ["有氧"] && !todays.contains(where: { $0.parts.contains("有氧") }))) {
+                let action = CardioEntryRouter.homeHeroAction(
+                    cardioWatchEnabled: FeatureFlags.cardioWatch,
+                    isCardioActive: CardioController.shared.isActive,
+                    chosenParts: currentChosen,
+                    todaysWorkouts: todays
+                )
+                switch action {
+                case .openLive:
+                    showCardioLive = true
+                    return
+                case .openCardioList:
                     showCardioSetup = true
+                    return
+                case .openEntryView:
+                    break
+                }
+                if isDoneGlass {
+                    editing = todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(currentChosen)
                     return
                 }
                 editing = hasDraft
@@ -1258,6 +1329,20 @@ struct HomeView: View {
                 Haptic.tap()
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
                     store.setDone(false)
+                }
+            },
+            onOpenCardio: {
+                let action = CardioEntryRouter.cardioQuickButtonAction(
+                    cardioWatchEnabled: FeatureFlags.cardioWatch,
+                    isCardioActive: CardioController.shared.isActive
+                )
+                switch action {
+                case .openLive:
+                    showCardioLive = true
+                case .openCardioList:
+                    showCardioSetup = true
+                case .openEntryView:
+                    editing = newWorkout(["有氧"])
                 }
             },
             onShowCycle: { showCycle = true },

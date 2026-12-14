@@ -33,6 +33,59 @@ extension CardioSportKind {
     }
 }
 
+// MARK: - 有氧入口统一路由（首页大按钮 / 首页固定有氧胶囊 / 记录页加有氧 / 计时中防重入）
+
+enum CardioEntryAction: Equatable {
+    case openLive          // 正在计时：直接回 CardioLiveView，不开第二个
+    case openCardioList    // 打开全屏 CardioWorkoutListView
+    case openEntryView     // 打开常规力量记录页 EntryView
+}
+
+enum CardioEntryRouter {
+    /// 首页大按钮路由：
+    /// 1. 正在有氧计时 → 直接回到 CardioLiveView
+    /// 2. 选中部位包含「有氧」（即使同时选了腿/胸等，或今天已练过力量）且今天还没有已完成的有氧记录 → 打开有氧列表页
+    /// 3. 其他情况 → 打开常规记录页
+    static func homeHeroAction(
+        cardioWatchEnabled: Bool,
+        isCardioActive: Bool,
+        chosenParts: [String],
+        todaysWorkouts: [Workout]
+    ) -> CardioEntryAction {
+        guard cardioWatchEnabled else { return .openEntryView }
+        if isCardioActive { return .openLive }
+        let hasCompletedCardioToday = todaysWorkouts.contains { w in
+            w.cardioMin > 0 || w.exercises.contains(where: \.isCardio)
+        }
+        if chosenParts.contains("有氧") && !hasCompletedCardioToday {
+            return .openCardioList
+        }
+        return .openEntryView
+    }
+
+    /// 首页固定「有氧」胶囊按钮路由：随时可进，计时中直接回计时页
+    static func cardioQuickButtonAction(
+        cardioWatchEnabled: Bool,
+        isCardioActive: Bool
+    ) -> CardioEntryAction {
+        guard cardioWatchEnabled else { return .openEntryView }
+        return isCardioActive ? .openLive : .openCardioList
+    }
+
+    /// 记录页（EntryView）点「有氧」部位或添加有氧类动作时路由
+    static func entryCardioAction(
+        cardioWatchEnabled: Bool,
+        isCardioActive: Bool,
+        exerciseName: String? = nil,
+        addedPart: String? = nil
+    ) -> CardioEntryAction {
+        guard cardioWatchEnabled else { return .openEntryView }
+        let isCardio = (addedPart == "有氧") || (exerciseName.map { Parts.of($0) == "有氧" } ?? false)
+        guard isCardio else { return .openEntryView }
+        return isCardioActive ? .openLive : .openCardioList
+    }
+}
+
 // MARK: - iPhone 有氧训练主控制器（Apple Watch 镜像 / 小米手环 BLE 心率广播 / 手机计时）
 
 @MainActor
@@ -63,6 +116,9 @@ final class CardioController: NSObject, ObservableObject {
     @Published var hrDisconnectWarning: Bool = false
     @Published var bleStatusText: String = ""
     @Published var lastSavedSummary: String? = nil
+    @Published var lastSavedWorkoutID: String? = nil
+
+    private var activeMusicWorkoutID: String = ""
 
     /// 单测可观察的会话启动钩子
     var onStartSessionForTesting: ((CardioSportKind, CardioDeviceMode, Int?) -> Void)? = nil
@@ -232,6 +288,15 @@ final class CardioController: NSObject, ObservableObject {
             return
         }
 
+        if FeatureFlags.workoutMusic {
+            activeMusicWorkoutID = "cardio-\(UUID().uuidString)"
+            WorkoutMusicRecorder.shared.start(
+                workoutID: activeMusicWorkoutID,
+                title: sport.title(isChinese: AppLang.isChinese),
+                date: Day.today
+            )
+        }
+
         _ = await ensureCardioHealthPermissions()
         startTicker()
 
@@ -255,6 +320,8 @@ final class CardioController: NSObject, ObservableObject {
             HKQuantityType(.stepCount),
             HKQuantityType(.distanceWalkingRunning),
             HKQuantityType(.distanceCycling),
+            HKQuantityType(.headphoneAudioExposure),
+            HKCategoryType(.headphoneAudioExposureEvent),
         ]
         let shareTypes: Set<HKSampleType> = [
             HKObjectType.workoutType(),
@@ -535,11 +602,7 @@ final class CardioController: NSObject, ObservableObject {
         }
 
         let mins = max(1, Int((finalElapsed / 60.0).rounded()))
-        var w = Workout()
-        w.date = Day.today
-        w.parts = ["有氧"]
-        w.title = savedSport.title(isChinese: AppLang.isChinese)
-        w.exercises = [Exercise(name: savedSport.exerciseName, sets: [SetRow(min: "\(mins)")])]
+        let cardioExercise = Exercise(name: savedSport.exerciseName, sets: [SetRow(min: "\(mins)")])
         var noteParts: [String] = []
         noteParts.append(savedMode.title(isChinese: AppLang.isChinese))
         if decision.mergedDistanceMeters >= 50 {
@@ -556,11 +619,71 @@ final class CardioController: NSObject, ObservableObject {
         if decision.mergedEnergyKcal >= 1 {
             noteParts.append("\(Int(decision.mergedEnergyKcal.rounded())) kcal")
         }
-        w.note = noteParts.joined(separator: " · ")
+        let summaryNote = noteParts.joined(separator: " · ")
+
+        let mergedWorkout = Self.mergeCardioIntoTodayWorkouts(
+            todays: store.todays,
+            exercise: cardioExercise,
+            sportTitle: savedSport.title(isChinese: AppLang.isChinese),
+            summaryNote: summaryNote,
+            start: start,
+            end: end
+        )
+        store.upsert(mergedWorkout)
+        lastSavedWorkoutID = mergedWorkout.id
+        lastSavedSummary = summaryNote
+
+        // 有氧计时结束时也采集本段耳机音频分贝并写入音乐记录
+        if FeatureFlags.workoutMusic {
+            let exposure = await Health.shared.fetchHeadphoneExposure(start: start, end: end)
+            if WorkoutMusicRecorder.shared.activeSession != nil {
+                WorkoutMusicRecorder.shared.finishAndSave(
+                    workoutTitle: savedSport.title(isChinese: AppLang.isChinese),
+                    startDate: start,
+                    endDate: end,
+                    headphoneExposure: exposure
+                )
+            } else if let exposure, var existingMusic = WorkoutMusicStore.shared.sessionsByWorkout[mergedWorkout.id] {
+                existingMusic.headphoneExposure = exposure
+                WorkoutMusicStore.shared.save(existingMusic)
+            }
+        }
+    }
+
+    /// 纯合并逻辑：今天已有训练则把本次有氧追加进去（不覆盖力量记录），今天尚无训练则新建一条
+    static func mergeCardioIntoTodayWorkouts(
+        todays: [Workout],
+        exercise: Exercise,
+        sportTitle: String,
+        summaryNote: String,
+        start: Date,
+        end: Date,
+        today: String = Day.today
+    ) -> Workout {
+        if var existing = todays.max(by: { $0.createdAt < $1.createdAt }) {
+            if !existing.parts.contains("有氧") {
+                existing.parts.append("有氧")
+            }
+            existing.exercises.append(exercise)
+            if !summaryNote.isEmpty {
+                let line = "\(sportTitle): \(summaryNote)"
+                existing.note = existing.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? line
+                    : "\(existing.note)\n\(line)"
+            }
+            existing.editedAt = end.timeIntervalSince1970
+            return existing
+        }
+
+        var w = Workout()
+        w.date = today
+        w.parts = ["有氧"]
+        w.title = sportTitle
+        w.exercises = [exercise]
+        w.note = summaryNote
         w.createdAt = start.timeIntervalSince1970 * 1000
         w.editedAt = end.timeIntervalSince1970
-        store.upsert(w)
-        lastSavedSummary = w.note
+        return w
     }
 
     private func fetchOverlappingExternalWorkouts(start: Date, end: Date) async -> [ExternalHKWorkoutSummary] {

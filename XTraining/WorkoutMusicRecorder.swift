@@ -23,6 +23,7 @@ final class WorkoutMusicRecorder: ObservableObject {
     private var lastSampledTrackID: String? = nil
     private var pollTask: Task<Void, Never>? = nil
     private var loggedNoTrackThisWorkout = false
+    private var sessionStartedAt: Date? = nil
 
     static func isRecordingEnabled(defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: enabledKey) as? Bool ?? true
@@ -41,6 +42,7 @@ final class WorkoutMusicRecorder: ObservableObject {
         }
         stopPollingOnly()
         loggedNoTrackThisWorkout = false
+        sessionStartedAt = Date()
         if let existing = WorkoutMusicStore.shared.sessionsByWorkout[workoutID] {
             activeSession = existing
         } else {
@@ -142,22 +144,47 @@ final class WorkoutMusicRecorder: ObservableObject {
         activeSession = session
     }
 
-    func finishAndSave(workoutTitle: String? = nil) {
+    func finishAndSave(
+        workoutTitle: String? = nil,
+        startDate: Date? = nil,
+        endDate: Date = Date(),
+        headphoneExposure: HeadphoneExposureSummary? = nil
+    ) {
         stopPollingOnly()
+        let effectiveStart = startDate ?? sessionStartedAt ?? endDate.addingTimeInterval(-1800)
+        sessionStartedAt = nil
         guard var session = activeSession else { return }
         if let workoutTitle, !workoutTitle.isEmpty {
             session = WorkoutMusicSession(
                 workoutID: session.workoutID,
                 workoutTitle: workoutTitle,
                 date: session.date,
-                tracks: session.tracks
+                tracks: session.tracks,
+                headphoneExposure: headphoneExposure ?? session.headphoneExposure
             )
+        } else if let headphoneExposure {
+            session.headphoneExposure = headphoneExposure
         }
-        if !session.tracks.isEmpty && !DemoMode.active {
+
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if (!session.tracks.isEmpty || session.headphoneExposure != nil) && !DemoMode.active {
             WorkoutMusicStore.shared.save(session)
         }
+
+        let snapshotSession = session
         activeSession = nil
         lastSampledTrackID = nil
+
+        // 异步读取训练起止时间段内的耳机音频分贝并补写到本次音乐记录（不阻塞保存）
+        if headphoneExposure == nil && !DemoMode.active && !isUnitTest && (!snapshotSession.tracks.isEmpty) {
+            Task { @MainActor in
+                if let exposure = await Health.shared.fetchHeadphoneExposure(start: effectiveStart, end: endDate) {
+                    var updated = WorkoutMusicStore.shared.sessionsByWorkout[snapshotSession.workoutID] ?? snapshotSession
+                    updated.headphoneExposure = exposure
+                    WorkoutMusicStore.shared.save(updated)
+                }
+            }
+        }
     }
 
     func stopPollingOnly() {
