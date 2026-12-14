@@ -247,12 +247,71 @@ struct Cycle: Codable, Hashable {
     var on = false
     var steps: [[String]] = [["胸"], ["背"], ["腿"], [], ["肩", "手臂"], []]
     var start = ""
+    // 按星期排：steps 固定 7 天，下标 0 = 周一（旧数据没有这个字段 = 按循环天数）
+    var weekly: Bool? = nil
+    // 每天的动作模板，下标和 steps 对齐；没配动作的天为空数组（旧数据没有 = 全部没配）
+    var plans: [[PrepEx]]? = nil
+
+    var isWeekly: Bool { weekly == true }
+
     // 今天是这一圈的第几天（从 0 数）
     func index(on day: String = Day.today) -> Int {
         let n = steps.count
         guard n > 0 else { return 0 }
+        if isWeekly { return Self.weekdayIndex(day) % n }
         let k = Day.between(start.isEmpty ? day : start, day) % n
         return (k + n) % n
+    }
+    // 周一 = 0 … 周日 = 6
+    static func weekdayIndex(_ day: String) -> Int {
+        let w = Calendar(identifier: .gregorian).component(.weekday, from: Day.date(day)) // 周日 = 1
+        return (w + 5) % 7
+    }
+    static func weekdayName(_ i: Int, isChinese: Bool = AppLang.isChinese) -> String {
+        let zh = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+        let en = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let k = ((i % 7) + 7) % 7
+        return isChinese ? zh[k] : en[k]
+    }
+    // 第 i 天的名字：按星期 = 周一，按循环 = 第1天
+    func dayLabel(_ i: Int, isChinese: Bool = AppLang.isChinese) -> String {
+        if isWeekly { return Self.weekdayName(i, isChinese: isChinese) }
+        return isChinese ? "第\(i + 1)天" : "Day \(i + 1)"
+    }
+    // 第 i 天的动作模板（只算有名字的动作）
+    func plan(at i: Int) -> [PrepEx] {
+        guard let plans, i >= 0, i < plans.count else { return [] }
+        return plans[i].filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+    // 改天数后把模板补齐/截断，保证和 steps 一样长
+    mutating func normalizePlans() {
+        var p = plans ?? []
+        if p.count < steps.count { p += Array(repeating: [], count: steps.count - p.count) }
+        if p.count > steps.count { p = Array(p.prefix(steps.count)) }
+        plans = p.allSatisfy(\.isEmpty) ? nil : p
+    }
+    // 按模板生成一次训练：动作、组数、模板里填好的重量/次数带进来；部位按动作推算，推不出用这一天的部位
+    static func workout(from plan: [PrepEx], parts: [String]) -> Workout {
+        var w = Workout()
+        w.exercises = plan.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }.map { x in
+            Exercise(name: x.name, sets: x.cardio ? [SetRow(min: x.setRows.first?.min ?? "")] : x.setRows.map { SetRow(w: $0.w, r: $0.r, p: $0.p) })
+        }
+        var ps: [String] = []
+        for x in w.exercises { if let p = Parts.of(x.name), !ps.contains(p) { ps.append(p) } }
+        for p in parts where !ps.contains(p) { ps.append(p) }
+        w.parts = Parts.all.filter { ps.contains($0) }
+        return w
+    }
+    // 首页模板行右边的小字：4 × 8-12 / 20 分钟
+    static func planDetail(_ x: PrepEx, isChinese: Bool = AppLang.isChinese) -> String {
+        if x.cardio {
+            let m = x.setRows.first?.min ?? ""
+            if m.isEmpty { return isChinese ? "有氧" : "Cardio" }
+            return isChinese ? "\(m) 分钟" : "\(m) min"
+        }
+        let n = x.setRows.count
+        let reps = x.setRows.first(where: { !$0.r.isEmpty })?.r ?? x.reps
+        return reps.isEmpty ? (isChinese ? "\(n) 组" : "\(n) sets") : "\(n) × \(reps)"
     }
     static func startFor(_ i: Int) -> String { Day.add(Day.today, -i) }
     static func name(_ s: [String]) -> String { s.isEmpty ? String(localized: "Rest Day") : DataVocab.partsJoined(s, separator: "+") }

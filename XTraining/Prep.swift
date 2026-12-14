@@ -250,11 +250,28 @@ struct PrepDayEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var ps = PrepStore.shared
     @State var day: PrepDay
+    // 训练计划（周期模板）复用这个编辑器：传 onSave 就不写进备赛计划
+    var onSave: ((PrepDay) -> Void)? = nil
     // 旧计划没有每组的数据：先补成固定的空行，不然每次刷新都换新行，输入框填不进去
-    init(day: PrepDay) {
+    init(day: PrepDay, onSave: ((PrepDay) -> Void)? = nil) {
         var d = day
         for i in d.exercises.indices where d.exercises[i].rows == nil { d.exercises[i].rows = d.exercises[i].setRows }
         _day = State(initialValue: d)
+        self.onSave = onSave
+    }
+    // 最近练过的训练（导入用，最多 12 次）
+    private var importable: [Workout] {
+        Array(store.sorted.filter { !$0.exercises.isEmpty }.prefix(12))
+    }
+    private func importWorkout(_ w: Workout) {
+        let xs: [PrepEx] = w.exercises.filter { !$0.name.isEmpty }.map { e in
+            let rows = e.isCardio ? [SetRow(min: e.sets.first?.min ?? "")] : e.sets.map { SetRow(w: $0.w, r: $0.r, p: $0.p) }
+            var x = PrepEx(name: e.name, sets: max(1, rows.count), reps: e.sets.first(where: { !$0.r.isEmpty })?.r ?? "")
+            x.rows = rows.isEmpty ? [SetRow()] : rows
+            return x
+        }
+        withAnimation(.snappy) { day.exercises = xs }
+        Haptic.success()
     }
     @State private var newName = ""
 
@@ -278,11 +295,13 @@ struct PrepDayEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Day Name").font(.caption.bold()).foregroundStyle(.secondary)
-                        TextField("e.g. Chest + Triceps", text: $day.name).font(.headline)
+                    if onSave == nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Day Name").font(.caption.bold()).foregroundStyle(.secondary)
+                            TextField("e.g. Chest + Triceps", text: $day.name).font(.headline)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).card()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading).card()
 
                     if day.exercises.count > 1 {
                         Label("Press and hold empty space on a card to reorder", systemImage: "hand.draw")
@@ -316,7 +335,20 @@ struct PrepDayEditor: View {
                     }
                     .card()
 
-                    if ps.plan.days.count > 1 {
+                    if onSave != nil, !importable.isEmpty {
+                        Menu {
+                            ForEach(importable) { w in
+                                Button("\(Day.label(w.date)) · \(w.displayTitle)") { importWorkout(w) }
+                            }
+                        } label: {
+                            Label(AppLang.isChinese ? "从以前的训练导入" : "Import from a Past Workout", systemImage: "clock.arrow.circlepath")
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .card()
+                    }
+
+                    if onSave == nil, ps.plan.days.count > 1 {
                         Button("Delete This Day", role: .destructive) {
                             ps.plan.days.removeAll { $0.id == day.id }
                             ps.plan.next = min(ps.plan.next, max(ps.plan.days.count - 1, 0))
@@ -341,6 +373,7 @@ struct PrepDayEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        if let onSave { onSave(day); Haptic.success(); dismiss(); return }
                         if let i = ps.plan.days.firstIndex(where: { $0.id == day.id }) { ps.plan.days[i] = day } else { ps.plan.days.append(day) }
                         Haptic.success(); dismiss()
                     }.bold()

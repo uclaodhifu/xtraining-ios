@@ -1014,6 +1014,8 @@ struct GlobeHomeCard: View {
 // MARK: - 首页「好友今天」独立卡片（身体数据下方；有打卡才显示，点某个人进对应健身房主页）
 struct FriendsTodayCard: View {
     @ObservedObject private var gs = GymStore.shared
+    @AppStorage(HomeLayout.friendsStyleKey) private var styleRaw = FriendsCardStyle.list.rawValue
+    @AppStorage(HomeLayout.friendsCountKey) private var countRaw = 2
     @State private var show = false
     @State private var openGym: GymRef? = nil
 
@@ -1028,6 +1030,7 @@ struct FriendsTodayCard: View {
     static func buildRecentPeople(
         world: GymWorld?,
         now overrideNow: TimeInterval? = nil,
+        limit: Int = 2,
         isBlocked: (String) -> Bool
     ) -> [FriendFeedItem] {
         guard let world else { return [] }
@@ -1042,7 +1045,7 @@ struct FriendsTodayCard: View {
             }
         }
         all.sort { $0.person.t > $1.person.t }
-        return all.prefix(2).map { pair in
+        return all.prefix(max(1, limit)).map { pair in
             let p = pair.person
             let partsText = p.parts.isEmpty ? DataVocab.city(pair.gym.city) : DataVocab.partsJoined(p.parts, separator: " + ")
             let gymText = pair.gym.name
@@ -1060,7 +1063,7 @@ struct FriendsTodayCard: View {
     }
 
     private var recentPeople: [FriendFeedItem] {
-        Self.buildRecentPeople(world: gs.world) { gs.isBlocked($0) }
+        Self.buildRecentPeople(world: gs.world, limit: HomeLayout.friendsCount(countRaw)) { gs.isBlocked($0) }
     }
 
     var body: some View {
@@ -1073,6 +1076,31 @@ struct FriendsTodayCard: View {
                     action: { Haptic.tap(); show = true }
                 )
 
+                if styleRaw == FriendsCardStyle.avatars.rawValue {
+                    GlassCard(cornerRadius: 28, padding: 16) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
+                                    Button { Haptic.tap(); open(item) } label: {
+                                        VStack(spacing: 8) {
+                                            Text(verbatim: String(item.nick.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                                                .font(.system(size: 17, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 48, height: 48)
+                                                .background(Circle().fill(Self.avatarPalette[idx % Self.avatarPalette.count]))
+                                            Text(item.nick)
+                                                .font(.system(size: 13))
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 56)
+                                    }
+                                    .buttonStyle(PressScale())
+                                }
+                            }
+                        }
+                    }
+                } else {
                 GlassCard(cornerRadius: 28, padding: 16) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
@@ -1111,11 +1139,22 @@ struct FriendsTodayCard: View {
                         }
                     }
                 }
+                }
             }
             .navigationDestination(item: $openGym) { g in
                 GymPage(gymID: g.id)
             }
             .fullScreenCover(isPresented: $show) { GlobeScreen() }
+        }
+    }
+
+    static let avatarPalette: [Color] = [Color(hex: 0x6366F1), Color(hex: 0x6E6E77), Color(hex: 0x3A3A40)]
+
+    private func open(_ item: FriendFeedItem) {
+        if let g = gs.gym(item.gymID) {
+            openGym = g.ref
+        } else {
+            openGym = GymRef(id: item.gymID, name: "", city: "", lat: 0, lon: 0)
         }
     }
 }

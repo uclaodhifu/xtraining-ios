@@ -322,7 +322,7 @@ enum DemoData {
             WU.setUnit("lb", for: "蝴蝶机夹胸")
         }
         var workouts = buildWorkouts(today: today)
-        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" {
+        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" {
             workouts.removeAll { $0.date == today }
         }
         store.workouts = workouts
@@ -346,11 +346,56 @@ enum DemoData {
         store.follow = followedRaceIDs
         store.nickname = demoNickname
         store.avatar = nil
-        store.cycle = Cycle(
-            on: true,
-            steps: [["胸"], ["背"], ["腿"], [], ["肩", "手臂"], []],
-            start: today
-        )
+        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-layout" {
+            UserDefaults.standard.removeObject(forKey: HomeLayout.orderKey)
+            UserDefaults.standard.removeObject(forKey: HomeLayout.hiddenKey)
+            UserDefaults.standard.removeObject(forKey: HomeLayout.friendsStyleKey)
+            UserDefaults.standard.removeObject(forKey: HomeLayout.friendsCountKey)
+        }
+        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" {
+            var walk = PrepEx(name: "快走", sets: 1, reps: "")
+            walk.rows = [SetRow(min: "20")]
+            var cy = Cycle(
+                on: true,
+                steps: [["背"], ["胸", "手臂"], [], ["腿"], ["肩"], ["手臂"], []],
+                start: today
+            )
+            cy.weekly = true
+            cy.plans = [
+                [
+                    PrepEx(name: "引体向上", sets: 4, reps: "8-10"),
+                    PrepEx(name: "杠铃划船", sets: 4, reps: "8-10"),
+                    PrepEx(name: "高位下拉", sets: 3, reps: "10-12"),
+                ],
+                [
+                    PrepEx(name: "上斜卧推", sets: 4, reps: "8-12"),
+                    PrepEx(name: "卧推", sets: 4, reps: "8-10"),
+                    PrepEx(name: "蝴蝶机夹胸", sets: 3, reps: "12-15"),
+                    PrepEx(name: "三头下压", sets: 4, reps: "12"),
+                    walk,
+                ],
+                [],
+                [
+                    PrepEx(name: "深蹲", sets: 4, reps: "6-8"),
+                    PrepEx(name: "罗马尼亚硬拉", sets: 3, reps: "8-10"),
+                    PrepEx(name: "腿屈伸", sets: 3, reps: "12-15"),
+                ],
+                [
+                    PrepEx(name: "推举", sets: 4, reps: "8-10"),
+                    PrepEx(name: "侧平举", sets: 4, reps: "12-15"),
+                    PrepEx(name: "反向飞鸟", sets: 3, reps: "15"),
+                ],
+                [],
+                [],
+            ]
+            store.cycle = cy
+        } else {
+            store.cycle = Cycle(
+                on: true,
+                steps: [["胸"], ["背"], ["腿"], [], ["肩", "手臂"], []],
+                start: today
+            )
+        }
         store.liftCharts = ["胸": ["卧推"], "背": ["高位下拉"], "腿": ["深蹲"], "肩": ["推举"], "手臂": ["二头弯举"]]
         UserDefaults.standard.set(false, forKey: "xt.avatarPending")
         LifterChar.mine = .boy

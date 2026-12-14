@@ -116,6 +116,9 @@ final class ScreenshotTests: XCTestCase {
             "diet-v4-portion": "03-diet-v4-portion",
             "diet-v4-supplement": "04-diet-v4-supplement",
             "diet-v4-goal": "05-diet-v4-goal",
+            "tpl-home": "01-tpl-home",
+            "tpl-plan": "02-tpl-plan",
+            "home-layout": "03-home-layout",
         ]
 
         print("ScreenshotTests: outRoot=\(outRoot ?? "nil") batches=\(batches.count)")

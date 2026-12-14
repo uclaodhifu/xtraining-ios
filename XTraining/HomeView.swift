@@ -404,12 +404,14 @@ struct CycleRowView: View, Equatable {
     let steps: [[String]]
     let activeIndex: Int
     let isChinese: Bool
+    var weekly: Bool = false
     let onSelect: (Int) -> Void
 
     static func == (lhs: CycleRowView, rhs: CycleRowView) -> Bool {
         lhs.steps == rhs.steps
             && lhs.activeIndex == rhs.activeIndex
             && lhs.isChinese == rhs.isChinese
+            && lhs.weekly == rhs.weekly
     }
 
     var body: some View {
@@ -422,9 +424,11 @@ struct CycleRowView: View, Equatable {
                     let k = row.index
                     let s = row.parts
                     let on = k == activeIndex
-                    let dayTitle = isChinese
-                        ? "第\(k + 1)天 · \(Cycle.name(s))"
-                        : "Day \(k + 1) · \(Cycle.name(s))"
+                    let dayTitle = weekly
+                        ? "\(Cycle.weekdayName(k, isChinese: isChinese)) · \(Cycle.name(s))"
+                        : (isChinese
+                            ? "第\(k + 1)天 · \(Cycle.name(s))"
+                            : "Day \(k + 1) · \(Cycle.name(s))")
                     Button {
                         if !on {
                             Haptic.tap()
@@ -625,10 +629,13 @@ struct HeroCardView: View, Equatable {
     let cycleOn: Bool
     let cycleSteps: [[String]]
     let cycleIndex: Int
+    var cycleWeekly: Bool = false
     let isChinese: Bool
     let chosenParts: [String]
     let restItems: [(String, String)]
     let ideaItems: [IdeaRowItem]
+    // 今天有动作模板：收起部位按钮，推荐动作那几行换成模板动作
+    var templateMode: Bool = false
     let trained: Bool
     let setCount: Int
     let isRest: Bool
@@ -647,6 +654,8 @@ struct HeroCardView: View, Equatable {
             && lhs.cycleOn == rhs.cycleOn
             && lhs.cycleSteps == rhs.cycleSteps
             && lhs.cycleIndex == rhs.cycleIndex
+            && lhs.cycleWeekly == rhs.cycleWeekly
+            && lhs.templateMode == rhs.templateMode
             && lhs.isChinese == rhs.isChinese
             && lhs.chosenParts == rhs.chosenParts
             && lhs.restItems.count == rhs.restItems.count
@@ -674,13 +683,22 @@ struct HeroCardView: View, Equatable {
                         steps: cycleSteps,
                         activeIndex: cycleIndex,
                         isChinese: isChinese,
+                        weekly: cycleWeekly,
                         onSelect: onSelectCycle
                     )
                     .equatable()
                 }
-                PartChips(parts: Parts.all, selected: chosenBinding)
+                if !templateMode {
+                    PartChips(parts: Parts.all, selected: chosenBinding)
+                }
                 FlowRow(items: restItems)
                     .equatable()
+                if templateMode {
+                    Text(isChinese ? "今天的模板" : "Today's Template")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, -8)
+                }
                 IdeasView(items: ideaItems)
                     .equatable()
                 PlanBottomBar(
@@ -741,6 +759,11 @@ struct HomeView: View {
     @State private var hasDraft = EntryDraft.hasDraft
     @State private var path: [HomeRoute] = []
     @State private var showCycle = false
+    @State private var showLayoutEditor = false
+    @AppStorage(HomeLayout.orderKey) private var layoutOrderRaw = ""
+    @AppStorage(HomeLayout.hiddenKey) private var layoutHiddenRaw = ""
+    @State private var pickedDay: Int? = nil   // 按星期排时，临时换成别的一天的模板（只影响今天）
+    @State private var pickedDayDate = ""
     @State private var showPrep = false
     @State private var showGlobe = false
     @State private var showWeight = false
@@ -766,8 +789,20 @@ struct HomeView: View {
         _scrollBox = StateObject(wrappedValue: HomeScrollBox(state: scrollState ?? HomeScrollState()))
     }
 
-    private var cycleOn: Bool { store.cycle.on && !store.cycle.start.isEmpty }
-    private var cycleIndex: Int { store.cycle.index() }
+    private var cycleOn: Bool { store.cycle.on && (store.cycle.isWeekly || !store.cycle.start.isEmpty) }
+    private var cycleIndex: Int {
+        Self.activeCycleIndex(cycle: store.cycle, pickedDay: pickedDayDate == Day.today ? pickedDay : nil)
+    }
+    // 今天用的动作模板：手动改过部位就不用模板
+    private var activePlan: [PrepEx] {
+        guard cycleOn, picked == nil else { return [] }
+        return store.cycle.plan(at: cycleIndex)
+    }
+
+    static func activeCycleIndex(cycle: Cycle, pickedDay: Int?, on day: String = Day.today) -> Int {
+        if cycle.isWeekly, let k = pickedDay, k >= 0, k < cycle.steps.count { return k }
+        return cycle.index(on: day)
+    }
     private var cycleStep: [String] { cycleOn && cycleIndex < store.cycle.steps.count ? store.cycle.steps[cycleIndex] : [] }
 
     // MARK: - 可单测的纯逻辑函数
@@ -966,6 +1001,7 @@ struct HomeView: View {
                 }
             }
             .fullScreenCover(isPresented: $showGlobe) { GlobeScreen() }
+            .sheet(isPresented: $showLayoutEditor) { HomeLayoutEditor() }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                 todayDateTick = Date()
             }
@@ -977,6 +1013,56 @@ struct HomeView: View {
                 }
             }
             .trackPerfPage("首页")
+        }
+    }
+
+    @ViewBuilder
+    private func homeModule(_ m: HomeModule, todays: [Workout], scroll: HomeScrollState) -> some View {
+        switch m {
+        case .musicGlobe:
+            if FeatureFlags.homeTopWeatherMood {
+                HStack(spacing: 12) {
+                    if let latestMusic = musicStore.latestSession {
+                        HomeFavoriteMusicCard(session: latestMusic) {
+                            musicDetailSession = latestMusic
+                        }
+                    } else {
+                        HomeEmptyMusicCard {
+                            showMusicEmptyGuide = true
+                        }
+                    }
+                    GlobeHomeCard(scroll: scroll, compact: true)
+                }
+            } else {
+                GlobeHomeCard(scroll: scroll, compact: false)
+            }
+        case .today:
+            if !todays.isEmpty {
+                TodayTrainingCard { w in viewing = w }
+            }
+        case .coach:
+            if FeatureFlags.coachChat {
+                CoachHomeCard()
+            }
+        case .race:
+            RaceAlert()
+        case .body:
+            DataWall(
+                onWeight: { showWeight = true },
+                onProgress: onSelectProgressTab,
+                onOpen: { route in path.append(route) },
+                initialShowEditor: DemoMode.screen == "datawall-edit"
+            )
+            .id("bodyStatsSection")
+        case .habits:
+            if FeatureFlags.habitTracker {
+                HabitTrackerSection()
+                    .id("habitTrackerSection")
+            }
+        case .friends:
+            FriendsTodayCard()
+        case .log:
+            HomeLog { w in viewing = w }
         }
     }
 
@@ -994,42 +1080,21 @@ struct HomeView: View {
                     }
                 makeHeroCard(todays: todays)
                     .equatable()
-                if FeatureFlags.homeTopWeatherMood {
-                    HStack(spacing: 12) {
-                        if let latestMusic = musicStore.latestSession {
-                            HomeFavoriteMusicCard(session: latestMusic) {
-                                musicDetailSession = latestMusic
-                            }
-                        } else {
-                            HomeEmptyMusicCard {
-                                showMusicEmptyGuide = true
-                            }
-                        }
-                        GlobeHomeCard(scroll: scroll, compact: true)
-                    }
-                } else {
-                    GlobeHomeCard(scroll: scroll, compact: false)
+                ForEach(HomeLayout.visible(orderRaw: layoutOrderRaw, hiddenRaw: layoutHiddenRaw)) { m in
+                    homeModule(m, todays: todays, scroll: scroll)
                 }
-                if !todays.isEmpty {
-                    TodayTrainingCard { w in viewing = w }
+                Button {
+                    Haptic.tap()
+                    showLayoutEditor = true
+                } label: {
+                    Label(AppLang.isChinese ? "编辑首页" : "Edit Home", systemImage: "slider.horizontal.3")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                if FeatureFlags.coachChat {
-                    CoachHomeCard()
-                }
-                RaceAlert()
-                DataWall(
-                    onWeight: { showWeight = true },
-                    onProgress: onSelectProgressTab,
-                    onOpen: { route in path.append(route) },
-                    initialShowEditor: DemoMode.screen == "datawall-edit"
-                )
-                .id("bodyStatsSection")
-                if FeatureFlags.habitTracker {
-                    HabitTrackerSection()
-                        .id("habitTrackerSection")
-                }
-                FriendsTodayCard()
-                HomeLog { w in viewing = w }
+                .buttonStyle(PressScale())
+                .accessibilityIdentifier("homeEditLayoutButton")
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
@@ -1267,7 +1332,7 @@ struct HomeView: View {
                 }
                 editing = hasDraft
                     ? newWorkout(currentChosen)
-                    : (todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(currentChosen))
+                    : (todays.max { $0.createdAt < $1.createdAt } ?? templateOrNewWorkout(currentChosen))
             }
         )
     }
@@ -1291,7 +1356,8 @@ struct HomeView: View {
             let n = Day.between(d, today)
             return (p, n == 0 ? String(localized: "Today") : String(localized: "\(n)d"))
         }
-        let ideaItems = makeIdeaItems(for: currentChosen)
+        let plan = activePlan
+        let ideaItems = plan.isEmpty ? makeIdeaItems(for: currentChosen) : makeTemplateItems(plan)
         let banner = makeHeroBanner(todays: todays)
 
         return HeroCardView(
@@ -1299,16 +1365,24 @@ struct HomeView: View {
             cycleOn: cycleOn,
             cycleSteps: store.cycle.steps,
             cycleIndex: cycleIndex,
+            cycleWeekly: store.cycle.isWeekly,
             isChinese: AppLang.isChinese,
             chosenParts: currentChosen,
             restItems: restItems,
             ideaItems: ideaItems,
+            templateMode: !plan.isEmpty,
             trained: trained,
             setCount: setCount,
             isRest: isRest,
             isDone: isDone,
             onSelectCycle: { k in
-                store.cycle.start = Cycle.startFor(k)
+                if store.cycle.isWeekly {
+                    // 按星期排：不改计划，只是今天临时练这一天的模板
+                    pickedDay = k == Cycle.weekdayIndex(Day.today) ? nil : k
+                    pickedDayDate = Day.today
+                } else {
+                    store.cycle.start = Cycle.startFor(k)
+                }
                 picked = nil
             },
             onChangeChosen: { next in
@@ -1402,6 +1476,20 @@ struct HomeView: View {
     }
 
     private func why(today: String) -> String {
+        let plan = activePlan
+        if !plan.isEmpty {
+            let sets = plan.filter { !$0.cardio }.reduce(0) { $0 + $1.setRows.count }
+            let label = store.cycle.dayLabel(cycleIndex)
+            return AppLang.isChinese
+                ? "\(label) · \(plan.count) 个动作 · \(sets) 组"
+                : "\(label) · \(plan.count) exercises · \(sets) sets"
+        }
+        if cycleOn && store.cycle.isWeekly {
+            let label = store.cycle.dayLabel(cycleIndex)
+            return cycleStep.isEmpty
+                ? (AppLang.isChinese ? "\(label) · 计划休息" : "\(label) · Scheduled Rest Day")
+                : "\(label) · \(Cycle.name(cycleStep))"
+        }
         if cycleOn {
             let n = store.cycle.steps.count
             return cycleStep.isEmpty
@@ -1416,6 +1504,26 @@ struct HomeView: View {
         if top.1 == nil { return String(localized: "\(partName) hasn't been trained yet") }
         if top.1 == 0 { return String(localized: "Everything trained today — time to recover") }
         return String(localized: "\(partName) last trained \(top.1!)d ago")
+    }
+
+    // 今天有模板就按模板生成（动作+组数），没有就和原来一样
+    private func templateOrNewWorkout(_ parts: [String]) -> Workout {
+        let plan = activePlan
+        guard !plan.isEmpty, !EntryDraft.hasDraft else { return newWorkout(parts) }
+        return Cycle.workout(from: plan, parts: cycleStep)
+    }
+
+    private func makeTemplateItems(_ plan: [PrepEx]) -> [IdeaRowItem] {
+        plan.enumerated().map { i, x in
+            var detail = Cycle.planDetail(x)
+            if !x.cardio, let s = store.lastSet(x.name), !s.w.isEmpty || !s.r.isEmpty {
+                let exLb = WU.lb(for: x.name)
+                let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: exLb)
+                let r = s.r.isEmpty ? "0" : s.r
+                detail += AppLang.isChinese ? " · 上次 \(w)\(WU.symbol(for: x.name)) × \(r)" : " · Last \(w)\(WU.symbol(for: x.name)) × \(r)"
+            }
+            return IdeaRowItem(id: "\(i)-\(x.id.uuidString)", displayName: DataVocab.exercise(x.name), lastText: detail)
+        }
     }
 
     private func newWorkout(_ parts: [String]) -> Workout {

@@ -20,6 +20,8 @@ struct RootView: View {
     @State private var demoCardioLive = false
     @State private var demoDietScan = false
     @State private var demoDietLibrary = false
+    @State private var demoCycle = false
+    @State private var demoLayout = false
     @State private var demoOpened = false
     @State private var wasInBackground = false
 
@@ -175,6 +177,12 @@ struct RootView: View {
                 DietView(initialTab: DemoMode.screen?.hasPrefix("diet-v4-") == true ? 0 : 1)
             }
         }
+        .sheet(isPresented: $demoCycle) {
+            CycleEditor()
+        }
+        .sheet(isPresented: $demoLayout) {
+            HomeLayoutEditor()
+        }
         // 每次打开/回到 App 都拉一下最新比赛清单与 Apple 健康步数/睡眠（从后台回来时强制刷新）
         .task(id: phase) {
             if phase == .active {
@@ -261,6 +269,10 @@ struct RootView: View {
             if FeatureFlags.diet {
                 demoDietLibrary = true
             }
+        case "tpl-plan":
+            demoCycle = true
+        case "home-layout":
+            demoLayout = true
         default:
             break
         }

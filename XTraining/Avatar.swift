@@ -142,7 +142,8 @@ struct AvatarPickCell<Label: View>: View {
     var onDone: () -> Void
     @ViewBuilder var label: () -> Label
     @State private var item: PhotosPickerItem? = nil
-    @State private var picked: UIImage? = nil
+    // 存一个固定的 IdentImage：以前每次刷新都新建（新 id），外面小人动画一刷新，裁剪页就关掉重开、一直跳
+    @State private var picked: IdentImage? = nil
     @State private var showPicker = false
     @State private var askConsent = false
     var body: some View {
@@ -159,11 +160,11 @@ struct AvatarPickCell<Label: View>: View {
         .onChange(of: item) { _, it in
             guard let it else { return }
             Task {
-                if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) { picked = img }
+                if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) { picked = IdentImage(img: img) }
                 item = nil
             }
         }
-        .fullScreenCover(item: Binding(get: { picked.map { IdentImage(img: $0) } }, set: { if $0 == nil { picked = nil } })) { x in
+        .fullScreenCover(item: $picked) { x in
             AvatarCropper(image: x.img) { jpg in
                 AvatarCache.shared.setMine(jpg)
                 LifterChar.mine = .photo

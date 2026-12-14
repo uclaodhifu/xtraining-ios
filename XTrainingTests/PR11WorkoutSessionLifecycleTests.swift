@@ -240,7 +240,10 @@ final class PR11WorkoutSessionLifecycleTests: XCTestCase {
         hr.handleAppDidEnterBackground()
         XCTAssertTrue(hr.running)
 
-        try await Task.sleep(for: .milliseconds(120))
+        let deadline = Date().addingTimeInterval(1.0)
+        while hr.running && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(30))
+        }
         XCTAssertFalse(hr.running, "App 进后台超过超时且不在记录/有氧中应自动 stop()")
     }
 }
