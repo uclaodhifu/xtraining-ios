@@ -237,7 +237,7 @@ struct CycleDayDetail: View {
                            : "\(Cycle.name(day.parts)) · \(day.plan.count) exercises · \(sets) sets"))
             }
 
-            Section(zh ? "动作" : "Exercises") {
+            Section {
                 ForEach(day.plan) { x in
                     HStack {
                         Text(DataVocab.exercise(x.name)).font(.system(size: 16, weight: .semibold))
@@ -253,6 +253,8 @@ struct CycleDayDetail: View {
                     Label(day.plan.isEmpty ? (zh ? "添加动作" : "Add Exercises") : (zh ? "编辑动作和组数" : "Edit Exercises & Sets"),
                           systemImage: day.plan.isEmpty ? "plus" : "square.and.pencil")
                 }
+            } header: {
+                Text(zh ? "动作" : "Exercises")
             } footer: {
                 Text(zh ? "首页点开始时，这些动作和组数直接带进训练；模板里填了重量的也会带上。"
                         : "Starting from Home pre-fills these exercises and sets, including any weights you set here.")

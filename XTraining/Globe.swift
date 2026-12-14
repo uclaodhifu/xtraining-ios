@@ -1078,25 +1078,26 @@ struct FriendsTodayCard: View {
 
                 if styleRaw == FriendsCardStyle.avatars.rawValue {
                     GlassCard(cornerRadius: 28, padding: 16) {
-                        HStack(spacing: 16) {
-                            ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
-                                Button { Haptic.tap(); open(item) } label: {
-                                    VStack(spacing: 8) {
-                                        Text(verbatim: String(item.nick.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-                                            .font(.system(size: 17, weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .frame(width: 48, height: 48)
-                                            .background(Circle().fill(Self.avatarPalette[idx % Self.avatarPalette.count]))
-                                        Text(item.nick)
-                                            .font(.system(size: 13))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
+                                    Button { Haptic.tap(); open(item) } label: {
+                                        VStack(spacing: 8) {
+                                            Text(verbatim: String(item.nick.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                                                .font(.system(size: 17, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 48, height: 48)
+                                                .background(Circle().fill(Self.avatarPalette[idx % Self.avatarPalette.count]))
+                                            Text(item.nick)
+                                                .font(.system(size: 13))
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 56)
                                     }
-                                    .frame(width: 56)
+                                    .buttonStyle(PressScale())
                                 }
-                                .buttonStyle(PressScale())
                             }
-                            Spacer(minLength: 0)
                         }
                     }
                 } else {

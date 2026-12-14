@@ -688,7 +688,7 @@ struct PrepLogView: View {
                 ToolbarItem(placement: .topBarLeading) { Button("Plan") { showPlan = true } }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .sheet(item: $editing) { w in EntryView(workout: w) }
+            .sheet(item: $editing) { w in WorkoutEditor(workout: w) }
             .sheet(isPresented: $showPlan) { PrepView() }
         }
     }

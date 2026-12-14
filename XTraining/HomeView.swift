@@ -755,6 +755,7 @@ struct HomeView: View {
     @State private var celebrate = false
     @State private var picked: [String]? = nil
     @State private var editing: Workout? = nil
+    @State private var viewing: Workout? = nil   // 点已有记录：纯有氧开有氧详情，其他开记录页
     @State private var hasDraft = EntryDraft.hasDraft
     @State private var path: [HomeRoute] = []
     @State private var showCycle = false
@@ -788,7 +789,7 @@ struct HomeView: View {
         _scrollBox = StateObject(wrappedValue: HomeScrollBox(state: scrollState ?? HomeScrollState()))
     }
 
-    private var cycleOn: Bool { store.cycle.on && !store.cycle.start.isEmpty }
+    private var cycleOn: Bool { store.cycle.on && (store.cycle.isWeekly || !store.cycle.start.isEmpty) }
     private var cycleIndex: Int {
         Self.activeCycleIndex(cycle: store.cycle, pickedDay: pickedDayDate == Day.today ? pickedDay : nil)
     }
@@ -948,6 +949,7 @@ struct HomeView: View {
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
             .sheet(item: $editing, onDismiss: { hasDraft = EntryDraft.hasDraft }) { w in EntryView(workout: w) }
+            .sheet(item: $viewing, onDismiss: { hasDraft = EntryDraft.hasDraft }) { w in WorkoutEditor(workout: w) }
             .sheet(isPresented: $showCycle) { CycleEditor() }
             .sheet(isPresented: $showPrep) { PrepView() }
             .sheet(isPresented: $showWeight) { WeightView() }
@@ -1036,7 +1038,7 @@ struct HomeView: View {
             }
         case .today:
             if !todays.isEmpty {
-                TodayTrainingCard { w in editing = w }
+                TodayTrainingCard { w in viewing = w }
             }
         case .coach:
             if FeatureFlags.coachChat {
@@ -1060,7 +1062,7 @@ struct HomeView: View {
         case .friends:
             FriendsTodayCard()
         case .log:
-            HomeLog { w in editing = w }
+            HomeLog { w in viewing = w }
         }
     }
 
