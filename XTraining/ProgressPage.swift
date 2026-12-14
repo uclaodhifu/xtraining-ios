@@ -21,6 +21,7 @@ struct ProgressPage: View {
     @State private var trendHRV: [Double] = []
     @State private var trendSpO2: [Double] = []
     @State private var latestVO2: Double? = nil
+    @State private var trendsLoadedAt: Date? = nil
 
     var body: some View {
         NavigationStack {
@@ -188,15 +189,19 @@ struct ProgressPage: View {
 
     private func loadHealthTrendsIfNeeded() async {
         guard !DemoMode.active, health.connected else { return }
+        // 每次切到「进步」都会触发：10 分钟内不重复查 HealthKit、不重复赋值重绘
+        if let last = trendsLoadedAt, Date().timeIntervalSince(last) < 600 { return }
+        trendsLoadedAt = Date()
         async let rhr = health.fetchQuantitySeries(identifier: .restingHeartRate, unit: HKUnit.count().unitDivided(by: .minute()), days: 7)
         async let hrv = health.fetchQuantitySeries(identifier: .heartRateVariabilitySDNN, unit: .secondUnit(with: .milli), days: 7)
         async let spo2 = health.fetchQuantitySeries(identifier: .oxygenSaturation, unit: .percent(), days: 7)
         async let vo2 = health.fetchQuantitySeries(identifier: .vo2Max, unit: HKUnit.literUnit(with: .milli).unitDivided(by: HKUnit.gramUnit(with: .kilo).unitMultiplied(by: .minute())), days: 30)
         let (r, h, s, v) = await (rhr, hrv, spo2, vo2)
-        trendRHR = r.map(\.1)
-        trendHRV = h.map(\.1)
-        trendSpO2 = s.map(\.1)
-        latestVO2 = v.last?.1
+        let nr = r.map(\.1), nh = h.map(\.1), ns = s.map(\.1), nv = v.last?.1
+        if trendRHR != nr { trendRHR = nr }
+        if trendHRV != nh { trendHRV = nh }
+        if trendSpO2 != ns { trendSpO2 = ns }
+        if latestVO2 != nv { latestVO2 = nv }
     }
 }
 
