@@ -22,12 +22,35 @@ struct WorkoutTrackPlay: Identifiable, Codable, Equatable {
     }
 }
 
+struct HeadphoneExposureSummary: Codable, Equatable {
+    let averageDB: Double
+    let maxDB: Double
+    let over80Minutes: Double
+    let hasHighVolumeEvent: Bool
+
+    var averageInt: Int { Int(averageDB.rounded()) }
+    var maxInt: Int { Int(maxDB.rounded()) }
+    var over80MinutesInt: Int { Int(over80Minutes.rounded()) }
+
+    /// 分贝配色：<80 绿、80–90 黄、>90 红
+    static func levelColor(for dB: Double, dark: Bool) -> Color {
+        if dB < 80 {
+            return Color(hex: 0x30D158)
+        } else if dB <= 90 {
+            return dark ? Color(hex: 0xFFD60A) : Color(hex: 0xD97706)
+        } else {
+            return Color(hex: 0xFF3B30)
+        }
+    }
+}
+
 struct WorkoutMusicSession: Identifiable, Codable, Equatable {
     var id: String { workoutID }
     let workoutID: String
     let workoutTitle: String
     let date: String
     var tracks: [WorkoutTrackPlay]
+    var headphoneExposure: HeadphoneExposureSummary? = nil
 
     /// 本次最爱听：循环次数最多优先，其次总播放时长最长
     var favoriteTrack: WorkoutTrackPlay? {
@@ -176,7 +199,13 @@ final class WorkoutMusicStore: ObservableObject {
                     accompaniedPR: false,
                     artworkTintHex: 0x6366F1
                 ),
-            ]
+            ],
+            headphoneExposure: HeadphoneExposureSummary(
+                averageDB: 78,
+                maxDB: 91,
+                over80Minutes: 12,
+                hasHighVolumeEvent: true
+            )
         )
     }
 }
@@ -242,6 +271,25 @@ struct HomeFavoriteMusicCard: View {
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    if let exposure = session.headphoneExposure {
+                        let loud = exposure.averageDB >= 80
+                        HStack(spacing: 4) {
+                            if loud {
+                                Image(systemName: "ear.trianglebadge.exclamationmark")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            Text(AppLang.isChinese ? "耳机 \(exposure.averageInt) dB" : "Audio \(exposure.averageInt) dB")
+                                .font(.system(size: 11, weight: loud ? .semibold : .medium))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(
+                            loud
+                                ? (scheme == .dark ? Color(hex: 0xFFD60A) : Color(hex: 0xD97706))
+                                : Color.secondary
+                        )
+                        .padding(.top, 1)
+                    }
                 }
             }
             .padding(16)
@@ -421,6 +469,10 @@ struct WorkoutMusicDetailSheet: View {
                             .foregroundStyle(.secondary)
                     }
 
+                    if let exposure = session.headphoneExposure {
+                        headphoneExposureCard(exposure)
+                    }
+
                     if let fav = session.favoriteTrack {
                         favoriteCard(fav)
                     }
@@ -488,6 +540,75 @@ struct WorkoutMusicDetailSheet: View {
                 }
             }
         }
+    }
+
+    private func headphoneExposureCard(_ exposure: HeadphoneExposureSummary) -> some View {
+        let dark = (scheme == .dark)
+        let isZh = AppLang.isChinese
+        let avgColor = HeadphoneExposureSummary.levelColor(for: exposure.averageDB, dark: dark)
+        let maxColor = HeadphoneExposureSummary.levelColor(for: exposure.maxDB, dark: dark)
+        let overColor: Color = exposure.over80MinutesInt > 0
+            ? (dark ? Color(hex: 0xFFD60A) : Color(hex: 0xD97706))
+            : Color(hex: 0x30D158)
+
+        return GlassCard(cornerRadius: 22, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(isZh ? "平均" : "Avg")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text("\(exposure.averageInt) dB")
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(avgColor)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(isZh ? "最高" : "Peak")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text("\(exposure.maxInt) dB")
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(maxColor)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(isZh ? "超 80 dB" : "≥80 dB")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text(isZh ? "\(exposure.over80MinutesInt) 分钟" : "\(exposure.over80MinutesInt) min")
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(overColor)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if exposure.hasHighVolumeEvent {
+                    HStack(spacing: 8) {
+                        Image(systemName: "ear.trianglebadge.exclamationmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(dark ? Color(hex: 0xFFD60A) : Color(hex: 0xD97706))
+                        Text(isZh ? "这次训练耳机音量偏高，建议调低一点保护听力" : "Headphone volume was high during this workout — consider lowering it to protect your hearing")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill((dark ? Color(hex: 0xFFD60A) : Color(hex: 0xF59E0B)).opacity(dark ? 0.16 : 0.12))
+                    )
+                }
+            }
+        }
+        .accessibilityIdentifier("headphoneExposureCard")
     }
 
     private func favoriteCard(_ fav: WorkoutTrackPlay) -> some View {

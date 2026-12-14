@@ -126,6 +126,12 @@ struct CardioWorkoutListView: View {
         }) {
             CardioLiveView(controller: controller)
         }
+        .onAppear {
+            // 防重入：如果已经有有氧在计时，直接回到计时页，不开第二个
+            if controller.isActive && !DemoMode.active && !showLive {
+                showLive = true
+            }
+        }
         .onDisappear {
             countdownTask?.cancel()
             countdownTask = nil

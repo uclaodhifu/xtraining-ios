@@ -264,6 +264,8 @@ final class Health: ObservableObject {
             HKQuantityType(.dietaryProtein),
             HKQuantityType(.timeInDaylight),
             HKQuantityType(.dietaryWater),
+            HKQuantityType(.headphoneAudioExposure),
+            HKCategoryType(.headphoneAudioExposureEvent),
             HKCategoryType(.sleepAnalysis),
         ]
         if #available(iOS 18.0, *) {
@@ -1281,6 +1283,79 @@ extension Health {
             recentRHR: r.map(\.1),
             recentVO2: Array(v.suffix(5).map(\.1))
         )
+    }
+
+    // MARK: - 耳机音频分贝（只读 headphoneAudioExposure + headphoneAudioExposureEvent）
+
+    struct HeadphoneSampleInput: Equatable {
+        let startDate: Date
+        let endDate: Date
+        let decibels: Double
+    }
+
+    /// 纯计算：按样本时长加权求平均 dB、最高 dB、≥80 dB 累计分钟；无样本返回 nil
+    nonisolated static func computeHeadphoneExposure(
+        samples: [HeadphoneSampleInput],
+        hasHighVolumeEvent: Bool
+    ) -> HeadphoneExposureSummary? {
+        let valid = samples.filter { $0.decibels.isFinite && $0.decibels > 0 }
+        guard !valid.isEmpty else { return nil }
+
+        var weightedSum: Double = 0
+        var totalDuration: TimeInterval = 0
+        var maxDB: Double = 0
+        var over80Seconds: TimeInterval = 0
+
+        for s in valid {
+            let dur = max(1, s.endDate.timeIntervalSince(s.startDate))
+            weightedSum += s.decibels * dur
+            totalDuration += dur
+            if s.decibels > maxDB { maxDB = s.decibels }
+            if s.decibels >= 80.0 {
+                over80Seconds += dur
+            }
+        }
+
+        let avgDB = totalDuration > 0
+            ? (weightedSum / totalDuration)
+            : (valid.map(\.decibels).reduce(0, +) / Double(valid.count))
+        return HeadphoneExposureSummary(
+            averageDB: avgDB,
+            maxDB: maxDB,
+            over80Minutes: over80Seconds / 60.0,
+            hasHighVolumeEvent: hasHighVolumeEvent
+        )
+    }
+
+    /// 查询训练时间段 [start, end] 内的耳机音量样本与「耳机音量过高」事件（无样本或未授权返回 nil）
+    func fetchHeadphoneExposure(start: Date, end: Date) async -> HeadphoneExposureSummary? {
+        guard available, end > start else { return nil }
+        let store = hk
+        let pred = HKQuery.predicateForSamples(withStart: start, end: end)
+        return await Task.detached(priority: .utility) {
+            let qtyType = HKQuantityType(.headphoneAudioExposure)
+            let qtyQuery = HKSampleQueryDescriptor(
+                predicates: [.quantitySample(type: qtyType, predicate: pred)],
+                sortDescriptors: [SortDescriptor(\.startDate)]
+            )
+            let qtySamples = (try? await qtyQuery.result(for: store)) ?? []
+            let unit = HKUnit.decibelAWeightedSoundPressureLevel()
+            let inputs = qtySamples.map {
+                HeadphoneSampleInput(
+                    startDate: $0.startDate,
+                    endDate: $0.endDate,
+                    decibels: $0.quantity.doubleValue(for: unit)
+                )
+            }
+
+            let evtType = HKCategoryType(.headphoneAudioExposureEvent)
+            let evtQuery = HKSampleQueryDescriptor(
+                predicates: [.categorySample(type: evtType, predicate: pred)],
+                sortDescriptors: [SortDescriptor(\.startDate)]
+            )
+            let events = (try? await evtQuery.result(for: store)) ?? []
+            return Health.computeHeadphoneExposure(samples: inputs, hasHighVolumeEvent: !events.isEmpty)
+        }.value
     }
 }
 
