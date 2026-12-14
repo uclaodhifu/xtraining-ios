@@ -15,6 +15,9 @@ struct MeView: View {
     @AppStorage("brandTitle") private var brandTitle = ""
     @AppStorage("skin") private var skin = "ins"
     @State private var notesImport = false
+    /// Apple Music 权限只在出现 / 回到前台时查一次，不在 body 里同步查（以前每次切到「我」都要查两次）
+    @State private var musicDenied = false
+    @Environment(\.scenePhase) private var meScenePhase
     @State private var importing = false
     @State private var message: String? = nil
     @State private var syncing = false
@@ -23,6 +26,12 @@ struct MeView: View {
     @State private var pendingNick: String? = nil
     @State private var askNickConsent = false
     @FocusState private var nickFocused: Bool
+
+    private func refreshMusicAuth() {
+        let st = MusicAuthorization.currentStatus
+        let denied = st == .denied || st == .restricted
+        if denied != musicDenied { musicDenied = denied }
+    }
 
     var body: some View {
         NavigationStack {
@@ -259,7 +268,6 @@ struct MeView: View {
                         }
                         if FeatureFlags.workoutMusic {
                             MeDivider()
-                            let musicDenied = MusicAuthorization.currentStatus == .denied || MusicAuthorization.currentStatus == .restricted
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(AppLang.isChinese ? "训练时记录 Apple Music" : "Record Apple Music in Workouts")
@@ -286,6 +294,10 @@ struct MeView: View {
                                 }
                             }
                             .meRow()
+                            .task { refreshMusicAuth() }
+                            .onChange(of: meScenePhase) { _, p in
+                                if p == .active { refreshMusicAuth() }
+                            }
                         }
                     }
                     MeGroup(header: String(localized: "Data"), footer: FeatureFlags.webSync

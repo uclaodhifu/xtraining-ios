@@ -173,6 +173,35 @@ private struct SplashExponentialScaleModifier: ViewModifier, Animatable {
     }
 }
 
+// MARK: - 开屏闸门：开屏动画期间推迟联网 / HealthKit / 同步等启动工作，避免和动画抢主线程
+
+@MainActor
+final class LaunchGate: ObservableObject {
+    static let shared = LaunchGate()
+    @Published private(set) var splashDone = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func markSplashDone() {
+        guard !splashDone else { return }
+        splashDone = true
+        let ws = waiters
+        waiters.removeAll()
+        ws.forEach { $0.resume() }
+    }
+
+    /// 开屏已结束就立即返回；否则等到开屏结束（最多等 3 秒兜底，防止任何情况下卡死启动工作）
+    func waitUntilSplashDone() async {
+        if splashDone { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            self?.markSplashDone()
+        }
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            if splashDone { c.resume() } else { waiters.append(c) }
+        }
+    }
+}
+
 // MARK: - 开屏宿主：RootView 从第 0 帧就在底层正常显示，绝不缩放/位移/加 mask
 
 struct SplashHost: View {
@@ -198,9 +227,13 @@ struct SplashHost: View {
             if !done {
                 SplashView(demoFrozenScreen: DemoMode.active ? DemoMode.screen : nil) {
                     done = true
+                    LaunchGate.shared.markSplashDone()
                 }
                 .zIndex(1)
             }
+        }
+        .onAppear {
+            if done { LaunchGate.shared.markSplashDone() }
         }
     }
 }
@@ -216,6 +249,7 @@ struct SplashView: View {
     @State private var expandProgress: CGFloat
     @State private var xFillOpacity: Double
     @State private var maskOpacity: Double
+    @State private var haptic = UIImpactFeedbackGenerator(style: .light)
 
     init(demoFrozenScreen: String? = nil, finish: @escaping () -> Void) {
         self.demoFrozenScreen = demoFrozenScreen
@@ -269,33 +303,44 @@ struct SplashView: View {
         let dark = (colorScheme == .dark)
         GeometryReader { geo in
             ZStack {
-                // 1. 开屏遮罩层：全屏背景中间挖一个斜体 X 形的洞（eoFill）
-                Group {
+                // 1. 开屏遮罩层：静态全屏背景 + 用 destinationOut 挖掉一个斜体 X。
+                //    X 只生成一次路径，放大只改变换矩阵；整层交给 Metal 合成（drawingGroup），不再每帧在 CPU 上重画整屏渐变
+                ZStack {
                     if dark {
-                        SplashMaskCutoutShape(baseScale: baseScale, expandProgress: expandProgress)
-                            .fill(Self.darkBackground, style: FillStyle(eoFill: true))
+                        Self.darkBackground
                     } else {
-                        SplashMaskCutoutShape(baseScale: baseScale, expandProgress: expandProgress)
-                            .fill(Self.brandGradient, style: FillStyle(eoFill: true))
+                        Self.brandGradient
                     }
+                    SplashXUnitShape()
+                        .fill(Color.black)
+                        .frame(width: SplashXGeometry.baseSize.width, height: SplashXGeometry.baseSize.height)
+                        .modifier(SplashExponentialScaleModifier(baseScale: baseScale, expandProgress: expandProgress))
+                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                        .blendMode(.destinationOut)
                 }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .compositingGroup()
+                .drawingGroup()
                 .opacity(maskOpacity)
 
-                // 2. X 填充层：与洞完全同形同缩放；白天纯白、夜间品牌渐变 + 粉色辉光
-                Group {
-                    if dark {
-                        SplashXUnitShape()
-                            .fill(Self.brandGradient)
-                            .shadow(color: Brand.pink.opacity(0.45), radius: 18)
-                    } else {
-                        SplashXUnitShape()
-                            .fill(Color.white)
+                // 2. X 填充层：与洞完全同形同缩放；白天纯白、夜间品牌渐变。
+                //    夜间辉光只在放大前出现（不随 70 倍放大一起被放大）；淡到 0 后整层移除
+                if xFillOpacity > 0 {
+                    Group {
+                        if dark {
+                            SplashXUnitShape()
+                                .fill(Self.brandGradient)
+                                .shadow(color: Brand.pink.opacity(expandProgress > 0 ? 0 : 0.45), radius: expandProgress > 0 ? 0 : 18)
+                        } else {
+                            SplashXUnitShape()
+                                .fill(Color.white)
+                        }
                     }
+                    .frame(width: SplashXGeometry.baseSize.width, height: SplashXGeometry.baseSize.height)
+                    .modifier(SplashExponentialScaleModifier(baseScale: baseScale, expandProgress: expandProgress))
+                    .opacity(xFillOpacity)
+                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
                 }
-                .frame(width: SplashXGeometry.baseSize.width, height: SplashXGeometry.baseSize.height)
-                .modifier(SplashExponentialScaleModifier(baseScale: baseScale, expandProgress: expandProgress))
-                .opacity(xFillOpacity)
-                .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -317,6 +362,8 @@ struct SplashView: View {
                 maskOpacity = kf.maskOpacity
                 return
             }
+
+            haptic.prepare()
 
             // 减弱动态效果：不缩放，直接 0.25 s 淡出
             if Motion.reduce {
@@ -342,7 +389,7 @@ struct SplashView: View {
             guard !Task.isCancelled else { return }
 
             // 0.48 s：轻震动 + X 填充层 0.1s 淡出成透明窗口 + 洞按指数映射放大铺满全屏
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            haptic.impactOccurred()
             withAnimation(.easeOut(duration: SplashTimeline.xFadeDuration)) {
                 xFillOpacity = 0
             }

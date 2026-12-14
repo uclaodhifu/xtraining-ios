@@ -102,6 +102,7 @@ struct XTrainingApp: App {
                 .environmentObject(store)
                 .task {
                     if !DemoMode.active {
+                        await LaunchGate.shared.waitUntilSplashDone()
                         CloudSync.shared.start(store)
                     }
                 }

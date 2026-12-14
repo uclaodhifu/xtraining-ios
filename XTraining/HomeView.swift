@@ -376,7 +376,8 @@ struct HeroTopBannerView: View, Equatable {
             .onAppear {
                 guard !didPulseStart else { return }
                 didPulseStart = true
-                guard !Motion.reduce else { return }
+                // 开屏动画还盖在上面时不做 pulse，避免白白占帧
+                guard !Motion.reduce, LaunchGate.shared.splashDone else { return }
                 startPulseScale = 0.94
                 withAnimation(.spring(response: 0.44, dampingFraction: 0.58)) {
                     startPulseScale = 1.0
@@ -968,6 +969,7 @@ struct HomeView: View {
             }
             .task {
                 if FeatureFlags.homeTopWeatherMood {
+                    await LaunchGate.shared.waitUntilSplashDone()
                     await weatherStore.refreshIfNeeded()
                     await moodStore.refreshTodayFromHealthIfNeeded()
                 }
@@ -1038,7 +1040,12 @@ struct HomeView: View {
         }
         .onAppear {
             if !contentAppeared {
-                withAnimation(.spring(response: 0.46, dampingFraction: 0.86)) {
+                if LaunchGate.shared.splashDone {
+                    withAnimation(.spring(response: 0.46, dampingFraction: 0.86)) {
+                        contentAppeared = true
+                    }
+                } else {
+                    // 开屏期间首页被盖住：直接到位，不播入场动画
                     contentAppeared = true
                 }
             }
