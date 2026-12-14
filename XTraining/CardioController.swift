@@ -651,7 +651,7 @@ final class CardioController: NSObject, ObservableObject {
     }
 
     /// 纯合并逻辑：今天已有训练则把本次有氧追加进去（不覆盖力量记录），今天尚无训练则新建一条
-    static func mergeCardioIntoTodayWorkouts(
+    nonisolated static func mergeCardioIntoTodayWorkouts(
         todays: [Workout],
         exercise: Exercise,
         sportTitle: String,

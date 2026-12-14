@@ -503,7 +503,7 @@ struct PlanBottomBar: View, Equatable {
     let onToggleRest: () -> Void
     let onFinishWorkout: () -> Void
     let onKeepTraining: () -> Void
-    let onOpenCardio: () -> Void
+    var onOpenCardio: () -> Void = {}
     let onShowCycle: () -> Void
     let onShowPrep: () -> Void
 
@@ -637,7 +637,7 @@ struct HeroCardView: View, Equatable {
     let onToggleRest: () -> Void
     let onFinishWorkout: () -> Void
     let onKeepTraining: () -> Void
-    let onOpenCardio: () -> Void
+    var onOpenCardio: () -> Void = {}
     let onShowCycle: () -> Void
     let onShowPrep: () -> Void
 
