@@ -71,6 +71,10 @@ struct RootView: View {
         .tint(FeatureFlags.newPalette ? Theme.tabSelectedFill(colorScheme) : Theme.accent)
         .onAppear {
             Self.applyLegacyTabBarCapsuleStyleIfNeeded(dark: colorScheme == .dark)
+            if FeatureFlags.cardioWatch {
+                CardioController.shared.installMirroringHandler()
+            }
+            CardioController.shared.cleanupOrphanWorkoutSessionIfNeeded()
         }
         .onChange(of: colorScheme) { _, next in
             Self.applyLegacyTabBarCapsuleStyleIfNeeded(dark: next == .dark)
@@ -81,6 +85,9 @@ struct RootView: View {
             logPhase(p)
             if p == .background {
                 wasInBackground = true
+                HeartLive.shared.handleAppDidEnterBackground()
+            } else if p == .active {
+                HeartLive.shared.handleAppDidBecomeActive()
             }
             if p != .active {
                 store.flushSaves()

@@ -37,6 +37,18 @@ enum BugLog {
         lines.removeAll { $0.t < start.timeIntervalSince1970 - 0.01 }
     }
 
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    /// 记录每一次 HKWorkoutSession 的开始或结束（类型、来源、时间），方便事后排查体能训练图标残留
+    static func workoutSession(action: String, type: String, source: String, at date: Date = Date()) {
+        let ts = isoFormatter.string(from: date)
+        add("HKWorkoutSession \(action) | type=\(type) | source=\(source) | time=\(ts)")
+    }
+
     static var header: String {
         let info = Bundle.main.infoDictionary ?? [:]
         let v = info["CFBundleShortVersionString"] as? String ?? "?"

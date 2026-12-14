@@ -666,6 +666,10 @@ struct CardioLiveView: View {
                     dismiss()
                 }
             }
+            Button(isZh ? "放弃本次（不保存）" : "Discard Workout", role: .destructive) {
+                controller.discardSession(reason: "liveView-discard")
+                dismiss()
+            }
             Button(isZh ? "继续训练" : "Keep Going", role: .cancel) {}
         }
     }

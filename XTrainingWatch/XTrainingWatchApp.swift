@@ -3,6 +3,12 @@ import SwiftUI
 import WatchKit
 
 final class WatchAppDelegate: NSObject, WKApplicationDelegate {
+    func applicationDidFinishLaunching() {
+        Task { @MainActor in
+            _ = WatchWorkoutManager.shared
+        }
+    }
+
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
         Task { @MainActor in
             WatchWorkoutManager.shared.start(configuration: workoutConfiguration)

@@ -313,6 +313,19 @@ final class Health: ObservableObject {
         return await connect()
     }
 
+    /// 耳机分贝只读权限补申请：老用户之前连过 Apple 健康时未申请这两个类型，首次记录训练音乐时静默补问一次
+    func ensureHeadphoneAudioPermission() async {
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        guard available, !DemoMode.active, !isUnitTest else { return }
+        let read: Set<HKObjectType> = [
+            HKQuantityType(.headphoneAudioExposure),
+            HKCategoryType(.headphoneAudioExposureEvent),
+        ]
+        guard let st = try? await hk.statusForAuthorizationRequest(toShare: [], read: read),
+              st == .shouldRequest else { return }
+        _ = try? await hk.requestAuthorization(toShare: [], read: read)
+    }
+
     func load(month: Date) async {
         guard connected, available else { days = [:]; return }
         loading = true
@@ -1340,11 +1353,14 @@ extension Health {
             )
             let qtySamples = (try? await qtyQuery.result(for: store)) ?? []
             let unit = HKUnit.decibelAWeightedSoundPressureLevel()
-            let inputs = qtySamples.map {
-                HeadphoneSampleInput(
-                    startDate: $0.startDate,
-                    endDate: $0.endDate,
-                    decibels: $0.quantity.doubleValue(for: unit)
+            let inputs: [HeadphoneSampleInput] = qtySamples.compactMap { sample in
+                let clippedStart = max(sample.startDate, start)
+                let clippedEnd = min(sample.endDate, end)
+                guard clippedEnd > clippedStart else { return nil }
+                return HeadphoneSampleInput(
+                    startDate: clippedStart,
+                    endDate: clippedEnd,
+                    decibels: sample.quantity.doubleValue(for: unit)
                 )
             }
 

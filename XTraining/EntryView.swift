@@ -314,7 +314,7 @@ struct EntryView: View {
         prNames = currentPRs(workout)
         autoRestFired = AutoRest.initialFired(workout)
         HeartLive.shared.inEntry = true
-        HeartLive.shared.start()
+        HeartLive.shared.start(source: "EntryView")
         if FeatureFlags.workoutMusic && (isNewAtOpen || workout.date == Day.today) {
             WorkoutMusicRecorder.shared.start(workoutID: workout.id, title: workout.displayTitle, date: workout.date)
         }
@@ -351,7 +351,9 @@ struct EntryView: View {
         draftSaveTask?.cancel()
         draftSaveTask = nil
         HeartLive.shared.inEntry = false
-        HeartLive.shared.stopLater()
+        if !RestTimer.shared.running {
+            HeartLive.shared.stopLater(reason: "leaveEntry")
+        }
         if FeatureFlags.workoutMusic {
             WorkoutMusicRecorder.shared.stopPollingOnly()
         }
@@ -1404,6 +1406,18 @@ struct EntryView: View {
             workout = updated
         } else if let latestCardio = updated.exercises.last(where: \.isCardio),
                   !workout.exercises.contains(where: { $0.id == latestCardio.id }) {
+            let isUnsavedNew = isNewAtOpen && !store.workouts.contains(where: { $0.id == workout.id })
+            if isUnsavedNew && workout.exercises.isEmpty {
+                workout = updated
+                original = updated
+                isNewAtOpen = false
+                return
+            }
+            if isUnsavedNew {
+                // 把未保存的新草稿并到刚刚创建的有氧训练 ID 上，避免保存后今天出现两条重复训练
+                workout.id = updated.id
+                isNewAtOpen = false
+            }
             if !workout.parts.contains("有氧") { workout.parts.append("有氧") }
             workout.exercises.append(latestCardio)
         }

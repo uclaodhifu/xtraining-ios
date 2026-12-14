@@ -242,7 +242,10 @@ final class HomeWeatherStore: NSObject, ObservableObject {
 
     func requestPermissionAndRefresh() {
         guard locationManagerEnabled else { return }
-        authorizationStatus = locationManager.authorizationStatus
+        let currentStatus = locationManager.authorizationStatus
+        if authorizationStatus != currentStatus {
+            authorizationStatus = currentStatus
+        }
         switch authorizationStatus {
         case .notDetermined:
             requestedAuthThisSession = true
@@ -256,9 +259,13 @@ final class HomeWeatherStore: NSObject, ObservableObject {
 
     func refreshIfNeeded(force: Bool = false) async {
         guard FeatureFlags.homeTopWeatherMood else { return }
-        if DemoMode.active { return }
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if DemoMode.active || isUnitTest { return }
         guard isEnabled else { return }
-        authorizationStatus = locationManager.authorizationStatus
+        let currentStatus = locationManager.authorizationStatus
+        if authorizationStatus != currentStatus {
+            authorizationStatus = currentStatus
+        }
         if authorizationStatus == .notDetermined {
             if !requestedAuthThisSession {
                 requestedAuthThisSession = true
@@ -434,8 +441,11 @@ extension HomeWeatherStore: CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         Task { @MainActor in
-            self.authorizationStatus = status
-            if self.hasLocationPermission && self.isEnabled {
+            if self.authorizationStatus != status {
+                self.authorizationStatus = status
+            }
+            let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            if !isUnitTest && self.hasLocationPermission && self.isEnabled {
                 await self.refresh(force: true)
             }
         }

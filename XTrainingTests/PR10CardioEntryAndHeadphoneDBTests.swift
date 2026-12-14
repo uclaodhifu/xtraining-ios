@@ -163,4 +163,51 @@ final class PR10CardioEntryAndHeadphoneDBTests: XCTestCase {
         let roundTripped = try JSONDecoder().decode(WorkoutMusicSession.self, from: encoded)
         XCTAssertEqual(roundTripped.headphoneExposure, withExposure.headphoneExposure)
     }
+
+    @MainActor
+    func testCardioMusicMergesIntoExistingTodayWorkoutIDWithHeadphoneExposure() {
+        let store = WorkoutMusicStore.shared
+        let recorder = WorkoutMusicRecorder.shared
+        let workoutID = "w-merge-test-\(UUID().uuidString)"
+        let t0 = Date(timeIntervalSince1970: 1_765_700_000)
+
+        let existing = WorkoutMusicSession(
+            workoutID: workoutID,
+            workoutTitle: "胸 + 三头",
+            date: "2026-12-14",
+            tracks: [
+                WorkoutTrackPlay(
+                    trackID: "t-strength-1",
+                    title: "Bench Anthem",
+                    artist: "Artist A",
+                    startedAt: t0,
+                    endedAt: t0.addingTimeInterval(240),
+                    playCount: 2
+                )
+            ],
+            headphoneExposure: nil
+        )
+        store.save(existing)
+
+        recorder.start(workoutID: "cardio-temp-\(UUID().uuidString)", title: "户外跑步", date: "2026-12-14")
+        recorder.ingest(
+            snapshot: AppleMusicNowPlayingSnapshot(trackID: "t-cardio-2", title: "Run Beat", artist: "Artist B", artworkData: nil),
+            activeSetLabel: nil,
+            isPR: false,
+            at: t0.addingTimeInterval(1800)
+        )
+        let exposure = HeadphoneExposureSummary(averageDB: 79, maxDB: 88, over80Minutes: 8, hasHighVolumeEvent: false)
+        recorder.finishAndSave(
+            workoutTitle: "胸 + 三头 + 有氧",
+            startDate: t0.addingTimeInterval(1800),
+            endDate: t0.addingTimeInterval(3000),
+            headphoneExposure: exposure,
+            overrideWorkoutID: workoutID
+        )
+
+        let merged = store.session(for: workoutID)
+        XCTAssertNotNil(merged)
+        XCTAssertEqual(merged?.tracks.count, 2, "有氧音乐应合并到同一天训练 ID 下，不丢失力量阶段听过的歌")
+        XCTAssertEqual(merged?.headphoneExposure, exposure)
+    }
 }
