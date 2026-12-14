@@ -63,18 +63,15 @@ enum HomeLayout {
     static let friendsCountKey = "home.friends.count"
     static let friendsCountOptions = [2, 3, 5]
 
-    // 存的顺序 → 完整顺序：认不出的丢掉、重复的去掉、新加的模块按默认位置补进去
+    // 存的顺序 → 完整顺序：认不出的丢掉、重复的去掉、新加的模块按默认顺序补在后面
     static func order(from raw: String) -> [HomeModule] {
         var seen = Set<HomeModule>()
         var out: [HomeModule] = []
         for s in raw.split(separator: ",") {
             if let m = HomeModule(rawValue: String(s)), seen.insert(m).inserted { out.append(m) }
         }
-        for (i, m) in HomeModule.defaultOrder.enumerated() where !seen.contains(m) {
-            // 插在默认顺序里它前一个模块的后面
-            let prev = HomeModule.defaultOrder[..<i].last { out.contains($0) }
-            let at = prev.flatMap { p in out.firstIndex(of: p).map { $0 + 1 } } ?? 0
-            out.insert(m, at: min(at, out.count))
+        for m in HomeModule.defaultOrder where !seen.contains(m) {
+            out.append(m)
         }
         return out
     }
