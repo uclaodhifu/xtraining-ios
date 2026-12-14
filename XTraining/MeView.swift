@@ -28,9 +28,14 @@ struct MeView: View {
     @FocusState private var nickFocused: Bool
 
     private func refreshMusicAuth() {
-        let st = MusicAuthorization.currentStatus
-        let denied = st == .denied || st == .restricted
-        if denied != musicDenied { musicDenied = denied }
+        // 首次查询要和系统音乐服务通信，可能卡主线程，放到后台查
+        Task {
+            let denied = await Task.detached(priority: .utility) { () -> Bool in
+                let st = MusicAuthorization.currentStatus
+                return st == .denied || st == .restricted
+            }.value
+            if denied != musicDenied { musicDenied = denied }
+        }
     }
 
     var body: some View {
