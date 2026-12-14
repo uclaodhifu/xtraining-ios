@@ -38,32 +38,32 @@ struct RootView: View {
     var body: some View {
         let tv = TabView(selection: $tab) {
             if FeatureFlags.hotTab {
-                HomeView(onSelectProgressTab: { tab = 3 })
+                TabPage { HomeView(onSelectProgressTab: { tab = 3 }) }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
-                RacesView()
+                TabPage { RacesView() }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
-                DouyinRankPage()
+                TabPage { DouyinRankPage() }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(2)
-                ProgressPage()
+                TabPage { ProgressPage() }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
-                MeView()
+                TabPage { MeView() }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(4)
             } else {
-                HomeView(onSelectProgressTab: { tab = 2 })
+                TabPage { HomeView(onSelectProgressTab: { tab = 2 }) }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
-                RacesView()
+                TabPage { RacesView() }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
-                ProgressPage()
+                TabPage { ProgressPage() }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(2)
-                MeView()
+                TabPage { MeView() }.equatable()
                     .tint(Theme.accent)
                     .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(3)
             }
@@ -182,7 +182,7 @@ struct RootView: View {
                 await LaunchGate.shared.waitUntilSplashDone()
                 let fromBg = wasInBackground
                 wasInBackground = false
-                await RaceFeed.shared.refresh(follow: store.follow)
+                await RaceFeed.shared.refresh(follow: store.follow, force: fromBg)
                 await Health.shared.loadToday(force: fromBg)
             }
         }
@@ -318,4 +318,15 @@ struct IdentHealthDemoMode: Identifiable {
     let id = UUID()
     let tab: Int
     let modal: String?
+}
+
+
+/// 底栏切页时 RootView 的 body 会因为 `tab` 变化重新计算；页面带闭包参数（如 HomeView 的 onSelectProgressTab）
+/// SwiftUI 无法判断是否相等，会把 5 个页面的 body 全部重算一遍。包一层「永远相等」的容器，
+/// 页面只在自己的 @State / @ObservedObject 变化时更新，切 Tab 不再整页重算。
+struct TabPage<Content: View>: View, Equatable {
+    let content: () -> Content
+    init(@ViewBuilder _ content: @escaping () -> Content) { self.content = content }
+    static func == (lhs: TabPage, rhs: TabPage) -> Bool { true }
+    var body: some View { content() }
 }

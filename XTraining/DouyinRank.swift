@@ -203,10 +203,18 @@ final class DouyinRankFeed: ObservableObject {
         weekLabel = p.weekLabel ?? ""
     }
 
-    func refresh() async {
+    /// 每晚 21:00 才更新一次：10 分钟内切回热门页不再重复拉取（下拉刷新强制）
+    private var lastRefreshAt: Date?
+    static let refreshThrottleSeconds: TimeInterval = 600
+
+    func refresh(force: Bool = false) async {
         guard FeatureFlags.hotTab else { return }
+        if !force, let last = lastRefreshAt, Date().timeIntervalSince(last) < Self.refreshThrottleSeconds { return }
         guard let data = await EventsCDN.fetch("/douyin-rank.json"),
               let p = try? JSONDecoder().decode(DouyinRankPayload.self, from: data), !p.items.isEmpty else { return }
+        lastRefreshAt = Date()
+        // 内容没变就不写盘、不发布
+        if p.items == items && (p.updated ?? "") == updated { return }
         UserDefaults.standard.set(data, forKey: Self.cacheKey)
         await MainActor.run {
             self.apply(p)
@@ -358,7 +366,7 @@ struct DouyinRankView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .refreshable { await feed.refresh() }
+        .refreshable { await feed.refresh(force: true) }
         .task {
             if !feed.boards.contains(where: { $0.id == boardID }), let first = feed.boards.first {
                 boardID = first.id

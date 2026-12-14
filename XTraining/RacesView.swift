@@ -232,11 +232,23 @@ final class RaceFeed: ObservableObject {
     }
 
     // 拉最新清单；追了的比赛改了时间就重新排提醒，取消了的比赛就撤掉提醒
-    func refresh(follow: [String]) async {
+    /// 上次成功拉取的时间；切 Tab / 赛事页 4 个分栏每次出现都会调 refresh，5 分钟内直接跳过（下拉刷新和回前台强制）
+    private var lastRefreshAt: Date?
+    private var refreshing = false
+    static let refreshThrottleSeconds: TimeInterval = 300
+
+    func refresh(follow: [String], force: Bool = false) async {
         if DemoMode.active { return }
+        if !force, let last = lastRefreshAt, Date().timeIntervalSince(last) < Self.refreshThrottleSeconds { return }
+        if refreshing { return }
+        refreshing = true
+        defer { refreshing = false }
         await refreshLive()
         guard let data = await EventsCDN.fetch("/events.json"),
               let f = try? JSONDecoder().decode(Feed.self, from: data), !f.events.isEmpty else { return }
+        lastRefreshAt = Date()
+        // 内容没变：不写 UserDefaults、不重排提醒、不发布，避免整页重绘
+        if f.events == list && (f.updated ?? "") == updated { return }
         UserDefaults.standard.set(data, forKey: Self.cacheKey)
         let old = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let new = Dictionary(f.events.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -251,7 +263,10 @@ final class RaceFeed: ObservableObject {
             default: break
             }
         }
-        await MainActor.run { self.list = f.events; self.updated = f.updated ?? "" }
+        await MainActor.run {
+            if self.list != f.events { self.list = f.events }
+            if self.updated != (f.updated ?? "") { self.updated = f.updated ?? "" }
+        }
     }
 }
 
@@ -447,7 +462,7 @@ struct RaceList: View {
                     Color.clear.frame(height: 30)
                 }
             }
-            .refreshable { await feed.refresh(follow: store.follow) }
+            .refreshable { await feed.refresh(follow: store.follow, force: true) }
             .task { await feed.refresh(follow: store.follow) }
         }
     }
