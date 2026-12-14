@@ -76,6 +76,9 @@ final class ScreenshotTests: XCTestCase {
         }
 
         let nameMap: [String: String] = [
+            "splash-t0": "00a-splash-0s",
+            "splash-t56": "00b-splash-056s",
+            "splash-t72": "00c-splash-072s",
             "home": "01-home",
             "home-scroll": "01b-home-scroll",
             "home-habits": "01h-home-habits",
