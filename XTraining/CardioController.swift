@@ -169,6 +169,8 @@ final class CardioController: NSObject, ObservableObject {
     private var phoneMetricsTask: Task<Void, Never>? = nil
     private var mirroredSession: (any CardioWorkoutSessionHandle)? = nil
     private var ble: HRBLE? = nil
+    /// AirPods 模式：iPhone 上的 HKWorkoutSession + HKLiveWorkoutBuilder（iOS 26），AirPods Pro 3 心率通过它进来
+    private var airpodsSession: AnyObject? = nil
     private(set) var installedMirrorHandler = false
 
     init(defaults: UserDefaults = .standard, activateWatchSession: Bool = true) {
@@ -423,6 +425,11 @@ final class CardioController: NSObject, ObservableObject {
         case .xiaomiBand:
             startXiaomiBandBLE()
             startPhoneMetricsPolling()
+        case .airpods:
+            _ = await Health.shared.ensureHeart()   // 读心率 + 写心率/体能训练（builder 存盘要用）
+            guard isActive else { return }
+            startAirPodsHR(sport: sport)
+            startPhoneMetricsPolling()
         case .phoneOnly:
             startPhoneMetricsPolling()
         }
@@ -569,6 +576,50 @@ final class CardioController: NSObject, ObservableObject {
         client.start()
     }
 
+    // MARK: - AirPods Pro 3 耳机心率（iOS 26 iPhone 端 HKWorkoutSession，大约每 5 秒一个读数）
+
+    private func startAirPodsHR(sport: CardioSportKind) {
+        let isZh = AppLang.isChinese
+        guard #available(iOS 26.0, *) else {
+            statusBanner = isZh ? "AirPods 心率需要 iOS 26 或更新，已改为手机计时" : "AirPods HR needs iOS 26+ — using phone timer"
+            return
+        }
+        statusBanner = isZh ? "戴好 AirPods，正在等待耳机心率…" : "Wear your AirPods — waiting for heart rate…"
+        let hr = HRSession(store: Health.shared.hk, configuration: sport.makeHKConfiguration())
+        hr.onBPM = { [weak self] v in
+            Task { @MainActor in
+                guard let self, self.isActive, self.deviceMode == .airpods else { return }
+                self.receiveHeartRate(v)
+                self.statusBanner = nil
+            }
+        }
+        hr.onStatus = { t in BugLog.add("Cardio AirPods HR: " + t) }
+        do {
+            try hr.start(source: "CardioController.airpods(\(sport.rawValue))")
+            airpodsSession = hr
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(25))
+                guard let self, self.isActive, self.deviceMode == .airpods, self.currentBPM == nil else { return }
+                self.statusBanner = isZh
+                    ? "还没收到心率：请戴好 AirPods Pro 3，并在「设置 → 你的 AirPods」里打开心率"
+                    : "No heart rate yet — wear AirPods Pro 3 and turn on Heart Rate in Settings → your AirPods"
+            }
+        } catch {
+            BugLog.add("Cardio AirPods HR start failed: \(error)")
+            statusBanner = isZh ? "AirPods 心率启动失败，已改为手机计时" : "AirPods HR failed to start — using phone timer"
+        }
+    }
+
+    /// 结束 AirPods 会话；save=true 时由 builder 带心率写入 Apple 健康，返回是否写入成功
+    private func stopAirPodsHR(save: Bool, source: String) async -> Bool {
+        guard let obj = airpodsSession else { return false }
+        airpodsSession = nil
+        guard #available(iOS 26.0, *), let hr = obj as? HRSession else { return false }
+        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            hr.stop(save: save, source: source) { ok in c.resume(returning: ok) }
+        }
+    }
+
     private func receiveHeartRate(_ bpm: Int) {
         guard bpm > 30, bpm < 235 else { return }
         currentBPM = bpm
@@ -606,9 +657,10 @@ final class CardioController: NSObject, ObservableObject {
             }
         }
 
-        if (deviceMode == .appleWatch && watchMirrorConnected) || deviceMode == .xiaomiBand {
+        if (deviceMode == .appleWatch && watchMirrorConnected) || deviceMode == .xiaomiBand || deviceMode == .airpods {
             if let last = lastHRAt {
-                hrDisconnectWarning = CardioMetricsFormatter.isHRDisconnected(lastHRDate: last, now: now, threshold: 10)
+                let threshold: TimeInterval = deviceMode == .airpods ? 20 : 10
+                hrDisconnectWarning = CardioMetricsFormatter.isHRDisconnected(lastHRDate: last, now: now, threshold: threshold)
             } else if let startedAt, now.timeIntervalSince(startedAt) > 12 {
                 hrDisconnectWarning = true
             }
@@ -708,6 +760,7 @@ final class CardioController: NSObject, ObservableObject {
         if shouldNotifyWatch {
             sendWatchEndCommand(discard: true, source: "discardSession:\(reason)")
         }
+        stopAirPodsSessionDiscarding(source: "CardioController.discardSession(\(reason))")
         ble?.stop()
         ble = nil
         tickTask?.cancel(); tickTask = nil
@@ -765,6 +818,9 @@ final class CardioController: NSObject, ObservableObject {
         watchSavedWorkout = false
         watchLaunchAttempted = false
 
+        // AirPods 模式：练够 30 秒就由手机端 builder 带心率写入 Apple 健康，下面不再重复写
+        let airpodsSaved = await stopAirPodsHR(save: finalElapsed >= 30, source: "CardioController.finishAndSave")
+
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if DemoMode.active || isUnitTest { return }
 
@@ -773,6 +829,7 @@ final class CardioController: NSObject, ObservableObject {
         let decision = CardioWorkoutDedup.decide(
             deviceMode: savedMode,
             watchSavedWorkout: didWatchSave,
+            phoneBuilderSavedWorkout: airpodsSaved,
             sessionStart: start,
             sessionEnd: end,
             localDistanceMeters: localDist,
@@ -940,6 +997,7 @@ final class CardioController: NSObject, ObservableObject {
     }
 
     private func resetSessionState() {
+        stopAirPodsSessionDiscarding(source: "CardioController.resetSessionState")
         tickTask?.cancel(); tickTask = nil
         watchTimeoutTask?.cancel(); watchTimeoutTask = nil
         phoneMetricsTask?.cancel(); phoneMetricsTask = nil
@@ -969,6 +1027,13 @@ final class CardioController: NSObject, ObservableObject {
         watchMirrorConnected = false
         watchSavedWorkout = false
         watchLaunchAttempted = false
+    }
+
+    private func stopAirPodsSessionDiscarding(source: String) {
+        if #available(iOS 26.0, *), let hr = airpodsSession as? HRSession {
+            hr.stop(save: false, source: source)
+        }
+        airpodsSession = nil
     }
 
     func seedDemoLiveMetrics() {

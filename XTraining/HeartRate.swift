@@ -463,7 +463,19 @@ final class HRSession: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderD
     var began = Date()
     var onBPM: (Int) -> Void = { _ in }
     var onStatus: (String) -> Void = { _ in }
-    init(store: HKHealthStore) { self.store = store }
+    /// 默认是力量训练（记录页耳机心率）；有氧 AirPods 模式传入对应运动的配置
+    let configuration: HKWorkoutConfiguration
+    init(store: HKHealthStore, configuration: HKWorkoutConfiguration? = nil) {
+        self.store = store
+        if let configuration {
+            self.configuration = configuration
+        } else {
+            let c = HKWorkoutConfiguration()
+            c.activityType = .traditionalStrengthTraining
+            c.locationType = .indoor
+            self.configuration = c
+        }
+    }
     private func status(_ t: String) { DispatchQueue.main.async { self.onStatus(t) } }
 
     func matches(_ candidate: HKWorkoutSession) -> Bool {
@@ -471,9 +483,7 @@ final class HRSession: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderD
     }
 
     func start(source: String = "HeartLive") throws {
-        let c = HKWorkoutConfiguration()
-        c.activityType = .traditionalStrengthTraining
-        c.locationType = .indoor
+        let c = configuration
         let s = try HKWorkoutSession(healthStore: store, configuration: c)
         let b = s.associatedWorkoutBuilder()
         let src = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: c)
@@ -490,13 +500,18 @@ final class HRSession: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderD
         }
     }
 
-    func stop(save: Bool, source: String = "HeartLive") {
-        guard let s = session, let b = builder else { return }
+    func stop(save: Bool, source: String = "HeartLive", completion: ((Bool) -> Void)? = nil) {
+        guard let s = session, let b = builder else { completion?(false); return }
         let endedAt = Date()
         BugLog.workoutSession(action: "end", type: "strength-earbud-hr(save=\(save))", source: source, at: endedAt)
         s.end()
         b.endCollection(withEnd: endedAt) { _, _ in
-            if save { b.finishWorkout { _, _ in } } else { b.discardWorkout() }
+            if save {
+                b.finishWorkout { w, _ in DispatchQueue.main.async { completion?(w != nil) } }
+            } else {
+                b.discardWorkout()
+                DispatchQueue.main.async { completion?(false) }
+            }
         }
         session = nil; builder = nil
     }

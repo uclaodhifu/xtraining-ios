@@ -78,3 +78,38 @@ final class PR13LaunchAndTabPerfTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(MoodStore.healthRefreshThrottleSeconds, 600)
     }
 }
+
+final class PR13AirPodsCardioTests: XCTestCase {
+    func testAirPodsModeIsSelectableWithLabels() {
+        XCTAssertTrue(CardioDeviceMode.allCases.contains(.airpods))
+        XCTAssertEqual(CardioDeviceMode.airpods.title(isChinese: true), "AirPods")
+        XCTAssertEqual(CardioDeviceMode.airpods.pillSymbol, "airpodspro")
+        XCTAssertEqual(CardioDeviceMode(rawValue: "airpods"), .airpods)
+        XCTAssertEqual(
+            CardioDeviceResolver.resolve(isWatchConnected: true, isBandPaired: true, savedPreferenceRaw: "airpods"),
+            .airpods,
+            "手动选过 AirPods 要记住"
+        )
+    }
+
+    func testAirPodsBuilderSavedWorkoutIsNotWrittenTwice() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let end = start.addingTimeInterval(1800)
+        let saved = CardioWorkoutDedup.decide(
+            deviceMode: .airpods, watchSavedWorkout: false, phoneBuilderSavedWorkout: true,
+            sessionStart: start, sessionEnd: end,
+            localDistanceMeters: 0, localEnergyKcal: 200, localAvgHR: 140,
+            externalWorkouts: [], appBundleID: "com.kaigreen.xtraining"
+        )
+        XCTAssertFalse(saved.shouldWriteToHealthKit)
+        XCTAssertEqual(saved.mergedAvgHeartRateBPM, 140)
+
+        let notSaved = CardioWorkoutDedup.decide(
+            deviceMode: .airpods, watchSavedWorkout: false, phoneBuilderSavedWorkout: false,
+            sessionStart: start, sessionEnd: end,
+            localDistanceMeters: 0, localEnergyKcal: 200, localAvgHR: 140,
+            externalWorkouts: [], appBundleID: "com.kaigreen.xtraining"
+        )
+        XCTAssertTrue(notSaved.shouldWriteToHealthKit, "builder 没存成功时手机端兜底写一条")
+    }
+}
