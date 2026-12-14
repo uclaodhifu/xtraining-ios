@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-07",
+ "updated": "2026-12-14",
  "events": [
   {
    "id": "hj-nj-q",
@@ -169,7 +169,49 @@
    "dy": "寰际中国职业赛 北京站",
    "url": "https://open.musclegame.cn/events/694ff3091e9b3ae633aec6a9",
    "time": "10:00",
-   "est": true
+   "est": true,
+   "res": [
+    {
+     "d": "古典健体",
+     "t": [
+      "Wen Hsin Huang",
+      "Jarek Crew",
+      "Jun Lang Han"
+     ]
+    },
+    {
+     "d": "男子健体",
+     "t": [
+      "Carlos Asiedu Ocran",
+      "Mengyi Liu",
+      "Khrisna Purnama Putra"
+     ]
+    },
+    {
+     "d": "形体",
+     "t": [
+      "Xinyu Chen",
+      "Polina Polyanskaya",
+      "Darya Lehchakova"
+     ]
+    },
+    {
+     "d": "比基尼",
+     "t": [
+      "Cynthia Chen",
+      "Yana Kuznetsova",
+      "Wu Bi"
+     ]
+    },
+    {
+     "d": "Fit Model",
+     "t": [
+      "Misty Yang",
+      "Hui Wu",
+      "Ying Liu"
+     ]
+    }
+   ]
   },
   {
    "id": "kuwait",
@@ -903,10 +945,68 @@
    "divs": "212 健美、古典健体、男子健体、形体、比基尼、健康身材、Fit Model",
    "desc": "IFBB Pro League 职业赛（Taiwan Pro），在中国台湾举办，设212 健美、古典健体、男子健体、形体、比基尼、健康身材、Fit Model 组。各组冠军通常能拿到奥赛资格。",
    "dy": "Taiwan Pro 健美",
-   "url": "https://www.ifbbpro.com/schedule/",
+   "url": "https://www.ifbbpro.com/competition/2026-taiwan-pro-grand-finale/",
    "region": "cn",
    "time": "10:00",
-   "est": true
+   "est": true,
+   "res": [
+    {
+     "d": "212 健美",
+     "t": [
+      "Andrei Melnikov",
+      "Seonghwan Kim",
+      "Young Gyu Kim"
+     ]
+    },
+    {
+     "d": "古典健体",
+     "t": [
+      "Wen Hsin Huang",
+      "Jun Lang Han",
+      "Jimin Jung"
+     ]
+    },
+    {
+     "d": "男子健体",
+     "t": [
+      "Farouq Ishimoto",
+      "Muhammad Rifqi",
+      "Chien Hsin Chen"
+     ]
+    },
+    {
+     "d": "形体",
+     "t": [
+      "Polina Polyanskaya",
+      "Tereza Linhartova",
+      "Semi Kim"
+     ]
+    },
+    {
+     "d": "比基尼",
+     "t": [
+      "Christina Yue",
+      "Da Hye Jeon",
+      "A-Song Moon"
+     ]
+    },
+    {
+     "d": "健康身材",
+     "t": [
+      "Marice Barros Patrizzi",
+      "Monika Kupis",
+      "Rosemary Rodriguez"
+     ]
+    },
+    {
+     "d": "Fit Model",
+     "t": [
+      "Alicia Young",
+      "Larissa Rosenberger",
+      "Taylor Olivia Carney-Martin"
+     ]
+    }
+   ]
   },
   {
    "id": "bay",
@@ -992,10 +1092,26 @@
    "divs": "轮椅健美、比基尼",
    "desc": "IFBB Pro League 职业赛（South Africa Pro），在南非举办，设轮椅健美、比基尼组。各组冠军通常能拿到奥赛资格。",
    "dy": "South Africa Pro 健美",
-   "url": "https://www.ifbbpro.com/schedule/",
+   "url": "https://www.ifbbpro.com/competition/2026-african-pro/",
    "region": "world",
    "tz": 2,
-   "lt": "10:00"
+   "lt": "10:00",
+   "res": [
+    {
+     "d": "轮椅健美",
+     "t": [
+      "Cosmo Trikes"
+     ]
+    },
+    {
+     "d": "比基尼",
+     "t": [
+      "Luca Katai",
+      "Alisa Nemtinova",
+      "Sharon Pezzera"
+     ]
+    }
+   ]
   },
   {
    "id": "nacional",
@@ -1036,10 +1152,20 @@
    "divs": "古典健体",
    "desc": "IFBB Pro League 职业赛（Austria Pro），在奥地利施韦夏特举办，设古典健体组。40 岁以上大师组。各组冠军通常能拿到奥赛资格。",
    "dy": "Austria Pro 健美",
-   "url": "https://www.ifbbpro.com/schedule/",
+   "url": "https://www.ifbbpro.com/competition/2026-musclecontest-austria-pro/",
    "region": "world",
    "tz": 1,
-   "lt": "10:00"
+   "lt": "10:00",
+   "res": [
+    {
+     "d": "古典健体",
+     "t": [
+      "Tomislav Strmecki",
+      "Zhivko Petkov",
+      "Carlo Michellini"
+     ]
+    }
+   ]
   },
   {
    "id": "argentina",
@@ -1103,10 +1229,12 @@
    "org": "阿诺德",
    "level": "IFBB 顶级职业赛",
    "divs": "全部职业组别",
-   "desc": "健美界仅次于奥赛的大赛，由阿诺·施瓦辛格创办，每年在美国哥伦布举办，冠军奖金和名气都很高。2027 年日期官方还没公布。",
+   "desc": "健美界仅次于奥赛的大赛，由阿诺·施瓦辛格创办，每年在美国哥伦布举办，冠军奖金和名气都很高。2027 年定在 3 月 4 日到 7 日。",
    "dy": "阿诺德传奇赛 Arnold Classic",
    "url": "https://www.ifbbpro.com/schedule/",
-   "region": "world"
+   "region": "world",
+   "date": "2027-03-04",
+   "end": "2027-03-07"
   },
   {
    "id": "olympia-27",
