@@ -91,6 +91,7 @@ final class ScreenshotTests: XCTestCase {
             "cardio-setup": "02c-cardio-setup",
             "cardio-countdown": "02e-cardio-countdown",
             "cardio-live": "02d-cardio-live",
+            "cardio-live-interval": "02f-cardio-live-interval",
             "races": "04-races",
             "globe": "05-globe",
             "resistance": "06-resistance",
