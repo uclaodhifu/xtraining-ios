@@ -5,20 +5,20 @@ final class PR10CardioEntryAndHeadphoneDBTests: XCTestCase {
 
     // MARK: - 1. 有氧入口路由测试
 
-    func testHomeHeroOpensCardioListWhenPartsIncludeCardioAndStrength() {
+    func testHomeHeroOpensEntryViewEvenWhenPartsIncludeCardio() {
         var existingStrength = Workout()
         existingStrength.date = Day.today
         existingStrength.parts = ["胸"]
         existingStrength.exercises = [Exercise(name: "卧推", sets: [SetRow(w: "80", r: "8")])]
 
-        // 选了 ["有氧", "腿"] 且今天已有力量但还没有有氧 → 必须打开新有氧列表页
+        // 选了 ["有氧", "腿"] → 也走常规记录页，有氧手动填分钟（不再强制跳计时）
         let action = CardioEntryRouter.homeHeroAction(
             cardioWatchEnabled: true,
             isCardioActive: false,
             chosenParts: ["有氧", "腿"],
             todaysWorkouts: [existingStrength]
         )
-        XCTAssertEqual(action, .openCardioList)
+        XCTAssertEqual(action, .openEntryView)
 
         // 如果今天已经有已完成的有氧记录 → 走常规记录页
         var existingWithCardio = existingStrength
@@ -39,21 +39,21 @@ final class PR10CardioEntryAndHeadphoneDBTests: XCTestCase {
             .openCardioList
         )
 
-        // 记录页加有氧动作或选「有氧」部位 → 弹列表；力量动作 → 常规
+        // 记录页加有氧动作或选「有氧」部位 → 留在记录页直接填分钟
         XCTAssertEqual(
             CardioEntryRouter.entryCardioAction(cardioWatchEnabled: true, isCardioActive: false, exerciseName: "跑步"),
-            .openCardioList
+            .openEntryView
         )
         XCTAssertEqual(
             CardioEntryRouter.entryCardioAction(cardioWatchEnabled: true, isCardioActive: false, addedPart: "有氧"),
-            .openCardioList
+            .openEntryView
         )
         XCTAssertEqual(
             CardioEntryRouter.entryCardioAction(cardioWatchEnabled: true, isCardioActive: false, exerciseName: "卧推"),
             .openEntryView
         )
 
-        // 计时中任何入口再点 → 一律直接回 CardioLiveView，不开第二个
+        // 计时中首页入口再点 → 直接回 CardioLiveView，不开第二个；记录页照样手动加
         XCTAssertEqual(
             CardioEntryRouter.homeHeroAction(cardioWatchEnabled: true, isCardioActive: true, chosenParts: ["胸"], todaysWorkouts: []),
             .openLive
@@ -64,7 +64,7 @@ final class PR10CardioEntryAndHeadphoneDBTests: XCTestCase {
         )
         XCTAssertEqual(
             CardioEntryRouter.entryCardioAction(cardioWatchEnabled: true, isCardioActive: true, exerciseName: "单车"),
-            .openLive
+            .openEntryView
         )
     }
 

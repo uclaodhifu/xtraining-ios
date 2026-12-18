@@ -25,50 +25,40 @@ struct RootView: View {
     @State private var demoOpened = false
     @State private var wasInBackground = false
 
+    // 每个页面固定一个 tag，关掉的页面（赛事 / 热门）直接不放进底栏
+    enum Tag { static let home = 0, races = 1, hot = 2, progress = 3, me = 4 }
+
     private static func initialTab() -> Int {
-        guard let screen = DemoMode.screen else { return 0 }
-        let progressTag = FeatureFlags.hotTab ? 3 : 2
-        let meTag = FeatureFlags.hotTab ? 4 : 3
+        guard let screen = DemoMode.screen else { return Tag.home }
         switch screen {
-        case "races": return 1
-        case "progress": return progressTag
-        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest": return meTag
-        default: return 0
+        case "races": return FeatureFlags.racesTab ? Tag.races : Tag.home
+        case "progress": return Tag.progress
+        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest": return Tag.me
+        default: return Tag.home
         }
     }
 
     var body: some View {
         let tv = TabView(selection: $tab) {
-            if FeatureFlags.hotTab {
-                TabPage { HomeView(onSelectProgressTab: { tab = 3 }) }.equatable()
-                    .tint(Theme.accent)
-                    .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
+            TabPage { HomeView(onSelectProgressTab: { tab = Tag.progress }) }.equatable()
+                .tint(Theme.accent)
+                .tabItem { Label("Home", systemImage: "house.fill") }.tag(Tag.home)
+            if FeatureFlags.racesTab {
                 TabPage { RacesView() }.equatable()
                     .tint(Theme.accent)
-                    .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
+                    .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(Tag.races)
+            }
+            if FeatureFlags.hotTab {
                 TabPage { DouyinRankPage() }.equatable()
                     .tint(Theme.accent)
-                    .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(2)
-                TabPage { ProgressPage() }.equatable()
-                    .tint(Theme.accent)
-                    .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
-                TabPage { MeView() }.equatable()
-                    .tint(Theme.accent)
-                    .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(4)
-            } else {
-                TabPage { HomeView(onSelectProgressTab: { tab = 2 }) }.equatable()
-                    .tint(Theme.accent)
-                    .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
-                TabPage { RacesView() }.equatable()
-                    .tint(Theme.accent)
-                    .tabItem { Label("Races", systemImage: "trophy.fill") }.tag(1)
-                TabPage { ProgressPage() }.equatable()
-                    .tint(Theme.accent)
-                    .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(2)
-                TabPage { MeView() }.equatable()
-                    .tint(Theme.accent)
-                    .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(3)
+                    .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(Tag.hot)
             }
+            TabPage { ProgressPage() }.equatable()
+                .tint(Theme.accent)
+                .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tag.progress)
+            TabPage { MeView() }.equatable()
+                .tint(Theme.accent)
+                .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(Tag.me)
         }
         .tint(FeatureFlags.newPalette ? Theme.tabSelectedFill(colorScheme) : Theme.accent)
         .onAppear {
@@ -190,7 +180,9 @@ struct RootView: View {
                 await LaunchGate.shared.waitUntilSplashDone()
                 let fromBg = wasInBackground
                 wasInBackground = false
-                await RaceFeed.shared.refresh(follow: store.follow, force: fromBg)
+                if FeatureFlags.racesTab {
+                    await RaceFeed.shared.refresh(follow: store.follow, force: fromBg)
+                }
                 await Health.shared.loadToday(force: fromBg)
             }
         }
@@ -278,7 +270,7 @@ struct RootView: View {
         }
     }
     private func logTab(_ t: Int) {
-        let names: [String] = FeatureFlags.hotTab ? ["Home", "Races", "Trending", "Progress", "Me"] : ["Home", "Races", "Progress", "Me"]
+        let names = ["Home", "Races", "Trending", "Progress", "Me"]
         BugLog.add("Tab " + names[max(0, min(t, names.count - 1))])
     }
     private func logPhase(_ p: ScenePhase) {

@@ -5,7 +5,8 @@ import XCTest
 final class InternalBuildTests: XCTestCase {
     func testInternalFeatureFlagsEnabled() {
         XCTAssertTrue(FeatureFlags.isInternal)
-        XCTAssertTrue(FeatureFlags.hotTab)
+        XCTAssertFalse(FeatureFlags.hotTab)   // 12-18 热门页已关
+        XCTAssertFalse(FeatureFlags.racesTab) // 12-18 赛事页已关
         XCTAssertTrue(FeatureFlags.coachChat)
         XCTAssertTrue(FeatureFlags.webSync)
         XCTAssertTrue(FeatureFlags.coach2)
