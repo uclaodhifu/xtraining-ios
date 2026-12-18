@@ -118,6 +118,65 @@ struct CardioIntervalConfig: Codable, Equatable, Hashable {
     }
 }
 
+struct CardioRingMetrics: Equatable {
+    let outerProgress: Double
+    let innerProgress: Double?
+    let percentInt: Int?
+    let remainingSeconds: TimeInterval?
+    let tickCount: Int
+    let goalReached: Bool
+
+    static func compute(
+        elapsedSeconds: TimeInterval,
+        goalMinutes: Int?,
+        intervalConfig: CardioIntervalConfig?
+    ) -> CardioRingMetrics {
+        let elapsed = max(0, elapsedSeconds)
+        if let cfg = intervalConfig {
+            let totalSec = max(60, cfg.totalSeconds)
+            let raw = elapsed / totalSec
+            let clamped = min(1.0, max(0.0, raw))
+            let phase = cfg.phase(at: elapsed)
+            let rem = max(0, totalSec - elapsed)
+            let ticks = max(1, cfg.totalMinutes >= 10 ? cfg.totalMinutes / 5 : cfg.rounds)
+            return CardioRingMetrics(
+                outerProgress: clamped,
+                innerProgress: phase.segmentProgress,
+                percentInt: min(100, Int((clamped * 100.0).rounded(.down))),
+                remainingSeconds: rem,
+                tickCount: ticks,
+                goalReached: elapsed >= totalSec
+            )
+        }
+        if let goal = goalMinutes, goal > 0 {
+            let totalSec = Double(goal * 60)
+            let raw = elapsed / totalSec
+            let clamped = min(1.0, max(0.0, raw))
+            let rem = max(0, totalSec - elapsed)
+            let ticks = max(1, goal / 5)
+            return CardioRingMetrics(
+                outerProgress: clamped,
+                innerProgress: nil,
+                percentInt: min(100, Int((clamped * 100.0).rounded(.down))),
+                remainingSeconds: rem,
+                tickCount: ticks,
+                goalReached: elapsed >= totalSec
+            )
+        }
+        // 自由模式：每 5 分钟走一圈，不显示百分比和剩余时间
+        let lapSeconds: TimeInterval = 300
+        let lapProgress = elapsed.truncatingRemainder(dividingBy: lapSeconds) / lapSeconds
+        return CardioRingMetrics(
+            outerProgress: lapProgress,
+            innerProgress: nil,
+            percentInt: nil,
+            remainingSeconds: nil,
+            tickCount: 5,
+            goalReached: false
+        )
+    }
+}
+
 enum CardioSportKind: String, CaseIterable, Codable, Identifiable {
     // 兼容旧版 4 个 rawValue 不变
     case outdoorRun = "outdoorRun"
@@ -367,6 +426,29 @@ struct CardioLivePacket: Codable, Equatable {
 enum CardioMetricsFormatter {
     static func elapsedMMSS(_ seconds: TimeInterval) -> String {
         let total = max(0, Int(seconds.rounded(.down)))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%02d:%02d", m, s)
+    }
+
+    static func elapsedTenths(_ seconds: TimeInterval) -> String {
+        let safe = max(0, seconds)
+        if safe >= 3600 {
+            return elapsedMMSS(safe)
+        }
+        let totalTenths = Int((safe * 10.0).rounded(.down))
+        let mins = totalTenths / 600
+        let secs = (totalTenths % 600) / 10
+        let tenths = totalTenths % 10
+        return String(format: "%02d:%02d.%d", mins, secs, tenths)
+    }
+
+    static func remainingMMSS(_ remainingSeconds: TimeInterval) -> String {
+        let total = max(0, Int(remainingSeconds.rounded(.down)))
         let h = total / 3600
         let m = (total % 3600) / 60
         let s = total % 60

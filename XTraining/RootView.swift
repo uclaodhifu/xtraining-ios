@@ -261,6 +261,17 @@ struct RootView: View {
         case "cardio-live":
             CardioController.shared.seedDemoLiveMetrics()
             demoCardioLive = true
+        case "cardio-live-interval":
+            CardioController.shared.seedDemoLiveMetrics(
+                mode: .intervals,
+                goalMinutes: 18,
+                elapsedSeconds: 6 * 60 + 22.4,
+                bpm: 158,
+                distanceMeters: 1280,
+                kcal: 84,
+                intervalConfig: CardioIntervalConfig(fastMinutes: 1, slowMinutes: 2, rounds: 6)
+            )
+            demoCardioLive = true
         case "diet-scan":
             if FeatureFlags.diet {
                 demoDietScan = true

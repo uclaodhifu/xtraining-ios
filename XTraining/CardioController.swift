@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import SwiftUI
+import UserNotifications
 import WatchConnectivity
 
 // MARK: - CardioSportKind -> HealthKit 映射（支持 13 种有氧运动）
@@ -124,6 +125,7 @@ final class CardioController: NSObject, ObservableObject {
     @Published var activeMode: CardioMode = .open
     @Published var activeIntervalConfig: CardioIntervalConfig? = nil
     @Published var intervalSegmentIndex: Int = 0
+    @Published var goalReachedFired: Bool = false
 
     @Published var lastUsedSport: CardioSportKind = .outdoorRun
     @Published var savedDevicePreference: CardioDeviceMode? = nil
@@ -145,6 +147,9 @@ final class CardioController: NSObject, ObservableObject {
 
     /// 单测可观察的会话启动钩子
     var onStartSessionForTesting: ((CardioSportKind, CardioDeviceMode, Int?) -> Void)? = nil
+
+    /// 单测可观察的目标达标通知钩子（到达 100% 触发一次）
+    var onGoalReachedForTesting: ((Int, CardioSportKind) -> Void)? = nil
 
     /// 可注入的手表指令发送器（默认走 WCSession.default.sendMessage，不可达/失败自动回退 transferUserInfo）
     var watchCommandSender: ([String: Any]) -> Void = { payload in
@@ -251,6 +256,14 @@ final class CardioController: NSObject, ObservableObject {
 
     var currentIntervalPhase: CardioIntervalPhase? {
         activeIntervalConfig?.phase(at: elapsedSeconds)
+    }
+
+    var ringMetrics: CardioRingMetrics {
+        CardioRingMetrics.compute(
+            elapsedSeconds: elapsedSeconds,
+            goalMinutes: goalMinutes,
+            intervalConfig: activeIntervalConfig
+        )
     }
 
     private func loadPreferences() {
@@ -721,7 +734,7 @@ final class CardioController: NSObject, ObservableObject {
         tickTask?.cancel()
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .milliseconds(200))
                 guard let self, self.isActive else { break }
                 self.advanceTick(now: Date())
             }
@@ -766,7 +779,28 @@ final class CardioController: NSObject, ObservableObject {
                 }
             }
         }
+        if let goal = goalMinutes, goal > 0, !goalReachedFired, elapsedSeconds >= Double(goal * 60) {
+            goalReachedFired = true
+            notifyGoalReached(goalMinutes: goal, sport: sport)
+        }
         syncLiveActivity()
+    }
+
+    private func notifyGoalReached(goalMinutes: Int, sport: CardioSportKind) {
+        onGoalReachedForTesting?(goalMinutes, sport)
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        guard !isUnitTest && !DemoMode.active else { return }
+        Haptic.success()
+        let isZh = AppLang.isChinese
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        let content = UNMutableNotificationContent()
+        content.title = isZh ? "已完成 \(goalMinutes) 分钟目标" : "Completed \(goalMinutes) min goal"
+        content.body = sport.title(isChinese: isZh)
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        let req = UNNotificationRequest(identifier: "cardio-goal-reached", content: content, trigger: nil)
+        center.add(req)
     }
 
     private func startPhoneMetricsPolling() {
@@ -1123,6 +1157,7 @@ final class CardioController: NSObject, ObservableObject {
         activeEnergyKcal = 0
         activeIntervalConfig = nil
         intervalSegmentIndex = 0
+        goalReachedFired = false
         statusBanner = nil
         hrDisconnectWarning = false
         bleStatusText = ""
@@ -1142,16 +1177,27 @@ final class CardioController: NSObject, ObservableObject {
         airpodsSession = nil
     }
 
-    func seedDemoLiveMetrics() {
+    func seedDemoLiveMetrics(
+        mode: CardioMode = .goal,
+        goalMinutes: Int? = 30,
+        elapsedSeconds: TimeInterval = 12 * 60 + 34.7,
+        bpm: Int = 143,
+        distanceMeters: Double = 2240,
+        kcal: Double = 146,
+        intervalConfig: CardioIntervalConfig? = nil
+    ) {
         sport = .outdoorRun
         deviceMode = .appleWatch
-        goalMinutes = nil
-        elapsedSeconds = 12 * 60 + 34
-        currentBPM = 142
-        averageBPM = 136
+        activeMode = mode
+        self.activeIntervalConfig = intervalConfig
+        self.goalMinutes = mode == .intervals ? (intervalConfig?.totalMinutes ?? 18) : (mode == .open ? nil : goalMinutes)
+        self.elapsedSeconds = elapsedSeconds
+        currentBPM = bpm
+        averageBPM = max(100, bpm - 5)
         sessionSteps = 2140
-        distanceMeters = 1860
-        activeEnergyKcal = 148
+        self.distanceMeters = distanceMeters
+        activeEnergyKcal = kcal
+        goalReachedFired = false
         isActive = true
         isPaused = false
         statusBanner = nil

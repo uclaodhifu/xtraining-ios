@@ -781,7 +781,158 @@ private struct CardioCountdownOverlay: View {
     }
 }
 
-// MARK: - 实时有氧计时页（支持白天/夜间 + 30pt 淡入 + 按钮错开弹起 + 数字滚动 + 心跳脉动）
+// MARK: - 实时有氧目标圆环（直径 250pt，线宽 16，5 分钟刻度，末端小白点，间歇双环，100% 闪烁）
+
+private struct CardioTargetRingView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let elapsedSeconds: TimeInterval
+    let goalMinutes: Int?
+    let intervalPhase: CardioIntervalPhase?
+    let metrics: CardioRingMetrics
+    let isChinese: Bool
+    let flashPulse: Bool
+
+    private let diameter: CGFloat = 250
+    private let lineWidth: CGFloat = 16
+    private var dark: Bool { colorScheme == .dark }
+
+    private var goalHeaderText: String {
+        if let phase = intervalPhase {
+            return phase.label(isChinese: isChinese)
+        }
+        if let goal = goalMinutes, goal > 0 {
+            return isChinese
+                ? String(format: "目标 %02d:00", goal)
+                : String(format: "Goal %02d:00", goal)
+        }
+        return isChinese ? "自由计时" : "Open Goal"
+    }
+
+    private var remainingLabel: String? {
+        guard let rem = metrics.remainingSeconds else { return nil }
+        if metrics.goalReached {
+            return isChinese ? "已完成目标" : "Goal Reached"
+        }
+        if let phase = intervalPhase {
+            let segRem = CardioMetricsFormatter.remainingMMSS(phase.segmentRemainingSeconds)
+            return isChinese ? "本段还剩 \(segRem)" : "\(segRem) left"
+        }
+        let formatted = CardioMetricsFormatter.remainingMMSS(rem)
+        return isChinese ? "还剩 \(formatted)" : "\(formatted) left"
+    }
+
+    var body: some View {
+        let radius = diameter / 2
+        let progress = CGFloat(max(0, min(1, metrics.outerProgress)))
+        let tipAngle = Double(progress) * 2.0 * .pi - .pi / 2.0
+        let dotX = CGFloat(cos(tipAngle)) * radius
+        let dotY = CGFloat(sin(tipAngle)) * radius
+
+        ZStack {
+            // 每 5 分钟一道短刻度（均布于圆环外侧边缘）
+            ForEach(0..<metrics.tickCount, id: \.self) { idx in
+                let deg = Double(idx) / Double(max(1, metrics.tickCount)) * 360.0
+                Capsule()
+                    .fill(Color.primary.opacity(dark ? 0.26 : 0.22))
+                    .frame(width: 1.5, height: 8)
+                    .offset(y: -(radius + lineWidth / 2 + 2))
+                    .rotationEffect(.degrees(deg))
+            }
+
+            // 底环（12–16% 灰）
+            Circle()
+                .stroke(
+                    Color.primary.opacity(dark ? 0.14 : 0.12),
+                    lineWidth: lineWidth
+                )
+
+            // 强调色进度弧（圆头）
+            Circle()
+                .trim(from: 0, to: max(0.001, progress))
+                .stroke(
+                    Theme.accent,
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .animation(.linear(duration: 0.22), value: progress)
+
+            // 100% 达标闪光环
+            Circle()
+                .stroke(Color.white.opacity(flashPulse ? 0.72 : 0), lineWidth: lineWidth + 4)
+                .scaleEffect(flashPulse ? 1.04 : 1.0)
+                .animation(.easeOut(duration: 0.55), value: flashPulse)
+
+            // 弧线末端白色小圆点
+            Circle()
+                .fill(Color.white)
+                .frame(width: 8, height: 8)
+                .offset(x: dotX, y: dotY)
+                .animation(.linear(duration: 0.22), value: progress)
+
+            // 间歇模式：细内环表示当前这一段进度
+            if let inner = metrics.innerProgress {
+                let innerProgress = CGFloat(max(0.001, min(1, inner)))
+                ZStack {
+                    Circle()
+                        .stroke(Color.primary.opacity(dark ? 0.10 : 0.08), lineWidth: 5)
+                    Circle()
+                        .trim(from: 0, to: innerProgress)
+                        .stroke(
+                            Theme.accent.opacity(0.75),
+                            style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 0.22), value: innerProgress)
+                }
+                .frame(width: diameter - 38, height: diameter - 38)
+            }
+
+            // 环中间信息：目标/间歇段 -> 大计时 -> 百分比 -> 剩余时间
+            VStack(spacing: 4) {
+                Text(goalHeaderText)
+                    .font(.system(size: 13, weight: intervalPhase != nil ? .semibold : .medium))
+                    .foregroundStyle(intervalPhase != nil ? Theme.accent : Color.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+
+                Text(CardioMetricsFormatter.elapsedTenths(elapsedSeconds))
+                    .font(.system(size: 46, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy(duration: 0.18), value: Int(elapsedSeconds * 10))
+                    .foregroundStyle(dark ? Color(hex: 0xFFD60A) : Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                    .accessibilityIdentifier("cardioLiveTimerText")
+
+                if let pct = metrics.percentInt {
+                    Text("\(pct)%")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(Theme.accent)
+                        .padding(.top, 2)
+                }
+
+                if let rem = remainingLabel {
+                    Text(rem)
+                        .font(.system(size: 12, weight: .medium))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 28)
+        }
+        .frame(width: diameter, height: diameter)
+        .scaleEffect(flashPulse ? 1.03 : 1.0)
+        .animation(.spring(response: 0.35, dampingFraction: 0.65), value: flashPulse)
+        .padding(.vertical, 16)
+        .accessibilityIdentifier("cardioTargetRing")
+    }
+}
+
+// MARK: - 实时有氧计时页（目标圆环 + 心率/距离/配速/千卡 + 暂停/结束）
 
 struct CardioLiveView: View {
     @EnvironmentObject private var store: Store
@@ -795,6 +946,7 @@ struct CardioLiveView: View {
     @State private var pauseBtnAppeared: Bool = DemoMode.active || Motion.reduce
     @State private var endBtnAppeared: Bool = DemoMode.active || Motion.reduce
     @State private var heartBeat = false
+    @State private var ringFlash = false
 
     private var isZh: Bool { AppLang.isChinese }
     private var dark: Bool { colorScheme == .dark }
@@ -813,155 +965,122 @@ struct CardioLiveView: View {
         ZStack {
             Theme.bg(colorScheme).ignoresSafeArea()
 
-            VStack(alignment: .leading, spacing: 20) {
-                // 顶部：单色运动图标 + 运动名 · 模式/设备状态
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                // 顶部：单色运动图标 + 运动名 · 模式/暂停
+                HStack(spacing: 6) {
                     Image(systemName: controller.sport.symbolName)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.accent)
-                    Text(controller.sport.title(isChinese: isZh))
-                        .font(.system(size: 16, weight: .bold))
+                    Text("\(controller.sport.title(isChinese: isZh)) · \(controller.isPaused ? (isZh ? "已暂停" : "Paused") : controller.activeMode.title(isChinese: isZh))")
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.accent)
-                        .lineLimit(1)
-                    Text("· \(controller.isPaused ? (isZh ? "已暂停" : "Paused") : controller.activeMode.title(isChinese: isZh))")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer()
                 }
-                .padding(.top, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
 
                 if controller.hrDisconnectWarning {
                     warningBanner(
                         icon: "heart.slash.fill",
                         text: isZh ? "心率已断连超过 10 秒，请检查手环心率广播或手表佩戴" : "Heart rate signal lost for >10s — check band broadcast or watch fit"
                     )
+                    .padding(.bottom, 8)
                 } else if let banner = controller.statusBanner, !banner.isEmpty {
                     warningBanner(icon: "info.circle.fill", text: banner)
+                        .padding(.bottom, 8)
                 }
 
-                // 大号等宽计时（夜间黄 #FFD60A，白天黑）
-                Text(CardioMetricsFormatter.elapsedMMSS(controller.elapsedSeconds))
-                    .font(.system(size: 64, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(.snappy(duration: 0.2), value: Int(controller.elapsedSeconds))
-                    .foregroundStyle(dark ? Color(hex: 0xFFD60A) : .primary)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-                    .padding(.vertical, 4)
-                    .accessibilityIdentifier("cardioLiveTimerText")
-
-                if let phase = controller.currentIntervalPhase {
-                    Text(phase.label(isChinese: isZh))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .contentTransition(.numericText())
+                // 顶部核心圆环
+                HStack {
+                    Spacer()
+                    CardioTargetRingView(
+                        elapsedSeconds: controller.elapsedSeconds,
+                        goalMinutes: controller.goalMinutes,
+                        intervalPhase: controller.currentIntervalPhase,
+                        metrics: controller.ringMetrics,
+                        isChinese: isZh,
+                        flashPulse: ringFlash
+                    )
+                    Spacer()
                 }
+                .padding(.bottom, 12)
 
-                // 2×2 核心指标卡
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    // 1. 心率 + 心跳图标 + 5 区间条
-                    metricCard {
+                GlassDivider()
+
+                // 1. 心率 + 5 段心率区间条
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Image(systemName: "heart.fill")
-                                .font(.system(size: 20, weight: .semibold))
+                                .font(.system(size: 18, weight: .semibold))
                                 .foregroundStyle(controller.currentBPM != nil ? Theme.accent : Color.secondary.opacity(0.45))
                                 .scaleEffect(heartBeat ? 1.06 : 1.0)
                                 .animation(.easeInOut(duration: 0.16), value: heartBeat)
 
                             Text(controller.currentBPM.map(String.init) ?? "--")
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                                .font(.system(size: 36, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                                 .contentTransition(.numericText())
                                 .animation(.snappy(duration: 0.25), value: controller.currentBPM)
                                 .foregroundStyle(controller.currentBPM != nil ? Theme.accent : Color.secondary)
+
+                            Text("BPM")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(.secondary)
                         }
+
+                        Spacer()
+
                         Text(
-                            activeZone.map { "\(isZh ? "心率" : "HR") · \($0.label(isChinese: isZh))" }
-                                ?? (isZh ? "心率 · 等待信号" : "HR · Waiting")
+                            activeZone.map { z in
+                                isZh ? "心率 · \(z.rawValue) 区" : "HR · Zone \(z.rawValue)"
+                            } ?? (isZh ? "心率 · 等待信号" : "HR · Waiting")
                         )
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        CardioHRZoneBar(activeZone: activeZone)
                     }
 
-                    // 2. 距离与配速
-                    metricCard {
-                        let km = controller.distanceMeters / 1000.0
-                        Text(String(format: "%.2f", km))
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .animation(.snappy(duration: 0.25), value: Int(controller.distanceMeters / 10))
-                            .foregroundStyle(.primary)
-                        let pace = CardioMetricsFormatter.paceString(distanceMeters: controller.distanceMeters, elapsedSeconds: controller.elapsedSeconds)
-                        Text(isZh ? "公里 · 配速 \(pace)" : "km · Pace \(pace)")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        Spacer(minLength: 0)
-                    }
-
-                    // 3. 活动千卡
-                    metricCard {
-                        let kcalInt = Int(controller.activeEnergyKcal.rounded())
-                        Text("\(kcalInt)")
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .animation(.snappy(duration: 0.25), value: kcalInt)
-                            .foregroundStyle(.primary)
-                        Text(isZh ? "千卡" : "kcal")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                    }
-
-                    // 4. 设了目标显示目标倒计时，未设目标显示平均心率 / 步数
-                    metricCard {
-                        if let goal = controller.goalMinutes {
-                            Text("\(goal)")
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                            Text(CardioMetricsFormatter.remainingGoalString(
-                                elapsedSeconds: controller.elapsedSeconds,
-                                goalMinutes: goal,
-                                isChinese: isZh
-                            ))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        } else if let avg = controller.averageBPM {
-                            Text("\(avg)")
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .contentTransition(.numericText())
-                                .foregroundStyle(.primary)
-                            Text(isZh ? "平均心率 · bpm" : "Avg HR · bpm")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        } else {
-                            Text(controller.sessionSteps > 0 ? "\(controller.sessionSteps)" : "--")
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .contentTransition(.numericText())
-                                .foregroundStyle(.primary)
-                            Text(isZh ? "本次步数" : "Steps")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
+                    CardioHRZoneBar(activeZone: activeZone)
                 }
+                .padding(.vertical, 14)
 
-                Spacer(minLength: 16)
+                GlassDivider()
+
+                // 2. 距离
+                metricListRow(
+                    value: String(format: "%.2f", controller.distanceMeters / 1000.0),
+                    unit: isZh ? "公里" : "km",
+                    label: isZh ? "距离" : "Distance",
+                    animKey: Int(controller.distanceMeters / 10)
+                )
+
+                GlassDivider()
+
+                // 3. 配速
+                let pace = CardioMetricsFormatter.paceString(
+                    distanceMeters: controller.distanceMeters,
+                    elapsedSeconds: controller.elapsedSeconds
+                )
+                metricListRow(
+                    value: pace,
+                    unit: isZh ? "/公里" : "/km",
+                    label: isZh ? "当前配速" : "Pace",
+                    animKey: pace
+                )
+
+                GlassDivider()
+
+                // 4. 活动消耗（千卡）
+                let kcalInt = Int(controller.activeEnergyKcal.rounded())
+                metricListRow(
+                    value: "\(kcalInt)",
+                    unit: isZh ? "千卡" : "kcal",
+                    label: isZh ? "活动消耗" : "Active Energy",
+                    animKey: kcalInt
+                )
+
+                Spacer(minLength: 12)
 
                 // 底部两个胶囊按钮：暂停（玻璃/灰）+ 结束（强调色），间隔 0.08s 从底部弹起
                 HStack(spacing: 12) {
@@ -1011,6 +1130,13 @@ struct CardioLiveView: View {
             .opacity(pageAppeared ? 1 : 0)
         }
         .sensoryFeedback(.impact, trigger: controller.intervalSegmentIndex)
+        .onChange(of: controller.goalReachedFired) { _, reached in
+            guard reached, !Motion.reduce else { return }
+            ringFlash = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                ringFlash = false
+            }
+        }
         .onAppear {
             guard !pageAppeared else { return }
             withAnimation(.spring(response: 0.48, dampingFraction: 0.80)) {
@@ -1058,14 +1184,25 @@ struct CardioLiveView: View {
         }
     }
 
-    private func metricCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        return VStack(alignment: .leading, spacing: 6) {
-            content()
+    private func metricListRow<V: Equatable>(value: String, unit: String, label: String, animKey: V) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(value)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy(duration: 0.25), value: animKey)
+                    .foregroundStyle(.primary)
+                Text(unit)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-        .padding(16)
-        .solidCardSurface(in: shape)
+        .padding(.vertical, 14)
     }
 
     private func warningBanner(icon: String, text: String) -> some View {
