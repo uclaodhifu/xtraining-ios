@@ -88,6 +88,40 @@ final class CardioLiveActivityTests: XCTestCase {
         XCTAssertTrue(CardioLiveActivityLogic.shouldPush(old: old, new: state(elapsed: 116, dist: 1060, kcal: 53, at: t16), lastPush: now, now: t16))
     }
 
+    func testGoalRingEndTimeEqualsTimerStartPlusGoal() {
+        for mins in [15, 30, 45, 90] {
+            let s = CardioLiveActivityLogic.makeState(
+                elapsed: 759,
+                isPaused: false,
+                bpm: 144,
+                hrDisconnected: false,
+                distanceMeters: 2260,
+                kcal: 148,
+                goalMinutes: mins,
+                now: now
+            )
+            XCTAssertEqual(
+                s.goalEnd,
+                s.timerStart.addingTimeInterval(Double(mins) * 60),
+                "进度环结束时间必须等于 timerStart + goalMinutes * 60"
+            )
+            XCTAssertEqual(s.paceText, "5'36\"")
+        }
+
+        let noGoal = CardioLiveActivityLogic.makeState(
+            elapsed: 300,
+            isPaused: false,
+            bpm: 130,
+            hrDisconnected: false,
+            distanceMeters: 0,
+            kcal: 30,
+            goalMinutes: nil,
+            now: now
+        )
+        XCTAssertNil(noGoal.goalEnd, "没设目标时不应计算 goalEnd，收起态不显示进度环")
+        XCTAssertNil(noGoal.paceText)
+    }
+
     func testClockFormat() {
         XCTAssertEqual(CardioLiveActivityLogic.clock(1458), "24:18")
         XCTAssertEqual(CardioLiveActivityLogic.clock(3725), "1:02:05")

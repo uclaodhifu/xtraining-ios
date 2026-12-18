@@ -12,25 +12,52 @@ final class RestTimer: ObservableObject {
     @AppStorage("restSec") var preset = 90
     private var activity: Activity<RestAttributes>?
     private var exercise = ""
+    private(set) var setIndex: Int?
+    private(set) var setTotal: Int?
+    private(set) var nextWeight: String?
+    private(set) var nextReps: Int?
     private var tick: Task<Void, Never>?
     private var liveBpm: Int?
     @Published private(set) var hrHit: Int?      // 上一次是心率降到恢复线提醒的（显示用）
 
     var running: Bool { end.map { $0 > Date() } ?? false }
 
-    func seedDemo(remaining: Int = 84, preset: Int = 120, exercise: String = "") {
+    func seedDemo(
+        remaining: Int = 84,
+        preset: Int = 120,
+        exercise: String = "",
+        setIndex: Int? = nil,
+        setTotal: Int? = nil,
+        nextWeight: String? = nil,
+        nextReps: Int? = nil
+    ) {
         self.preset = preset
         self.exercise = exercise
         self.currentExercise = exercise
+        self.setIndex = setIndex
+        self.setTotal = setTotal
+        self.nextWeight = nextWeight
+        self.nextReps = nextReps
         let now = Date()
         self.start = now.addingTimeInterval(-TimeInterval(max(0, preset - remaining)))
         self.end = now.addingTimeInterval(TimeInterval(remaining))
     }
 
-    func begin(_ sec: Int, exercise: String = "") {
+    func begin(
+        _ sec: Int,
+        exercise: String = "",
+        setIndex: Int? = nil,
+        setTotal: Int? = nil,
+        nextWeight: String? = nil,
+        nextReps: Int? = nil
+    ) {
         preset = sec
         self.exercise = exercise
         self.currentExercise = exercise
+        self.setIndex = setIndex
+        self.setTotal = setTotal
+        self.nextWeight = nextWeight
+        self.nextReps = nextReps
         let now = Date()
         start = now; end = now.addingTimeInterval(TimeInterval(sec))
         hrHit = nil
@@ -49,15 +76,20 @@ final class RestTimer: ObservableObject {
         guard let e = end, let s = start else { return }
         let ne = max(Date().addingTimeInterval(1), e.addingTimeInterval(TimeInterval(sec)))
         end = ne; start = min(s, ne)
-        schedule()
-        Task { await live() }
-        Haptic.tap()
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !isUnitTest {
+            schedule()
+            Task { await live() }
+            Haptic.tap()
+        }
     }
 
-    func stop(keepAlert: Bool = false) {
+    func stop(keepAlert: Bool = false, alertOnEnd: Bool = false) {
         let wasActive = (start != nil || end != nil)
         tick?.cancel()
         tick = nil
+        let savedStart = start
+        let savedEnd = end
         if start != nil { HRLog.endRest(at: min(Date(), end ?? Date())) }
         start = nil; end = nil
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -65,9 +97,31 @@ final class RestTimer: ObservableObject {
             // 手动停才取消提醒；时间到了自然结束时让通知照常响
             if !keepAlert { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest-end"]) }
             let a = activity; activity = nil
-            Task { await a?.end(nil, dismissalPolicy: .immediate) }
-            // 清掉上次没关掉的
-            Task { for x in Activity<RestAttributes>.activities { await x.end(nil, dismissalPolicy: .immediate) } }
+            let finalState = makeLiveState(start: savedStart ?? Date(), end: min(Date(), savedEnd ?? Date()))
+            let exTitle = DataVocab.exercise(exercise)
+            let isZh = AppLang.isChinese
+            Task {
+                if alertOnEnd, let a {
+                    // 休息结束时灵动岛闪一下并震动（AlertConfiguration），然后自动收起
+                    let titleRes: LocalizedStringResource = isZh ? "组间休息结束" : "Rest Finished"
+                    let bodyRes: LocalizedStringResource = {
+                        if exTitle.isEmpty {
+                            return isZh ? "准备开始下一组" : "Time for your next set"
+                        }
+                        return isZh ? "\(exTitle) · 准备下一组" : "\(exTitle) · Next set"
+                    }()
+                    let alert = AlertConfiguration(title: titleRes, body: bodyRes, sound: .default)
+                    let content = ActivityContent(state: finalState, staleDate: Date())
+                    await a.update(content, alertConfiguration: alert)
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    await a.end(content, dismissalPolicy: .immediate)
+                } else {
+                    await a?.end(nil, dismissalPolicy: .immediate)
+                }
+                for x in Activity<RestAttributes>.activities where x.id != a?.id {
+                    await x.end(nil, dismissalPolicy: .immediate)
+                }
+            }
         }
         // 休息计时结束（倒计时到 0、手动跳过或心率达标）且不在记录页 → 让 HeartLive 进入 stopLater（或在后台立即停）
         if wasActive && !HeartLive.shared.inEntry {
@@ -87,7 +141,7 @@ final class RestTimer: ObservableObject {
                 guard let self, let e = self.end else { return }
                 if Date() >= e {
                     Haptic.success()
-                    self.stop(keepAlert: true)
+                    self.stop(keepAlert: true, alertOnEnd: true)
                     return
                 }
                 // 心率降到恢复线：不用等倒计时，提醒开下一组（至少歇 20 秒）
@@ -119,7 +173,7 @@ final class RestTimer: ObservableObject {
             n.interruptionLevel = .timeSensitive
             c.add(UNNotificationRequest(identifier: "rest-hr", content: n, trigger: nil))
         }
-        stop(keepAlert: true)
+        stop(keepAlert: true, alertOnEnd: true)
         hrHit = b
     }
 
@@ -138,10 +192,25 @@ final class RestTimer: ObservableObject {
         c.add(UNNotificationRequest(identifier: "rest-end", content: n, trigger: t))
     }
 
+    func makeLiveState(start s: Date, end e: Date) -> RestAttributes.ContentState {
+        let hr = HeartLive.shared
+        return RestAttributes.ContentState(
+            start: s,
+            end: e,
+            exercise: DataVocab.exercise(exercise),
+            bpm: hr.fresh,
+            line: hr.fresh != nil && hr.alertOn ? hr.line : nil,
+            setIndex: setIndex,
+            setTotal: setTotal,
+            nextWeight: nextWeight,
+            nextReps: nextReps,
+            isChinese: AppLang.isChinese
+        )
+    }
+
     private func live() async {
         guard let s = start, let e = end, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let hr = HeartLive.shared
-        let st = RestAttributes.ContentState(start: s, end: e, exercise: DataVocab.exercise(exercise), bpm: hr.fresh, line: hr.fresh != nil && hr.alertOn ? hr.line : nil)
+        let st = makeLiveState(start: s, end: e)
         let content = ActivityContent(state: st, staleDate: e)
         if let a = activity {
             await a.update(content)

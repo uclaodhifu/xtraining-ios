@@ -92,6 +92,8 @@ final class ScreenshotTests: XCTestCase {
             "cardio-countdown": "02e-cardio-countdown",
             "cardio-live": "02d-cardio-live",
             "cardio-live-interval": "02f-cardio-live-interval",
+            "cardio-island": "02g-cardio-island",
+            "train-island": "02h-train-island",
             "races": "04-races",
             "globe": "05-globe",
             "resistance": "06-resistance",
