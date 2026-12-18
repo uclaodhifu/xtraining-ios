@@ -44,8 +44,8 @@ enum CardioEntryAction: Equatable {
 enum CardioEntryRouter {
     /// 首页大按钮路由：
     /// 1. 正在有氧计时 → 直接回到 CardioLiveView
-    /// 2. 选中部位包含「有氧」（即使同时选了腿/胸等，或今天已练过力量）且今天还没有已完成的有氧记录 → 打开有氧列表页
-    /// 3. 其他情况 → 打开常规记录页
+    /// 2. 其他情况（包括选了「有氧」）→ 打开常规记录页，有氧直接手动填分钟
+    ///    （12-18 用户：选有氧就被拉去计时页、没法自己填时间；计时只从首页「有氧」胶囊按钮进）
     static func homeHeroAction(
         cardioWatchEnabled: Bool,
         isCardioActive: Bool,
@@ -53,14 +53,7 @@ enum CardioEntryRouter {
         todaysWorkouts: [Workout]
     ) -> CardioEntryAction {
         guard cardioWatchEnabled else { return .openEntryView }
-        if isCardioActive { return .openLive }
-        let hasCompletedCardioToday = todaysWorkouts.contains { w in
-            w.cardioMin > 0 || w.exercises.contains(where: \.isCardio)
-        }
-        if chosenParts.contains("有氧") && !hasCompletedCardioToday {
-            return .openCardioList
-        }
-        return .openEntryView
+        return isCardioActive ? .openLive : .openEntryView
     }
 
     /// 首页固定「有氧」胶囊按钮路由：随时可进，计时中直接回计时页
@@ -72,17 +65,15 @@ enum CardioEntryRouter {
         return isCardioActive ? .openLive : .openCardioList
     }
 
-    /// 记录页（EntryView）点「有氧」部位或添加有氧类动作时路由
+    /// 记录页（EntryView）点「有氧」部位或添加有氧类动作：一律留在记录页，直接加一行手动填分钟。
+    /// 以前会跳到计时页，计时结束回来时用库里的旧记录覆盖了正在编辑的内容，导致一半记录丢失（12-18 修）。
     static func entryCardioAction(
         cardioWatchEnabled: Bool,
         isCardioActive: Bool,
         exerciseName: String? = nil,
         addedPart: String? = nil
     ) -> CardioEntryAction {
-        guard cardioWatchEnabled else { return .openEntryView }
-        let isCardio = (addedPart == "有氧") || (exerciseName.map { Parts.of($0) == "有氧" } ?? false)
-        guard isCardio else { return .openEntryView }
-        return isCardioActive ? .openLive : .openCardioList
+        .openEntryView
     }
 }
 

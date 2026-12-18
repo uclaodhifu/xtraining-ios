@@ -49,9 +49,6 @@ struct EntryView: View {
     @State private var machineDemoSeed: MachineRecognizeSheet.DemoSeed? = nil
     @State private var machineViewFor: String? = nil
     @State private var showSessionMusic = false
-    @State private var showCardioList = false
-    @State private var showCardioLive = false
-    @State private var pendingManualCardioName: String? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     init(workout: Workout) {
@@ -110,22 +107,6 @@ struct EntryView: View {
                             : "\(Day.label(workout.date)) · \(dur)m · \(workout.setCount) sets · \(Int(workout.volume.rounded())) kg"
                         WorkoutMusicDetailSheet(session: sess, workoutSubtitle: sub)
                     }
-                }
-                .fullScreenCover(isPresented: $showCardioList, onDismiss: {
-                    syncCardioFromStoreIfNeeded()
-                }) {
-                    CardioWorkoutListView(
-                        onManualLog: {
-                            let fallback = pendingManualCardioName ?? "跑步"
-                            pendingManualCardioName = nil
-                            addManualExercise(fallback, sets: 1)
-                        }
-                    )
-                }
-                .fullScreenCover(isPresented: $showCardioLive, onDismiss: {
-                    syncCardioFromStoreIfNeeded()
-                }) {
-                    CardioLiveView()
                 }
         }
     }
@@ -388,29 +369,8 @@ struct EntryView: View {
             }
             PartChips(
                 parts: Parts.all,
-                selected: Binding(
-                    get: { workout.parts },
-                    set: { next in
-                        let addedCardio = !workout.parts.contains("有氧") && next.contains("有氧")
-                        workout.parts = next
-                        if addedCardio {
-                            let action = CardioEntryRouter.entryCardioAction(
-                                cardioWatchEnabled: FeatureFlags.cardioWatch,
-                                isCardioActive: CardioController.shared.isActive,
-                                addedPart: "有氧"
-                            )
-                            switch action {
-                            case .openLive:
-                                showCardioLive = true
-                            case .openCardioList:
-                                pendingManualCardioName = nil
-                                showCardioList = true
-                            case .openEntryView:
-                                break
-                            }
-                        }
-                    }
-                )
+                // 选「有氧」只是标记部位，不再跳计时页（12-18 用户要能直接手动填分钟）
+                selected: $workout.parts
             )
             if workout.exercises.isEmpty {
                 topCopyLastSection
@@ -1365,28 +1325,6 @@ struct EntryView: View {
     private func add(_ name: String, sets: Int = 1) {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
-        let action = CardioEntryRouter.entryCardioAction(
-            cardioWatchEnabled: FeatureFlags.cardioWatch,
-            isCardioActive: CardioController.shared.isActive,
-            exerciseName: n
-        )
-        switch action {
-        case .openLive:
-            showCardioLive = true
-            return
-        case .openCardioList:
-            pendingManualCardioName = n
-            showCardioList = true
-            return
-        case .openEntryView:
-            break
-        }
-        addManualExercise(n, sets: sets)
-    }
-
-    private func addManualExercise(_ name: String, sets: Int = 1) {
-        let n = name.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty else { return }
         let h = lookupHistory(for: n)
         history[n] = h
         let cardio = Parts.of(n) == "有氧"
@@ -1396,31 +1334,6 @@ struct EntryView: View {
             workout.exercises.append(x)
         }
         Haptic.tap()
-    }
-
-    private func syncCardioFromStoreIfNeeded() {
-        guard workout.date == Day.today,
-              let savedID = CardioController.shared.lastSavedWorkoutID,
-              let updated = store.workouts.first(where: { $0.id == savedID }) else { return }
-        if updated.id == workout.id {
-            workout = updated
-        } else if let latestCardio = updated.exercises.last(where: \.isCardio),
-                  !workout.exercises.contains(where: { $0.id == latestCardio.id }) {
-            let isUnsavedNew = isNewAtOpen && !store.workouts.contains(where: { $0.id == workout.id })
-            if isUnsavedNew && workout.exercises.isEmpty {
-                workout = updated
-                original = updated
-                isNewAtOpen = false
-                return
-            }
-            if isUnsavedNew {
-                // 把未保存的新草稿并到刚刚创建的有氧训练 ID 上，避免保存后今天出现两条重复训练
-                workout.id = updated.id
-                isNewAtOpen = false
-            }
-            if !workout.parts.contains("有氧") { workout.parts.append("有氧") }
-            workout.exercises.append(latestCardio)
-        }
     }
 
     // 完成一组自动开始休息（键盘「完成」、手写收起/跳离次数格、横屏手写板统一调用）

@@ -6,6 +6,7 @@ final class AppStoreReleaseTests: XCTestCase {
     func testFeatureFlagsDisabledForAppStoreRelease() {
         XCTAssertFalse(FeatureFlags.isInternal)
         XCTAssertFalse(FeatureFlags.hotTab)
+        XCTAssertFalse(FeatureFlags.racesTab)
         XCTAssertFalse(FeatureFlags.coachChat)
         XCTAssertFalse(FeatureFlags.webSync)
         XCTAssertFalse(FeatureFlags.coach2)

@@ -45,6 +45,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
     var available: Bool {
         switch self {
         case .coach: return FeatureFlags.coachChat
+        case .race: return FeatureFlags.racesTab
         case .habits: return FeatureFlags.habitTracker
         default: return true
         }

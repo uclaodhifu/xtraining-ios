@@ -10,10 +10,12 @@ enum FeatureFlags {
     static let progressRedesign = true
     static let workoutMusic = true
     static let cardioWatch = true
+    // 2026.12.18 用户：赛事、热门大家觉得没用，两个页面都关掉（代码保留，改回 true 可恢复）
+    static let racesTab = false
 
 #if INTERNAL
     static let isInternal = true
-    static let hotTab = true       // 抖音「热门」页
+    static let hotTab = false      // 抖音「热门」页（12-18 关掉）
     static let coachChat = true    // 大队长 AI 对话（用完整知识库 v6）
     static let webSync = true      // 网页版同步码找回
     static let coach2 = true       // 二队长（还没做，先占位；没做之前不要引用）
