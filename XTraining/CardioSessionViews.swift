@@ -52,8 +52,6 @@ struct CardioWorkoutListView: View {
 
     var body: some View {
         ZStack {
-            PageBackground()
-
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     headerRow
@@ -74,26 +72,38 @@ struct CardioWorkoutListView: View {
                                 .staggerCardEntrance(appeared: cardsAppeared, index: idx + 1)
                         }
                     }
-
-                    if onManualLog != nil || DemoMode.active {
-                        Button {
-                            Haptic.tap(.light)
-                            dismiss()
-                            onManualLog?()
-                        } label: {
-                            Text(isZh ? "手动记一条（直接填分钟）" : "Log Manually (Enter Minutes)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.accent)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("cardioManualLogButton")
-                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 28)
+                .padding(.bottom, 20)
+            }
+            .safeAreaInset(edge: .bottom) {
+                if countdownSport == nil && (onManualLog != nil || DemoMode.active) {
+                    Button {
+                        Haptic.tap(.light)
+                        dismiss()
+                        onManualLog?()
+                    } label: {
+                        Text(isZh ? "手动记一条（直接填分钟）" : "Log Manually (Enter Minutes)")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 4)
+                    .background(
+                        LinearGradient(
+                            colors: [Theme.bg(colorScheme).opacity(0), Theme.bg(colorScheme).opacity(0.95), Theme.bg(colorScheme)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .ignoresSafeArea(edges: .bottom)
+                    )
+                    .accessibilityIdentifier("cardioManualLogButton")
+                }
             }
             .opacity(countdownSport == nil ? 1 : 0)
             .allowsHitTesting(countdownSport == nil)
@@ -111,6 +121,7 @@ struct CardioWorkoutListView: View {
                 .transition(.opacity)
             }
         }
+        .background(PageBackground())
         .fullScreenCover(isPresented: $showLive, onDismiss: {
             if !controller.isActive {
                 dismiss()
@@ -528,13 +539,21 @@ struct CardioWorkoutListView: View {
                 }
             }
         } label: {
-            Text(current.map { isZh ? "\($0) 分钟" : "\($0)m" } ?? (isZh ? "30 分钟" : "30m"))
-                .font(.system(size: 12, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .contentShape(Rectangle())
+            if let current {
+                Text(isZh ? "\(current) 分钟" : "\(current)m")
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
+            } else {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.secondary.opacity(0.6))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
         }
         .tint(.primary)
         .accessibilityLabel(isZh ? "设置目标时长" : "Set Goal")
