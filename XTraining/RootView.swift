@@ -209,7 +209,18 @@ struct RootView: View {
         guard DemoMode.active, !demoOpened, let screen = DemoMode.screen else { return }
         demoOpened = true
         switch screen {
-        case "log", "ex-unit-log":
+        case "log":
+            RestTimer.shared.seedDemo(
+                remaining: 72,
+                preset: 90,
+                exercise: "深蹲",
+                setIndex: 3,
+                setTotal: 4,
+                nextWeight: "130 kg",
+                nextReps: 6
+            )
+            demoLog = DemoData.tableLogWorkout()
+        case "ex-unit-log":
             RestTimer.shared.seedDemo(remaining: 84, preset: 120)
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
         case "log-autorest":

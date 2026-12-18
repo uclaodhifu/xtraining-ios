@@ -133,14 +133,32 @@ struct SetRow: Codable, Identifiable, Hashable {
     var p: [Int]? = nil   // 挂片：每根挂杆挂几片，比如 [2, 1] = 上 2 片、下 1 片
     var inkW: String? = nil   // 全部手写模式：重量/次数的笔迹文件编号（InkStore）
     var inkR: String? = nil
-    enum CodingKeys: String, CodingKey { case w, r, min, p, inkW, inkR }
-    init(w: String = "", r: String = "", min: String = "", p: [Int]? = nil) { self.w = w; self.r = r; self.min = min; self.p = p }
+    var done: Bool? = nil     // 本组是否已打勾完成（旧数据为 nil）
+    var tag: String? = nil    // 组标记："W"（热身）/ "D"（递减组）/ nil（普通组）
+    enum CodingKeys: String, CodingKey { case w, r, min, p, inkW, inkR, done, tag }
+    init(
+        w: String = "",
+        r: String = "",
+        min: String = "",
+        p: [Int]? = nil,
+        done: Bool? = nil,
+        tag: String? = nil
+    ) {
+        self.w = w
+        self.r = r
+        self.min = min
+        self.p = p
+        self.done = done
+        self.tag = tag
+    }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         w = dropJunk(flex(c, .w)); r = dropJunk(flex(c, .r)); min = dropJunk(flex(c, .min))
         p = try? c.decode([Int].self, forKey: .p)
         inkW = try? c.decode(String.self, forKey: .inkW)
         inkR = try? c.decode(String.self, forKey: .inkR)
+        done = try? c.decode(Bool.self, forKey: .done)
+        tag = try? c.decode(String.self, forKey: .tag)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -149,6 +167,31 @@ struct SetRow: Codable, Identifiable, Hashable {
         if let p { try c.encode(p, forKey: .p) }
         if let inkW { try c.encode(inkW, forKey: .inkW) }
         if let inkR { try c.encode(inkR, forKey: .inkR) }
+        if let done { try c.encode(done, forKey: .done) }
+        if let tag, !tag.isEmpty { try c.encode(tag, forKey: .tag) }
+    }
+    var isDone: Bool { done == true }
+    var normalizedTag: String? {
+        guard let raw = tag?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() else { return nil }
+        return (raw == "W" || raw == "D") ? raw : nil
+    }
+    /// 点组号列循环切换：普通组 → W（热身）→ D（递减组）→ 普通组
+    mutating func cycleTag() {
+        switch normalizedTag {
+        case nil: tag = "W"
+        case "W": tag = "D"
+        default: tag = nil
+        }
+    }
+    /// 表格「组」列显示文本：W/D 直接显示标记，普通组按非热身组顺序编号（1, 2, 3…）
+    static func displayLabel(at index: Int, in sets: [SetRow]) -> String {
+        guard index >= 0, index < sets.count else { return "\(index + 1)" }
+        if let t = sets[index].normalizedTag { return t }
+        var num = 0
+        for i in 0...index where sets[i].normalizedTag != "W" {
+            num += 1
+        }
+        return "\(max(1, num))"
     }
     var platesText: String? { p.map { $0.map(String.init).joined(separator: "/") } }
     var weight: Double { Double(w) ?? 0 }
@@ -282,6 +325,65 @@ struct Cycle: Codable, Hashable {
     func plan(at i: Int) -> [PrepEx] {
         guard let plans, i >= 0, i < plans.count else { return [] }
         return plans[i].filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+    // 第 i 天实际涉及的部位（合并 steps[i] 与模板动作自动识别的部位，按 Parts.all 顺序去重）
+    func effectiveParts(at i: Int) -> [String] {
+        guard i >= 0, i < steps.count else { return [] }
+        var seen = Set<String>()
+        var out: [String] = []
+        for p in steps[i] where seen.insert(p).inserted { out.append(p) }
+        for ex in plan(at: i) {
+            if let p = Parts.of(ex.name), seen.insert(p).inserted { out.append(p) }
+        }
+        return Parts.all.filter { out.contains($0) }
+    }
+    // 首页横向列出的所有训练/模板日下标：今天按计划的那天排第一，过滤纯休息日（若全空则保留全部）
+    func orderedSelectableDayIndices(scheduledToday: Int) -> [Int] {
+        guard !steps.isEmpty else { return [] }
+        let nonRest = steps.indices.filter { !steps[$0].isEmpty || !plan(at: $0).isEmpty }
+        var ordered = nonRest.isEmpty ? Array(steps.indices) : nonRest
+        if scheduledToday >= 0, scheduledToday < steps.count {
+            if let pos = ordered.firstIndex(of: scheduledToday) {
+                ordered.remove(at: pos)
+                ordered.insert(scheduledToday, at: 0)
+            } else {
+                ordered.insert(scheduledToday, at: 0)
+            }
+        }
+        return ordered
+    }
+    // 手动选部位时，自动寻找部位相同的模板日（仅在配置了动作模板的日子里匹配）；找不到返回 nil
+    func matchingPlanDayIndex(for pickedParts: [String]) -> Int? {
+        let target = Set(pickedParts.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+        guard !target.isEmpty else { return nil }
+        let candidates = steps.indices.filter { !plan(at: $0).isEmpty }
+        guard !candidates.isEmpty else { return nil }
+        let wantsCardio = target.contains("有氧")
+
+        func normalized(_ parts: [String]) -> Set<String> {
+            let s = Set(parts)
+            return wantsCardio ? s : s.subtracting(["有氧"])
+        }
+
+        // 1) 与计划该天 steps 完全一致
+        if let exactStep = candidates.first(where: { normalized(steps[$0]) == target }) {
+            return exactStep
+        }
+        // 2) 与该天模板动作推算出的部位完全一致
+        if let exactEffective = candidates.first(where: { normalized(effectiveParts(at: $0)) == target }) {
+            return exactEffective
+        }
+        // 3) steps 包含全部所选部位（优先额外部位最少）
+        let stepSupersets = candidates.filter { target.isSubset(of: normalized(steps[$0])) }
+        if let best = stepSupersets.min(by: { normalized(steps[$0]).count < normalized(steps[$1]).count }) {
+            return best
+        }
+        // 4) effectiveParts 包含全部所选部位（优先额外部位最少）
+        let effSupersets = candidates.filter { target.isSubset(of: normalized(effectiveParts(at: $0))) }
+        if let best = effSupersets.min(by: { normalized(effectiveParts(at: $0)).count < normalized(effectiveParts(at: $1)).count }) {
+            return best
+        }
+        return nil
     }
     // 改天数后把模板补齐/截断，保证和 steps 一样长
     mutating func normalizePlans() {

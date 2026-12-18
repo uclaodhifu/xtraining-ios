@@ -220,34 +220,30 @@ final class RestTimer: ObservableObject {
     }
 }
 
-// 记录页底部的休息条
-// 休息条：醒目的绿色卡片；最后 10 秒变红并跳动
+// 记录页底部的休息浮条（对齐 log-table.png 与 ui-rules.md：液态玻璃/实色胶囊，单一强调色，删掉旧蓝/绿大卡）
 struct RestBar: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var t = RestTimer.shared
     @ObservedObject private var hr = HeartLive.shared
     @State private var heartSheet = false
     var exercise: String = ""
     private let presets = [60, 90, 120, 180, 300]
-    @Namespace private var ns
-    @State private var tapped: Int? = nil       // 刚点的那个时长（放大弹一下）
-    @State private var wave: CGFloat = -1       // 开始计时时扫过卡片的一道光
-    @State private var ring = false             // 计时圈外扩散的波纹
+    @State private var tapped: Int? = nil
+    @State private var chipsW: CGFloat = 0
+    @State private var keyboard = false
 
-    private static let green = [Color(hex: 0x34548a), Color(hex: 0x1d3a6e)]   // 墨蓝，和训练本的钢笔色一致
-    private static let idle = green
-    private static func colors(_ left: Double, _ total: Double) -> [Color] {
-        let f = total > 0 ? left / total : 0
-        if left <= 10 { return [Color(hex: 0xff3b30), Color(hex: 0xd6246e)] }   // 快到了：红
-        _ = f
-        return green                                                              // 其余时间：绿
+    private static func formatRemaining(_ sec: Double) -> String {
+        let total = max(0, Int(ceil(sec)))
+        return "\(total / 60):\(String(format: "%02d", total % 60))"
     }
-
-    @State private var chipsW: CGFloat = 0      // 时长按钮那一排有多宽（滑动选择用）
-    @State private var keyboard = false         // 键盘弹出来时先把计时条收起来，免得和键盘叠在一起
 
     var body: some View {
         ZStack {
-            if !keyboard { bar.transition(.move(edge: .bottom).combined(with: .opacity)) } else { Color.clear.frame(height: 0) }
+            if !keyboard {
+                bar.transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                Color.clear.frame(height: 0)
+            }
         }
         .animation(.easeOut(duration: 0.2), value: keyboard)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
@@ -255,118 +251,135 @@ struct RestBar: View {
     }
 
     private var bar: some View {
-        Group {
-            if let s = t.start, let e = t.end, t.running {
+        let dark = (colorScheme == .dark)
+        let isZh = AppLang.isChinese
+        return Group {
+            if let _ = t.start, let e = t.end, t.running {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     let left = max(0, e.timeIntervalSince(ctx.date))
-                    let total = e.timeIntervalSince(s)
                     let urgent = left <= 10
-                    HStack(spacing: 12) {
-                        ZStack {
-                            ProgressView(timerInterval: s...e, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
-                                .progressViewStyle(.circular).tint(.white).scaleEffect(1.3)
-                            Image(systemName: "timer").font(.caption.bold())
-                                .symbolEffect(.bounce, value: ring)
-                            Circle().stroke(.white.opacity(ring ? 0 : 0.8), lineWidth: 3)
-                                .scaleEffect(ring ? 2.4 : 1)
-                        }
-                        .frame(width: 40, height: 40)
-                        VStack(alignment: .leading, spacing: 0) {
-                            HStack(spacing: 6) {
-                                let restingLabel: String = {
-                                    if urgent { return String(localized: "Get Ready") }
-                                    let exDisp = DataVocab.exercise(t.currentExercise)
-                                    return exDisp.isEmpty ? String(localized: "Resting") : "\(String(localized: "Resting")) · \(exDisp)"
-                                }()
-                                Text(restingLabel).font(.caption2.bold()).opacity(0.85).lineLimit(1)
-                                if let b = hr.fresh {
-                                    Button { heartSheet = true } label: {
-                                        HStack(spacing: 2) {
-                                            Image(systemName: "heart.fill").symbolEffect(.pulse)
-                                            Text("\(b)").monospacedDigit().contentTransition(.numericText())
-                                            if hr.alertOn { Text("→\(hr.line)").opacity(0.7) }
-                                        }
-                                        .font(.caption2.bold())
-                                        .padding(.horizontal, 6).padding(.vertical, 1)
-                                        .background(Color.white.opacity(0.22), in: Capsule())
+                    HStack(spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(urgent ? (isZh ? "准备" : "Ready") : (isZh ? "休息" : "Rest"))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(urgent ? Theme.accent : Color.secondary)
+                            Text(Self.formatRemaining(left))
+                                .font(.system(size: 26, weight: .bold))
+                                .monospacedDigit()
+                                .contentTransition(.numericText(countsDown: true))
+                                .foregroundStyle(urgent ? Theme.accent : Color.primary)
+                                .animation(.snappy(duration: 0.22), value: Int(ceil(left)))
+                            if let b = hr.fresh {
+                                Button { heartSheet = true } label: {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "heart.fill")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(Theme.accent)
+                                        Text("\(b)")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(Color.secondary)
                                     }
-                                    .buttonStyle(.plain)
-                                    .animation(.snappy, value: b)
                                 }
+                                .buttonStyle(.plain)
                             }
-                            Text(timerInterval: s...e, countsDown: true)
-                                .font(.system(size: 32, weight: .heavy, design: .rounded)).monospacedDigit()
-                                .matchedGeometryEffect(id: "time", in: ns)
-                                .scaleEffect(urgent && Int(left) % 2 == 0 ? 1.08 : 1, anchor: .leading)
-                                .animation(.spring(duration: 0.3), value: Int(left))
                         }
-                        Spacer()
-                        pill("−15") { t.add(-15) }
-                        pill("+15") { t.add(15) }
-                        Button { t.stop() } label: {
-                            Image(systemName: "xmark").font(.footnote.bold()).frame(width: 34, height: 34)
-                                .background(Color.white.opacity(0.22), in: Circle())
+
+                        Spacer(minLength: 4)
+
+                        stepPill("−15s", dark: dark) { t.add(-15) }
+                        stepPill("+15s", dark: dark) { t.add(15) }
+
+                        Button {
+                            Haptic.tap()
+                            t.stop()
+                        } label: {
+                            Text(isZh ? "跳过" : "Skip")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(Capsule().fill(Theme.accent))
+                                .contentShape(Capsule())
                         }
+                        .buttonStyle(PressScale())
                         .accessibilityLabel("Stop Rest Timer")
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(card(Self.colors(left, total)))
-                    .overlay {
-                        // 一道光从左扫到右
-                        GeometryReader { g in
-                            LinearGradient(colors: [.clear, .white.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
-                                .frame(width: g.size.width * 0.35)
-                                .rotationEffect(.degrees(18))
-                                .offset(x: wave * g.size.width * 1.2)
-                        }
-                        .allowsHitTesting(false)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .blendMode(.plusLighter)
-                    }
-                    .animation(.easeInOut(duration: 0.8), value: left <= 10)
+                    .padding(.leading, 18)
+                    .padding(.trailing, 10)
+                    .padding(.vertical, 8)
+                    .background(barSurface(dark: dark))
                 }
             } else {
                 HStack(spacing: 8) {
-                    // 心形：点开设置心率来源和恢复线；有实时心率时显示数字
                     Button { heartSheet = true } label: {
                         TimelineView(.periodic(from: .now, by: 2)) { _ in
                             if let b = hr.fresh {
-                                VStack(spacing: -1) {
-                                    Image(systemName: "heart.fill").font(.system(size: 11, weight: .bold)).symbolEffect(.pulse)
-                                    Text("\(b)").font(.caption.bold()).monospacedDigit()
+                                HStack(spacing: 3) {
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                    Text("\(b)")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Color.primary)
                                 }
-                                .frame(minWidth: 26)
+                                .padding(.horizontal, 6)
                             } else if let h = t.hrHit {
-                                VStack(spacing: -1) {
-                                    Image(systemName: "checkmark.circle.fill").font(.system(size: 11, weight: .bold))
-                                    Text("\(h)").font(.caption.bold()).monospacedDigit()
+                                HStack(spacing: 3) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(Color(.systemGreen))
+                                    Text("\(h)")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Color.secondary)
                                 }
-                                .frame(minWidth: 26)
+                                .padding(.horizontal, 4)
                             } else {
-                                Image(systemName: "heart").font(.subheadline.bold()).frame(minWidth: 22)
+                                Image(systemName: "heart")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(Color.secondary)
+                                    .frame(width: 28, height: 28)
                             }
                         }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("HR Recovery")
-                    // 手指在这排上左右滑：只换选中的时长，不开始；点一下才开始计时
+
                     HStack(spacing: 6) {
                         ForEach(presets, id: \.self) { p in
+                            let selected = (p == t.preset)
                             Button { start(p) } label: {
                                 Text(p % 60 == 0 ? String(localized: "\(p / 60)m") : "\(p / 60):\(String(format: "%02d", p % 60))")
-                                    .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                                    .frame(maxWidth: .infinity).padding(.vertical, 8)
-                                    .foregroundStyle(p == t.preset ? Color(hex: 0x1d3a6e) : .white)
-                                    .background(p == t.preset ? Color.white : Color.white.opacity(0.22), in: Capsule())
-                                    .matchedGeometryEffect(id: p == t.preset ? "time" : "chip\(p)", in: ns)
-                                    .scaleEffect(tapped == p ? 1.3 : 1)
-                                    .rotationEffect(.degrees(tapped == p ? -6 : 0))
+                                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 34)
+                                    .foregroundStyle(
+                                        selected
+                                            ? (Skin.current == .x ? Color(.systemBackground) : Color.white)
+                                            : Color.secondary
+                                    )
+                                    .background(
+                                        Capsule().fill(
+                                            selected
+                                                ? Theme.accent
+                                                : Color.primary.opacity(dark ? 0.08 : 0.05)
+                                        )
+                                    )
+                                    .scaleEffect(tapped == p ? 1.08 : 1)
                             }
                             .buttonStyle(PressScale())
                         }
                     }
-                    .background(GeometryReader { g in Color.clear.onAppear { chipsW = g.size.width }.onChange(of: g.size.width) { _, w in chipsW = w } })
+                    .background(GeometryReader { g in
+                        Color.clear
+                            .onAppear { chipsW = g.size.width }
+                            .onChange(of: g.size.width) { _, w in chipsW = w }
+                    })
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 6)
                             .onChanged { v in
@@ -380,42 +393,64 @@ struct RestBar: View {
                             }
                     )
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(card(Self.idle))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(barSurface(dark: dark))
             }
         }
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
-        .padding(.horizontal, 14).padding(.bottom, 6)
-        .animation(.snappy, value: t.running)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: t.running)
         .sheet(isPresented: $heartSheet) { HeartSheet().presentationDetents([.medium, .large]) }
     }
 
     private func start(_ p: Int) {
         Haptic.tap(.medium)
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) { t.preset = p; tapped = p }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            wave = -0.5; ring = false
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.75)) {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.6)) {
+            t.preset = p
+            tapped = p
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) {
                 t.begin(p, exercise: exercise)
                 tapped = nil
             }
-            withAnimation(.easeOut(duration: 0.9).delay(0.25)) { wave = 1.1 }
-            withAnimation(.easeOut(duration: 1.1).delay(0.3)) { ring = true }
         }
     }
 
-    private func card(_ c: [Color]) -> some View {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .fill(LinearGradient(colors: c, startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.25)))
+    @ViewBuilder
+    private func barSurface(dark: Bool) -> some View {
+        Capsule()
+            .fill(dark ? Theme.darkCardBase : Color.white)
+            .overlay(
+                Capsule().strokeBorder(
+                    Color.primary.opacity(dark ? 0.12 : 0.07),
+                    lineWidth: 0.5
+                )
+            )
+            .shadow(color: Color.black.opacity(dark ? 0.35 : 0.08), radius: 14, y: 4)
     }
 
-    private func pill(_ s: String, _ a: @escaping () -> Void) -> some View {
+    private func stepPill(_ s: String, dark: Bool, _ a: @escaping () -> Void) -> some View {
         Button(action: a) {
-            Text(s).font(.footnote.bold()).padding(.horizontal, 10).frame(height: 34)
-                .background(Color.white.opacity(0.22), in: Capsule())
+            Text(s)
+                .font(.system(size: 13, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(
+                    Capsule()
+                        .fill(Color.primary.opacity(dark ? 0.09 : 0.05))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                Color.primary.opacity(dark ? 0.12 : 0.08),
+                                lineWidth: 0.5
+                            )
+                        )
+                )
+                .contentShape(Capsule())
         }
-        .foregroundStyle(.white)
+        .buttonStyle(PressScale())
     }
 }

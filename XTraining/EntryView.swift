@@ -63,11 +63,21 @@ struct EntryView: View {
     private let labelW: CGFloat = 40
     private let histW: CGFloat = 68
 
+    private var navTitleText: String {
+        if !workout.title.trimmingCharacters(in: .whitespaces).isEmpty {
+            return workout.title
+        }
+        if !workout.parts.isEmpty {
+            return DataVocab.partsJoined(workout.parts, separator: " · ")
+        }
+        return isNewAtOpen ? String(localized: "Log Workout") : String(localized: "Edit Workout")
+    }
+
     var body: some View {
         NavigationStack {
             entryWithLifecycle
                 .interactiveDismissDisabled(isNewAtOpen && !workout.exercises.isEmpty)
-                .navigationTitle(isNewAtOpen ? String(localized: "Log Workout") : String(localized: "Edit Workout"))
+                .navigationTitle(navTitleText)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { entryToolbar }
                 .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
@@ -113,7 +123,7 @@ struct EntryView: View {
 
     private var entryWithLifecycle: some View {
         entryScrollHost
-            .background(Color(.systemGroupedBackground))
+            .background(PageBackground())
             .onChange(of: workout) { _, w in handleWorkoutChange(w) }
             .onChange(of: workout.exercises.map(\.name)) { _, _ in refreshHistory() }
             .onChange(of: workout.date) { _, _ in refreshHistory() }
@@ -160,11 +170,19 @@ struct EntryView: View {
 
     private var portraitScrollBody: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
                 if restored && isNewAtOpen { draftBanner }
-                topCard
+                if !workout.exercises.isEmpty {
+                    workoutProgressHeader
+                }
+                if workout.exercises.isEmpty {
+                    topCard
+                }
                 notebook
                 addCard
+                if !workout.exercises.isEmpty {
+                    topCard
+                }
                 GymLocationCard(gym: $workout.gym)
                 noteCard
                 if FeatureFlags.workoutMusic,
@@ -209,11 +227,53 @@ struct EntryView: View {
                         .padding(.top, 4)
                 }
             }
-            .padding(.horizontal, 14).padding(.bottom, 40)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 40)
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
         .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
+    }
+
+    private var workoutProgressHeader: some View {
+        let strengthExercises = workout.exercises.filter { !$0.isCardio }
+        let totalSets = strengthExercises.reduce(0) { $0 + $1.sets.count }
+        let checkedSets = strengthExercises.reduce(0) { $0 + $1.sets.filter(\.isDone).count }
+        let progress: Double = totalSets > 0 ? min(1, Double(checkedSets) / Double(totalSets)) : 0
+        let totalVolKg = strengthExercises.flatMap(\.sets)
+            .filter { $0.isDone || checkedSets == 0 }
+            .reduce(0.0) { $0 + $1.weight * $1.reps }
+        let volDisp = Int(WU.display(totalVolKg).rounded())
+        let volFormatted = NumberFormatter.localizedString(from: NSNumber(value: volDisp), number: .decimal)
+        let isZh = AppLang.isChinese
+        let dark = (colorScheme == .dark)
+
+        return VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Text(
+                    isZh
+                        ? "\(checkedSets) / \(totalSets) 组 · \(volFormatted) \(WU.unit)"
+                        : "\(checkedSets) / \(totalSets) sets · \(volFormatted) \(WU.unit)"
+                )
+                .font(.system(size: 13, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(Color.secondary)
+                .contentTransition(.numericText())
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(dark ? 0.12 : 0.08))
+                    Capsule()
+                        .fill(Theme.accent)
+                        .frame(width: max(progress > 0 ? 6 : 0, g.size.width * progress))
+                }
+            }
+            .frame(height: 4)
+            .animation(.spring(response: 0.34, dampingFraction: 0.82), value: progress)
+        }
+        .padding(.bottom, 2)
     }
 
     @ViewBuilder
@@ -264,7 +324,9 @@ struct EntryView: View {
             }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }.bold()
+            Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }
+                .bold()
+                .foregroundStyle(Theme.accent)
                 .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
                 .accessibilityIdentifier("entrySaveButton")
         }
@@ -293,7 +355,17 @@ struct EntryView: View {
         prevLock = AppDelegate.lock
         doneSets = Self.filledSets(workout)
         prNames = currentPRs(workout)
-        autoRestFired = AutoRest.initialFired(workout)
+        if isNewAtOpen {
+            autoRestFired = Set(
+                workout.exercises
+                    .filter { !$0.isCardio }
+                    .flatMap(\.sets)
+                    .filter(\.isDone)
+                    .map(\.id)
+            )
+        } else {
+            autoRestFired = AutoRest.initialFired(workout)
+        }
         HeartLive.shared.inEntry = true
         HeartLive.shared.start(source: "EntryView")
         if FeatureFlags.workoutMusic && (isNewAtOpen || workout.date == Day.today) {
@@ -474,45 +546,40 @@ struct EntryView: View {
         }
     }
 
-    // 训练本抬头（旧版） + 动作玻璃卡片（TF 86 卡片外观 + 每组涨跌渐变底色）
+    // 全局当前待练组：第一个未打勾的力量训练组（仅该行带强调色描边）
+    private var currentActiveSetID: UUID? {
+        for ex in workout.exercises where !ex.isCardio {
+            if let s = ex.sets.first(where: { !$0.isDone }) {
+                return s.id
+            }
+        }
+        return nil
+    }
+
+    // 动作卡片列表（每个动作一张圆角 28 实色卡片，训记式 5 列表格）
     private var notebook: some View {
-        let paper = Paper.bg
-        let headerShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         let cardShape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        return VStack(spacing: 12) {
-            VStack(spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(Day.shortDate(workout.date)).font(Paper.hand(26))
-                    Text(workout.title.isEmpty ? (workout.parts.isEmpty ? String(localized: "What's Today's Plan?") : DataVocab.partsJoined(workout.parts)) : workout.title)
-                        .font(.system(size: 20, weight: .heavy))
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                    Spacer()
-                    Text("Workout Log").font(.caption.bold()).foregroundStyle(Paper.pencil)
-                }
-                .foregroundStyle(Paper.ink)
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                if workout.exercises.isEmpty {
-                    Rectangle().fill(Paper.rule).frame(height: 1)
-                    VStack(spacing: 6) {
-                        Image(systemName: "square.and.pencil").font(.title).foregroundStyle(Brand.gradient)
-                        Text("Add exercises below or tap \"Copy Last Session\"").font(.subheadline).foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center).padding(.horizontal, 12)
+        let activeSetID = currentActiveSetID
+        return VStack(spacing: 16) {
+            if workout.exercises.isEmpty {
+                GlassCard(cornerRadius: 28, padding: 24, alignment: .center) {
+                    VStack(spacing: 8) {
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 28, weight: .medium))
+                            .foregroundStyle(Theme.accent)
+                        Text("Add exercises below or tap \"Copy Last Session\"")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Color.secondary)
+                            .multilineTextAlignment(.center)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 28)
-                } else if workout.exercises.count > 1 {
-                    Rectangle().fill(Paper.rule).frame(height: 1)
-                    Label("Press and hold an exercise card to reorder", systemImage: "hand.draw")
-                        .font(.caption2).foregroundStyle(.secondary).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .background(paper)
-            .clipShape(headerShape)
-            .overlay(headerShape.strokeBorder(Color.primary.opacity(0.12)))
 
             ForEach(Array(workout.exercises.enumerated()), id: \.element.id) { i, ex in
                 let lifting = dragging == ex.id
                 GlassCard(cornerRadius: 28, padding: 16) {
-                    exerciseBlock(i, exBinding(ex.id))
+                    exerciseBlock(i, exBinding(ex.id), currentSetID: activeSetID)
                 }
                 .overlay(
                     cardShape.strokeBorder(lifting ? Theme.accent : .clear, lineWidth: 1.5)
@@ -566,7 +633,7 @@ struct EntryView: View {
     }
 
     @ViewBuilder
-    private func exerciseBlock(_ i: Int, _ x: Binding<Exercise>) -> some View {
+    private func exerciseBlock(_ i: Int, _ x: Binding<Exercise>, currentSetID: UUID? = nil) -> some View {
         let _ = i
         let exVal = x.wrappedValue
         let name = exVal.name
@@ -578,10 +645,11 @@ struct EntryView: View {
         let prevDate = exHist?.prevWorkoutDate
         let bestBefore = exHist?.allBest
         let cfg = store.plateCfg[name]
+        let isZh = AppLang.isChinese
 
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
                     if let ink = InkStore.has(exVal.inkName) {
                         InkView(id: ink, height: 26).frame(maxWidth: .infinity, alignment: .leading)
                     } else {
@@ -597,106 +665,118 @@ struct EntryView: View {
                             .foregroundStyle(.primary)
                     }
 
-                    let lastText: String? = prevDate.map { d in
-                        AppLang.isChinese ? "上次 \(Day.label(d))" : "Last \(Day.label(d))"
-                    }
+                    let partTag: String? = Parts.of(name).map { Parts.display($0) }
+                    let setsSummary: String? = exVal.isCardio ? nil : (isZh ? "\(exVal.sets.count) 组" : "\(exVal.sets.count) sets")
                     let unitNote: String? = (!exVal.isCardio && differsFromGlobal)
-                        ? (AppLang.isChinese ? (exLb ? "按磅记录" : "按公斤记录") : (exLb ? "in lb" : "in kg"))
+                        ? (isZh ? (exLb ? "按磅记录" : "按公斤记录") : (exLb ? "in lb" : "in kg"))
                         : nil
-                    if lastText != nil || unitNote != nil {
-                        Text([lastText, unitNote].compactMap { $0 }.joined(separator: " · "))
+                    let metaLine = [partTag, setsSummary, unitNote].compactMap { $0 }.joined(separator: " · ")
+                    if !metaLine.isEmpty {
+                        Text(metaLine)
                             .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                             .lineLimit(1)
                     }
                 }
 
                 Spacer(minLength: 4)
 
-                if !exVal.isCardio && WU.perExerciseEnabled {
-                    Picker("", selection: Binding<String>(
-                        get: { WU.unitString(for: name) },
-                        set: { v in
-                            guard v != WU.unitString(for: name) else { return }
-                            store.setExerciseUnit(v, for: name)
-                            Haptic.tap()
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 6) {
+                        if let d = prevDate {
+                            Text(isZh ? "上次 \(Day.label(d))" : "Last \(Day.label(d))")
+                                .font(.system(size: 12))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.secondary)
+                                .lineLimit(1)
                         }
-                    )) {
-                        Text(verbatim: "kg").tag("kg")
-                        Text(verbatim: "lb").tag("lb")
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 88)
-                    .accessibilityIdentifier("exUnitPicker_\(name)")
-                }
 
-                Menu {
-                    if let lib = ExerciseLib.find(DataVocab.englishToChineseExercise[name.lowercased()] ?? name) {
-                        Button { infoFor = lib } label: {
-                            Label("Exercise Library", systemImage: "info.circle")
-                        }
-                    }
-                    if !exVal.isCardio {
-                        Button {
-                            withAnimation(.snappy) {
-                                editingSetupID = (editingSetupID == exVal.id) ? nil : exVal.id
-                            }
-                        } label: {
-                            Label("Setup Notes", systemImage: "slider.horizontal.3")
-                        }
-                        let hasMachinePhoto = MachinePhotoStore.shared.hasPhoto(store.machineInfo[name]?.photo)
-                        Button {
-                            Haptic.tap()
-                            machineDemoSeed = nil
-                            machineCaptureFor = name
-                        } label: {
-                            Label(
-                                hasMachinePhoto
-                                    ? String(localized: "Retake Machine Photo")
-                                    : String(localized: "Take Machine Photo"),
-                                systemImage: "camera"
-                            )
-                        }
-                        if store.machineInfo[name] != nil {
-                            Button(role: .destructive) {
-                                deleteMachineInfo(for: name)
-                            } label: {
-                                Label("Delete Machine Photo", systemImage: "trash")
-                            }
-                        }
-                        Button { plateFor = name } label: {
-                            Label("Plates", systemImage: "circle.grid.2x1")
-                        }
-                        Menu {
-                            ForEach(Parts.all, id: \.self) { p in
-                                Button {
-                                    store.setPart(name, p)
-                                    if !workout.parts.contains(p) { workout.parts.append(p) }
+                        if !exVal.isCardio && WU.perExerciseEnabled {
+                            Picker("", selection: Binding<String>(
+                                get: { WU.unitString(for: name) },
+                                set: { v in
+                                    guard v != WU.unitString(for: name) else { return }
+                                    store.setExerciseUnit(v, for: name)
                                     Haptic.tap()
-                                } label: {
-                                    if Parts.of(name) == p {
-                                        Label(DataVocab.part(p), systemImage: "checkmark")
-                                    } else {
-                                        Text(DataVocab.part(p))
-                                    }
+                                }
+                            )) {
+                                Text(verbatim: "kg").tag("kg")
+                                Text(verbatim: "lb").tag("lb")
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 82)
+                            .accessibilityIdentifier("exUnitPicker_\(name)")
+                        }
+
+                        Menu {
+                            if let lib = ExerciseLib.find(DataVocab.englishToChineseExercise[name.lowercased()] ?? name) {
+                                Button { infoFor = lib } label: {
+                                    Label("Exercise Library", systemImage: "info.circle")
                                 }
                             }
+                            if !exVal.isCardio {
+                                Button {
+                                    withAnimation(.snappy) {
+                                        editingSetupID = (editingSetupID == exVal.id) ? nil : exVal.id
+                                    }
+                                } label: {
+                                    Label("Setup Notes", systemImage: "slider.horizontal.3")
+                                }
+                                let hasMachinePhoto = MachinePhotoStore.shared.hasPhoto(store.machineInfo[name]?.photo)
+                                Button {
+                                    Haptic.tap()
+                                    machineDemoSeed = nil
+                                    machineCaptureFor = name
+                                } label: {
+                                    Label(
+                                        hasMachinePhoto
+                                            ? String(localized: "Retake Machine Photo")
+                                            : String(localized: "Take Machine Photo"),
+                                        systemImage: "camera"
+                                    )
+                                }
+                                if store.machineInfo[name] != nil {
+                                    Button(role: .destructive) {
+                                        deleteMachineInfo(for: name)
+                                    } label: {
+                                        Label("Delete Machine Photo", systemImage: "trash")
+                                    }
+                                }
+                                Button { plateFor = name } label: {
+                                    Label("Plates", systemImage: "circle.grid.2x1")
+                                }
+                                Menu {
+                                    ForEach(Parts.all, id: \.self) { p in
+                                        Button {
+                                            store.setPart(name, p)
+                                            if !workout.parts.contains(p) { workout.parts.append(p) }
+                                            Haptic.tap()
+                                        } label: {
+                                            if Parts.of(name) == p {
+                                                Label(DataVocab.part(p), systemImage: "checkmark")
+                                            } else {
+                                                Text(DataVocab.part(p))
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    Label("Muscle Group", systemImage: "tag")
+                                }
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                withAnimation(.snappy) { workout.exercises.removeAll { $0.id == exVal.id } }
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
                         } label: {
-                            Label("Muscle Group", systemImage: "tag")
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                     }
-                    Divider()
-                    Button(role: .destructive) {
-                        withAnimation(.snappy) { workout.exercises.removeAll { $0.id == exVal.id } }
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
                 }
             }
 
@@ -743,17 +823,39 @@ struct EntryView: View {
                 let exID = exVal.id
                 let exDisplay = exVal.displayName
                 let perExUnit = WU.perExerciseEnabled
-                VStack(spacing: 8) {
+                VStack(spacing: 6) {
+                    // 训记式 5 列表头：组 / 上次 / kg / 次 / ✓
+                    HStack(spacing: 8) {
+                        Text(isZh ? "组" : "Set")
+                            .frame(width: 28, alignment: .center)
+                        Text(isZh ? "上次" : "Last")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(exUnit)
+                            .frame(width: cfg != nil ? 112 : 76, alignment: .center)
+                        Text(isZh ? "次" : "Reps")
+                            .frame(width: 54, alignment: .center)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 28, alignment: .center)
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 2)
+
                     ForEach(Array(exVal.sets.enumerated()), id: \.element.id) { si, s in
                         let ps: SetRow? = lastSets.flatMap { si < $0.count ? $0[si] : nil }
                         let inkW = InkStore.has(s.inkW)
                         let inkR = InkStore.has(s.inkR)
+                        let wHint = prevHint(prev, si, \.w, "0", inLb: exLb)
+                        let rHint = prevHint(prev, si, \.r, "0", inLb: exLb)
+                        let labelStr = SetRow.displayLabel(at: si, in: exVal.sets)
                         SetLineView(
                             index: si,
                             set: s,
                             prevSet: ps,
-                            prevWeightHint: prevHint(prev, si, \.w, "0", inLb: exLb),
-                            prevRepsHint: prevHint(prev, si, \.r, "0", inLb: exLb),
+                            prevWeightHint: wHint,
+                            prevRepsHint: rHint,
                             exID: exID,
                             exName: name,
                             exDisplayName: exDisplay,
@@ -795,6 +897,14 @@ struct EntryView: View {
                             onDeleteSet: {
                                 autoRestFired.remove(s.id)
                                 withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } }
+                            },
+                            setLabel: labelStr,
+                            isCurrent: currentSetID == s.id,
+                            onCycleTag: {
+                                cycleSetTag(exID: exID, setID: s.id)
+                            },
+                            onToggleDone: {
+                                toggleSetDone(exID: exID, setID: s.id, weightHint: wHint, repsHint: rHint, exLb: exLb)
                             }
                         )
                         .equatable()
@@ -806,9 +916,11 @@ struct EntryView: View {
                     addSet(x)
                 } label: {
                     Text("+ " + String(localized: "Add Set"))
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.accent)
-                        .padding(.top, 2)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -1336,7 +1448,57 @@ struct EntryView: View {
         Haptic.tap()
     }
 
-    // 完成一组自动开始休息（键盘「完成」、手写收起/跳离次数格、横屏手写板统一调用）
+    // 点组号列：循环切换 普通序号 → W（热身）→ D（递减组）→ 普通序号
+    private func cycleSetTag(exID: UUID, setID: UUID) {
+        guard let xi = workout.exercises.firstIndex(where: { $0.id == exID }),
+              let si = workout.exercises[xi].sets.firstIndex(where: { $0.id == setID }) else { return }
+        Haptic.tap()
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.8)) {
+            workout.exercises[xi].sets[si].cycleTag()
+        }
+    }
+
+    // 点每组右侧 ✓：打勾变绿并自动开始组间休息（如果重量/次数为空，自动带入上次参考值）
+    private func toggleSetDone(exID: UUID, setID: UUID, weightHint: String, repsHint: String, exLb: Bool) {
+        guard let xi = workout.exercises.firstIndex(where: { $0.id == exID }),
+              let si = workout.exercises[xi].sets.firstIndex(where: { $0.id == setID }) else { return }
+        hideKeyboard()
+        let nextDone = !workout.exercises[xi].sets[si].isDone
+        if nextDone {
+            if workout.exercises[xi].sets[si].w.trimmingCharacters(in: .whitespaces).isEmpty,
+               !weightHint.isEmpty, weightHint != "0" {
+                workout.exercises[xi].sets[si].w = WU.storedKgString(fromInput: weightHint, fromLb: exLb)
+            }
+            if workout.exercises[xi].sets[si].r.trimmingCharacters(in: .whitespaces).isEmpty,
+               !repsHint.isEmpty, repsHint != "0" {
+                workout.exercises[xi].sets[si].r = repsHint
+            }
+            Haptic.tap(.medium)
+        } else {
+            Haptic.tap()
+        }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            workout.exercises[xi].sets[si].done = nextDone
+            if nextDone && writing?.set == setID {
+                writing = nil
+            }
+        }
+        if nextDone {
+            triggerRestAfterCheck(exID: exID, setID: setID)
+        }
+    }
+
+    // 点 ✓ 勾选本组完成：即使暂无历史默认次数，也按开关触发一次自动休息
+    private func triggerRestAfterCheck(exID: UUID, setID: UUID) {
+        guard autoRestOn,
+              let ex = workout.exercises.first(where: { $0.id == exID }),
+              !ex.isCardio,
+              let si = ex.sets.firstIndex(where: { $0.id == setID }),
+              !autoRestFired.contains(setID) else { return }
+        startRestTimer(for: ex, setIndex: si)
+    }
+
+    // 完成一组自动开始休息（键盘「完成」、点 ✓ 打勾、手写收起/跳离次数格、横屏手写板统一调用）
     private func finishedEditing(exID: UUID, setID: UUID) {
         guard let ex = workout.exercises.first(where: { $0.id == exID }),
               let si = ex.sets.firstIndex(where: { $0.id == setID }) else { return }
@@ -1347,8 +1509,12 @@ struct EntryView: View {
             isCardio: ex.isCardio,
             fired: autoRestFired
         ) else { return }
+        startRestTimer(for: ex, setIndex: si)
+    }
 
-        autoRestFired.insert(setID)
+    private func startRestTimer(for ex: Exercise, setIndex si: Int) {
+        let set = ex.sets[si]
+        autoRestFired.insert(set.id)
         let nextSet: SetRow? = (si + 1 < ex.sets.count) ? ex.sets[si + 1] : ex.sets[si]
         let exLb = WU.lb(for: ex.name)
         let exUnit = WU.symbol(for: ex.name)
@@ -1881,8 +2047,11 @@ extension EntryView {
     }
 }
 
-// MARK: - 记录页单组行（独立 Equatable 视图：改哪一组只重画那一行）
+// MARK: - 记录页单组行（训记式 5 列表格：组 / 上次 / kg / 次 / ✓，独立 Equatable 视图）
 struct SetLineView: View, Equatable {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var editingDoneWeight = false
+    @State private var editingDoneReps = false
     let index: Int
     let set: SetRow
     let prevSet: SetRow?
@@ -1909,6 +2078,10 @@ struct SetLineView: View, Equatable {
     let onDoneCell: () -> Void
     let onBumpPlate: (Int, Int) -> Void
     let onDeleteSet: () -> Void
+    var setLabel: String? = nil
+    var isCurrent: Bool = false
+    var onCycleTag: (() -> Void)? = nil
+    var onToggleDone: (() -> Void)? = nil
 
     static func == (lhs: SetLineView, rhs: SetLineView) -> Bool {
         lhs.index == rhs.index
@@ -1930,6 +2103,8 @@ struct SetLineView: View, Equatable {
             && lhs.inkW == rhs.inkW
             && lhs.inkR == rhs.inkR
             && lhs.inkTick == rhs.inkTick
+            && lhs.setLabel == rhs.setLabel
+            && lhs.isCurrent == rhs.isCurrent
     }
 
     private var weightDisplay: String {
@@ -1946,14 +2121,31 @@ struct SetLineView: View, Equatable {
         return String(localized: "\(exDisplayName) · Set \(index + 1) · \(field)")
     }
 
+    private var weightTrend: Trend {
+        guard let prevSet,
+              let cur = Double(set.w), cur > 0,
+              let prev = Double(prevSet.w), prev > 0 else { return .none }
+        if cur > prev + 0.001 { return .up }
+        if cur < prev - 0.001 { return .down }
+        return .same
+    }
+
+    private var repsTrend: Trend {
+        guard let prevSet,
+              let cur = SetRow.total(set.r), cur > 0,
+              let prev = SetRow.total(prevSet.r), prev > 0 else { return .none }
+        if cur > prev + 0.001 { return .up }
+        if cur < prev - 0.001 { return .down }
+        return .same
+    }
+
     var body: some View {
-        let d = setDelta(set, prevSet, inLb: exLb)
-        let isPR = (Double(set.w) ?? 0) > 0
-            && !(set.r.trimmingCharacters(in: .whitespaces).isEmpty)
-            && allBest.map { (Double(set.w) ?? 0) > $0 + 0.001 } == true
-        let isUpRow = (isPR && prevSet != nil) || d?.1 == .up
-        let isDownRow = !isUpRow && d?.1 == .down
+        let dark = (colorScheme == .dark)
+        let isDone = set.isDone
         let rowShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let effectiveLabel = setLabel ?? "\(index + 1)"
+        let normalizedTag = set.normalizedTag
+        let isZh = AppLang.isChinese
 
         let prevText: String = {
             guard let prevSet else { return "—" }
@@ -1963,95 +2155,134 @@ struct SetLineView: View, Equatable {
         }()
 
         HStack(spacing: 8) {
-            Text("\(index + 1)")
+            // 1. 组号列（点击切换 W / D / 普通序号）
+            Button {
+                onCycleTag?()
+            } label: {
+                Text(effectiveLabel)
+                    .font(.system(size: normalizedTag != nil ? 13 : 14, weight: normalizedTag != nil ? .bold : .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(
+                        normalizedTag == "D"
+                            ? Theme.accent
+                            : (normalizedTag == "W" ? Color.primary : Color.secondary)
+                    )
+                    .frame(width: 28, height: 28)
+                    .background {
+                        if normalizedTag == "W" {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.primary.opacity(dark ? 0.14 : 0.08))
+                        } else if normalizedTag == "D" {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Theme.accent.opacity(dark ? 0.18 : 0.12))
+                        }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isZh ? "切换热身或递减组标记" : "Toggle warm-up or drop set tag")
+
+            // 2. 上次列（统一次要灰）
+            Text(prevText)
                 .font(.system(size: 13, weight: .regular))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 16, alignment: .leading)
-
-            Text(prevText)
-                .font(.system(size: 14, weight: .regular))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .frame(width: 64, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 6) {
+            // 3. 重量列（挂片或输入格/已打勾数字）
+            Group {
                 if let cfg = plateCfg {
                     plateSteppers(cfg)
+                        .frame(width: 112)
                 } else {
-                    inputCell(
+                    tableCell(
                         hint: prevWeightHint,
                         text: weightDisplay,
                         isWeight: true,
+                        isDone: isDone,
                         active: activeWeight,
+                        editingDone: $editingDoneWeight,
                         label: weightLabel,
                         ink: inkW,
-                        unitSuffix: perExerciseUnitEnabled ? exUnit : nil,
+                        trend: weightTrend,
+                        dark: dark,
                         onChange: onWeightChange,
                         onTap: onTapWeightCell
                     )
+                    .frame(width: 76)
                 }
-                Text("×")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(.secondary)
-                inputCell(
-                    hint: prevRepsHint,
-                    text: set.r,
-                    isWeight: false,
-                    active: activeReps,
-                    label: repsLabel,
-                    ink: inkR,
-                    unitSuffix: nil,
-                    onChange: onRepsChange,
-                    onTap: onTapRepsCell
-                )
-                .frame(maxWidth: plateCfg != nil ? 64 : .infinity)
             }
-            .frame(maxWidth: .infinity)
 
-            Group {
-                if isPR && prevSet != nil {
-                    Text("PR")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(TrendColor.up)
-                } else if let d {
-                    DeltaTag(text: d.0, t: d.1, pr: false)
-                } else {
-                    Text("")
+            // 4. 次数列
+            tableCell(
+                hint: prevRepsHint,
+                text: set.r,
+                isWeight: false,
+                isDone: isDone,
+                active: activeReps,
+                editingDone: $editingDoneReps,
+                label: repsLabel,
+                ink: inkR,
+                trend: weightTrend == .same ? repsTrend : .none,
+                dark: dark,
+                onChange: onRepsChange,
+                onTap: onTapRepsCell
+            )
+            .frame(width: 54)
+
+            // 5. ✓ 勾选列
+            Button {
+                onToggleDone?()
+            } label: {
+                ZStack {
+                    if isDone {
+                        Circle()
+                            .fill(Color(.systemGreen))
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Color.white)
+                    } else {
+                        Circle()
+                            .fill(Color.primary.opacity(dark ? 0.12 : 0.08))
+                            .overlay(
+                                Circle().strokeBorder(
+                                    isCurrent ? Theme.accent.opacity(0.45) : Color.clear,
+                                    lineWidth: 1
+                                )
+                            )
+                    }
                 }
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
             }
-            .frame(width: 54, alignment: .trailing)
+            .buttonStyle(PressScale())
+            .accessibilityLabel(isDone ? (isZh ? "取消本组完成" : "Uncheck set") : (isZh ? "标记本组完成" : "Complete set"))
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .background {
-            if isUpRow {
-                LinearGradient(
-                    colors: [Color(.systemGreen).opacity(0.28), Color(.systemGreen).opacity(0.0)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            } else if isDownRow {
-                LinearGradient(
-                    colors: [Color(.systemRed).opacity(0.24), Color(.systemRed).opacity(0.0)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
+            if isDone {
+                rowShape.fill(Color(.systemGreen).opacity(dark ? 0.22 : 0.14))
+            } else if isCurrent {
+                rowShape.fill(Theme.accent.opacity(dark ? 0.08 : 0.04))
             }
         }
-        .overlay(alignment: .leading) {
-            if isUpRow {
-                Rectangle().fill(Color(.systemGreen)).frame(width: 4)
-            } else if isDownRow {
-                Rectangle().fill(Color(.systemRed)).frame(width: 4)
+        .overlay {
+            if isCurrent && !isDone {
+                rowShape.strokeBorder(Theme.accent, lineWidth: 1.5)
             }
         }
         .clipShape(rowShape)
-        .animation(.snappy, value: d?.0)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isDone)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isCurrent)
         .contextMenu {
+            Button {
+                onCycleTag?()
+            } label: {
+                Label(isZh ? "切换热身(W) / 递减(D)" : "Cycle Warm-up (W) / Drop (D)", systemImage: "tag")
+            }
             Button("Delete Set", role: .destructive) {
                 onDeleteSet()
             }
@@ -2063,107 +2294,144 @@ struct SetLineView: View, Equatable {
         return VStack(spacing: 3) {
             ForEach(0..<cfg.pegs, id: \.self) { k in
                 HStack(spacing: 4) {
-                    Text(cfg.labels[k]).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: 34)
+                    Text(cfg.labels[k]).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary).frame(width: 28)
                     Button { onBumpPlate(k, -1) } label: { Image(systemName: "minus.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(Color(.systemGray3))
-                    Text("\(k < p.count ? p[k] : 0)").font(.system(size: 16, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(.primary).frame(minWidth: 18)
+                    Text("\(k < p.count ? p[k] : 0)").font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(.primary).frame(minWidth: 16)
                     Button { onBumpPlate(k, 1) } label: { Image(systemName: "plus.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(.primary)
                 }
-                .font(.system(size: 17))
+                .font(.system(size: 16))
             }
             if set.p != nil {
                 Text("\(WU.displayText(cfg.total(p), inLb: exLb)) \(exUnit)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity)
+        .padding(.vertical, 2)
     }
 
-    private func inputCell(
+    @ViewBuilder
+    private func tableCell(
         hint: String,
         text: String,
         isWeight: Bool,
+        isDone: Bool,
         active: Bool,
+        editingDone: Binding<Bool>,
         label: String,
         ink: String?,
-        unitSuffix: String?,
+        trend: Trend,
+        dark: Bool,
         onChange: @escaping (String) -> Void,
         onTap: @escaping () -> Void
     ) -> some View {
-        GlassInputBox(active: active, height: 44) {
-            if inputMode == 2 {
-                HStack(spacing: 2) {
+        let cellShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let showPlainDone = isDone && !active && !editingDone.wrappedValue && ink == nil && !text.isEmpty
+
+        if showPlainDone && inputMode != 2 {
+            Button(action: onTap) {
+                doneValueLabel(text: text, trend: trend)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else if showPlainDone && inputMode == 2 {
+            Button {
+                editingDone.wrappedValue = true
+                NumField.focus(label)
+            } label: {
+                doneValueLabel(text: text, trend: trend)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            ZStack {
+                if inputMode == 2 {
                     NumField(
                         value: Binding(get: { text }, set: onChange),
                         decimal: isWeight,
                         label: label,
-                        font: .monospacedDigitSystemFont(ofSize: 24, weight: .semibold),
+                        font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold),
                         color: .label,
                         allowPlus: !isWeight,
-                        onDone: onDoneCell
+                        onFocus: { focused in
+                            if !focused && editingDone.wrappedValue {
+                                editingDone.wrappedValue = false
+                            }
+                        },
+                        onDone: {
+                            editingDone.wrappedValue = false
+                            onDoneCell()
+                        }
                     )
                     .overlay {
                         if text.isEmpty {
                             Text(hint)
-                                .font(.system(size: 24, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Color.secondary.opacity(0.55))
                                 .allowsHitTesting(false)
                         }
                     }
-                    if let unitSuffix {
-                        Text(verbatim: unitSuffix)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.trailing, 6)
-                            .allowsHitTesting(false)
-                    }
-                }
-            } else {
-                Button(action: onTap) {
-                    ZStack {
-                        if let ink {
-                            VStack(spacing: 0) {
-                                InkView(id: ink, height: 24).id("\(ink)-\(inkTick)")
-                                Text(text.isEmpty ? "?" : (unitSuffix.map { "\(text) \($0)" } ?? text))
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(text.isEmpty ? Tone.down : .secondary)
-                            }
-                        } else if text.isEmpty {
-                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                } else {
+                    Button(action: onTap) {
+                        ZStack {
+                            if let ink {
+                                VStack(spacing: 0) {
+                                    InkView(id: ink, height: 20).id("\(ink)-\(inkTick)")
+                                    Text(text.isEmpty ? "?" : text)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(text.isEmpty ? Tone.down : Color.secondary)
+                                }
+                            } else if text.isEmpty {
                                 Text(hint)
-                                    .font(.system(size: 24, weight: .semibold))
+                                    .font(.system(size: 16, weight: .semibold))
                                     .monospacedDigit()
-                                    .foregroundStyle(.tertiary)
-                                if let unitSuffix {
-                                    Text(verbatim: unitSuffix)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                        } else {
-                            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                    .foregroundStyle(Color.secondary.opacity(0.55))
+                            } else {
                                 Text(text)
-                                    .font(.system(size: 24, weight: .semibold))
+                                    .font(.system(size: 16, weight: .semibold))
                                     .monospacedDigit()
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Color.primary)
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.65)
-                                if let unitSuffix {
-                                    Text(verbatim: unitSuffix)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(.secondary)
-                                }
+                                    .minimumScaleFactor(0.75)
                             }
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+            }
+            .frame(height: 36)
+            .background(
+                cellShape.fill(Color.primary.opacity(dark ? 0.09 : 0.06))
+            )
+            .overlay(
+                cellShape.strokeBorder(active ? Theme.accent : Color.clear, lineWidth: active ? 1.5 : 0)
+            )
+        }
+    }
+
+    private func doneValueLabel(text: String, trend: Trend) -> some View {
+        HStack(spacing: 2) {
+            Text(text)
+                .font(.system(size: 17, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if trend == .up {
+                Text(verbatim: "↑")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color(.systemGreen))
+            } else if trend == .down {
+                Text(verbatim: "↓")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color(.systemRed))
             }
         }
     }
