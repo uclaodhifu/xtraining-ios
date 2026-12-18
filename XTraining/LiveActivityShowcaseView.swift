@@ -47,7 +47,7 @@ struct LiveActivityShowcaseView: View {
                         .foregroundStyle(.secondary)
 
                     HStack(spacing: 0) {
-                        CardioIslandCompactLeadingView(attr: attr, s: state)
+                        CardioIslandCompactLeadingView(attr: attr, s: state, renderStaticRingForPreview: true)
                         Spacer(minLength: 28)
                         CardioIslandCompactTrailingView(s: state)
                     }
@@ -97,7 +97,7 @@ struct LiveActivityShowcaseView: View {
                     HStack(spacing: 0) {
                         RestIslandCompactLeadingView(s: state)
                         Spacer(minLength: 28)
-                        RestIslandCompactTrailingView(s: state)
+                        RestIslandCompactTrailingView(s: state, renderStaticRingForPreview: true)
                     }
                     .padding(.horizontal, 14)
                     .frame(width: 240, height: 38)

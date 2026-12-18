@@ -14,40 +14,63 @@ enum LiveActivityPalette {
 struct CardioIslandCompactLeadingView: View {
     let attr: CardioActivityAttributes
     let s: CardioActivityAttributes.ContentState
+    var renderStaticRingForPreview: Bool = false
 
     var body: some View {
         let tint: Color = s.isPaused ? .secondary : LiveActivityPalette.yellow
         HStack(spacing: 5) {
             if let end = s.goalEnd, let goal = s.goalMinutes, goal > 0 {
-                ZStack {
-                    if let p = s.pausedElapsed {
-                        ProgressView(value: min(1.0, max(0.0, p / Double(goal * 60)))) {
-                            EmptyView()
-                        }
-                        .progressViewStyle(.circular)
-                        .tint(.secondary)
-                        .scaleEffect(0.72)
-                    } else if end > Date() {
-                        ProgressView(timerInterval: s.timerStart...end, countsDown: false) {
-                            EmptyView()
-                        } currentValueLabel: {
-                            EmptyView()
-                        }
-                        .progressViewStyle(.circular)
-                        .tint(LiveActivityPalette.yellow)
-                        .scaleEffect(0.72)
-                    } else {
-                        ProgressView(value: 1.0) { EmptyView() }
+                if renderStaticRingForPreview {
+                    let elapsed = s.pausedElapsed ?? max(0, Date().timeIntervalSince(s.timerStart))
+                    let frac = min(1.0, max(0.0, elapsed / Double(goal * 60)))
+                    ZStack {
+                        Circle()
+                            .stroke(tint.opacity(0.26), lineWidth: 2.2)
+                        Circle()
+                            .trim(from: 0, to: max(0.02, frac))
+                            .stroke(tint, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Image(systemName: attr.symbol)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(tint)
+                    }
+                    .frame(width: 22, height: 22)
+                } else {
+                    ZStack {
+                        if let p = s.pausedElapsed {
+                            ProgressView(value: min(1.0, max(0.0, p / Double(goal * 60)))) {
+                                EmptyView()
+                            } currentValueLabel: {
+                                Image(systemName: attr.symbol)
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .progressViewStyle(.circular)
+                            .tint(.secondary)
+                        } else if end > Date() {
+                            ProgressView(timerInterval: s.timerStart...end, countsDown: false) {
+                                EmptyView()
+                            } currentValueLabel: {
+                                Image(systemName: attr.symbol)
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(LiveActivityPalette.yellow)
+                            }
                             .progressViewStyle(.circular)
                             .tint(LiveActivityPalette.yellow)
-                            .scaleEffect(0.72)
+                        } else {
+                            ProgressView(value: 1.0) {
+                                EmptyView()
+                            } currentValueLabel: {
+                                Image(systemName: attr.symbol)
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(LiveActivityPalette.yellow)
+                            }
+                            .progressViewStyle(.circular)
+                            .tint(LiveActivityPalette.yellow)
+                        }
                     }
-
-                    Image(systemName: attr.symbol)
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(tint)
+                    .frame(width: 22, height: 22)
                 }
-                .frame(width: 22, height: 22)
             } else {
                 Image(systemName: attr.symbol)
                     .font(.system(size: 13, weight: .semibold))
@@ -305,18 +328,33 @@ struct RestIslandCompactLeadingView: View {
 
 struct RestIslandCompactTrailingView: View {
     let s: RestAttributes.ContentState
+    var renderStaticRingForPreview: Bool = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            ProgressView(timerInterval: s.start...s.end, countsDown: true) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
+        HStack(spacing: 5) {
+            if renderStaticRingForPreview {
+                let total = max(1, s.end.timeIntervalSince(s.start))
+                let rem = max(0, s.end.timeIntervalSinceNow)
+                let frac = min(1.0, max(0.0, rem / total))
+                ZStack {
+                    Circle()
+                        .stroke(LiveActivityPalette.accent.opacity(0.24), lineWidth: 2.2)
+                    Circle()
+                        .trim(from: 0, to: max(0.02, frac))
+                        .stroke(LiveActivityPalette.accent, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 16, height: 16)
+            } else {
+                ProgressView(timerInterval: s.start...s.end, countsDown: true) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.circular)
+                .tint(LiveActivityPalette.accent)
+                .frame(width: 16, height: 16)
             }
-            .progressViewStyle(.circular)
-            .tint(LiveActivityPalette.accent)
-            .scaleEffect(0.64)
-            .frame(width: 16, height: 16)
 
             Text(timerInterval: s.start...s.end, countsDown: true)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
