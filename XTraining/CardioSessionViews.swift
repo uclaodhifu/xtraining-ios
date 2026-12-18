@@ -79,30 +79,24 @@ struct CardioWorkoutListView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if countdownSport == nil && (onManualLog != nil || DemoMode.active) {
-                    Button {
-                        Haptic.tap(.light)
-                        dismiss()
-                        onManualLog?()
-                    } label: {
-                        Text(isZh ? "手动记一条（直接填分钟）" : "Log Manually (Enter Minutes)")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Theme.accent)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                    VStack(spacing: 0) {
+                        GlassDivider()
+                        Button {
+                            Haptic.tap(.light)
+                            dismiss()
+                            onManualLog?()
+                        } label: {
+                            Text(isZh ? "手动记一条（直接填分钟）" : "Log Manually (Enter Minutes)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                        .accessibilityIdentifier("cardioManualLogButton")
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 4)
-                    .background(
-                        LinearGradient(
-                            colors: [Theme.bg(colorScheme).opacity(0), Theme.bg(colorScheme).opacity(0.95), Theme.bg(colorScheme)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .ignoresSafeArea(edges: .bottom)
-                    )
-                    .accessibilityIdentifier("cardioManualLogButton")
+                    .background(Theme.bg(colorScheme).ignoresSafeArea(edges: .bottom))
                 }
             }
             .opacity(countdownSport == nil ? 1 : 0)
