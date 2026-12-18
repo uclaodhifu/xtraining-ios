@@ -17,6 +17,7 @@ struct RootView: View {
     @State private var demoBodyAge = false
     @State private var demoMusicLog = false
     @State private var demoCardioSetup = false
+    @State private var demoCardioCountdown = false
     @State private var demoCardioLive = false
     @State private var demoDietScan = false
     @State private var demoDietLibrary = false
@@ -136,6 +137,9 @@ struct RootView: View {
         .fullScreenCover(isPresented: $demoCardioSetup) {
             CardioWorkoutListView()
         }
+        .fullScreenCover(isPresented: $demoCardioCountdown) {
+            CardioWorkoutListView(demoCountdown: true)
+        }
         .fullScreenCover(isPresented: $demoCardioLive) {
             CardioLiveView()
         }
@@ -248,7 +252,12 @@ struct RootView: View {
             demoMusicLog = true
         case "cardio-setup":
             CardioController.shared.isWatchConnected = true
+            CardioController.shared.setCardioMode(.goal)
+            CardioController.shared.setGoal(30, for: .outdoorRun)
             demoCardioSetup = true
+        case "cardio-countdown":
+            CardioController.shared.isWatchConnected = true
+            demoCardioCountdown = true
         case "cardio-live":
             CardioController.shared.seedDemoLiveMetrics()
             demoCardioLive = true

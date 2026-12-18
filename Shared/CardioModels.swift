@@ -2,6 +2,122 @@ import Foundation
 
 // MARK: - 有氧运动与设备模式（iOS 主 App 与 watchOS 伴侣 App 共享纯数据模型）
 
+enum CardioMode: String, CaseIterable, Codable, Identifiable, Equatable {
+    case open
+    case goal
+    case intervals
+
+    var id: String { rawValue }
+
+    func title(isChinese: Bool) -> String {
+        switch self {
+        case .open: return isChinese ? "自由" : "Open"
+        case .goal: return isChinese ? "目标" : "Goal"
+        case .intervals: return isChinese ? "间歇" : "Intervals"
+        }
+    }
+}
+
+struct CardioIntervalPhase: Equatable {
+    let round: Int
+    let totalRounds: Int
+    let isFast: Bool
+    let segmentIndex: Int
+    let segmentDurationSeconds: TimeInterval
+    let segmentElapsedSeconds: TimeInterval
+    let segmentRemainingSeconds: TimeInterval
+    let isCompleted: Bool
+
+    var segmentProgress: Double {
+        guard segmentDurationSeconds > 0 else { return isCompleted ? 1 : 0 }
+        if isCompleted { return 1 }
+        return min(1, max(0, segmentElapsedSeconds / segmentDurationSeconds))
+    }
+
+    func label(isChinese: Bool) -> String {
+        if isCompleted {
+            return isChinese ? "间歇已完成" : "Intervals Complete"
+        }
+        let phaseText = isFast ? (isChinese ? "快跑" : "Fast") : (isChinese ? "慢跑" : "Recover")
+        return isChinese ? "第 \(round)/\(totalRounds) 轮 · \(phaseText)" : "Round \(round)/\(totalRounds) · \(phaseText)"
+    }
+}
+
+struct CardioIntervalConfig: Codable, Equatable, Hashable {
+    var fastMinutes: Int = 1
+    var slowMinutes: Int = 2
+    var rounds: Int = 6
+
+    init(fastMinutes: Int = 1, slowMinutes: Int = 2, rounds: Int = 6) {
+        self.fastMinutes = max(1, min(30, fastMinutes))
+        self.slowMinutes = max(1, min(30, slowMinutes))
+        self.rounds = max(1, min(30, rounds))
+    }
+
+    var totalMinutes: Int {
+        max(1, (fastMinutes + slowMinutes) * rounds)
+    }
+
+    var totalSeconds: TimeInterval {
+        TimeInterval(totalMinutes * 60)
+    }
+
+    func summaryText(isChinese: Bool) -> String {
+        if isChinese {
+            return "快 \(fastMinutes) 分 + 慢 \(slowMinutes) 分 × \(rounds) 轮"
+        }
+        return "\(fastMinutes)m fast + \(slowMinutes)m slow × \(rounds)"
+    }
+
+    func phase(at elapsedSeconds: TimeInterval) -> CardioIntervalPhase {
+        let elapsed = max(0, elapsedSeconds)
+        let fastSec = TimeInterval(fastMinutes * 60)
+        let slowSec = TimeInterval(slowMinutes * 60)
+        let cycleSec = fastSec + slowSec
+        let totalSec = cycleSec * TimeInterval(rounds)
+
+        if elapsed >= totalSec {
+            return CardioIntervalPhase(
+                round: rounds,
+                totalRounds: rounds,
+                isFast: false,
+                segmentIndex: rounds * 2,
+                segmentDurationSeconds: slowSec,
+                segmentElapsedSeconds: slowSec,
+                segmentRemainingSeconds: 0,
+                isCompleted: true
+            )
+        }
+
+        let roundIdx = min(rounds - 1, Int(elapsed / cycleSec))
+        let inCycle = elapsed - TimeInterval(roundIdx) * cycleSec
+        if inCycle < fastSec {
+            return CardioIntervalPhase(
+                round: roundIdx + 1,
+                totalRounds: rounds,
+                isFast: true,
+                segmentIndex: roundIdx * 2,
+                segmentDurationSeconds: fastSec,
+                segmentElapsedSeconds: inCycle,
+                segmentRemainingSeconds: max(0, fastSec - inCycle),
+                isCompleted: false
+            )
+        } else {
+            let inSlow = inCycle - fastSec
+            return CardioIntervalPhase(
+                round: roundIdx + 1,
+                totalRounds: rounds,
+                isFast: false,
+                segmentIndex: roundIdx * 2 + 1,
+                segmentDurationSeconds: slowSec,
+                segmentElapsedSeconds: inSlow,
+                segmentRemainingSeconds: max(0, slowSec - inSlow),
+                isCompleted: false
+            )
+        }
+    }
+}
+
 enum CardioSportKind: String, CaseIterable, Codable, Identifiable {
     // 兼容旧版 4 个 rawValue 不变
     case outdoorRun = "outdoorRun"
