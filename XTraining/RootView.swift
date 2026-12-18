@@ -19,6 +19,8 @@ struct RootView: View {
     @State private var demoCardioSetup = false
     @State private var demoCardioCountdown = false
     @State private var demoCardioLive = false
+    @State private var demoCardioIsland = false
+    @State private var demoTrainIsland = false
     @State private var demoDietScan = false
     @State private var demoDietLibrary = false
     @State private var demoCycle = false
@@ -142,6 +144,12 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $demoCardioLive) {
             CardioLiveView()
+        }
+        .fullScreenCover(isPresented: $demoCardioIsland) {
+            LiveActivityShowcaseView(kind: .cardio)
+        }
+        .fullScreenCover(isPresented: $demoTrainIsland) {
+            LiveActivityShowcaseView(kind: .rest)
         }
         .sheet(isPresented: $demoDietScan) {
             DietScanResultSheet(
@@ -272,6 +280,10 @@ struct RootView: View {
                 intervalConfig: CardioIntervalConfig(fastMinutes: 1, slowMinutes: 2, rounds: 6)
             )
             demoCardioLive = true
+        case "cardio-island":
+            demoCardioIsland = true
+        case "train-island":
+            demoTrainIsland = true
         case "diet-scan":
             if FeatureFlags.diet {
                 demoDietScan = true

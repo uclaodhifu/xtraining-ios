@@ -15,6 +15,7 @@ struct CardioActivityAttributes: ActivityAttributes {
         var distanceMeters: Double = 0
         var kcal: Int = 0
         var goalMinutes: Int? = nil
+        var paceText: String? = nil
 
         var isPaused: Bool { pausedElapsed != nil }
         var goalEnd: Date? { goalMinutes.map { timerStart.addingTimeInterval(Double($0) * 60) } }
@@ -34,14 +35,25 @@ enum CardioLiveActivityLogic {
         now: Date
     ) -> CardioActivityAttributes.ContentState {
         let e = max(0, elapsed)
+        let dist = max(0, distanceMeters)
+        let pace = paceString(distanceMeters: dist, elapsedSeconds: e)
         return .init(
             timerStart: now.addingTimeInterval(-e),
             pausedElapsed: isPaused ? e : nil,
             bpm: hrDisconnected ? nil : bpm,
-            distanceMeters: max(0, distanceMeters),
+            distanceMeters: dist,
             kcal: Int(max(0, kcal).rounded()),
-            goalMinutes: (goalMinutes ?? 0) > 0 ? goalMinutes : nil
+            goalMinutes: (goalMinutes ?? 0) > 0 ? goalMinutes : nil,
+            paceText: pace
         )
+    }
+
+    static func paceString(distanceMeters: Double, elapsedSeconds: Double) -> String? {
+        guard distanceMeters >= 30, elapsedSeconds >= 10 else { return nil }
+        let secPerKm = elapsedSeconds / (distanceMeters / 1000.0)
+        guard secPerKm.isFinite, secPerKm > 60, secPerKm < 3600 else { return nil }
+        let totalSec = Int(secPerKm.rounded())
+        return String(format: "%d'%02d\"", totalSec / 60, totalSec % 60)
     }
 
     /// 要不要把新状态推给系统：暂停/继续、心率出现或消失立刻推；心率变了至少隔 4 秒；距离/千卡至少隔 15 秒；

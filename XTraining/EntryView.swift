@@ -1349,7 +1349,28 @@ struct EntryView: View {
         ) else { return }
 
         autoRestFired.insert(setID)
-        RestTimer.shared.begin(RestTimer.shared.preset, exercise: ex.name)
+        let nextSet: SetRow? = (si + 1 < ex.sets.count) ? ex.sets[si + 1] : ex.sets[si]
+        let exLb = WU.lb(for: ex.name)
+        let exUnit = WU.symbol(for: ex.name)
+        let nextWeightStr: String? = {
+            let raw = (nextSet?.w.isEmpty == false ? nextSet?.w : set.w) ?? ""
+            guard !raw.isEmpty else { return nil }
+            let disp = WU.displayString(fromStoredKg: raw, inLb: exLb)
+            return disp.isEmpty ? nil : "\(disp) \(exUnit)"
+        }()
+        let nextRepsInt: Int? = {
+            let raw = (nextSet?.r.isEmpty == false ? nextSet?.r : set.r) ?? ""
+            guard let total = SetRow.total(raw), total > 0 else { return nil }
+            return Int(total.rounded())
+        }()
+        RestTimer.shared.begin(
+            RestTimer.shared.preset,
+            exercise: ex.name,
+            setIndex: si + 1,
+            setTotal: ex.sets.count,
+            nextWeight: nextWeightStr,
+            nextReps: nextRepsInt
+        )
         let msg = AppLang.isChinese
             ? "第 \(si + 1) 组完成 · 已自动开始休息"
             : "Set \(si + 1) done · Rest started"

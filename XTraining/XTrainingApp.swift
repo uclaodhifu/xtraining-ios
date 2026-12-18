@@ -23,7 +23,28 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             CardioController.shared.installMirroringHandler()
         }
         CardioController.shared.cleanupOrphanWorkoutSessionIfNeeded()
+        Self.installLiveActivityIntentHandlers()
         return true
+    }
+
+    @MainActor
+    static func installLiveActivityIntentHandlers() {
+        LiveActivityActionRouter.onCardioTogglePause = {
+            CardioController.shared.togglePause()
+        }
+        LiveActivityActionRouter.onCardioEnd = {
+            if let store = AppDelegate.sharedStore {
+                await CardioController.shared.finishAndSave(store: store)
+            } else {
+                CardioController.shared.discardSession(reason: "live-activity-end")
+            }
+        }
+        LiveActivityActionRouter.onRestAddSeconds = { seconds in
+            RestTimer.shared.add(seconds)
+        }
+        LiveActivityActionRouter.onRestSkip = {
+            RestTimer.shared.stop()
+        }
     }
     // App 开着的时候，休息结束也弹横幅、响提示音
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
@@ -88,6 +109,7 @@ struct XTrainingApp: App {
             DemoData.seed(store: s)
         }
         AppDelegate.sharedStore = s
+        AppDelegate.installLiveActivityIntentHandlers()
         _store = StateObject(wrappedValue: s)
     }
 
