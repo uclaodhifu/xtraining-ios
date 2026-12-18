@@ -110,6 +110,8 @@ final class CardioController: NSObject, ObservableObject {
     static let lastSportKey = "xt.cardioLastSport"
     static let preferredDeviceKey = "xt.cardioPreferredDevice"
     static let goalKeyPrefix = "xt.cardioGoal."
+    static let modeKey = "xt.cardioMode"
+    static let intervalConfigKey = "xt.cardioIntervalConfig"
 
     @Published var isWatchConnected: Bool = false
     @Published var isActive: Bool = false
@@ -117,6 +119,11 @@ final class CardioController: NSObject, ObservableObject {
     @Published var sport: CardioSportKind = .outdoorRun
     @Published var deviceMode: CardioDeviceMode = .phoneOnly
     @Published var goalMinutes: Int? = nil
+    @Published var cardioMode: CardioMode = .goal
+    @Published var intervalConfig: CardioIntervalConfig = CardioIntervalConfig()
+    @Published var activeMode: CardioMode = .open
+    @Published var activeIntervalConfig: CardioIntervalConfig? = nil
+    @Published var intervalSegmentIndex: Int = 0
 
     @Published var lastUsedSport: CardioSportKind = .outdoorRun
     @Published var savedDevicePreference: CardioDeviceMode? = nil
@@ -204,6 +211,17 @@ final class CardioController: NSObject, ObservableObject {
         sportGoals[sport]
     }
 
+    func resolvedGoal(for sport: CardioSportKind, in mode: CardioMode) -> Int? {
+        switch mode {
+        case .open:
+            return nil
+        case .goal:
+            return sportGoals[sport] ?? 30
+        case .intervals:
+            return intervalConfig.totalMinutes
+        }
+    }
+
     func setGoal(_ minutes: Int?, for sport: CardioSportKind) {
         if let minutes, minutes > 0 {
             sportGoals[sport] = minutes
@@ -214,12 +232,40 @@ final class CardioController: NSObject, ObservableObject {
         }
     }
 
+    func setCardioMode(_ mode: CardioMode) {
+        cardioMode = mode
+        defaults.set(mode.rawValue, forKey: Self.modeKey)
+    }
+
+    func setIntervalConfig(_ config: CardioIntervalConfig) {
+        let clamped = CardioIntervalConfig(
+            fastMinutes: config.fastMinutes,
+            slowMinutes: config.slowMinutes,
+            rounds: config.rounds
+        )
+        intervalConfig = clamped
+        if let data = try? JSONEncoder().encode(clamped) {
+            defaults.set(data, forKey: Self.intervalConfigKey)
+        }
+    }
+
+    var currentIntervalPhase: CardioIntervalPhase? {
+        activeIntervalConfig?.phase(at: elapsedSeconds)
+    }
+
     private func loadPreferences() {
         if let raw = defaults.string(forKey: Self.lastSportKey), let s = CardioSportKind(rawValue: raw) {
             lastUsedSport = s
         }
         if let raw = defaults.string(forKey: Self.preferredDeviceKey), let m = CardioDeviceMode(rawValue: raw) {
             savedDevicePreference = m
+        }
+        if let raw = defaults.string(forKey: Self.modeKey), let mode = CardioMode(rawValue: raw) {
+            cardioMode = mode
+        }
+        if let data = defaults.data(forKey: Self.intervalConfigKey),
+           let cfg = try? JSONDecoder().decode(CardioIntervalConfig.self, from: data) {
+            intervalConfig = cfg
         }
         var loaded: [CardioSportKind: Int] = [:]
         for s in CardioSportKind.allCases {
@@ -369,15 +415,41 @@ final class CardioController: NSObject, ObservableObject {
         sport: CardioSportKind,
         deviceMode: CardioDeviceMode? = nil,
         goalMinutes: Int? = nil,
+        mode: CardioMode? = nil,
+        intervalConfig: CardioIntervalConfig? = nil,
         at now: Date = Date()
     ) async {
         let resolvedMode = deviceMode ?? effectiveDeviceMode
-        let resolvedGoal = goalMinutes ?? sportGoals[sport]
+        let resolvedGoal: Int?
+        let resolvedActiveMode: CardioMode
+        let resolvedIntervals: CardioIntervalConfig?
+        if let mode {
+            resolvedActiveMode = mode
+            switch mode {
+            case .open:
+                resolvedGoal = nil
+                resolvedIntervals = nil
+            case .goal:
+                resolvedGoal = goalMinutes ?? sportGoals[sport] ?? 30
+                resolvedIntervals = nil
+            case .intervals:
+                let cfg = intervalConfig ?? self.intervalConfig
+                resolvedGoal = cfg.totalMinutes
+                resolvedIntervals = cfg
+            }
+        } else {
+            resolvedGoal = goalMinutes ?? sportGoals[sport]
+            resolvedActiveMode = resolvedGoal == nil ? .open : .goal
+            resolvedIntervals = nil
+        }
         resetSessionState()
 
         self.sport = sport
         self.deviceMode = resolvedMode
         self.goalMinutes = resolvedGoal
+        self.activeMode = resolvedActiveMode
+        self.activeIntervalConfig = resolvedIntervals
+        self.intervalSegmentIndex = 0
         self.lastUsedSport = sport
         defaults.set(sport.rawValue, forKey: Self.lastSportKey)
 
@@ -679,6 +751,20 @@ final class CardioController: NSObject, ObservableObject {
             }
         } else {
             hrDisconnectWarning = false
+        }
+        if let cfg = activeIntervalConfig, !isPaused {
+            let phase = cfg.phase(at: elapsedSeconds)
+            if phase.segmentIndex != intervalSegmentIndex {
+                intervalSegmentIndex = phase.segmentIndex
+                let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+                if !isUnitTest && !DemoMode.active {
+                    if phase.isCompleted {
+                        Haptic.success()
+                    } else {
+                        Haptic.tap(.medium)
+                    }
+                }
+            }
         }
         syncLiveActivity()
     }
@@ -1035,6 +1121,8 @@ final class CardioController: NSObject, ObservableObject {
         sessionSteps = 0
         distanceMeters = 0
         activeEnergyKcal = 0
+        activeIntervalConfig = nil
+        intervalSegmentIndex = 0
         statusBanner = nil
         hrDisconnectWarning = false
         bleStatusText = ""
@@ -1069,6 +1157,107 @@ final class CardioController: NSObject, ObservableObject {
         statusBanner = nil
         hrDisconnectWarning = false
         isWatchConnected = true
+    }
+}
+
+// MARK: - 有氧历史记录摘要提取（开始页大卡 & 网格卡「上次 …」副标题）
+
+enum CardioHistoryHelper {
+    /// 从历史训练记录中提取某个有氧项目的最近一次摘要（如「上次 5.1 km · 28:40 · 配速 5'37"」或「上次 45 分钟」）
+    static func lastSummary(
+        for sport: CardioSportKind,
+        workouts: [Workout],
+        isChinese: Bool,
+        isHero: Bool = false
+    ) -> String? {
+        let sorted = workouts.sorted {
+            if $0.date != $1.date { return $0.date > $1.date }
+            return $0.createdAt > $1.createdAt
+        }
+        let targetExName = sport.exerciseName
+        let zhTitle = sport.title(isChinese: true)
+        let enTitle = sport.title(isChinese: false)
+
+        for w in sorted {
+            let trimmedTitle = w.title.trimmingCharacters(in: .whitespaces)
+            let titleSport = CardioSportKind.allCases.first {
+                $0.title(isChinese: true) == trimmedTitle || $0.title(isChinese: false) == trimmedTitle
+            }
+            let matchedExercise = w.exercises.first { ex in
+                guard ex.isCardio else { return false }
+                if let titleSport {
+                    return titleSport == sport
+                }
+                return ex.name == targetExName || ex.name == zhTitle || ex.name == enTitle
+            }
+            guard let ex = matchedExercise else { continue }
+            let totalMins = ex.sets.reduce(0.0) { $0 + (Double($1.min) ?? 0) }
+            let km = extractKM(from: w.note)
+            let pace = extractPace(from: w.note)
+            let prefix = isChinese ? "上次" : "Last"
+
+            if isHero {
+                var parts: [String] = []
+                if let km {
+                    parts.append(String(format: "%.1f km", km))
+                }
+                if totalMins > 0 {
+                    let secs = Int((totalMins * 60).rounded())
+                    parts.append(String(format: "%d:%02d", secs / 60, secs % 60))
+                }
+                if let pace {
+                    parts.append(isChinese ? "配速 \(pace)" : "Pace \(pace)")
+                }
+                if !parts.isEmpty {
+                    return "\(prefix) " + parts.joined(separator: " · ")
+                }
+            } else {
+                if totalMins > 0 {
+                    let m = Int(totalMins.rounded())
+                    return isChinese ? "上次 \(m) 分钟" : "Last \(m) min"
+                }
+                if let km {
+                    return String(format: "%@ %.1f km", prefix, km)
+                }
+            }
+        }
+        return nil
+    }
+
+    static func demoSummary(for sport: CardioSportKind, isChinese: Bool, isHero: Bool) -> String? {
+        switch sport {
+        case .outdoorRun:
+            if isHero {
+                return isChinese ? "上次 5.1 km · 28:40 · 配速 5'37\"" : "Last 5.1 km · 28:40 · Pace 5'37\""
+            }
+            return isChinese ? "上次 29 分钟" : "Last 29 min"
+        case .outdoorWalk:
+            return isChinese ? "上次 45 分钟" : "Last 45 min"
+        case .indoorCycle:
+            return isChinese ? "上次 35 分钟" : "Last 35 min"
+        case .rowing:
+            return isChinese ? "上次 20 分钟" : "Last 20 min"
+        case .stairStepper:
+            return isChinese ? "上次 25 分钟" : "Last 25 min"
+        default:
+            return nil
+        }
+    }
+
+    private static func extractKM(from note: String) -> Double? {
+        guard let range = note.range(of: #"(\d+(?:\.\d+)?)\s*(?:km|公里)"#, options: [.regularExpression, .caseInsensitive]) else {
+            return nil
+        }
+        let token = String(note[range])
+        let num = token.filter { "0123456789.".contains($0) }
+        return Double(num)
+    }
+
+    private static func extractPace(from note: String) -> String? {
+        guard let range = note.range(of: #"\d{1,2}'\d{2}\""#, options: .regularExpression) else {
+            return nil
+        }
+        return String(note[range])
     }
 }
 
