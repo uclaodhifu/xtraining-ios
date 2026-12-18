@@ -141,12 +141,6 @@ private struct CheckinBadge: Identifiable {
     let zIndex: Double
 }
 
-private struct CycleStepRow: Identifiable {
-    let id: String
-    let index: Int
-    let parts: [String]
-}
-
 /// 首页右上好友头像胶囊：独立观察 GymStore，后台刷新打卡地球时不触发 HomeView 整页重算
 private struct HomeFriendAvatarsCapsule: View {
     @ObservedObject private var gs = GymStore.shared
@@ -217,28 +211,34 @@ private struct HomeCardioQuickButton: View {
             HStack(spacing: 6) {
                 if active {
                     Circle()
-                        .fill(Color(hex: 0x30D158))
+                        .fill(Theme.accent)
                         .frame(width: 7, height: 7)
                 } else {
                     Image(systemName: "figure.run")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13, weight: .medium))
                 }
                 Text(active
                      ? (AppLang.isChinese ? "有氧计时中" : "Cardio Live")
                      : (AppLang.isChinese ? "有氧" : "Cardio"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 14, weight: active ? .semibold : .medium))
                     .lineLimit(1)
             }
-            .foregroundStyle(dark ? Color(hex: 0x30D158) : Color(hex: 0x168A38))
+            .foregroundStyle(active ? Theme.accent : Color.secondary)
             .padding(.horizontal, 12)
             .frame(height: 32)
             .background(
                 Capsule()
-                    .fill(Color(hex: 0x30D158).opacity(dark ? 0.16 : 0.12))
+                    .fill(
+                        active
+                            ? Theme.accent.opacity(dark ? 0.16 : 0.10)
+                            : (dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
+                    )
                     .overlay(
                         Capsule().strokeBorder(
-                            Color(hex: 0x30D158).opacity(dark ? 0.36 : 0.28),
-                            lineWidth: 0.7
+                            active
+                                ? Theme.accent.opacity(dark ? 0.42 : 0.30)
+                                : (dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)),
+                            lineWidth: active ? 0.8 : 0.5
                         )
                     )
             )
@@ -400,11 +400,21 @@ struct HeroTopBannerView: View, Equatable {
     }
 }
 
+struct CycleDaySummary: Equatable {
+    let exercises: Int
+    let sets: Int
+    let lastAgo: String?
+}
+
 struct CycleRowView: View, Equatable {
+    @Environment(\.colorScheme) private var colorScheme
     let steps: [[String]]
     let activeIndex: Int
     let isChinese: Bool
     var weekly: Bool = false
+    var todayIndex: Int? = nil
+    var orderedIndices: [Int]? = nil
+    var summaries: [Int: CycleDaySummary] = [:]
     let onSelect: (Int) -> Void
 
     static func == (lhs: CycleRowView, rhs: CycleRowView) -> Bool {
@@ -412,45 +422,142 @@ struct CycleRowView: View, Equatable {
             && lhs.activeIndex == rhs.activeIndex
             && lhs.isChinese == rhs.isChinese
             && lhs.weekly == rhs.weekly
+            && lhs.todayIndex == rhs.todayIndex
+            && lhs.orderedIndices == rhs.orderedIndices
+            && lhs.summaries == rhs.summaries
+    }
+
+    private var displayIndices: [Int] {
+        if let orderedIndices, !orderedIndices.isEmpty {
+            return orderedIndices.filter { $0 >= 0 && $0 < steps.count }
+        }
+        var base = Array(steps.indices)
+        if let todayIndex, todayIndex >= 0, todayIndex < base.count, let pos = base.firstIndex(of: todayIndex) {
+            base.remove(at: pos)
+            base.insert(todayIndex, at: 0)
+        }
+        return base
     }
 
     var body: some View {
-        let rows: [CycleStepRow] = steps.enumerated().map { k, s in
-            CycleStepRow(id: "\(k)-\(s.joined(separator: "+"))", index: k, parts: s)
-        }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(rows) { row in
-                    let k = row.index
-                    let s = row.parts
-                    let on = k == activeIndex
-                    let dayTitle = weekly
-                        ? "\(Cycle.weekdayName(k, isChinese: isChinese)) · \(Cycle.name(s))"
-                        : (isChinese
-                            ? "第\(k + 1)天 · \(Cycle.name(s))"
-                            : "Day \(k + 1) · \(Cycle.name(s))")
-                    Button {
-                        if !on {
+        let dark = (colorScheme == .dark)
+        let indices = displayIndices
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(indices, id: \.self) { k in
+                        let s = steps[k]
+                        let on = (k == activeIndex)
+                        let isToday = (todayIndex == k)
+                        let dayLabel = weekly
+                            ? Cycle.weekdayName(k, isChinese: isChinese)
+                            : (isChinese ? "第\(k + 1)天" : "Day \(k + 1)")
+                        let partTitle = s.isEmpty
+                            ? (isChinese ? "休息" : "Rest")
+                            : HomeView.partNamesJoined(s, separator: " + ", isChinese: isChinese)
+                        let subText: String = {
+                            if let sum = summaries[k], sum.exercises > 0 {
+                                return isChinese
+                                    ? "\(sum.exercises) 动作 · \(sum.sets) 组"
+                                    : "\(sum.exercises) ex · \(sum.sets) sets"
+                            }
+                            if isToday {
+                                return isChinese ? "计划今天" : "Scheduled today"
+                            }
+                            if let ago = summaries[k]?.lastAgo {
+                                return isChinese ? "上次 \(ago)" : "Last \(ago)"
+                            }
+                            return isChinese ? "点此开练" : "Tap to train"
+                        }()
+
+                        Button {
                             Haptic.tap()
                             onSelect(k)
-                        }
-                    } label: {
-                        Text(dayTitle)
-                            .font(.system(size: 13, weight: on ? .semibold : .medium))
-                            .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
-                            .foregroundStyle(
-                                on
-                                    ? (Skin.current == .x ? Color(.systemBackground) : Color.white)
-                                    : Color.secondary
-                            )
-                            .background {
-                                Capsule()
-                                    .fill(on ? Theme.accent : Color(.tertiarySystemFill))
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 4) {
+                                    HStack(spacing: 3) {
+                                        Text(dayLabel)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(on ? Theme.accent : Color.secondary)
+                                        if isToday {
+                                            Text(isChinese ? "· 今天" : "· Today")
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundStyle(on ? Theme.accent.opacity(0.85) : Color.secondary)
+                                        }
+                                    }
+                                    .lineLimit(1)
+
+                                    Spacer(minLength: 4)
+
+                                    ZStack {
+                                        if on {
+                                            Circle()
+                                                .fill(Theme.accent)
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
+                                        } else {
+                                            Circle()
+                                                .strokeBorder(
+                                                    Color.primary.opacity(dark ? 0.18 : 0.14),
+                                                    lineWidth: 1.2
+                                                )
+                                        }
+                                    }
+                                    .frame(width: 18, height: 18)
+                                }
+
+                                Text(partTitle)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(Color.primary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
+
+                                Text(subText)
+                                    .font(.system(size: 12, weight: .regular))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color.secondary)
+                                    .lineLimit(1)
                             }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 9)
+                            .frame(minWidth: 106, alignment: .leading)
+                            .background {
+                                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                shape
+                                    .fill(
+                                        on
+                                            ? Theme.accent.opacity(dark ? 0.14 : 0.08)
+                                            : Color(.tertiarySystemFill)
+                                    )
+                                    .overlay(
+                                        shape.strokeBorder(
+                                            on ? Theme.accent : Color.primary.opacity(dark ? 0.08 : 0.05),
+                                            lineWidth: on ? 1.5 : 0.5
+                                        )
+                                    )
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityIdentifier("cycleDayCard_\(k)")
+                        .id(k)
                     }
-                    .buttonStyle(PressScale())
+                }
+                .padding(.vertical, 1)
+                .padding(.trailing, 2)
+            }
+            .onAppear {
+                if indices.contains(activeIndex) {
+                    proxy.scrollTo(activeIndex, anchor: .center)
+                }
+            }
+            .onChange(of: activeIndex) { _, next in
+                if indices.contains(next) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        proxy.scrollTo(next, anchor: .center)
+                    }
                 }
             }
         }
@@ -630,11 +737,16 @@ struct HeroCardView: View, Equatable {
     let cycleSteps: [[String]]
     let cycleIndex: Int
     var cycleWeekly: Bool = false
+    var todayCycleIndex: Int? = nil
+    var orderedCycleIndices: [Int] = []
+    var cycleDaySummaries: [Int: CycleDaySummary] = [:]
+    var templateDayLabel: String = ""
+    var manualPicked: Bool = false
     let isChinese: Bool
     let chosenParts: [String]
     let restItems: [(String, String)]
     let ideaItems: [IdeaRowItem]
-    // 今天有动作模板：收起部位按钮，推荐动作那几行换成模板动作
+    // 今天有动作模板：默认收起部位按钮（可一键展开自选，选部位自动匹配同部位模板日），下方列表展示模板动作
     var templateMode: Bool = false
     let trained: Bool
     let setCount: Int
@@ -649,12 +761,19 @@ struct HeroCardView: View, Equatable {
     let onShowCycle: () -> Void
     let onShowPrep: () -> Void
 
+    @State private var showManualParts = false
+
     static func == (lhs: HeroCardView, rhs: HeroCardView) -> Bool {
         lhs.banner == rhs.banner
             && lhs.cycleOn == rhs.cycleOn
             && lhs.cycleSteps == rhs.cycleSteps
             && lhs.cycleIndex == rhs.cycleIndex
             && lhs.cycleWeekly == rhs.cycleWeekly
+            && lhs.todayCycleIndex == rhs.todayCycleIndex
+            && lhs.orderedCycleIndices == rhs.orderedCycleIndices
+            && lhs.cycleDaySummaries == rhs.cycleDaySummaries
+            && lhs.templateDayLabel == rhs.templateDayLabel
+            && lhs.manualPicked == rhs.manualPicked
             && lhs.templateMode == rhs.templateMode
             && lhs.isChinese == rhs.isChinese
             && lhs.chosenParts == rhs.chosenParts
@@ -673,30 +792,78 @@ struct HeroCardView: View, Equatable {
             get: { chosenParts },
             set: { onChangeChosen($0) }
         )
+        let showingParts = !templateMode || showManualParts || manualPicked
 
         VStack(alignment: .leading, spacing: 0) {
             banner.equatable()
             GlassDivider()
             VStack(alignment: .leading, spacing: 16) {
                 if cycleOn {
-                    CycleRowView(
-                        steps: cycleSteps,
-                        activeIndex: cycleIndex,
-                        isChinese: isChinese,
-                        weekly: cycleWeekly,
-                        onSelect: onSelectCycle
-                    )
-                    .equatable()
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Text(isChinese ? "选哪天练（计划不变）" : "Pick any day (keeps schedule)")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color.secondary)
+                            Spacer(minLength: 4)
+                            if templateMode {
+                                Button {
+                                    Haptic.tap()
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                        showManualParts.toggle()
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(
+                                            showingParts
+                                                ? (isChinese ? "收起部位" : "Hide Parts")
+                                                : (isChinese ? "自选部位" : "Pick Parts")
+                                        )
+                                        Image(systemName: showingParts ? "chevron.up" : "chevron.down")
+                                            .font(.system(size: 10, weight: .semibold))
+                                    }
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(showingParts ? Theme.accent : Color.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("homeToggleManualPartsButton")
+                            }
+                        }
+
+                        CycleRowView(
+                            steps: cycleSteps,
+                            activeIndex: cycleIndex,
+                            isChinese: isChinese,
+                            weekly: cycleWeekly,
+                            todayIndex: todayCycleIndex,
+                            orderedIndices: orderedCycleIndices,
+                            summaries: cycleDaySummaries,
+                            onSelect: { k in
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                    showManualParts = false
+                                    onSelectCycle(k)
+                                }
+                            }
+                        )
+                        .equatable()
+                    }
                 }
-                if !templateMode {
+                if showingParts {
                     PartChips(parts: Parts.all, selected: chosenBinding)
                 }
-                FlowRow(items: restItems)
-                    .equatable()
+                if !templateMode {
+                    FlowRow(items: restItems)
+                        .equatable()
+                }
                 if templateMode {
-                    Text(isChinese ? "今天的模板" : "Today's Template")
+                    let tplHeader: String = {
+                        if templateDayLabel.isEmpty {
+                            return isChinese ? "今天的模板" : "Today's Template"
+                        }
+                        return isChinese ? "\(templateDayLabel)的模板" : "\(templateDayLabel) Template"
+                    }()
+                    Text(tplHeader)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                         .padding(.bottom, -8)
                 }
                 IdeasView(items: ideaItems)
@@ -790,19 +957,55 @@ struct HomeView: View {
     }
 
     private var cycleOn: Bool { store.cycle.on && (store.cycle.isWeekly || !store.cycle.start.isEmpty) }
-    private var cycleIndex: Int {
-        Self.activeCycleIndex(cycle: store.cycle, pickedDay: pickedDayDate == Day.today ? pickedDay : nil)
+    private var scheduledTodayIndex: Int { store.cycle.index(on: Day.today) }
+    private var effectivePickedDay: Int? { pickedDayDate == Day.today ? pickedDay : nil }
+    private var selectedDayIndex: Int {
+        Self.selectedCycleIndex(cycle: store.cycle, pickedDay: effectivePickedDay)
     }
-    // 今天用的动作模板：手动改过部位就不用模板
+    private var matchedTemplate: (dayIndex: Int, plan: [PrepEx])? {
+        Self.resolvedTemplateDay(
+            cycle: store.cycle,
+            cycleOn: cycleOn,
+            selectedDayIndex: selectedDayIndex,
+            pickedParts: picked
+        )
+    }
+    private var cycleIndex: Int {
+        matchedTemplate?.dayIndex ?? selectedDayIndex
+    }
+    // 今天用的动作模板：点任何一天用那天的模板；手动选部位时自动匹配同部位模板日，找不到才回落为空
     private var activePlan: [PrepEx] {
-        guard cycleOn, picked == nil else { return [] }
-        return store.cycle.plan(at: cycleIndex)
+        matchedTemplate?.plan ?? []
     }
 
     static func activeCycleIndex(cycle: Cycle, pickedDay: Int?, on day: String = Day.today) -> Int {
         if cycle.isWeekly, let k = pickedDay, k >= 0, k < cycle.steps.count { return k }
         return cycle.index(on: day)
     }
+
+    /// 首页任选一天（无论按星期还是按循环，都只影响今天，不改计划原顺序）
+    static func selectedCycleIndex(cycle: Cycle, pickedDay: Int?, on day: String = Day.today) -> Int {
+        if let k = pickedDay, k >= 0, k < cycle.steps.count { return k }
+        return cycle.index(on: day)
+    }
+
+    /// 解析首页当前应使用的动作模板：手动选部位自动匹配同部位模板日，找不到返回 nil
+    static func resolvedTemplateDay(
+        cycle: Cycle,
+        cycleOn: Bool,
+        selectedDayIndex: Int,
+        pickedParts: [String]?
+    ) -> (dayIndex: Int, plan: [PrepEx])? {
+        guard cycleOn else { return nil }
+        if let pickedParts {
+            guard let matched = cycle.matchingPlanDayIndex(for: pickedParts) else { return nil }
+            let plan = cycle.plan(at: matched)
+            return plan.isEmpty ? nil : (matched, plan)
+        }
+        let plan = cycle.plan(at: selectedDayIndex)
+        return plan.isEmpty ? nil : (selectedDayIndex, plan)
+    }
+
     private var cycleStep: [String] { cycleOn && cycleIndex < store.cycle.steps.count ? store.cycle.steps[cycleIndex] : [] }
 
     // MARK: - 可单测的纯逻辑函数
@@ -1118,6 +1321,10 @@ struct HomeView: View {
             }
             let nextDraft = EntryDraft.hasDraft
             if nextDraft != hasDraft { hasDraft = nextDraft }
+            if DemoMode.screen == "tpl-home", pickedDay == nil, store.cycle.steps.count > 3, !store.cycle.plan(at: 3).isEmpty {
+                pickedDay = 3
+                pickedDayDate = Day.today
+            }
             if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
                 scroll.setScrolled(true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
@@ -1359,6 +1566,20 @@ struct HomeView: View {
         let plan = activePlan
         let ideaItems = plan.isEmpty ? makeIdeaItems(for: currentChosen) : makeTemplateItems(plan)
         let banner = makeHeroBanner(todays: todays)
+        let orderedDays = store.cycle.orderedSelectableDayIndices(scheduledToday: scheduledTodayIndex)
+        var summaries: [Int: CycleDaySummary] = [:]
+        for k in orderedDays {
+            let p = store.cycle.plan(at: k)
+            let totalSets = p.filter { !$0.cardio }.reduce(0) { $0 + $1.setRows.count }
+            let dayParts = k < store.cycle.steps.count ? store.cycle.steps[k] : []
+            let agoText: String? = dayParts.compactMap { lastByPart[$0] }.max().map { d in
+                let diff = Day.between(d, today)
+                if diff <= 0 { return AppLang.isChinese ? "今天" : "Today" }
+                return AppLang.isChinese ? "\(diff) 天前" : "\(diff)d ago"
+            }
+            summaries[k] = CycleDaySummary(exercises: p.count, sets: totalSets, lastAgo: agoText)
+        }
+        let tplDayLabel = cycleOn ? store.cycle.dayLabel(cycleIndex) : ""
 
         return HeroCardView(
             banner: banner,
@@ -1366,6 +1587,11 @@ struct HomeView: View {
             cycleSteps: store.cycle.steps,
             cycleIndex: cycleIndex,
             cycleWeekly: store.cycle.isWeekly,
+            todayCycleIndex: scheduledTodayIndex,
+            orderedCycleIndices: orderedDays,
+            cycleDaySummaries: summaries,
+            templateDayLabel: tplDayLabel,
+            manualPicked: picked != nil,
             isChinese: AppLang.isChinese,
             chosenParts: currentChosen,
             restItems: restItems,
@@ -1376,17 +1602,17 @@ struct HomeView: View {
             isRest: isRest,
             isDone: isDone,
             onSelectCycle: { k in
-                if store.cycle.isWeekly {
-                    // 按星期排：不改计划，只是今天临时练这一天的模板
-                    pickedDay = k == Cycle.weekdayIndex(Day.today) ? nil : k
-                    pickedDayDate = Day.today
-                } else {
-                    store.cycle.start = Cycle.startFor(k)
-                }
+                // 无论按星期还是按循环，都只临时切换今天用的模板日，不改变计划原顺序
+                pickedDay = (k == scheduledTodayIndex) ? nil : k
+                pickedDayDate = Day.today
                 picked = nil
             },
             onChangeChosen: { next in
                 picked = next
+                if let matched = store.cycle.matchingPlanDayIndex(for: next) {
+                    pickedDay = (matched == scheduledTodayIndex) ? nil : matched
+                    pickedDayDate = Day.today
+                }
             },
             onToggleRest: {
                 Haptic.tap()
@@ -1481,8 +1707,8 @@ struct HomeView: View {
             let sets = plan.filter { !$0.cardio }.reduce(0) { $0 + $1.setRows.count }
             let label = store.cycle.dayLabel(cycleIndex)
             return AppLang.isChinese
-                ? "\(label) · \(plan.count) 个动作 · \(sets) 组"
-                : "\(label) · \(plan.count) exercises · \(sets) sets"
+                ? "\(label)的模板 · \(plan.count) 个动作 · \(sets) 组"
+                : "\(label) Template · \(plan.count) exercises · \(sets) sets"
         }
         if cycleOn && store.cycle.isWeekly {
             let label = store.cycle.dayLabel(cycleIndex)
@@ -1510,7 +1736,7 @@ struct HomeView: View {
     private func templateOrNewWorkout(_ parts: [String]) -> Workout {
         let plan = activePlan
         guard !plan.isEmpty, !EntryDraft.hasDraft else { return newWorkout(parts) }
-        return Cycle.workout(from: plan, parts: cycleStep)
+        return Cycle.workout(from: plan, parts: parts.isEmpty ? cycleStep : parts)
     }
 
     private func makeTemplateItems(_ plan: [PrepEx]) -> [IdeaRowItem] {

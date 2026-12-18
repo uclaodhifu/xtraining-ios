@@ -357,16 +357,11 @@ enum DemoData {
             walk.rows = [SetRow(min: "20")]
             var cy = Cycle(
                 on: true,
-                steps: [["背"], ["胸", "手臂"], [], ["腿"], ["肩"], ["手臂"], []],
+                steps: [["胸", "手臂"], ["背"], [], ["腿"], ["肩"], [], []],
                 start: today
             )
             cy.weekly = true
             cy.plans = [
-                [
-                    PrepEx(name: "引体向上", sets: 4, reps: "8-10"),
-                    PrepEx(name: "杠铃划船", sets: 4, reps: "8-10"),
-                    PrepEx(name: "高位下拉", sets: 3, reps: "10-12"),
-                ],
                 [
                     PrepEx(name: "上斜卧推", sets: 4, reps: "8-12"),
                     PrepEx(name: "卧推", sets: 4, reps: "8-10"),
@@ -374,10 +369,17 @@ enum DemoData {
                     PrepEx(name: "三头下压", sets: 4, reps: "12"),
                     walk,
                 ],
+                [
+                    PrepEx(name: "引体向上", sets: 4, reps: "8-10"),
+                    PrepEx(name: "杠铃划船", sets: 4, reps: "8-10"),
+                    PrepEx(name: "高位下拉", sets: 3, reps: "10-12"),
+                    PrepEx(name: "坐姿划船", sets: 3, reps: "12"),
+                ],
                 [],
                 [
                     PrepEx(name: "深蹲", sets: 4, reps: "6-8"),
                     PrepEx(name: "罗马尼亚硬拉", sets: 3, reps: "8-10"),
+                    PrepEx(name: "腿举", sets: 4, reps: "10"),
                     PrepEx(name: "腿屈伸", sets: 3, reps: "12-15"),
                 ],
                 [
@@ -844,6 +846,30 @@ enum DemoData {
             CoachMsg(role: "user", content: AppLang.isChinese ? "卧推肩疼怎么办" : "How do I fix shoulder pain on bench press?"),
             CoachMsg(role: "assistant", content: answer, hits: hits),
         ]
+    }
+
+    /// 用于“训记式表格记录页”演示截图的训练草稿（含热身 W、已打勾绿底与涨跌 ↑、当前组强调色描边）
+    static func tableLogWorkout() -> Workout {
+        var w = Workout()
+        w.id = "demo-table-log"
+        w.date = DemoMode.fixedToday
+        w.parts = ["腿"]
+        w.title = AppLang.isChinese ? "周四 · 腿" : "Thu · Legs"
+        w.createdAt = Day.date(DemoMode.fixedToday).timeIntervalSince1970 * 1000
+        w.exercises = [
+            Exercise(name: "深蹲", sets: [
+                SetRow(w: "120", r: "8", done: true, tag: "W"),
+                SetRow(w: "132.5", r: "6", done: true),
+                SetRow(w: "132.5", r: "6", done: true),
+                SetRow(w: "", r: ""),
+            ]),
+            Exercise(name: "罗马尼亚硬拉", sets: [
+                SetRow(w: "", r: ""),
+                SetRow(w: "", r: ""),
+                SetRow(w: "", r: ""),
+            ]),
+        ]
+        return w
     }
 
     /// 用于“记录训练”演示截图的训练草稿（2 个动作含正负涨跌对比）
