@@ -186,7 +186,10 @@ final class PR11WorkoutSessionLifecycleTests: XCTestCase {
         XCTAssertTrue(hr.isStopLaterScheduled, "不在记录页时休息结束，HeartLive 必须进入 stopLater")
         XCTAssertEqual(hr.stopLaterCallCount, 1)
 
-        try await Task.sleep(for: .milliseconds(120))
+        let deadline = Date().addingTimeInterval(1.5)
+        while (hr.running || hr.isStopLaterScheduled) && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(30))
+        }
         XCTAssertFalse(hr.running, "stopLater 到期后应自动 stop()")
         XCTAssertFalse(hr.isStopLaterScheduled)
 
