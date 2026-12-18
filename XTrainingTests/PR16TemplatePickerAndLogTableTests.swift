@@ -141,12 +141,13 @@ final class PR16TemplatePickerAndLogTableTests: XCTestCase {
     func testSetLineViewEquatableDetectsDoneTagAndCurrentChanges() {
         let exID = UUID()
         let baseSet = SetRow(w: "100", r: "8")
+        let prevSet = SetRow(w: "100", r: "8")
 
         func makeRow(set: SetRow, label: String = "1", isCurrent: Bool = false) -> SetLineView {
             SetLineView(
                 index: 0,
                 set: set,
-                prevSet: SetRow(w: "100", r: "8"),
+                prevSet: prevSet,
                 prevWeightHint: "100",
                 prevRepsHint: "8",
                 exID: exID,

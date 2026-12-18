@@ -442,108 +442,124 @@ struct CycleRowView: View, Equatable {
     var body: some View {
         let dark = (colorScheme == .dark)
         let indices = displayIndices
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(indices, id: \.self) { k in
-                    let s = steps[k]
-                    let on = (k == activeIndex)
-                    let isToday = (todayIndex == k)
-                    let dayLabel = weekly
-                        ? Cycle.weekdayName(k, isChinese: isChinese)
-                        : (isChinese ? "第\(k + 1)天" : "Day \(k + 1)")
-                    let partTitle = s.isEmpty
-                        ? (isChinese ? "休息" : "Rest")
-                        : HomeView.partNamesJoined(s, separator: " + ", isChinese: isChinese)
-                    let subText: String = {
-                        if let sum = summaries[k], sum.exercises > 0 {
-                            return isChinese
-                                ? "\(sum.exercises) 动作 · \(sum.sets) 组"
-                                : "\(sum.exercises) ex · \(sum.sets) sets"
-                        }
-                        if isToday {
-                            return isChinese ? "计划今天" : "Scheduled today"
-                        }
-                        if let ago = summaries[k]?.lastAgo {
-                            return isChinese ? "上次 \(ago)" : "Last \(ago)"
-                        }
-                        return isChinese ? "点此开练" : "Tap to train"
-                    }()
-
-                    Button {
-                        Haptic.tap()
-                        onSelect(k)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                HStack(spacing: 3) {
-                                    Text(dayLabel)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(on ? Theme.accent : Color.secondary)
-                                    if isToday {
-                                        Text(isChinese ? "· 今天" : "· Today")
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(on ? Theme.accent.opacity(0.85) : Color.secondary)
-                                    }
-                                }
-                                .lineLimit(1)
-
-                                Spacer(minLength: 4)
-
-                                ZStack {
-                                    if on {
-                                        Circle()
-                                            .fill(Theme.accent)
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 9, weight: .bold))
-                                            .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
-                                    } else {
-                                        Circle()
-                                            .strokeBorder(
-                                                Color.primary.opacity(dark ? 0.18 : 0.14),
-                                                lineWidth: 1.2
-                                            )
-                                    }
-                                }
-                                .frame(width: 18, height: 18)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(indices, id: \.self) { k in
+                        let s = steps[k]
+                        let on = (k == activeIndex)
+                        let isToday = (todayIndex == k)
+                        let dayLabel = weekly
+                            ? Cycle.weekdayName(k, isChinese: isChinese)
+                            : (isChinese ? "第\(k + 1)天" : "Day \(k + 1)")
+                        let partTitle = s.isEmpty
+                            ? (isChinese ? "休息" : "Rest")
+                            : HomeView.partNamesJoined(s, separator: " + ", isChinese: isChinese)
+                        let subText: String = {
+                            if let sum = summaries[k], sum.exercises > 0 {
+                                return isChinese
+                                    ? "\(sum.exercises) 动作 · \(sum.sets) 组"
+                                    : "\(sum.exercises) ex · \(sum.sets) sets"
                             }
+                            if isToday {
+                                return isChinese ? "计划今天" : "Scheduled today"
+                            }
+                            if let ago = summaries[k]?.lastAgo {
+                                return isChinese ? "上次 \(ago)" : "Last \(ago)"
+                            }
+                            return isChinese ? "点此开练" : "Tap to train"
+                        }()
 
-                            Text(partTitle)
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(Color.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.82)
+                        Button {
+                            Haptic.tap()
+                            onSelect(k)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 4) {
+                                    HStack(spacing: 3) {
+                                        Text(dayLabel)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(on ? Theme.accent : Color.secondary)
+                                        if isToday {
+                                            Text(isChinese ? "· 今天" : "· Today")
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundStyle(on ? Theme.accent.opacity(0.85) : Color.secondary)
+                                        }
+                                    }
+                                    .lineLimit(1)
 
-                            Text(subText)
-                                .font(.system(size: 12, weight: .regular))
-                                .monospacedDigit()
-                                .foregroundStyle(Color.secondary)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .frame(minWidth: 126, alignment: .leading)
-                        .background {
-                            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            shape
-                                .fill(
-                                    on
-                                        ? Theme.accent.opacity(dark ? 0.14 : 0.08)
-                                        : Color(.tertiarySystemFill)
-                                )
-                                .overlay(
-                                    shape.strokeBorder(
-                                        on ? Theme.accent : Color.primary.opacity(dark ? 0.08 : 0.05),
-                                        lineWidth: on ? 1.5 : 0.5
+                                    Spacer(minLength: 4)
+
+                                    ZStack {
+                                        if on {
+                                            Circle()
+                                                .fill(Theme.accent)
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
+                                        } else {
+                                            Circle()
+                                                .strokeBorder(
+                                                    Color.primary.opacity(dark ? 0.18 : 0.14),
+                                                    lineWidth: 1.2
+                                                )
+                                        }
+                                    }
+                                    .frame(width: 18, height: 18)
+                                }
+
+                                Text(partTitle)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(Color.primary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
+
+                                Text(subText)
+                                    .font(.system(size: 12, weight: .regular))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color.secondary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 9)
+                            .frame(minWidth: 106, alignment: .leading)
+                            .background {
+                                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                shape
+                                    .fill(
+                                        on
+                                            ? Theme.accent.opacity(dark ? 0.14 : 0.08)
+                                            : Color(.tertiarySystemFill)
                                     )
-                                )
+                                    .overlay(
+                                        shape.strokeBorder(
+                                            on ? Theme.accent : Color.primary.opacity(dark ? 0.08 : 0.05),
+                                            lineWidth: on ? 1.5 : 0.5
+                                        )
+                                    )
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .buttonStyle(PressScale())
+                        .accessibilityIdentifier("cycleDayCard_\(k)")
+                        .id(k)
                     }
-                    .buttonStyle(PressScale())
-                    .accessibilityIdentifier("cycleDayCard_\(k)")
+                }
+                .padding(.vertical, 1)
+                .padding(.trailing, 2)
+            }
+            .onAppear {
+                if indices.contains(activeIndex) {
+                    proxy.scrollTo(activeIndex, anchor: .center)
                 }
             }
-            .padding(.vertical, 1)
+            .onChange(of: activeIndex) { _, next in
+                if indices.contains(next) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        proxy.scrollTo(next, anchor: .center)
+                    }
+                }
+            }
         }
     }
 }

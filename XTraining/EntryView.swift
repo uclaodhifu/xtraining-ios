@@ -305,6 +305,19 @@ struct EntryView: View {
                 }
                 RestBar(exercise: workout.exercises.last?.name ?? "")
             }
+            .padding(.top, 6)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Theme.bg(colorScheme).opacity(0.0),
+                        Theme.bg(colorScheme).opacity(0.92),
+                        Theme.bg(colorScheme),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: .bottom)
+            )
             .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
         }
     }
@@ -313,6 +326,8 @@ struct EntryView: View {
     private var entryToolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
             Button(isNewAtOpen ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() }
+                .foregroundStyle(Color.secondary)
+                .tint(Color.secondary)
                 .accessibilityIdentifier("entryCancelButton")
         }
         if UIDevice.current.userInterfaceIdiom == .phone {
@@ -320,13 +335,16 @@ struct EntryView: View {
                 Button { setLand(!land) } label: {
                     Label(land ? String(localized: "Portrait") : String(localized: "Landscape"), systemImage: land ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
                         .labelStyle(.titleAndIcon).font(.subheadline)
+                        .foregroundStyle(Color.secondary)
                 }
+                .tint(Color.secondary)
             }
         }
         ToolbarItem(placement: .confirmationAction) {
             Button(wide ? String(localized: "Done") : String(localized: "Save")) { save() }
                 .bold()
                 .foregroundStyle(Theme.accent)
+                .tint(Theme.accent)
                 .disabled(workout.exercises.isEmpty && workout.parts.isEmpty)
                 .accessibilityIdentifier("entrySaveButton")
         }
@@ -772,10 +790,11 @@ struct EntryView: View {
                         } label: {
                             Image(systemName: "ellipsis")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                                 .frame(width: 24, height: 24)
                                 .contentShape(Rectangle())
                         }
+                        .tint(Color.secondary)
                     }
                 }
             }
