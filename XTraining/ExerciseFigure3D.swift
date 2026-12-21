@@ -90,7 +90,7 @@ enum ExerciseMotionLib {
 
 // MARK: - 小工具
 
-private typealias V3 = SIMD3<Float>
+typealias V3 = SIMD3<Float>
 private let DEG: Float = .pi / 180
 private func v(_ a: [Double], _ mirrorX: Float = 1) -> V3 {
     V3(Float(a.count > 0 ? a[0] : 0) * mirrorX, Float(a.count > 1 ? a[1] : 0), Float(a.count > 2 ? a[2] : 0))
