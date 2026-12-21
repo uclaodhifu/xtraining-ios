@@ -734,7 +734,7 @@ final class CardioController: NSObject, ObservableObject {
         tickTask?.cancel()
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(200))
+                try? await Task.sleep(for: .milliseconds(100))
                 guard let self, self.isActive else { break }
                 self.advanceTick(now: Date())
             }

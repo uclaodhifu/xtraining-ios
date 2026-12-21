@@ -6,7 +6,7 @@ import Charts
 
 enum Overload {
     struct Pt: Identifiable { let id = UUID(); let date: String; let w: Double; let r: Double; var e1: Double { Overload.e1(w, r) } }
-    enum State { case done, same, miss, none }
+    enum State { case done, same, miss, deload, none }
 
     static func e1(_ w: Double, _ r: Double) -> Double { r <= 1 ? w : w * (1 + min(r, 15) / 30) }
 
@@ -15,7 +15,7 @@ enum Overload {
         var byDay: [String: Pt] = [:]
         for w in ss {
             for x in w.exercises(of: part) where x.name == name {
-                for s in x.sets where s.weight > 0 && s.reps > 0 {
+                for s in ProgressJudge.scoredSets(x.sets) {   // 热身 W / 递减 D 不参与比较
                     let p = Pt(date: w.date, w: s.weight, r: s.reps)
                     if (byDay[w.date]?.e1 ?? 0) < p.e1 { byDay[w.date] = p }
                 }
@@ -24,23 +24,34 @@ enum Overload {
         return byDay.values.sorted { $0.date < $1.date }
     }
 
+    // 这次比上次：统一调用 ProgressJudge（全 App 一把尺子）
     static func state(_ cur: Pt?, _ prev: Pt?) -> State {
-        guard let cur, let prev else { return .none }
-        if cur.e1 > prev.e1 * 1.005 { return .done }
-        if cur.e1 >= prev.e1 * 0.995 { return .same }
-        return .miss
+        state(ProgressJudge.verdict(cur.map(best), prev.map(best)))
     }
-
-    // 下次目标：次数到 12 就加重（加 2.5%~5%，按该动作显示单位的杠铃片取整，再存回 kg），次数回到 8；没到 12 就同重量多做 1 次
-    static func next(after p: Pt, lower: Bool, inLb: Bool = WU.lb) -> (w: Double, r: Double) {
-        if p.r >= 12 {
-            let curDisp = WU.display(p.w, inLb: inLb)
-            let step = inLb ? 5.0 : 2.5
-            let upDisp = max(step, (curDisp * (lower ? 0.05 : 0.025) / step).rounded() * step)
-            let nextDisp = max(curDisp + step, ((curDisp + upDisp) / step).rounded() * step)
-            return (WU.toKg(nextDisp, fromLb: inLb), 8)
+    static func state(_ v: ProgressVerdict) -> State {
+        switch v {
+        case .up: return .done
+        case .same: return .same
+        case .down: return .miss
+        case .deload: return .deload
+        case .none: return .none
         }
-        return (p.w, p.r + 1)
+    }
+    static func best(_ p: Pt) -> ProgressJudge.Best { ProgressJudge.Best(weight: p.w, reps: p.r) }
+    /// 按时间顺序每次的结论（含减载：连续 3 次退步后再减 = 减载，不算退步）
+    static func states(_ pts: [Pt]) -> [State] {
+        ProgressJudge.verdicts(pts.map { best($0) }).map { state($0) }
+    }
+    /// 这个动作以前每天的组（旧 → 新，和 points 一样按天合并），给双进阶算下次目标
+    static func history(_ name: String, part: String, in ss: [Workout]) -> [[SetRow]] {
+        var byDay: [String: [SetRow]] = [:]
+        for w in ss {
+            for x in w.exercises(of: part) where x.name == name { byDay[w.date, default: []] += x.sets }
+        }
+        return byDay.keys.sorted().compactMap { d in
+            let sets = byDay[d] ?? []
+            return ProgressJudge.scoredSets(sets).isEmpty ? nil : sets
+        }
     }
 
     // 动作在哪个位置最吃力（按动作类型粗分）
@@ -181,21 +192,25 @@ struct OverloadSummary {
     var done = 0, total = 0, streak = 0, addCount = 0
     var gain = 0.0
     var frac: Double { total == 0 ? 0 : Double(done) / Double(total) }
-    init(part: String, ss: [Workout], names: [String]) {
+    init(part: String, ss: [Workout], names: [String], cycle: Cycle? = nil) {
         let month = String(Day.today.prefix(7))
         var gains: [Double] = []
         var weeksDone = Set<String>()
         for n in names {
             let pts = Overload.points(n, part: part, in: ss)
             guard pts.count >= 2 else { continue }
+            let sts = Overload.states(pts)
             for i in 1..<pts.count {
-                let st = Overload.state(pts[i], pts[i - 1])
+                let st = sts[i]
                 if st == .done { weeksDone.insert(Self.week(pts[i].date)) }
                 if pts[i].date.hasPrefix(month) { total += 1; if st == .done { done += 1 } }
             }
             let start = pts.first { $0.date.hasPrefix(month) } ?? pts[0]
             if let last = pts.last, start.e1 > 0, last.date != start.date { gains.append(last.e1 / start.e1 - 1) }
-            if pts.count >= 2, pts.suffix(2).allSatisfy({ $0.r >= 12 }) { addCount += 1 }
+            // 双进阶：上次正式组都做满次数区间上限 = 该加重了
+            let range = ProgressJudge.repRange(for: n, template: cycle.flatMap { ProgressJudge.templateReps(for: n, cycle: $0) })
+            let target = ProgressJudge.nextTarget(history: Overload.history(n, part: part, in: ss), range: range, name: n, inLb: WU.lb(for: n))
+            if target.kind == .addWeight { addCount += 1 }
         }
         gain = gains.isEmpty ? 0 : gains.reduce(0, +) / Double(gains.count)
         var d = Day.nowDate
@@ -232,10 +247,10 @@ struct OverloadBody: View {
         let ss = store.workouts.filter { !$0.exercises(of: part).isEmpty }.sorted { $0.date < $1.date }
         var seen = Set<String>(), names: [String] = []
         for w in ss.reversed() { for x in w.exercises(of: part) where seen.insert(x.name).inserted { names.append(x.name) } }
-        let sum = OverloadSummary(part: part, ss: ss, names: names)
+        let sum = OverloadSummary(part: part, ss: ss, names: names, cycle: store.cycle)
         return VStack(spacing: 14) {
             SummaryCard(sum: sum)
-            ExerciseCards(part: part, ss: ss, names: names)
+            ExerciseCards(part: part, ss: ss, names: names, cycle: store.cycle)
             CheckupCard(part: part, ss: ss)
             CurveCard(part: part, ss: ss)
             RefsCard()
@@ -307,6 +322,7 @@ private struct ExerciseCards: View {
     let part: String
     let ss: [Workout]
     let names: [String]
+    var cycle: Cycle = Cycle()
     @State private var showAll = false
     var body: some View {
         let rows = names.map { ($0, Overload.points($0, part: part, in: ss)) }.filter { !$0.1.isEmpty }
@@ -317,7 +333,8 @@ private struct ExerciseCards: View {
             if rows.isEmpty { Text("No weighted sets logged yet").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 12) }
             ForEach(Array(shown.enumerated()), id: \.offset) { i, r in
                 if i > 0 { Divider().padding(.vertical, 12) }
-                ExerciseRow(name: r.0, pts: r.1, lower: part == "腿" || part == "背")
+                ExerciseRow(name: r.0, pts: r.1, history: Overload.history(r.0, part: part, in: ss),
+                            range: ProgressJudge.repRange(for: r.0, template: ProgressJudge.templateReps(for: r.0, cycle: cycle)))
             }
             if rows.count > 5 {
                 Button(showAll ? String(localized: "Show Less") : String(localized: "\(rows.count - 5) more exercises")) { withAnimation(.snappy) { showAll.toggle() } }
@@ -331,12 +348,15 @@ private struct ExerciseCards: View {
 private struct ExerciseRow: View {
     let name: String
     let pts: [Overload.Pt]
-    let lower: Bool
+    let history: [[SetRow]]          // 每次的组（旧 → 新，含最近这次）
+    let range: ProgressJudge.RepRange
     var body: some View {
         let exLb = WU.lb(for: name)
         let cur = pts.last!, prev = pts.count >= 2 ? pts[pts.count - 2] : nil
-        let st = Overload.state(cur, prev)
-        let target = prev.map { Overload.next(after: $0, lower: lower, inLb: exLb) }
+        let st = Overload.states(pts).last ?? .none
+        // 最近这次的目标 = 拿它之前的记录算出来的双进阶目标
+        let target: ProgressJudge.Target? = prev == nil ? nil
+            : ProgressJudge.nextTarget(history: Array(history.dropLast()), range: range, name: name, inLb: exLb)
         let misses = missStreak
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -349,8 +369,8 @@ private struct ExerciseRow: View {
                     box(String(localized: "Last \(slashDate(prev.date))"), txt(prev.w, prev.r), .primary)
                     arrow
                 }
-                if let target, st != .done {
-                    box(String(localized: "Target"), txt(target.w, target.r), .secondary)
+                if let target, let tw = target.weight, st != .done {
+                    box(String(localized: "Target"), "\(WU.displayText(tw, inLb: exLb)) × \(target.range.text)", .secondary)
                     arrow
                 }
                 box(cur.date == Day.today ? String(localized: "Today") : String(localized: "This \(slashDate(cur.date))"), txt(cur.w, cur.r), color(st))
@@ -379,7 +399,8 @@ private struct ExerciseRow: View {
     }
     private var missStreak: Int {
         var n = 0, i = pts.count - 1
-        while i >= 1, Overload.state(pts[i], pts[i - 1]) == .miss { n += 1; i -= 1 }
+        let sts = Overload.states(pts)
+        while i >= 1, sts[i] == .miss { n += 1; i -= 1 }
         return n
     }
     private func txt(_ w: Double, _ r: Double) -> String { "\(WU.displayText(w, inLb: WU.lb(for: name))) × \(fmtNum(r))" }
@@ -394,14 +415,21 @@ private struct ExerciseRow: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
     }
     private func color(_ s: Overload.State) -> Color {
-        switch s { case .done: return Tone.up; case .same: return .secondary; case .miss: return Tone.down; case .none: return .primary }
+        switch s {
+        case .done: return ProgressColor.up
+        case .same: return ProgressColor.same
+        case .miss: return ProgressColor.down
+        case .deload: return ProgressColor.deload
+        case .none: return .primary
+        }
     }
     @ViewBuilder private func tag(_ s: Overload.State, _ misses: Int) -> some View {
         let (t, c): (String, Color) = {
             switch s {
-            case .done: return (String(localized: "Improved"), Tone.up)
-            case .same: return (String(localized: "Even"), .secondary)
-            case .miss: return (misses >= 2 ? String(localized: "\(misses) missed") : String(localized: "Missed"), Tone.down)
+            case .done: return (String(localized: "Improved"), ProgressColor.up)
+            case .same: return (String(localized: "Even"), ProgressColor.same)
+            case .miss: return (misses >= 2 ? String(localized: "\(misses) missed") : String(localized: "Missed"), ProgressColor.down)
+            case .deload: return (ProgressVerdict.deload.label, ProgressColor.deload)
             case .none: return (String(localized: "First Time"), .secondary)
             }
         }()
@@ -413,9 +441,14 @@ private struct ExerciseRow: View {
     private func tip(_ s: Overload.State, _ misses: Int, _ cur: Overload.Pt, _ prev: Overload.Pt?) -> (String, String, Bool)? {
         let exLb = WU.lb(for: name)
         let exUnit = WU.symbol(for: name)
-        if pts.count >= 2, pts.suffix(2).allSatisfy({ $0.r >= 12 }) {
-            let n = Overload.next(after: cur, lower: lower, inLb: exLb)
-            return ("arrow.up.right", String(localized: "Time to add weight: hit 12+ reps twice in a row. Try \(WU.displayText(n.w, inLb: exLb))\(exUnit) × 8 next time."), true)
+        // 下次练多少：双进阶（做满区间上限就加重）/ 连续 3 次退步先减载
+        let next = ProgressJudge.nextTarget(history: history, range: range, name: name, inLb: exLb)
+        if next.kind == .addWeight || next.kind == .deload {
+            let last = history.last.flatMap { ProgressJudge.scoredSets($0).map(\.weight).max() }
+            let sets = history.last.map { ProgressJudge.scoredSets($0).count } ?? 0
+            let head = next.title(unit: exUnit, inLb: exLb)
+            return (next.kind == .addWeight ? "arrow.up.right" : "arrow.down.right",
+                    head + "\n" + next.reason(lastWeight: last, sets: sets, unit: exUnit, inLb: exLb), next.kind == .addWeight)
         }
         if misses >= 2, let base = pts.dropLast(misses).last {
             return ("lightbulb", String(localized: "Missed \(misses) sessions in a row. Drop back to \(WU.displayText(base.w, inLb: exLb))\(exUnit) and build reps back up."), false)
@@ -431,13 +464,14 @@ private struct MiniBars: View {
     let pts: [Overload.Pt]
     var inLb: Bool = WU.lb
     var body: some View {
+        let sts = Overload.states(pts)
         let lo = (pts.map { WU.display($0.e1, inLb: inLb) }.min() ?? 0) * 0.85, hi = (pts.map { WU.display($0.e1, inLb: inLb) }.max() ?? 1) * 1.02
         Chart {
             ForEach(Array(pts.enumerated()), id: \.offset) { i, p in
-                let st = i == 0 ? Overload.State.none : Overload.state(p, pts[i - 1])
+                let st = sts[i]
                 // 柱子从图的底边开始画（不是从 0），不会画到卡片外面
                 BarMark(x: .value("d", "\(i)"), yStart: .value("lo", lo), yEnd: .value("e", WU.display(p.e1, inLb: inLb)), width: .ratio(0.5))
-                    .foregroundStyle(st == .done ? Theme.accent : st == .miss ? Tone.down.opacity(0.55) : Color.secondary.opacity(0.30))
+                    .foregroundStyle(st == .done ? Theme.accent : st == .miss ? ProgressColor.down.opacity(0.55) : st == .deload ? ProgressColor.deload.opacity(0.55) : Color.secondary.opacity(0.30))
                     .cornerRadius(4)
             }
         }

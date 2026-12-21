@@ -2,19 +2,13 @@ import SwiftUI
 
 enum Trend { case up, same, down, none }
 
-// 和上一次同一动作比：最重一组更重、或同重量多做几次 = 进步；反过来 = 退步
+// 和上一次同一动作比：统一调用 ProgressJudge（最好一组正式组的力量分，±0.5% 内持平；同重量多做次数算进步）
 func trend(_ a: Exercise, _ b: Exercise?) -> Trend {
-    guard let b else { return .none }
-    let ab = a.best, bb = b.best
-    if ab > bb { return .up }
-    if ab < bb { return .down }
-    guard ab > 0 else { return .same }
-    let ar = a.sets.filter { $0.weight == ab }.map(\.reps).max() ?? 0
-    let br = b.sets.filter { $0.weight == bb }.map(\.reps).max() ?? 0
-    return ar > br ? .up : ar < br ? .down : .same
+    ProgressJudge.verdict(a, b).trend
 }
+// 整格数字的颜色：涨绿跌红，持平不变色
 func trendColor(_ t: Trend) -> Color {
-    switch t { case .up: return Color(hex: 0x2f9e44); case .down: return Color(hex: 0xe03131); default: return .primary }
+    t == .same ? .primary : ProgressColor.trend(t)
 }
 func setLabel(_ s: SetRow, inLb: Bool = WU.lb) -> String {
     if let pt = s.platesText { return s.r.isEmpty ? String(localized: "\(pt) pl") : "\(pt)×\(s.r)" }
@@ -201,7 +195,7 @@ struct TrainingLogTable: View {
             let last = hist[..<idx].reversed().lazy.compactMap { $0.exercises(of: self.part).first { $0.name == name } }.first
             let prev = Baseline.ref(baseData, part: part, name: name, w: w, all: hist, prev: last).0
             let t = trend(x, prev)
-            let c: Color = t == .up ? Color(hex: 0x2f9e44) : t == .down ? Color(hex: 0xe03131) : .secondary
+            let c: Color = t == .up || t == .down ? ProgressColor.trend(t) : ProgressColor.same
             let inked = InkStore.has(s.inkW) != nil || InkStore.has(s.inkR) != nil
             let exLb = WU.lb(for: name)
             VStack(spacing: 1) {

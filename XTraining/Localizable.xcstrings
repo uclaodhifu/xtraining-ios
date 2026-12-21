@@ -746,6 +746,23 @@
         }
       }
     },
+    "%@ · Today": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 今天"
+          }
+        }
+      }
+    },
     "%@ ×%lld sets": {
       "extractionState": "manual",
       "localizations": {
@@ -1017,6 +1034,23 @@
         }
       }
     },
+    "%lld exercises · %lld sets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld exercises · %lld sets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 动作 · %lld 组"
+          }
+        }
+      }
+    },
     "%lld exercises · 3D demos": {
       "extractionState": "manual",
       "localizations": {
@@ -1085,6 +1119,23 @@
         }
       }
     },
+    "%lld hr %lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr %lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时 %lld 分"
+          }
+        }
+      }
+    },
     "%lld lifters at %lld gyms this month": {
       "extractionState": "manual",
       "localizations": {
@@ -1132,6 +1183,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "一共 %lld 人在 %lld 家健身房打过卡"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分钟"
           }
         }
       }
@@ -1404,6 +1472,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 组 × %@"
+          }
+        }
+      }
+    },
+    "%lld songs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld songs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 首"
           }
         }
       }
@@ -2374,6 +2459,23 @@
         }
       }
     },
+    "A chime, then your next set is read out. Music ducks briefly. Works with the app in the background.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chime, then your next set is read out. Music ducks briefly. Works with the app in the background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到点「叮」一声，再报下一组的动作、重量和次数，音乐会临时调小。App 在后台也会响。"
+          }
+        }
+      }
+    },
     "AI Linkage Detection": {
       "extractionState": "manual",
       "localizations": {
@@ -2489,6 +2591,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "腹肌"
+          }
+        }
+      }
+    },
+    "Access is off. Turn it on in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access is off. Turn it on in Settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有权限，去设置里打开"
           }
         }
       }
@@ -3383,6 +3502,23 @@
         }
       }
     },
+    "Allow access to see your playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow access to see your playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许访问后就能看到你的歌单"
+          }
+        }
+      }
+    },
     "Almost no movement detected. Record at least one full rep.": {
       "extractionState": "manual",
       "localizations": {
@@ -3447,6 +3583,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "同一天还练了：%@"
+          }
+        }
+      }
+    },
+    "Always": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总是"
           }
         }
       }
@@ -5859,6 +6012,23 @@
         }
       }
     },
+    "Cardio Live": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardio Live"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有氧计时中"
+          }
+        }
+      }
+    },
     "Change": {
       "extractionState": "manual",
       "localizations": {
@@ -6704,6 +6874,23 @@
         }
       }
     },
+    "Connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接"
+          }
+        }
+      }
+    },
     "Connect Apple Health": {
       "extractionState": "manual",
       "localizations": {
@@ -6784,6 +6971,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已连接"
+          }
+        }
+      }
+    },
+    "Connected to your account · %lld playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected to your account · %lld playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接你的账号 · %lld 个歌单"
           }
         }
       }
@@ -7275,6 +7479,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "王冠"
+          }
+        }
+      }
+    },
+    "Cue Off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cue Off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关"
           }
         }
       }
@@ -9956,6 +10177,23 @@
         }
       }
     },
+    "Finish · %lld sets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish · %lld sets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成 · %lld 组"
+          }
+        }
+      }
+    },
     "Fire": {
       "extractionState": "manual",
       "localizations": {
@@ -11615,6 +11853,23 @@
         }
       }
     },
+    "Headphones Only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Headphones Only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅耳机"
+          }
+        }
+      }
+    },
     "Health Checkup": {
       "localizations": {
         "en": {
@@ -12068,6 +12323,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "地球上不显示你，也看不到练了什么"
+          }
+        }
+      }
+    },
+    "Hide Parts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Parts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起部位"
           }
         }
       }
@@ -13880,6 +14152,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "顶端偏轻"
+          }
+        }
+      }
+    },
+    "Light taps in the last 3 seconds, three strong buzzes at zero": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light taps in the last 3 seconds, three strong buzzes at zero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最后 3 秒每秒轻震，到点连震三下"
           }
         }
       }
@@ -15797,6 +16086,23 @@
         }
       }
     },
+    "My Playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的歌单"
+          }
+        }
+      }
+    },
     "My Races": {
       "extractionState": "manual",
       "localizations": {
@@ -15810,6 +16116,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "我追的"
+          }
+        }
+      }
+    },
+    "My Workouts (tap one to train)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Workouts (tap one to train)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的训练（点一个就开练）"
           }
         }
       }
@@ -16576,6 +16899,23 @@
         }
       }
     },
+    "No matching playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到这个歌单"
+          }
+        }
+      }
+    },
     "No need to edit if the dot is on the plate at the farthest point": {
       "extractionState": "manual",
       "localizations": {
@@ -16640,6 +16980,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到转轴也行：只点挂片，按「挂片升多少 ÷ 手走多远」算"
+          }
+        }
+      }
+    },
+    "No playlists in Apple Music yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No playlists in Apple Music yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music 里还没有歌单"
           }
         }
       }
@@ -17323,6 +17680,23 @@
         }
       }
     },
+    "Now Playing · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now Playing · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在播放 · %@"
+          }
+        }
+      }
+    },
     "Now tap the **weight plate or stack** so we can track it.": {
       "extractionState": "manual",
       "localizations": {
@@ -17674,6 +18048,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开相机"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去设置"
           }
         }
       }
@@ -18202,6 +18593,23 @@
         }
       }
     },
+    "Paused · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停 · %@"
+          }
+        }
+      }
+    },
     "Peak": {
       "extractionState": "manual",
       "localizations": {
@@ -18655,6 +19063,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择部位"
+          }
+        }
+      }
+    },
+    "Pick Parts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick Parts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自选部位"
           }
         }
       }
@@ -19199,6 +19624,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "播放"
+          }
+        }
+      }
+    },
+    "Playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌单"
           }
         }
       }
@@ -22635,6 +23077,23 @@
         }
       }
     },
+    "Search playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索歌单"
+          }
+        }
+      }
+    },
     "Seat": {
       "extractionState": "manual",
       "localizations": {
@@ -24039,6 +24498,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "浅色薄雾"
+          }
+        }
+      }
+    },
+    "Sound & Voice Cue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound & Voice Cue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示音和语音"
           }
         }
       }
@@ -25825,6 +26301,23 @@
         }
       }
     },
+    "Tap to train": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to train"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点此开练"
+          }
+        }
+      }
+    },
     "Tap to upload": {
       "extractionState": "manual",
       "localizations": {
@@ -27091,6 +27584,23 @@
         }
       }
     },
+    "Training Music": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training Music"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练音乐"
+          }
+        }
+      }
+    },
     "Training Tips": {
       "extractionState": "manual",
       "localizations": {
@@ -28069,6 +28579,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "版本"
+          }
+        }
+      }
+    },
+    "Vibrate When Rest Ends": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vibrate When Rest Ends"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "休息结束震动"
           }
         }
       }

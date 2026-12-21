@@ -81,42 +81,32 @@ enum TodayTraining {
         return parts.joined(separator: " · ")
     }
 
-    /// 右侧纯文字涨跌（只改文字颜色：PR / +X kg / −X kg / +N 次 / −N 次）
+    /// 右侧纯文字涨跌（只改文字颜色）。结论统一用 ProgressJudge：
+    /// PR / 重量差（和结论同向时）/ 同重量的次数差 / 否则直接写结论（如减重但多做很多次 = ↑ 进步）
     static func deltaDisplay(today: [SetRow], previous: [SetRow]?, allTimeBestBeforeToday: Double?, inLb: Bool = WU.lb) -> (text: String, color: Color)? {
         guard let previous, !previous.isEmpty else { return nil }
-        let topToday = best(today)
-        if topToday > 0, let histBest = allTimeBestBeforeToday, topToday > histBest + 0.001 {
-            return ("PR", TrendColor.up)
+        let cur = ProgressJudge.best(today), prev = ProgressJudge.best(previous)
+        if let cur, let histBest = allTimeBestBeforeToday, cur.weight > histBest + 0.001 {
+            return ("PR", ProgressColor.up)
         }
-        let unit = inLb ? "lb" : "kg"
-        let topPrev = best(previous)
-        let cmp = compare(today: today, previous: previous)
-        switch cmp {
-        case .up(let d):
-            let dispDiff = ((WU.display(topToday, inLb: inLb) - WU.display(topPrev, inLb: inLb)) * 100).rounded() / 100
-            let mag = abs(dispDiff) >= 0.01 ? fmtNum(abs(dispDiff)) : WU.deltaText(d, inLb: inLb)
-            return ("+\(mag) \(unit)", TrendColor.up)
-        case .down(let d):
-            let dispDiff = ((WU.display(topToday, inLb: inLb) - WU.display(topPrev, inLb: inLb)) * 100).rounded() / 100
-            let mag = abs(dispDiff) >= 0.01 ? fmtNum(abs(dispDiff)) : WU.deltaText(d, inLb: inLb)
-            return ("−\(mag) \(unit)", TrendColor.down)
-        case .moreSets(let n):
-            return (String(localized: "+\(n) sets"), TrendColor.up)
-        case .same:
-            // 同重量下看最重那组的最高次数涨跌
-            guard topToday > 0, abs(topToday - topPrev) <= 0.001 else { return nil }
-            let todayReps = today.filter { abs($0.weight - topToday) <= 0.001 }.map(\.reps).max() ?? 0
-            let prevReps = previous.filter { abs($0.weight - topPrev) <= 0.001 }.map(\.reps).max() ?? 0
-            let diff = Int((todayReps - prevReps).rounded())
-            if diff > 0 {
-                return (AppLang.isChinese ? "+\(diff) 次" : "+\(diff) reps", TrendColor.up)
-            } else if diff < 0 {
-                return (AppLang.isChinese ? "−\(abs(diff)) 次" : "−\(abs(diff)) reps", TrendColor.down)
-            }
-            return nil
-        case .first:
-            return nil
+        let v = ProgressJudge.verdict(cur, prev)
+        guard v != .none, let cur, let prev else { return nil }
+        let verdictText = (v == .up ? "↑ " : v == .same ? "= " : "↓ ") + v.label
+        let dw = cur.weight - prev.weight
+        if abs(dw) > 0.001 {
+            guard v != .same, (dw > 0) == (v == .up) else { return (verdictText, v.color) }
+            let unit = inLb ? "lb" : "kg"
+            let dispDiff = ((WU.display(cur.weight, inLb: inLb) - WU.display(prev.weight, inLb: inLb)) * 100).rounded() / 100
+            let mag = abs(dispDiff) >= 0.01 ? fmtNum(abs(dispDiff)) : WU.deltaText(dw, inLb: inLb)
+            return ((dw > 0 ? "+" : "−") + "\(mag) \(unit)", v.color)
         }
+        let diff = Int((cur.reps - prev.reps).rounded())
+        if diff > 0 {
+            return (AppLang.isChinese ? "+\(diff) 次" : "+\(diff) reps", ProgressColor.up)
+        } else if diff < 0 {
+            return (AppLang.isChinese ? "−\(abs(diff)) 次" : "−\(abs(diff)) reps", v.color)
+        }
+        return nil
     }
 }
 
@@ -233,10 +223,10 @@ struct TodayTrainingCard: View {
     }
 }
 
-// 绿涨红跌：系统绿 / 系统红（不加背景色块、不加彩色边框）
+// 绿涨红跌：统一取自 ProgressColor（不加背景色块、不加彩色边框）
 enum TrendColor {
-    static let up = Color(.systemGreen)
-    static let down = Color(.systemRed)
+    static let up = ProgressColor.up
+    static let down = ProgressColor.down
 }
 
 // 小胶囊自动换行（保留给其他组件复用）

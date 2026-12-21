@@ -364,6 +364,33 @@ struct MonthlyPetalSummary: Equatable {
     }
 }
 
+/// 花瓣统计的全局缓存：开屏后在后台先算好，第一次点进「进步」不再在主线程现算（原来首次进入会卡一下）。
+/// 只在训练数据变化（store.rev）或换月时重算。
+@MainActor
+final class PetalCache: ObservableObject {
+    static let shared = PetalCache()
+    @Published private(set) var summary: MonthlyPetalSummary? = nil
+    private(set) var key = ""
+    private var running: String? = nil
+
+    static func key(rev: Int) -> String { "\(rev)-\(Day.today.prefix(7))" }
+
+    func refresh(workouts: [Workout], rev: Int) async {
+        let k = Self.key(rev: rev)
+        guard key != k, running != k else { return }
+        running = k
+        let monthPrefix = String(Day.today.prefix(7))
+        let result = await Task.detached(priority: .utility) {
+            PetalProgressCalculator.compute(workouts: workouts, monthPrefix: monthPrefix)
+        }.value
+        // 算的过程中数据又变了：丢掉旧结果，等下一次 refresh
+        guard running == k else { return }
+        running = nil
+        key = k
+        if summary != result { summary = result }
+    }
+}
+
 enum PetalProgressCalculator {
     static let orderedParts: [(part: String, hex: UInt32)] = [
         ("胸", 0xFF2D55),
@@ -410,14 +437,14 @@ enum PetalProgressCalculator {
                 var sessionCompared = false
 
                 for x in exs {
-                    let validSets = x.sets.filter { $0.weight > 0 && $0.reps > 0 }
+                    let validSets = ProgressJudge.scoredSets(x.sets)   // 热身 W / 递减 D 不参与比较
                     guard let bestSet = validSets.max(by: { Overload.e1($0.weight, $0.reps) < Overload.e1($1.weight, $1.reps) }) else { continue }
                     let curE1 = Overload.e1(bestSet.weight, bestSet.reps)
                     if let prev = prevBest[x.name] {
                         sessionCompared = true
-                        let e1Up = curE1 > prev.e1 * 1.005
-                        let sameWeightMoreReps = abs(bestSet.weight - prev.weight) <= 0.01 && bestSet.reps > prev.reps
-                        if e1Up || sameWeightMoreReps {
+                        // 统一判定：和首页、记录页、渐进超负荷页同一把尺子
+                        if ProgressJudge.verdict(ProgressJudge.Best(weight: bestSet.weight, reps: bestSet.reps),
+                                                 ProgressJudge.Best(weight: prev.weight, reps: prev.reps)) == .up {
                             sessionImproved = true
                         }
                     }
@@ -464,6 +491,12 @@ enum PetalProgressCalculator {
         )
     }
 
+    /// 后台还没算完时的占位：6 瓣都是灰色轨道
+    static let placeholder = MonthlyPetalSummary(
+        parts: orderedParts.map { PetalPartMetric(part: $0.part, colorHex: $0.hex, status: .untrained, hasRecentPR: false) },
+        totalImproved: 0, totalSessions: 0, streakWeeks: 0, averageGainPercent: 0, readyToAddWeightCount: 0
+    )
+
     static func demoSummary() -> MonthlyPetalSummary {
         MonthlyPetalSummary(
             parts: [
@@ -506,7 +539,10 @@ struct MonthlyPetalCard: View {
     let monthLabel: String
     let onSelectPart: (String) -> Void
 
-    @State private var grown: [Bool] = Array(repeating: DemoMode.active || Motion.reduce, count: 6)
+    /// 数据还在后台算时为 true：花瓣先显示灰色轨道，算好后再一次性长出来
+    var isLoading: Bool = false
+
+    @State private var grown: Bool = DemoMode.active || Motion.reduce
     @State private var prFlash = false
 
     var body: some View {
@@ -533,7 +569,7 @@ struct MonthlyPetalCard: View {
                         let start = Angle.degrees(centerDeg - spanDeg / 2)
                         let end = Angle.degrees(centerDeg + spanDeg / 2)
                         let isUntrained = m.status == .untrained
-                        let fillFrac: CGFloat = grown[idx] ? CGFloat(max(isUntrained ? 0 : 0.24, m.status.fraction)) : 0.02
+                        let fillFrac: CGFloat = grown ? CGFloat(max(isUntrained ? 0 : 0.24, m.status.fraction)) : 0.02
                         let activeR = innerR + (maxR - innerR) * fillFrac
 
                         ZStack {
@@ -551,6 +587,8 @@ struct MonthlyPetalCard: View {
                                     )
                             }
                         }
+                        // 6 瓣依次长出：一个状态 + 每瓣自带延迟，不再开 6 个定时器各自触发重绘
+                        .animation(Motion.reduce ? nil : .spring(response: 0.45, dampingFraction: 0.72).delay(Double(idx) * 0.05), value: grown)
                         .contentShape(PetalSectorShape(startAngle: start, endAngle: end, innerRadius: innerR, outerRadius: maxR + 10))
                         .onTapGesture {
                             Haptic.tap()
@@ -564,7 +602,7 @@ struct MonthlyPetalCard: View {
                         .frame(width: 74, height: 74)
                         .overlay {
                             VStack(spacing: 1) {
-                                Text("\(summary.overallPercent)%")
+                                Text(isLoading ? "—" : "\(summary.overallPercent)%")
                                     .font(.system(size: 22, weight: .heavy))
                                     .monospacedDigit()
                                     .foregroundStyle(.primary)
@@ -591,7 +629,7 @@ struct MonthlyPetalCard: View {
                                 Text(DataVocab.part(m.part))
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundStyle(isUntrained ? .secondary : m.color)
-                                Text(m.status.label)
+                                Text(isLoading ? "—" : m.status.label)
                                     .font(.system(size: 12, weight: .medium))
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
@@ -632,23 +670,19 @@ struct MonthlyPetalCard: View {
                 }
             }
         }
-        .onAppear {
-            guard !DemoMode.active, !Motion.reduce else {
-                grown = Array(repeating: true, count: 6)
-                return
-            }
-            for i in 0..<6 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.05) {
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) {
-                        grown[i] = true
-                    }
-                }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                withAnimation(.easeInOut(duration: 0.28)) { prFlash = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                    withAnimation(.easeInOut(duration: 0.28)) { prFlash = false }
-                }
+        // 花瓣只在本卡第一次出现、且数据已经算好时长一次；之后切回来不再重播动画
+        .onAppear { startGrowIfReady() }
+        .onChange(of: isLoading) { _, _ in startGrowIfReady() }
+    }
+
+    private func startGrowIfReady() {
+        guard !grown, !isLoading else { return }
+        grown = true
+        guard !DemoMode.active, !Motion.reduce, summary.parts.contains(where: \.hasRecentPR) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            withAnimation(.easeInOut(duration: 0.28)) { prFlash = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                withAnimation(.easeInOut(duration: 0.28)) { prFlash = false }
             }
         }
     }

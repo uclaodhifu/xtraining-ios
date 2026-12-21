@@ -25,4 +25,16 @@ enum AutoRest {
         }
         return out
     }
+
+    /// 锁屏卡「今天 7 / 22 组」：本次训练所有力量动作的组数，打了勾或填了次数都算完成
+    static func dayProgress(_ exercises: [Exercise]) -> (done: Int, total: Int) {
+        var done = 0, total = 0
+        for ex in exercises where !ex.isCardio {
+            for s in ex.sets {
+                total += 1
+                if s.done == true || isComplete(s) { done += 1 }
+            }
+        }
+        return (done, total)
+    }
 }

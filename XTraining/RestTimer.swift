@@ -16,8 +16,11 @@ final class RestTimer: ObservableObject {
     private(set) var setTotal: Int?
     private(set) var nextWeight: String?
     private(set) var nextReps: Int?
+    private(set) var daySetsDone: Int?
+    private(set) var daySetsTotal: Int?
     private var tick: Task<Void, Never>?
     private var liveBpm: Int?
+    private var lastCountdown: Int?
     @Published private(set) var hrHit: Int?      // 上一次是心率降到恢复线提醒的（显示用）
 
     var running: Bool { end.map { $0 > Date() } ?? false }
@@ -49,9 +52,13 @@ final class RestTimer: ObservableObject {
         setIndex: Int? = nil,
         setTotal: Int? = nil,
         nextWeight: String? = nil,
-        nextReps: Int? = nil
+        nextReps: Int? = nil,
+        daySetsDone: Int? = nil,
+        daySetsTotal: Int? = nil
     ) {
         preset = sec
+        self.daySetsDone = daySetsDone
+        self.daySetsTotal = daySetsTotal
         self.exercise = exercise
         self.currentExercise = exercise
         self.setIndex = setIndex
@@ -66,9 +73,11 @@ final class RestTimer: ObservableObject {
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if !isUnitTest {
             schedule()
+            TrainingMusicPlayer.shared.activate()   // 锁屏卡下半部分：正在放的歌
             Task { await live() }
             watch()
             Haptic.tap(.medium)
+            RestAlert.shared.restStarted()
         }
     }
 
@@ -96,6 +105,7 @@ final class RestTimer: ObservableObject {
         if !isUnitTest {
             // 手动停才取消提醒；时间到了自然结束时让通知照常响
             if !keepAlert { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest-end"]) }
+            if !alertOnEnd { RestAlert.shared.cancel() }
             let a = activity; activity = nil
             let finalState = makeLiveState(start: savedStart ?? Date(), end: min(Date(), savedEnd ?? Date()))
             let exTitle = DataVocab.exercise(exercise)
@@ -140,9 +150,22 @@ final class RestTimer: ObservableObject {
                 try? await Task.sleep(for: .seconds(0.5))
                 guard let self, let e = self.end else { return }
                 if Date() >= e {
-                    Haptic.success()
+                    // App 被挂起很久后才回前台：通知早已响过，不再补播
+                    if Date().timeIntervalSince(e) < 3 {
+                        RestAlert.shared.restFinished(exercise: DataVocab.exercise(self.exercise), nextWeight: self.nextWeight, nextReps: self.nextReps)
+                    } else {
+                        RestAlert.shared.cancel()
+                    }
                     self.stop(keepAlert: true, alertOnEnd: true)
                     return
+                }
+                // 最后 3 秒：每秒轻震 + 耳机里「嘀」
+                let left = Int(ceil(e.timeIntervalSinceNow))
+                if left <= 3, left >= 1, left != self.lastCountdown {
+                    self.lastCountdown = left
+                    RestAlert.shared.countdown(left)
+                } else if left > 3 {
+                    self.lastCountdown = nil
                 }
                 // 心率降到恢复线：不用等倒计时，提醒开下一组（至少歇 20 秒）
                 let hr = HeartLive.shared
@@ -161,7 +184,7 @@ final class RestTimer: ObservableObject {
     }
 
     private func heartReady(_ b: Int) {
-        Haptic.success()
+        RestAlert.shared.restFinished(exercise: DataVocab.exercise(exercise), nextWeight: nextWeight, nextReps: nextReps)
         let c = UNUserNotificationCenter.current()
         c.removePendingNotificationRequests(withIdentifiers: ["rest-end"])
         if UIApplication.shared.applicationState != .active {
@@ -204,8 +227,18 @@ final class RestTimer: ObservableObject {
             setTotal: setTotal,
             nextWeight: nextWeight,
             nextReps: nextReps,
-            isChinese: AppLang.isChinese
+            isChinese: AppLang.isChinese,
+            daySetsDone: daySetsDone,
+            daySetsTotal: daySetsTotal,
+            music: TrainingMusicPlayer.shared.liveState()
         )
+    }
+
+    /// 切歌 / 暂停后把新的歌推到锁屏卡（休息没在进行就不管）
+    func refreshLiveActivity() {
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        guard running, !isUnitTest else { return }
+        Task { await live() }
     }
 
     private func live() async {
