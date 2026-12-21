@@ -10,6 +10,8 @@ struct MeView: View {
     @AppStorage("xt.entryLandscape") private var alwaysLand = false
     @AppStorage(AutoRest.enabledKey) private var autoRestOn = true
     @AppStorage("restSec") private var restSec = 90
+    @AppStorage(RestAlert.vibrateKey) private var restVibrate = true
+    @AppStorage(RestAlert.voiceKey) private var restVoice = 1
     @AppStorage(HomeWeatherStore.enabledKey) private var showHomeWeather = true
     @AppStorage(WorkoutMusicRecorder.enabledKey) private var recordWorkoutMusic = true
     @AppStorage("brandTitle") private var brandTitle = ""
@@ -215,6 +217,39 @@ struct MeView: View {
                             }
                             .pickerStyle(.segmented)
                             .accessibilityIdentifier("restDurationPicker")
+                        }
+                        .meRow()
+                        MeDivider()
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Vibrate When Rest Ends")
+                                    .font(.system(size: 17))
+                                Text("Light taps in the last 3 seconds, three strong buzzes at zero")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Toggle("", isOn: $restVibrate)
+                                .labelsHidden()
+                                .accessibilityIdentifier("restVibrateToggle")
+                        }
+                        .meRow()
+                        MeDivider()
+                        VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Sound & Voice Cue")
+                                    .font(.system(size: 17))
+                                Text("A chime, then your next set is read out. Music ducks briefly. Works with the app in the background.")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Picker("Sound & Voice Cue", selection: $restVoice) {
+                                Text("Cue Off").tag(0)
+                                Text("Headphones Only").tag(1)
+                                Text("Always").tag(2)
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("restVoicePicker")
                         }
                         .meRow()
                     }
