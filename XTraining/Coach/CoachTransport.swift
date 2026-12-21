@@ -38,7 +38,7 @@ enum CoachStreamEvent: Equatable {
     case reading(String)        // 正在读的网址
 }
 
-struct CoachSource: Hashable, Codable, Identifiable {
+struct CoachWebSource: Hashable, Codable, Identifiable {
     var id: String { url }
     var url: String
     var title: String
@@ -56,7 +56,7 @@ struct CoachSource: Hashable, Codable, Identifiable {
 
 struct CoachReply: Equatable {
     var text: String
-    var sources: [CoachSource] = []
+    var sources: [CoachWebSource] = []
     var searchSuggestionsHTML: String? = nil
     var raw: Data? = nil
     var fellBackOffline: Bool = false
@@ -299,7 +299,7 @@ struct DeepSeekSSEParser {
     }
 
     private(set) var fullText = ""
-    private(set) var sources: [CoachSource] = []
+    private(set) var sources: [CoachWebSource] = []
     private(set) var citations: [CitationSpan] = []
     private(set) var rawServerToolCalls: Data? = nil
     private var seenURLs = Set<String>()
@@ -424,7 +424,7 @@ struct DeepSeekSSEParser {
             return
         }
         seenURLs.insert(url)
-        sources.append(CoachSource(url: url, title: title, site: site?.isEmpty == true ? nil : site))
+        sources.append(CoachWebSource(url: url, title: title, site: site?.isEmpty == true ? nil : site))
     }
 }
 
@@ -515,7 +515,7 @@ struct GeminiTransport: CoachTransport {
 /// 纯函数状态机：解析 Gemini Interactions API SSE（step.start / step.delta / model_output annotations / google_search_result）
 struct GeminiInteractionsSSEParser {
     private(set) var fullText = ""
-    private(set) var sources: [CoachSource] = []
+    private(set) var sources: [CoachWebSource] = []
     private(set) var searchSuggestionsHTML: String? = nil
 
     mutating func feedLine(_ rawLine: String) -> [CoachStreamEvent] {
@@ -657,6 +657,6 @@ struct GeminiInteractionsSSEParser {
             if sources[idx].title.isEmpty && !title.isEmpty { sources[idx].title = title }
             return
         }
-        sources.append(CoachSource(url: url, title: title, site: site?.isEmpty == true ? nil : site))
+        sources.append(CoachWebSource(url: url, title: title, site: site?.isEmpty == true ? nil : site))
     }
 }

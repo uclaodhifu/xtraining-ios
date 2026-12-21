@@ -218,10 +218,10 @@ enum CoachV2DemoSeeder {
     static func seedWebSearchThread() {
         let now = Date()
         let searchingID = UUID()
-        let sampleSources: [CoachSource] = [
-            CoachSource(url: "https://pubmed.ncbi.nlm.nih.gov/creatine-2026", title: "Creatine Monohydrate & Cognitive Performance 2026 Review", site: "PubMed"),
-            CoachSource(url: "https://jissn.biomedcentral.com/creatine-2026", title: "ISSN Position Stand Update on Creatine", site: "JISSN"),
-            CoachSource(url: "https://examine.com/supplements/creatine/", title: "Creatine Evidence Summary", site: "Examine"),
+        let sampleSources: [CoachWebSource] = [
+            CoachWebSource(url: "https://pubmed.ncbi.nlm.nih.gov/creatine-2026", title: "Creatine Monohydrate & Cognitive Performance 2026 Review", site: "PubMed"),
+            CoachWebSource(url: "https://jissn.biomedcentral.com/creatine-2026", title: "ISSN Position Stand Update on Creatine", site: "JISSN"),
+            CoachWebSource(url: "https://examine.com/supplements/creatine/", title: "Creatine Evidence Summary", site: "Examine"),
         ]
         CoachThreadStore.shared.replaceAllForDemo([
             .dayDivider(id: UUID(), date: now),
@@ -304,7 +304,7 @@ struct CoachView: View {
     @State private var showProgressPart: StrID? = nil
     @State private var showProgressAll = false
     @State private var showTodayWorkout: Workout? = nil
-    @State private var safariURL: IdentURL? = nil
+    @State private var safariURL: CoachIdentURL? = nil
     @State private var hasKey = CoachConfig.hasKey
     @State private var liveCtx = CoachContext()
     @State private var showHealthConsentAlert = false
@@ -990,7 +990,7 @@ struct CoachView: View {
         hits: [CoachHitRef],
         quickReplies: [String],
         jumps: [CoachJumpTarget],
-        sources: [CoachSource],
+        sources: [CoachWebSource],
         searchSuggestionsHTML: String?,
         fellBackOffline: Bool,
         failed: Bool
@@ -1038,15 +1038,15 @@ struct CoachView: View {
 
             // 联网来源小胶囊（最多 5 个，多了 +N，点击 SFSafariViewController 打开）
             if !sources.isEmpty && !failed {
-                CoachSourcesBar(sources: sources, dark: dark) { url in
-                    safariURL = IdentURL(url: url)
+                CoachWebSourcesBar(sources: sources, dark: dark) { url in
+                    safariURL = CoachIdentURL(url: url)
                 }
             }
 
             // Gemini Google Search Grounding 建议芯片（按条款原样展示）
             if let sugHTML = searchSuggestionsHTML, !sugHTML.isEmpty, !failed {
                 CoachSearchSuggestionsWebView(html: sugHTML) { url in
-                    safariURL = IdentURL(url: url)
+                    safariURL = CoachIdentURL(url: url)
                 }
             }
 
@@ -2728,7 +2728,7 @@ struct CoachHomeCard: View {
 
 // MARK: - 联网来源胶囊 + SFSafariViewController + Gemini 搜索建议合规 WebView
 
-struct IdentURL: Identifiable {
+struct CoachIdentURL: Identifiable {
     let id = UUID()
     let url: URL
 }
@@ -2743,14 +2743,14 @@ struct CoachSafariView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
 }
 
-struct CoachSourcesBar: View {
-    let sources: [CoachSource]
+struct CoachWebSourcesBar: View {
+    let sources: [CoachWebSource]
     let dark: Bool
     let onOpen: (URL) -> Void
 
     @State private var expanded = false
 
-    private var visibleSources: [CoachSource] {
+    private var visibleSources: [CoachWebSource] {
         expanded ? sources : Array(sources.prefix(5))
     }
 
