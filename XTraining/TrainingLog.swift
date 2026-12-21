@@ -247,22 +247,28 @@ struct HomeLog: View {
     var body: some View {
         let p = part.isEmpty ? defaultPart : part
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Training Log").font(.title3.bold())
+            // 2026.12.21 home-chips-v3：和其他分组一样，小号灰色标题 + 右侧灰色文字按钮
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text("Training Log")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
                 Spacer()
-                Text("Tap date to edit").font(.caption).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
                 Button { Haptic.tap(); prep = true } label: {
-                    Label("Prep", systemImage: "trophy.fill").font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                        .padding(.horizontal, 10).frame(height: 30)
-                        .foregroundStyle(.white).background(Capsule().fill(Brand.gradient))
+                    Text("Prep")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(PressScale())
+                .buttonStyle(.plain)
                 Button { Haptic.tap(); full = true } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.footnote.bold()).frame(width: 30, height: 30)
-                        .background(Circle().fill(Color(.tertiarySystemFill)))
+                    Text("Expand")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(PressScale())
+                .buttonStyle(.plain)
                 .accessibilityLabel("Full-Screen Monthly Log")
             }
             PartSegmentPicker(

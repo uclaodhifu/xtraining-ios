@@ -81,6 +81,7 @@ final class ScreenshotTests: XCTestCase {
             "splash-t72": "00c-splash-072s",
             "home": "01-home",
             "home-scroll": "01b-home-scroll",
+            "home-chips": "01d-home-chips",
             "home-habits": "01h-home-habits",
             "home-untrained": "01c-home-untrained",
             "log": "02-log",

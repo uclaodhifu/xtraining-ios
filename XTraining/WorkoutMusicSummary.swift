@@ -337,7 +337,7 @@ struct TrackArtworkView: View {
     }
 }
 
-// MARK: - 首页「最爱听」并排小卡（底色 = 专辑图主色 16% 叠底色）
+// MARK: - 首页「最爱听」并排小卡（2026.12.21 home-chips-v3：训练周期小卡样式，音乐红图标+标题）
 
 struct HomeFavoriteMusicCard: View {
     @Environment(\.colorScheme) private var scheme
@@ -346,115 +346,71 @@ struct HomeFavoriteMusicCard: View {
 
     var body: some View {
         let fav = session.favoriteTrack
-        // 主色在录歌时已算好存进 artworkTintHex，body 里不再解码图片
-        let hex = fav?.artworkTintHex ?? 0xD63BA8
-        let baseColor = scheme == .dark ? Theme.darkCardBase : Color.white
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let loudExposure = session.headphoneExposure.flatMap { $0.averageDB >= 80 ? $0 : nil }
 
         Button {
             Haptic.tap()
             onTap()
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                TrackArtworkView(artworkData: fav?.artworkData, tintHex: hex, size: 48, radius: 12)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(fav?.title ?? (AppLang.isChinese ? "本次音乐" : "Workout Music"))
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(AppLang.isChinese ? "这次最爱听" : "Top Track")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    if let exposure = session.headphoneExposure {
-                        let loud = exposure.averageDB >= 80
-                        HStack(spacing: 4) {
-                            if loud {
-                                Image(systemName: "ear.trianglebadge.exclamationmark")
-                                    .font(.system(size: 11, weight: .semibold))
-                            }
-                            Text(AppLang.isChinese ? "耳机 \(exposure.averageInt) dB" : "Audio \(exposure.averageInt) dB")
-                                .font(.system(size: 11, weight: loud ? .semibold : .medium))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(
-                            loud
-                                ? (scheme == .dark ? Color(hex: 0xFFD60A) : Color(hex: 0xD97706))
-                                : Color.secondary
-                        )
-                        .padding(.top, 1)
+            HomeChip(
+                title: String(localized: "Top Track"),
+                icon: "music.note",
+                tint: HomeChipColor.music,
+                minHeight: 104
+            ) {
+                Text(fav?.title ?? String(localized: "Workout Music"))
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let loudExposure {
+                    // 耳机音量偏大时提醒（只改文字颜色，不加底色）
+                    HStack(spacing: 4) {
+                        Image(systemName: "ear.trianglebadge.exclamationmark")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(AppLang.isChinese ? "耳机 \(loudExposure.averageInt) dB" : "Audio \(loudExposure.averageInt) dB")
+                            .font(.system(size: 13, weight: .semibold))
+                            .monospacedDigit()
+                            .lineLimit(1)
                     }
+                    .foregroundStyle(scheme == .dark ? Color(hex: 0xFFD60A) : Color(hex: 0xD97706))
+                } else if let fav {
+                    HomeChipFooter(text: String(localized: "Played \(fav.playCount) times in workouts"))
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
-            .background {
-                ZStack {
-                    shape.fill(baseColor)
-                    shape.fill(Color(hex: hex).opacity(0.16))
-                }
-            }
-            .overlay(
-                shape.strokeBorder(Color(hex: hex).opacity(scheme == .dark ? 0.24 : 0.16), lineWidth: 0.5)
-            )
-            .contentShape(shape)
         }
         .buttonStyle(PressScale())
         .accessibilityIdentifier("homeFavoriteMusicCard")
     }
 }
 
-// MARK: - 首页「最爱听」空状态小卡（尚无音乐记录时与打卡地球并排展示，不整块消失）
+// MARK: - 首页「最爱听」空状态小卡（尚无音乐记录时与旁边小卡并排展示，不整块消失）
 
 struct HomeEmptyMusicCard: View {
-    @Environment(\.colorScheme) private var scheme
     let onTap: () -> Void
 
     var body: some View {
-        let baseColor = scheme == .dark ? Theme.darkCardBase : Color.white
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-
         Button {
             Haptic.tap()
             onTap()
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(hex: 0xFA2D48).opacity(scheme == .dark ? 0.22 : 0.14))
-                    .frame(width: 48, height: 48)
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0xFA2D48))
-                    )
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(AppLang.isChinese ? "最爱听" : "Top Track")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(AppLang.isChinese ? "训练时用 Apple Music 放歌，这里会出现你最爱听的" : "Play Apple Music during workouts to see your top track")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            HomeChip(
+                title: String(localized: "Top Track"),
+                icon: "music.note",
+                tint: HomeChipColor.music,
+                minHeight: 104
+            ) {
+                Text(AppLang.isChinese ? "训练时放首歌" : "Play some music")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(AppLang.isChinese ? "用 Apple Music 放歌，这里会记下最爱听的" : "Play Apple Music while training to see your top track")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
-            .background {
-                ZStack {
-                    shape.fill(baseColor)
-                    shape.fill(Color(hex: 0xFA2D48).opacity(scheme == .dark ? 0.10 : 0.06))
-                }
-            }
-            .overlay(
-                shape.strokeBorder(
-                    Color(hex: 0xFA2D48).opacity(scheme == .dark ? 0.22 : 0.16),
-                    lineWidth: 0.7
-                )
-            )
-            .shadow(color: scheme == .dark ? .clear : Color.black.opacity(0.05), radius: 10, y: 4)
         }
         .buttonStyle(PressScale())
         .accessibilityIdentifier("homeEmptyMusicCard")

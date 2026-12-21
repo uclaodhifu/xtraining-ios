@@ -9650,6 +9650,23 @@
         }
       }
     },
+    "Expand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开"
+          }
+        }
+      }
+    },
     "Export Backup": {
       "extractionState": "manual",
       "localizations": {
@@ -13455,6 +13472,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "近 7 天 %lld 组"
+          }
+        }
+      }
+    },
+    "Last Night": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Night"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨晚"
           }
         }
       }
@@ -19114,6 +19148,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "挂片点好了，可以开始分析"
+          }
+        }
+      }
+    },
+    "Played %lld times in workouts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Played %lld times in workouts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练时听了 %lld 次"
           }
         }
       }
@@ -26786,6 +26837,23 @@
         }
       }
     },
+    "Top Track": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top Track"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最爱听"
+          }
+        }
+      }
+    },
     "Top overload": {
       "extractionState": "manual",
       "localizations": {
@@ -29085,6 +29153,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "训练手记"
+          }
+        }
+      }
+    },
+    "Workout Music": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout Music"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次音乐"
           }
         }
       }

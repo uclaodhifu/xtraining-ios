@@ -1325,7 +1325,7 @@ struct HomeView: View {
                 pickedDay = 3
                 pickedDayDate = Day.today
             }
-            if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
+            if DemoMode.screen == "home-scroll" || DemoMode.screen == "home-chips" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
                 scroll.setScrolled(true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
                     proxy.scrollTo("bodyStatsSection", anchor: .top)

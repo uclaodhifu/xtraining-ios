@@ -881,6 +881,20 @@ final class Store: ObservableObject {
         homeTiles = DataWallConfig.toggle(id: id, in: visibleHomeTiles)
     }
 
+    static let autoSleepTileKey = "xt.homeTilesAutoSleepDone"
+
+    /// 连上 Apple 健康后，首页「身体数据」里自动加一张睡眠小卡（只做一次；用户之后关掉不会再加回来）
+    @discardableResult
+    func autoAddSleepTileIfNeeded(healthConnected: Bool) -> Bool {
+        guard healthConnected, !ud.bool(forKey: Self.autoSleepTileKey) else { return false }
+        ud.set(true, forKey: Self.autoSleepTileKey)
+        var cur = visibleHomeTiles
+        guard !cur.contains("sleep"), cur.count < DataWallConfig.maxCount else { return false }
+        cur.append("sleep")
+        homeTiles = DataWallConfig.sanitize(cur)
+        return true
+    }
+
     // MARK: 补剂柜与打卡（PR 2）
     var activeSupplements: [Supplement] {
         supplements.filter(\.active)
