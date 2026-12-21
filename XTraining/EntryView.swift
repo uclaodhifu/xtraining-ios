@@ -1548,13 +1548,16 @@ struct EntryView: View {
             guard let total = SetRow.total(raw), total > 0 else { return nil }
             return Int(total.rounded())
         }()
+        let dayProgress = AutoRest.dayProgress(workout.exercises)
         RestTimer.shared.begin(
             RestTimer.shared.preset,
             exercise: ex.name,
             setIndex: si + 1,
             setTotal: ex.sets.count,
             nextWeight: nextWeightStr,
-            nextReps: nextRepsInt
+            nextReps: nextRepsInt,
+            daySetsDone: dayProgress.done,
+            daySetsTotal: dayProgress.total
         )
         let msg = AppLang.isChinese
             ? "第 \(si + 1) 组完成 · 已自动开始休息"
