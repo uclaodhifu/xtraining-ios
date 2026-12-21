@@ -148,6 +148,7 @@ struct SupplementsCabinetView: View {
     @State private var dietSyncToast: MealEntry? = nil
     @State private var dietToastTask: Task<Void, Never>? = nil
     @State private var demoModalOpened = false
+    @State private var showCoach = false
     @State private var cachedConflicts: [SupplementConflict] = []
     @State private var cachedOverLimits: [NutrientTotalSummary] = []
 
@@ -243,6 +244,9 @@ struct SupplementsCabinetView: View {
         .sheet(isPresented: $showReminderSettings) {
             SupplementReminderSettingsView()
         }
+        .sheet(isPresented: $showCoach) {
+            CoachView(initialPrompt: AppLang.isChinese ? "帮我排一下补剂时段" : String(localized: "Help me schedule my supplement timing"))
+        }
         .alert(restockToast ?? "", isPresented: Binding(get: { restockToast != nil }, set: { if !$0 { restockToast = nil } })) {
             Button("OK") { restockToast = nil }
         }
@@ -302,13 +306,19 @@ struct SupplementsCabinetView: View {
                     Label(AppLang.isChinese ? "提醒时间设置" : String(localized: "Reminder Schedule"), systemImage: "bell")
                 }
 
-                Divider()
+                if FeatureFlags.coachChat {
+                    Divider()
 
-                // 按需求 0：右上角菜单留一个灰色「问二队长（即将上线）」
-                Button {} label: {
-                    Label(AppLang.isChinese ? "问二队长（即将上线）" : String(localized: "Ask Coach 2 (Coming Soon)"), systemImage: "person.wave.2")
+                    Button {
+                        Haptic.tap()
+                        showCoach = true
+                    } label: {
+                        Label(
+                            AppLang.isChinese ? "问大队长" : String(localized: "Ask Coach"),
+                            systemImage: "sparkles"
+                        )
+                    }
                 }
-                .disabled(true)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 16, weight: .semibold))
