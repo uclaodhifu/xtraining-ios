@@ -400,7 +400,6 @@ struct CoachView: View {
     @ObservedObject private var bus = PetBus.shared
     @ObservedObject private var voice = CoachVoiceManager.shared
     @AppStorage("xt.coach.useData") private var useData = true
-    @AppStorage("xt.coach.mode") private var modeRaw = CoachMode.coach.rawValue
 
     @State private var text = ""
     @State private var didBootstrap = false
@@ -427,7 +426,6 @@ struct CoachView: View {
     @State private var scrollRequestID: UUID? = nil
     @FocusState private var focused: Bool
 
-    private var mode: CoachMode { CoachMode(rawValue: modeRaw) ?? .coach }
     private var dark: Bool { colorScheme == .dark }
     private var chatPetState: PetState { bus.state == .lying ? .idle : bus.state }
 
@@ -579,20 +577,6 @@ struct CoachView: View {
                                 AppLang.isChinese ? "服务商设置" : String(localized: "Coach Settings"),
                                 systemImage: "key.fill"
                             )
-                        }
-                        Divider()
-                        Section(AppLang.isChinese ? "对话模式" : String(localized: "Mode")) {
-                            ForEach(CoachMode.allCases) { m in
-                                Button {
-                                    modeRaw = m.rawValue
-                                } label: {
-                                    if mode == m {
-                                        Label(m.name, systemImage: "checkmark")
-                                    } else {
-                                        Text(m.name)
-                                    }
-                                }
-                            }
                         }
                         if !thread.items.isEmpty {
                             Divider()
@@ -2154,7 +2138,7 @@ struct CoachView: View {
     private func dispatchSend(_ q: String) {
         Haptic.tap()
         voice.stopSpeaking()
-        thread.send(q, mode: mode, store: store, current: current, useData: useData, viewingContext: viewingContext)
+        thread.send(q, mode: .coach, store: store, current: current, useData: useData, viewingContext: viewingContext)
         text = ""
     }
 }
