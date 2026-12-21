@@ -130,8 +130,8 @@ struct CardioWorkoutListView: View {
             }
             if demoCountdown {
                 countdownSport = controller.lastUsedSport
-                countdownStep = 3
-                countdownRingProgress = 0.84
+                countdownStep = 2
+                countdownRingProgress = 0.62
                 cardsAppeared = true
                 return
             }
@@ -579,40 +579,43 @@ struct CardioWorkoutListView: View {
         }
     }
 
+    /// Apple 体能训练式倒数：每个数字 1 秒，圆环在这 1 秒内从 0 顺时针走满（先快后慢），
+    /// 数字用弹簧缩放 + 淡入淡出替换；走完 3-2-1 显示「开始」后进入实时页。
     private func beginCountdown(for sport: CardioSportKind) {
         guard countdownSport == nil else { return }
         countdownTask?.cancel()
         countdownStep = 3
-        countdownRingProgress = 1.0
+        countdownRingProgress = 0
 
-        withAnimation(Motion.reduce ? .easeOut(duration: 0.18) : .spring(response: 0.44, dampingFraction: 0.84)) {
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.18) : .spring(response: 0.44, dampingFraction: 0.86)) {
             countdownSport = sport
         }
 
-        // 启动 3 秒圆环连续走完动效
-        DispatchQueue.main.async {
-            withAnimation(.linear(duration: Motion.reduce ? 1.5 : 3.0)) {
-                countdownRingProgress = 0.0
-            }
-        }
-
         countdownTask = Task { @MainActor in
-            let stepNs: UInt64 = Motion.reduce ? 500_000_000 : 1_000_000_000
-            for next in [2, 1] {
-                try? await Task.sleep(nanoseconds: stepNs)
+            let stepSeconds: Double = Motion.reduce ? 0.5 : 1.0
+            for step in [3, 2, 1] {
                 guard !Task.isCancelled else { return }
-                Haptic.tap(.light)
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.65)) {
-                    countdownStep = next
+                if step != 3 {
+                    Haptic.tap(.light)
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                        countdownStep = step
+                    }
                 }
+                // 圆环归零（无动画）后在本秒内走满
+                var reset = Transaction()
+                reset.disablesAnimations = true
+                withTransaction(reset) { countdownRingProgress = 0 }
+                withAnimation(.easeOut(duration: stepSeconds * 0.92)) {
+                    countdownRingProgress = 1
+                }
+                try? await Task.sleep(nanoseconds: UInt64(stepSeconds * 1_000_000_000))
             }
-            try? await Task.sleep(nanoseconds: stepNs)
             guard !Task.isCancelled else { return }
             Haptic.success()
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
                 countdownStep = 0
             }
-            try? await Task.sleep(nanoseconds: Motion.reduce ? 180_000_000 : 380_000_000)
+            try? await Task.sleep(nanoseconds: Motion.reduce ? 180_000_000 : 450_000_000)
             guard !Task.isCancelled else { return }
             await launchLiveSession(sport: sport)
         }
@@ -676,7 +679,7 @@ private extension View {
     }
 }
 
-// MARK: - 全屏 3-2-1 圆环倒数层（支持白天/夜间 + 轻点跳过 + 卡片放大转场）
+// MARK: - 全屏 3-2-1 倒数层（参考 Apple 体能训练：纯底色 + 单圆环每秒走满 + 大号圆体数字，白天/夜间，轻点跳过）
 
 private struct CardioCountdownOverlay: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -687,10 +690,18 @@ private struct CardioCountdownOverlay: View {
     let onSkip: () -> Void
     let onCancel: () -> Void
 
-    @State private var numberPop = false
-
     private var isZh: Bool { AppLang.isChinese }
     private var dark: Bool { colorScheme == .dark }
+    private let diameter: CGFloat = 232
+    private let lineWidth: CGFloat = 20
+
+    private var numberTransition: AnyTransition {
+        if Motion.reduce { return .opacity }
+        return .asymmetric(
+            insertion: .scale(scale: 0.5).combined(with: .opacity),
+            removal: .scale(scale: 1.25).combined(with: .opacity)
+        )
+    }
 
     var body: some View {
         ZStack {
@@ -698,47 +709,46 @@ private struct CardioCountdownOverlay: View {
                 .ignoresSafeArea()
                 .matchedGeometryEffect(id: "cardioZoom_\(sport.rawValue)", in: zoomNamespace)
 
-            VStack(spacing: 24) {
+            VStack(spacing: 32) {
                 Spacer()
 
                 ZStack {
                     Circle()
-                        .stroke(Color.primary.opacity(dark ? 0.14 : 0.10), lineWidth: 12)
+                        .stroke(Theme.accent.opacity(dark ? 0.24 : 0.16), lineWidth: lineWidth)
 
                     Circle()
-                        .trim(from: 0, to: CGFloat(max(0, min(1, ringProgress))))
-                        .stroke(
-                            Theme.accent,
-                            style: StrokeStyle(lineWidth: 12, lineCap: .round)
-                        )
+                        .trim(from: 0, to: CGFloat(step == 0 ? 1 : max(0, min(1, ringProgress))))
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                         .rotationEffect(.degrees(-90))
+                        .opacity(step == 0 ? 0 : 1)
+                        .scaleEffect(step == 0 && !Motion.reduce ? 1.12 : 1)
 
-                    Group {
+                    ZStack {
                         if step > 0 {
                             Text("\(step)")
-                                .font(.system(size: 76, weight: .bold, design: .rounded))
+                                .font(.system(size: 104, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(.primary)
+                                .id(step)
+                                .transition(numberTransition)
                         } else {
-                            Text(isZh ? "开始" : "GO")
-                                .font(.system(size: 44, weight: .bold, design: .rounded))
+                            Text(isZh ? "开始" : "Go")
+                                .font(.system(size: 52, weight: .bold, design: .rounded))
                                 .foregroundStyle(Theme.accent)
+                                .id(0)
+                                .transition(numberTransition)
                         }
                     }
-                    .id(step)
-                    .scaleEffect(numberPop ? 1.0 : (Motion.reduce ? 1.0 : 0.6))
-                    .opacity(numberPop ? 1.0 : 0.25)
                 }
-                .frame(width: 204, height: 204)
+                .frame(width: diameter, height: diameter)
 
                 VStack(spacing: 8) {
-                    Text(isZh ? "准备 · \(sport.title(isChinese: true))" : "Ready · \(sport.title(isChinese: false))")
-                        .font(.system(size: 15, weight: .medium))
+                    Text(sport.title(isChinese: isZh))
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(isZh ? "轻点屏幕跳过" : "Tap to skip")
+                        .font(.system(size: 13))
                         .foregroundStyle(.secondary)
-
-                    Text(isZh ? "轻点屏幕跳过" : "Tap anywhere to skip")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary.opacity(0.75))
                 }
 
                 Spacer()
@@ -760,24 +770,7 @@ private struct CardioCountdownOverlay: View {
         .onTapGesture {
             onSkip()
         }
-        .onAppear {
-            triggerPop()
-        }
-        .onChange(of: step) { _, _ in
-            triggerPop()
-        }
         .accessibilityIdentifier("cardioCountdownOverlay")
-    }
-
-    private func triggerPop() {
-        if Motion.reduce || DemoMode.active {
-            numberPop = true
-            return
-        }
-        numberPop = false
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.64)) {
-            numberPop = true
-        }
     }
 }
 
@@ -895,15 +888,24 @@ private struct CardioTargetRingView: View {
                     .monospacedDigit()
                     .lineLimit(1)
 
-                Text(CardioMetricsFormatter.elapsedTenths(elapsedSeconds))
-                    .font(.system(size: 46, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(.snappy(duration: 0.18), value: Int(elapsedSeconds * 10))
-                    .foregroundStyle(dark ? Color(hex: 0xFFD60A) : Color.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .accessibilityIdentifier("cardioLiveTimerText")
+                // 读秒：分:秒 只在整秒变化时轻轻滚动；十分位直接连续刷新不做动画（避免 0.1 秒一跳的抖动）
+                let timerText = CardioMetricsFormatter.elapsedTenths(elapsedSeconds)
+                let dot = timerText.lastIndex(of: ".") ?? timerText.endIndex
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(String(timerText[..<dot]))
+                        .contentTransition(.numericText())
+                        .animation(Motion.reduce ? nil : .smooth(duration: 0.32), value: Int(elapsedSeconds))
+                    Text(String(timerText[dot...]))
+                        .transaction { $0.animation = nil }
+                }
+                .font(.system(size: 46, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(dark ? Color(hex: 0xFFD60A) : Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(timerText)
+                .accessibilityIdentifier("cardioLiveTimerText")
 
                 if let pct = metrics.percentInt {
                     Text("\(pct)%")
