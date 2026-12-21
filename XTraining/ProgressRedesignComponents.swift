@@ -437,14 +437,14 @@ enum PetalProgressCalculator {
                 var sessionCompared = false
 
                 for x in exs {
-                    let validSets = x.sets.filter { $0.weight > 0 && $0.reps > 0 }
+                    let validSets = ProgressJudge.scoredSets(x.sets)   // 热身 W / 递减 D 不参与比较
                     guard let bestSet = validSets.max(by: { Overload.e1($0.weight, $0.reps) < Overload.e1($1.weight, $1.reps) }) else { continue }
                     let curE1 = Overload.e1(bestSet.weight, bestSet.reps)
                     if let prev = prevBest[x.name] {
                         sessionCompared = true
-                        let e1Up = curE1 > prev.e1 * 1.005
-                        let sameWeightMoreReps = abs(bestSet.weight - prev.weight) <= 0.01 && bestSet.reps > prev.reps
-                        if e1Up || sameWeightMoreReps {
+                        // 统一判定：和首页、记录页、渐进超负荷页同一把尺子
+                        if ProgressJudge.verdict(ProgressJudge.Best(weight: bestSet.weight, reps: bestSet.reps),
+                                                 ProgressJudge.Best(weight: prev.weight, reps: prev.reps)) == .up {
                             sessionImproved = true
                         }
                     }

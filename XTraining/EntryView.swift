@@ -6,6 +6,8 @@ private struct ExerciseHistory: Equatable {
     let prevExercise: Exercise?
     let lastSetup: String?
     let allBest: Double?
+    /// 以前几次这个动作的组（旧 → 新，最多 6 次），算结论胶囊里的「减载」和今天目标
+    var recentSets: [[SetRow]] = []
 }
 
 // 记录一次训练：训练本样式。左边动作和组，中间是以前几次，最右一列今天填
@@ -664,6 +666,13 @@ struct EntryView: View {
         let bestBefore = exHist?.allBest
         let cfg = store.plateCfg[name]
         let isZh = AppLang.isChinese
+        // 统一判定（ProgressJudge）：结论胶囊 + 今天目标（双进阶）
+        let recent = exHist?.recentSets ?? []
+        let repRange = ProgressJudge.repRange(for: name, template: ProgressJudge.templateReps(for: name, cycle: store.cycle))
+        let verdict: ProgressVerdict = exVal.isCardio ? .none
+            : ProgressJudge.verdict(exVal.sets, prev?.sets, deloadPlanned: ProgressJudge.deloadDue(recent.map { ProgressJudge.best($0) }))
+        let target: ProgressJudge.Target? = (exVal.isCardio || name.isEmpty) ? nil
+            : ProgressJudge.nextTarget(history: recent, range: repRange, name: name, inLb: exLb)
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
@@ -684,7 +693,8 @@ struct EntryView: View {
                     }
 
                     let partTag: String? = Parts.of(name).map { Parts.display($0) }
-                    let setsSummary: String? = exVal.isCardio ? nil : (isZh ? "\(exVal.sets.count) 组" : "\(exVal.sets.count) sets")
+                    let workingCount = ProgressJudge.workingSets(exVal.sets).count
+                    let setsSummary: String? = exVal.isCardio ? nil : "\(workingCount) × \(repRange.text)"
                     let unitNote: String? = (!exVal.isCardio && differsFromGlobal)
                         ? (isZh ? (exLb ? "按磅记录" : "按公斤记录") : (exLb ? "in lb" : "in kg"))
                         : nil
@@ -796,7 +806,13 @@ struct EntryView: View {
                         }
                         .tint(Color.secondary)
                     }
+                    // 还没练、但今天是建议的减载：先亮蓝色「减载」
+                    VerdictPill(verdict: verdict == .none && target?.kind == .deload ? .deload : verdict)
                 }
+            }
+
+            if let target {
+                TargetBar(target: target, lastSets: recent.last, unit: exUnit, inLb: exLb)
             }
 
             if editingSetupID == exVal.id || !(exVal.setup ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
@@ -863,11 +879,11 @@ struct EntryView: View {
                     .padding(.bottom, 2)
 
                     ForEach(Array(exVal.sets.enumerated()), id: \.element.id) { si, s in
-                        let ps: SetRow? = lastSets.flatMap { si < $0.count ? $0[si] : nil }
+                        let ps: SetRow? = ProgressJudge.alignedPrevious(at: si, in: exVal.sets, previous: lastSets)
                         let inkW = InkStore.has(s.inkW)
                         let inkR = InkStore.has(s.inkR)
-                        let wHint = prevHint(prev, si, \.w, "0", inLb: exLb)
-                        let rHint = prevHint(prev, si, \.r, "0", inLb: exLb)
+                        let wHint = prevHint(prev, si, in: exVal.sets, \.w, "0", inLb: exLb)
+                        let rHint = prevHint(prev, si, in: exVal.sets, \.r, "0", inLb: exLb)
                         let labelStr = SetRow.displayLabel(at: si, in: exVal.sets)
                         SetLineView(
                             index: si,
@@ -976,9 +992,14 @@ struct EntryView: View {
         Haptic.tap()
     }
 
-    private func prevHint(_ prev: Exercise?, _ i: Int, _ k: KeyPath<SetRow, String>, _ fallback: String, inLb: Bool = WU.lb) -> String {
+    /// 输入格里的灰色提示：正式组对上次的正式组、热身组对上次的热身组（按顺序）；对不上就取上次同类的最后一组
+    private func prevHint(_ prev: Exercise?, _ i: Int, in cur: [SetRow], _ k: KeyPath<SetRow, String>, _ fallback: String, inLb: Bool = WU.lb) -> String {
         guard let p = prev, !p.sets.isEmpty else { return fallback }
-        let v = p.sets[min(i, p.sets.count - 1)][keyPath: k]
+        let tag = i < cur.count ? cur[i].normalizedTag : nil
+        let ps = ProgressJudge.alignedPrevious(at: i, in: cur, previous: p.sets)
+            ?? p.sets.last(where: { $0.normalizedTag == tag })
+            ?? p.sets[min(i, p.sets.count - 1)]
+        let v = ps[keyPath: k]
         if v.isEmpty { return fallback }
         return k == \.w ? WU.displayString(fromStoredKg: v, inLb: inLb) : v
     }
@@ -994,6 +1015,7 @@ struct EntryView: View {
         var prevEx: [String: Exercise] = [:]
         var setupMap: [String: String] = [:]
         var bestMap: [String: Double] = [:]
+        var recentMap: [String: [[SetRow]]] = [:]
 
         for w in store.sorted where w.id != workout.id {
             let beforeOrSame = w.date <= workout.date
@@ -1005,6 +1027,9 @@ struct EntryView: View {
                     if prevEx[x.name] == nil {
                         prevDate[x.name] = w.date
                         prevEx[x.name] = x
+                    }
+                    if (recentMap[x.name]?.count ?? 0) < 6, !ProgressJudge.scoredSets(x.sets).isEmpty {
+                        recentMap[x.name, default: []].insert(x.sets, at: 0)   // store.sorted 新 → 旧，插到前面得到旧 → 新
                     }
                     let b = x.best
                     if b > 0, b > (bestMap[x.name] ?? 0) {
@@ -1021,7 +1046,8 @@ struct EntryView: View {
                 prevWorkoutDate: prevDate[name],
                 prevExercise: prevEx[name],
                 lastSetup: setupMap[name],
-                allBest: bestMap[name]
+                allBest: bestMap[name],
+                recentSets: recentMap[name] ?? []
             )
         }
         history = next
@@ -2014,7 +2040,7 @@ extension EntryView {
     private func landCell(_ x: Binding<Exercise>, _ si: Int, _ s: SetRow, _ prev: Exercise?, _ name: String) -> some View {
         let exLb = WU.lb(for: name)
         let exUnit = WU.symbol(for: name)
-        let ps: SetRow? = prev.flatMap { si < $0.sets.count ? $0.sets[si] : nil }
+        let ps: SetRow? = ProgressJudge.alignedPrevious(at: si, in: x.wrappedValue.sets, previous: prev?.sets)
         let exID = x.wrappedValue.id
         return VStack(spacing: 0) {
             HStack(spacing: 1) {
@@ -2025,10 +2051,10 @@ extension EntryView {
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .onTapGesture { plateFor = name }
                 } else {
-                    cellField(prevHint(prev, si, \.w, exUnit, inLb: exLb), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
+                    cellField(prevHint(prev, si, in: x.wrappedValue.sets, \.w, exUnit, inLb: exLb), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
                 }
                 Text("×").font(Paper.hand(16)).foregroundStyle(Paper.ink.opacity(0.6))
-                cellField(prevHint(prev, si, \.r, String(localized: "Reps"), inLb: exLb), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
+                cellField(prevHint(prev, si, in: x.wrappedValue.sets, \.r, String(localized: "Reps"), inLb: exLb), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
             }
             Text(ps.map { String(localized: "Last \($0.w.isEmpty ? "—" : WU.displayString(fromStoredKg: $0.w, inLb: exLb))×\($0.r.isEmpty ? "—" : $0.r)") } ?? String(localized: "Set \(si + 1)"))
                 .font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
@@ -2143,22 +2169,17 @@ struct SetLineView: View, Equatable {
         return String(localized: "\(exDisplayName) · Set \(index + 1) · \(field)")
     }
 
-    private var weightTrend: Trend {
-        guard let prevSet,
-              let cur = Double(set.w), cur > 0,
-              let prev = Double(prevSet.w), prev > 0 else { return .none }
-        if cur > prev + 0.001 { return .up }
-        if cur < prev - 0.001 { return .down }
-        return .same
+    /// 重量、次数各自和上次同一组比（ProgressJudge.setTrends），两个同时显示；热身 / 递减组不比较
+    private var weightDelta: (text: String, trend: Trend)? {
+        let t = ProgressJudge.setTrends(set, prevSet).weight
+        guard t != .none, let prevSet else { return nil }
+        return (ProgressJudge.deltaLabel(cur: set.weight, prev: prevSet.weight, isWeight: true, inLb: exLb), t)
     }
 
-    private var repsTrend: Trend {
-        guard let prevSet,
-              let cur = SetRow.total(set.r), cur > 0,
-              let prev = SetRow.total(prevSet.r), prev > 0 else { return .none }
-        if cur > prev + 0.001 { return .up }
-        if cur < prev - 0.001 { return .down }
-        return .same
+    private var repsDelta: (text: String, trend: Trend)? {
+        let t = ProgressJudge.setTrends(set, prevSet).reps
+        guard t != .none, let prevSet else { return nil }
+        return (ProgressJudge.deltaLabel(cur: set.reps, prev: prevSet.reps, isWeight: false, inLb: exLb), t)
     }
 
     var body: some View {
@@ -2228,7 +2249,7 @@ struct SetLineView: View, Equatable {
                         editingDone: $editingDoneWeight,
                         label: weightLabel,
                         ink: inkW,
-                        trend: weightTrend,
+                        delta: weightDelta,
                         dark: dark,
                         onChange: onWeightChange,
                         onTap: onTapWeightCell
@@ -2247,7 +2268,7 @@ struct SetLineView: View, Equatable {
                 editingDone: $editingDoneReps,
                 label: repsLabel,
                 ink: inkR,
-                trend: weightTrend == .same ? repsTrend : .none,
+                delta: repsDelta,
                 dark: dark,
                 onChange: onRepsChange,
                 onTap: onTapRepsCell
@@ -2285,8 +2306,11 @@ struct SetLineView: View, Equatable {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background {
-            if isDone {
-                rowShape.fill(Color(.systemGreen).opacity(dark ? 0.22 : 0.14))
+            if isDone && normalizedTag == nil {
+                rowShape.fill(ProgressColor.up.opacity(dark ? 0.22 : 0.14))
+            } else if isDone {
+                // 热身 / 递减组：变淡，不参与比较
+                rowShape.fill(Color.primary.opacity(dark ? 0.06 : 0.04))
             } else if isCurrent {
                 rowShape.fill(Theme.accent.opacity(dark ? 0.08 : 0.04))
             }
@@ -2343,7 +2367,7 @@ struct SetLineView: View, Equatable {
         editingDone: Binding<Bool>,
         label: String,
         ink: String?,
-        trend: Trend,
+        delta: (text: String, trend: Trend)?,
         dark: Bool,
         onChange: @escaping (String) -> Void,
         onTap: @escaping () -> Void
@@ -2353,7 +2377,7 @@ struct SetLineView: View, Equatable {
 
         if showPlainDone && inputMode != 2 {
             Button(action: onTap) {
-                doneValueLabel(text: text, trend: trend)
+                doneValueLabel(text: text, delta: delta)
                     .frame(maxWidth: .infinity, minHeight: 34)
                     .contentShape(Rectangle())
             }
@@ -2363,7 +2387,7 @@ struct SetLineView: View, Equatable {
                 editingDone.wrappedValue = true
                 NumField.focus(label)
             } label: {
-                doneValueLabel(text: text, trend: trend)
+                doneValueLabel(text: text, delta: delta)
                     .frame(maxWidth: .infinity, minHeight: 34)
                     .contentShape(Rectangle())
             }
@@ -2438,22 +2462,22 @@ struct SetLineView: View, Equatable {
         }
     }
 
-    private func doneValueLabel(text: String, trend: Trend) -> some View {
-        HStack(spacing: 2) {
+    private func doneValueLabel(text: String, delta: (text: String, trend: Trend)?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text(text)
                 .font(.system(size: 17, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(set.normalizedTag == nil ? Color.primary : ProgressColor.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-            if trend == .up {
-                Text(verbatim: "↑")
+            if let delta {
+                // 多了绿 +2.5，少了红 −5，一样灰 =
+                Text(verbatim: delta.text)
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color(.systemGreen))
-            } else if trend == .down {
-                Text(verbatim: "↓")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color(.systemRed))
+                    .monospacedDigit()
+                    .foregroundStyle(ProgressColor.trend(delta.trend))
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
     }
