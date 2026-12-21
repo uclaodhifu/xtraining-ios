@@ -15,8 +15,8 @@ struct RestLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestAttributes.self) { ctx in
             RestLockScreenCardView(s: ctx.state)
-                .activityBackgroundTint(LiveActivityPalette.cardBG.opacity(0.92))
-                .activitySystemActionForegroundColor(.white)
+                .activityBackgroundTint(RestLockPalette.background)
+                .activitySystemActionForegroundColor(.primary)
         } dynamicIsland: { ctx in
             let s = ctx.state
             return DynamicIsland {

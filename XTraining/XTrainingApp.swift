@@ -45,6 +45,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         LiveActivityActionRouter.onRestSkip = {
             RestTimer.shared.stop()
         }
+        LiveActivityActionRouter.onMusicTogglePlay = {
+            TrainingMusicPlayer.shared.togglePlay()
+        }
+        LiveActivityActionRouter.onMusicSkip = { direction in
+            TrainingMusicPlayer.shared.skip(direction)
+        }
     }
     // App 开着的时候，休息结束也弹横幅、响提示音
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

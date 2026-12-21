@@ -16,6 +16,8 @@ final class RestTimer: ObservableObject {
     private(set) var setTotal: Int?
     private(set) var nextWeight: String?
     private(set) var nextReps: Int?
+    private(set) var daySetsDone: Int?
+    private(set) var daySetsTotal: Int?
     private var tick: Task<Void, Never>?
     private var liveBpm: Int?
     @Published private(set) var hrHit: Int?      // 上一次是心率降到恢复线提醒的（显示用）
@@ -49,9 +51,13 @@ final class RestTimer: ObservableObject {
         setIndex: Int? = nil,
         setTotal: Int? = nil,
         nextWeight: String? = nil,
-        nextReps: Int? = nil
+        nextReps: Int? = nil,
+        daySetsDone: Int? = nil,
+        daySetsTotal: Int? = nil
     ) {
         preset = sec
+        self.daySetsDone = daySetsDone
+        self.daySetsTotal = daySetsTotal
         self.exercise = exercise
         self.currentExercise = exercise
         self.setIndex = setIndex
@@ -66,6 +72,7 @@ final class RestTimer: ObservableObject {
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if !isUnitTest {
             schedule()
+            TrainingMusicPlayer.shared.activate()   // 锁屏卡下半部分：正在放的歌
             Task { await live() }
             watch()
             Haptic.tap(.medium)
@@ -204,8 +211,18 @@ final class RestTimer: ObservableObject {
             setTotal: setTotal,
             nextWeight: nextWeight,
             nextReps: nextReps,
-            isChinese: AppLang.isChinese
+            isChinese: AppLang.isChinese,
+            daySetsDone: daySetsDone,
+            daySetsTotal: daySetsTotal,
+            music: TrainingMusicPlayer.shared.liveState()
         )
+    }
+
+    /// 切歌 / 暂停后把新的歌推到锁屏卡（休息没在进行就不管）
+    func refreshLiveActivity() {
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        guard running, !isUnitTest else { return }
+        Task { await live() }
     }
 
     private func live() async {

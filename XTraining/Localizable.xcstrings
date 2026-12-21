@@ -1068,6 +1068,23 @@
         }
       }
     },
+    "%lld hr %lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr %lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时 %lld 分"
+          }
+        }
+      }
+    },
     "%lld lifters at %lld gyms this month": {
       "extractionState": "manual",
       "localizations": {
@@ -1115,6 +1132,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "一共 %lld 人在 %lld 家健身房打过卡"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分钟"
           }
         }
       }
@@ -1387,6 +1421,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 组 × %@"
+          }
+        }
+      }
+    },
+    "%lld songs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld songs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 首"
           }
         }
       }
@@ -2476,6 +2527,23 @@
         }
       }
     },
+    "Access is off. Turn it on in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access is off. Turn it on in Settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有权限，去设置里打开"
+          }
+        }
+      }
+    },
     "Ace": {
       "extractionState": "manual",
       "localizations": {
@@ -3362,6 +3430,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部 ›"
+          }
+        }
+      }
+    },
+    "Allow access to see your playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow access to see your playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许访问后就能看到你的歌单"
           }
         }
       }
@@ -6687,6 +6772,23 @@
         }
       }
     },
+    "Connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接"
+          }
+        }
+      }
+    },
     "Connect Apple Health": {
       "extractionState": "manual",
       "localizations": {
@@ -6767,6 +6869,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已连接"
+          }
+        }
+      }
+    },
+    "Connected to your account · %lld playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected to your account · %lld playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接你的账号 · %lld 个歌单"
           }
         }
       }
@@ -15763,6 +15882,23 @@
         }
       }
     },
+    "My Playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的歌单"
+          }
+        }
+      }
+    },
     "My Races": {
       "extractionState": "manual",
       "localizations": {
@@ -16525,6 +16661,23 @@
         }
       }
     },
+    "No matching playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到这个歌单"
+          }
+        }
+      }
+    },
     "No need to edit if the dot is on the plate at the farthest point": {
       "extractionState": "manual",
       "localizations": {
@@ -16589,6 +16742,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到转轴也行：只点挂片，按「挂片升多少 ÷ 手走多远」算"
+          }
+        }
+      }
+    },
+    "No playlists in Apple Music yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No playlists in Apple Music yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music 里还没有歌单"
           }
         }
       }
@@ -17272,6 +17442,23 @@
         }
       }
     },
+    "Now Playing · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now Playing · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在播放 · %@"
+          }
+        }
+      }
+    },
     "Now tap the **weight plate or stack** so we can track it.": {
       "extractionState": "manual",
       "localizations": {
@@ -17623,6 +17810,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开相机"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去设置"
           }
         }
       }
@@ -18130,6 +18334,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在顶端停 1 秒"
+          }
+        }
+      }
+    },
+    "Paused · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停 · %@"
           }
         }
       }
@@ -19114,6 +19335,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "挂片点好了，可以开始分析"
+          }
+        }
+      }
+    },
+    "Playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌单"
           }
         }
       }
@@ -22546,6 +22784,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 YouTube 搜索"
+          }
+        }
+      }
+    },
+    "Search playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search playlists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索歌单"
           }
         }
       }
@@ -27002,6 +27257,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "训练日志"
+          }
+        }
+      }
+    },
+    "Training Music": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training Music"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练音乐"
           }
         }
       }

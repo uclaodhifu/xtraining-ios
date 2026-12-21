@@ -303,6 +303,14 @@ struct MeView: View {
                             .onChange(of: meScenePhase) { _, p in
                                 if p == .active { refreshMusicAuth() }
                             }
+                            MeDivider()
+                            MeNav {
+                                MusicPlaylistsView()
+                            } label: {
+                                Label(String(localized: "Training Music"), systemImage: "music.note.list")
+                                    .font(.system(size: 17))
+                            }
+                            .accessibilityIdentifier("trainingMusicRow")
                         }
                     }
                     MeGroup(header: String(localized: "Data"), footer: FeatureFlags.webSync
