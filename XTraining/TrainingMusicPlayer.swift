@@ -141,9 +141,41 @@ struct TrainingNowPlaying: Equatable {
     }
 }
 
+struct TrainingPlaylistTrack: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let artist: String
+    let duration: TimeInterval
+    let tintHex: UInt32
+    let artworkData: Data?
+
+    init(id: String, title: String, artist: String, duration: TimeInterval, tintHex: UInt32 = 0xD63BA8, artworkData: Data? = nil) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.duration = duration
+        self.tintHex = tintHex
+        self.artworkData = artworkData
+    }
+}
+
 @MainActor
 final class TrainingMusicPlayer: ObservableObject {
     static let shared = TrainingMusicPlayer()
+
+    static var isAuthorized: Bool {
+        MusicAuthorization.currentStatus == .authorized
+    }
+
+    static func isValidTrackIndex(_ index: Int, count: Int) -> Bool {
+        index >= 0 && index < count
+    }
+
+    static func formatTrackClock(_ seconds: TimeInterval) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "0:00" }
+        let total = Int(seconds.rounded(.down))
+        return "\(total / 60):\(String(format: "%02d", total % 60))"
+    }
 
     @Published private(set) var authStatus: MusicAuthorization.Status = .notDetermined
     @Published private(set) var playlists: [TrainingPlaylist] = []
@@ -153,6 +185,7 @@ final class TrainingMusicPlayer: ObservableObject {
     @Published private(set) var loaded = false
 
     private var mediaPlaylists: [UInt64: MPMediaPlaylist] = [:]
+    private var demoTracksByPlaylist: [UInt64: [TrainingPlaylistTrack]] = [:]
     private var observing = false
     private var observers: [NSObjectProtocol] = []
     private var prCache: [String: Bool] = [:]
@@ -191,6 +224,10 @@ final class TrainingMusicPlayer: ObservableObject {
 
     func requestAccess() async {
         guard !isUnitTest else { return }
+        if DemoMode.active {
+            seedDemoIfNeeded()
+            return
+        }
         var status = MusicAuthorization.currentStatus
         if status == .notDetermined {
             status = await MusicAuthorization.request()
@@ -231,16 +268,218 @@ final class TrainingMusicPlayer: ObservableObject {
         loaded = true
     }
 
+    func seedDemoIfNeeded() {
+        guard DemoMode.active else { return }
+        authStatus = .authorized
+        let isZh = AppLang.isChinese
+        let p1 = TrainingPlaylist(id: 101, name: isZh ? "冲 PR" : "PR Boost", trackCount: 18, durationSeconds: 58 * 60)
+        let p2 = TrainingPlaylist(id: 102, name: isZh ? "练腿专用" : "Leg Day Fuel", trackCount: 32, durationSeconds: 108 * 60)
+        let p3 = TrainingPlaylist(id: 103, name: isZh ? "有氧慢跑" : "Cardio Run", trackCount: 40, durationSeconds: 126 * 60)
+        let p4 = TrainingPlaylist(id: 104, name: isZh ? "拉伸放松" : "Cooldown", trackCount: 12, durationSeconds: 41 * 60)
+        playlists = [p1, p2, p3, p4]
+        let tracks: [TrainingPlaylistTrack] = [
+            TrainingPlaylistTrack(id: "d1", title: "Midnight Engine", artist: "Neon Rail", duration: 214, tintHex: 0xE5337A),
+            TrainingPlaylistTrack(id: "d2", title: "Iron Pulse", artist: "Kairo Beats", duration: 196, tintHex: 0xFF7A1A),
+            TrainingPlaylistTrack(id: "d3", title: "Redline Overdrive", artist: "Volt Division", duration: 228, tintHex: 0x7C5CF0),
+            TrainingPlaylistTrack(id: "d4", title: "Heavy Gravity", artist: "Atlas Sound", duration: 205, tintHex: 0x0EA5E9),
+            TrainingPlaylistTrack(id: "d5", title: "Last Rep", artist: "Neon Rail", duration: 189, tintHex: 0x14B8A6),
+            TrainingPlaylistTrack(id: "d6", title: "Afterburn", artist: "Vex Collective", duration: 241, tintHex: 0xF43F5E),
+        ]
+        demoTracksByPlaylist = [101: tracks, 102: tracks, 103: tracks, 104: tracks]
+        currentPlaylistName = p1.name
+        nowPlaying = TrainingNowPlaying(
+            trackID: "d1",
+            title: "Midnight Engine",
+            artist: "Neon Rail",
+            artwork: nil,
+            artworkFile: nil,
+            isPlaying: true,
+            tintHex: 0xE5337A,
+            hadPR: true,
+            elapsed: 78,
+            duration: 214,
+            sampledAt: Date()
+        )
+        loaded = true
+    }
+
+    /// 获取某歌单的 MPMediaItem 列表（单测或未加载时安全返回空数组）
+    func tracks(of playlist: TrainingPlaylist) -> [MPMediaItem] {
+        guard !isUnitTest else { return [] }
+        return mediaPlaylists[playlist.id]?.items ?? []
+    }
+
+    /// 供歌单详情页展示的曲目列表（真机读 MPMediaItem，Demo 模式读演示曲目）
+    func displayTracks(of playlist: TrainingPlaylist) -> [TrainingPlaylistTrack] {
+        if DemoMode.active {
+            seedDemoIfNeeded()
+            return demoTracksByPlaylist[playlist.id] ?? demoTracksByPlaylist.values.first ?? []
+        }
+        let items = tracks(of: playlist)
+        return items.enumerated().map { idx, item in
+            let title = item.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeTitle = (title?.isEmpty == false ? title! : String(localized: "Track \(idx + 1)"))
+            let artist = item.artist ?? "Apple Music"
+            let id = item.playbackStoreID.isEmpty ? "\(item.persistentID)-\(idx)" : item.playbackStoreID
+            let data = item.artwork?.image(at: CGSize(width: 120, height: 120))?.jpegData(compressionQuality: 0.7)
+            let tint = DominantColorExtractor.averageHex(from: data) ?? TrainingPlaylistCatalog.fallbackTint(for: id)
+            return TrainingPlaylistTrack(
+                id: id,
+                title: safeTitle,
+                artist: artist,
+                duration: item.playbackDuration,
+                tintHex: tint,
+                artworkData: data
+            )
+        }
+    }
+
+    /// 当前实时已播时长（供正在播放卡每秒刷新进度条）
+    func livePlaybackElapsed(at now: Date = Date()) -> TimeInterval {
+        guard let np = nowPlaying else { return 0 }
+        if !isUnitTest && !DemoMode.active && MusicAuthorization.currentStatus == .authorized {
+            let t = player.currentPlaybackTime
+            if t.isFinite && t >= 0 {
+                return min(np.duration > 0 ? np.duration : t, t)
+            }
+        }
+        if np.isPlaying {
+            let progressed = np.elapsed + max(0, now.timeIntervalSince(np.sampledAt))
+            return np.duration > 0 ? min(np.duration, progressed) : progressed
+        }
+        return np.elapsed
+    }
+
     func play(_ playlist: TrainingPlaylist) {
-        guard let pl = mediaPlaylists[playlist.id] else { return }
+        play(playlist, startAt: 0, shuffled: false)
+    }
+
+    func play(_ playlist: TrainingPlaylist, startAt index: Int, shuffled: Bool = false) {
+        if DemoMode.active {
+            let list = displayTracks(of: playlist)
+            guard Self.isValidTrackIndex(index, count: list.count) else { return }
+            let pick = list[index]
+            currentPlaylistName = playlist.name
+            nowPlaying = TrainingNowPlaying(
+                trackID: pick.id,
+                title: pick.title,
+                artist: pick.artist,
+                artwork: nil,
+                artworkFile: nil,
+                isPlaying: true,
+                tintHex: pick.tintHex,
+                hadPR: false,
+                elapsed: 0,
+                duration: pick.duration,
+                sampledAt: Date()
+            )
+            Haptic.tap()
+            return
+        }
+        guard !isUnitTest, let pl = mediaPlaylists[playlist.id] else { return }
+        let items = pl.items
+        guard Self.isValidTrackIndex(index, count: items.count) else { return }
+        player.shuffleMode = shuffled ? .songs : .off
         player.setQueue(with: pl)
+        if !shuffled {
+            player.nowPlayingItem = items[index]
+        }
         player.play()
         currentPlaylistName = playlist.name
         Haptic.tap()
         scheduleRefresh()
     }
 
+    func playShuffled(_ playlist: TrainingPlaylist) {
+        play(playlist, startAt: 0, shuffled: true)
+    }
+
+    /// 播放本次训练音乐记录里的歌曲：优先用 playbackStoreID，本地歌回退 MPMediaQuery
+    func playWorkoutTracks(_ tracks: [WorkoutTrackPlay], playlistTitle: String, startAt index: Int, shuffled: Bool = false) {
+        guard Self.isValidTrackIndex(index, count: tracks.count) else { return }
+        if DemoMode.active {
+            let pick = tracks[index]
+            currentPlaylistName = playlistTitle
+            nowPlaying = TrainingNowPlaying(
+                trackID: pick.trackID,
+                title: pick.title,
+                artist: pick.artist,
+                artwork: pick.artworkData.flatMap(UIImage.init(data:)),
+                artworkFile: nil,
+                isPlaying: true,
+                tintHex: pick.artworkTintHex,
+                hadPR: pick.accompaniedPR,
+                elapsed: 0,
+                duration: TimeInterval(max(180, pick.durationMinutes * 60)),
+                sampledAt: Date()
+            )
+            Haptic.tap()
+            return
+        }
+        guard !isUnitTest else { return }
+        let target = tracks[index]
+        let storeIDs = tracks.compactMap { AppleMusicPlaylistSaver.catalogID(of: $0.trackID) }
+        player.shuffleMode = shuffled ? .songs : .off
+        if let targetCatalogID = AppleMusicPlaylistSaver.catalogID(of: target.trackID), !storeIDs.isEmpty {
+            let desc = MPMusicPlayerStoreQueueDescriptor(storeIDs: storeIDs)
+            if !shuffled {
+                desc.startItemID = targetCatalogID
+            }
+            player.setQueue(with: desc)
+            player.play()
+            currentPlaylistName = playlistTitle
+            Haptic.tap()
+            scheduleRefresh()
+            return
+        }
+        // 本地歌或混合队列：用 MPMediaQuery 按 persistentID 或标题匹配
+        var localItems: [MPMediaItem] = []
+        var targetItem: MPMediaItem? = nil
+        for track in tracks {
+            if let pid = UInt64(track.trackID), pid > 0 {
+                let q = MPMediaQuery.songs()
+                q.addFilterPredicate(MPMediaPropertyPredicate(value: NSNumber(value: pid), forProperty: MPMediaItemPropertyPersistentID))
+                if let hit = q.items?.first {
+                    localItems.append(hit)
+                    if track.id == target.id { targetItem = hit }
+                    continue
+                }
+            }
+            let q = MPMediaQuery.songs()
+            q.addFilterPredicate(MPMediaPropertyPredicate(value: track.title, forProperty: MPMediaItemPropertyTitle))
+            if let hit = q.items?.first(where: { ($0.artist ?? "") == track.artist }) ?? q.items?.first {
+                localItems.append(hit)
+                if track.id == target.id { targetItem = hit }
+            }
+        }
+        if !localItems.isEmpty {
+            player.setQueue(with: MPMediaItemCollection(items: localItems))
+            if !shuffled, let targetItem {
+                player.nowPlayingItem = targetItem
+            }
+            player.play()
+            currentPlaylistName = playlistTitle
+            Haptic.tap()
+            scheduleRefresh()
+        } else if !storeIDs.isEmpty {
+            let desc = MPMusicPlayerStoreQueueDescriptor(storeIDs: storeIDs)
+            player.setQueue(with: desc)
+            player.play()
+            currentPlaylistName = playlistTitle
+            Haptic.tap()
+            scheduleRefresh()
+        }
+    }
+
     func togglePlay() {
+        if DemoMode.active {
+            if var np = nowPlaying {
+                np.isPlaying.toggle()
+                np.sampledAt = Date()
+                nowPlaying = np
+            }
+            return
+        }
         guard !isUnitTest else { return }
         if player.playbackState == .playing {
             player.pause()
@@ -259,6 +498,15 @@ final class TrainingMusicPlayer: ObservableObject {
 
     /// direction > 0 下一首；< 0 上一首（已经放了 3 秒以上先回到开头，和「音乐」App 一样）
     func skip(_ direction: Int) {
+        if DemoMode.active {
+            guard let firstList = playlists.first else { return }
+            let tracks = displayTracks(of: firstList)
+            guard !tracks.isEmpty else { return }
+            let cur = tracks.firstIndex(where: { $0.id == nowPlaying?.trackID }) ?? 0
+            let next = (cur + (direction >= 0 ? 1 : -1) + tracks.count) % tracks.count
+            play(firstList, startAt: next)
+            return
+        }
         guard !isUnitTest else { return }
         if direction >= 0 {
             player.skipToNextItem()
