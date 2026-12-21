@@ -29,10 +29,6 @@ struct DataWall: View {
             DataWallEditor()
                 .presentationDetents([.medium, .large])
         }
-        .onReceive(Health.shared.$connected) { connected in
-            guard !DemoMode.active else { return }
-            store.autoAddSleepTileIfNeeded(healthConnected: connected)
-        }
         .onAppear {
             if initialShowEditor && !demoEditorOpened {
                 demoEditorOpened = true
