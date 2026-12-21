@@ -322,7 +322,7 @@ enum DemoData {
             WU.setUnit("lb", for: "蝴蝶机夹胸")
         }
         var workouts = buildWorkouts(today: today)
-        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" {
+        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" {
             workouts.removeAll { $0.date == today }
         }
         store.workouts = workouts
@@ -346,13 +346,13 @@ enum DemoData {
         store.follow = followedRaceIDs
         store.nickname = demoNickname
         store.avatar = nil
-        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-layout" {
+        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-layout" {
             UserDefaults.standard.removeObject(forKey: HomeLayout.orderKey)
             UserDefaults.standard.removeObject(forKey: HomeLayout.hiddenKey)
             UserDefaults.standard.removeObject(forKey: HomeLayout.friendsStyleKey)
             UserDefaults.standard.removeObject(forKey: HomeLayout.friendsCountKey)
         }
-        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" {
+        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" {
             var walk = PrepEx(name: "快走", sets: 1, reps: "")
             walk.rows = [SetRow(min: "20")]
             var cy = Cycle(

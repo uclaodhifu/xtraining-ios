@@ -122,6 +122,7 @@ final class ScreenshotTests: XCTestCase {
             "diet-v4-goal": "05-diet-v4-goal",
             "tpl-home": "01-tpl-home",
             "tpl-plan": "02-tpl-plan",
+            "home-start": "01-home-start",
             "home-layout": "03-home-layout",
         ]
 
