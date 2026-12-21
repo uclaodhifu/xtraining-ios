@@ -42,13 +42,21 @@ struct CoachMealItem: Equatable, Codable, Identifiable {
     }
 }
 
-enum CoachCardRequest: Equatable {
+enum CoachCardRequest: Codable, Equatable {
     case liftTrend(exercise: String)
     case volumeWeek
     case dietToday
+
+    var oneLineSummary: String {
+        switch self {
+        case .liftTrend(let ex): return "12周走势(\(ex))"
+        case .volumeWeek: return "本周训练量"
+        case .dietToday: return "今日饮食"
+        }
+    }
 }
 
-enum CoachJumpTarget: String, CaseIterable, Equatable, Identifiable {
+enum CoachJumpTarget: String, CaseIterable, Codable, Equatable, Identifiable {
     case prep
     case diet
     case dietGoal = "diet_goal"
@@ -113,7 +121,46 @@ struct CoachWatchingPill: Equatable, Identifiable {
     let destination: Destination
 }
 
-enum CoachAction: Equatable {
+struct CoachTemplateExerciseSpec: Codable, Equatable, Identifiable {
+    var id: UUID = UUID()
+    var name: String
+    var sets: Int
+    var reps: String
+
+    enum CodingKeys: String, CodingKey {
+        case name, sets, reps
+    }
+
+    init(id: UUID = UUID(), name: String, sets: Int = 3, reps: String = "8-12") {
+        self.id = id
+        self.name = name
+        self.sets = max(1, sets)
+        self.reps = reps
+    }
+
+    static func == (lhs: CoachTemplateExerciseSpec, rhs: CoachTemplateExerciseSpec) -> Bool {
+        lhs.name == rhs.name && lhs.sets == rhs.sets && lhs.reps == rhs.reps
+    }
+}
+
+struct CoachTemplateDayEdit: Codable, Equatable {
+    var day: String
+    var title: String? = nil
+    var exercises: [CoachTemplateExerciseSpec]
+}
+
+enum CoachApprovalDraft: Codable, Equatable {
+    case editTemplate(summary: String?, days: [CoachTemplateDayEdit])
+    case setDietGoal(summary: String?, protein: Double?, kcal: Double?)
+}
+
+struct CoachPlanWeekSpec: Codable, Equatable {
+    var days: Int
+    var avoid: [String] = []
+    var note: String? = nil
+}
+
+enum CoachAction: Codable, Equatable {
     case logMeal(meal: DietMeal, items: [CoachMealItem])
     case logSets(exercise: String, sets: [SetRow], unit: CoachWeightUnit)
     case logWeight(kg: Double)
@@ -124,6 +171,23 @@ enum CoachAction: Equatable {
         var quickReplies: [String]
         var cards: [CoachCardRequest] = []
         var jumps: [CoachJumpTarget] = []
+        var approvalDrafts: [CoachApprovalDraft] = []
+        var tasks: [CoachPlanWeekSpec] = []
+        var memoryOps: [CoachMemoryOp] = []
+        var usedMemories: [String] = []
+    }
+
+    var oneLineSummary: String {
+        switch self {
+        case .logMeal(let meal, let items):
+            let kcal = Int(items.reduce(0.0) { $0 + $1.kcal }.rounded())
+            let pro = Int(items.reduce(0.0) { $0 + $1.protein }.rounded())
+            return "记\(meal.title) \(kcal)kcal 蛋白\(pro)g"
+        case .logSets(let ex, let sets, _):
+            return "记训练 \(ex) \(sets.count)组"
+        case .logWeight(let kg):
+            return "记体重 \(fmtNum(kg))kg"
+        }
     }
 
     // MARK: - 解析正文中的 xt-action / xt-quick / xt-card / xt-jump 代码块（含流式半截块屏蔽）
@@ -142,8 +206,17 @@ enum CoachAction: Equatable {
         var quickReplies: [String] = []
         var cards: [CoachCardRequest] = []
         var jumps: [CoachJumpTarget] = []
+        var approvalDrafts: [CoachApprovalDraft] = []
+        var tasks: [CoachPlanWeekSpec] = []
+        var memoryOps: [CoachMemoryOp] = []
+        var usedMemories: [String] = []
         var out = ""
         var idx = text.startIndex
+
+        let knownTags = [
+            "xt-action", "xt-quick", "xt-card", "xt-jump",
+            "xt-task", "xt-memory", "xt-used",
+        ]
 
         while idx < text.endIndex {
             guard let fenceStart = text[idx...].range(of: "```") else {
@@ -163,10 +236,14 @@ enum CoachAction: Equatable {
             let isQuickBlock = rawTag == "xt-quick"
             let isCardBlock = rawTag == "xt-card"
             let isJumpBlock = rawTag == "xt-jump"
+            let isTaskBlock = rawTag == "xt-task"
+            let isMemoryBlock = rawTag == "xt-memory"
+            let isUsedBlock = rawTag == "xt-used"
             let isSpecialBlock = isActionBlock || isQuickBlock || isCardBlock || isJumpBlock
+                || isTaskBlock || isMemoryBlock || isUsedBlock
             let isPartialSpecialTag: Bool = {
                 guard tagLineEnd == text.endIndex, !rawTag.isEmpty else { return false }
-                return ["xt-action", "xt-quick", "xt-card", "xt-jump"].contains { $0.hasPrefix(rawTag) }
+                return knownTags.contains { $0.hasPrefix(rawTag) }
             }()
 
             if isPartialSpecialTag {
@@ -194,6 +271,8 @@ enum CoachAction: Equatable {
             if isActionBlock {
                 if let parsed = decodeAction(payload, allowDiet: allowDiet) {
                     actions.append(parsed)
+                } else if let draft = decodeApprovalDraft(payload, allowDiet: allowDiet) {
+                    approvalDrafts.append(draft)
                 }
             } else if isQuickBlock {
                 if let replies = decodeQuickReplies(payload) {
@@ -211,6 +290,19 @@ enum CoachAction: Equatable {
                         jumps.append(j)
                     }
                 }
+            } else if isTaskBlock {
+                if let spec = decodeTask(payload) {
+                    tasks.append(spec)
+                }
+            } else if isMemoryBlock {
+                let ops = decodeMemoryOps(payload)
+                memoryOps.append(contentsOf: ops)
+            } else if isUsedBlock {
+                if let used = decodeUsedMemories(payload) {
+                    for u in used where !usedMemories.contains(u) {
+                        usedMemories.append(u)
+                    }
+                }
             }
 
             idx = closeRange.upperBound
@@ -226,7 +318,17 @@ enum CoachAction: Equatable {
             .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        return ParseResult(clean: cleaned, actions: actions, quickReplies: quickReplies, cards: cards, jumps: jumps)
+        return ParseResult(
+            clean: cleaned,
+            actions: actions,
+            quickReplies: quickReplies,
+            cards: cards,
+            jumps: jumps,
+            approvalDrafts: approvalDrafts,
+            tasks: tasks,
+            memoryOps: memoryOps,
+            usedMemories: usedMemories
+        )
     }
 
     // MARK: - JSON 解析（容错：坏 JSON 返回 nil，不崩不报错）
@@ -341,6 +443,107 @@ enum CoachAction: Equatable {
             return target
         }
         return valid.isEmpty ? nil : Array(valid.prefix(4))
+    }
+
+    private static func decodeApprovalDraft(_ jsonText: String, allowDiet: Bool) -> CoachApprovalDraft? {
+        guard let data = jsonText.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawType = (obj["type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
+            return nil
+        }
+        let summary = (obj["summary"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        switch rawType {
+        case "edit_template":
+            var dayEdits: [CoachTemplateDayEdit] = []
+            if let rawDays = obj["days"] as? [[String: Any]], !rawDays.isEmpty {
+                for d in rawDays {
+                    if let edit = parseTemplateDayEdit(d) {
+                        dayEdits.append(edit)
+                    }
+                }
+            } else if let single = parseTemplateDayEdit(obj) {
+                dayEdits.append(single)
+            }
+            guard !dayEdits.isEmpty else { return nil }
+            return .editTemplate(summary: summary, days: dayEdits)
+
+        case "set_diet_goal":
+            guard allowDiet else { return nil }
+            let protein = flexDouble(obj["protein"]).flatMap { $0 >= 30 && $0 <= 450 ? $0.rounded() : nil }
+            let kcal = flexDouble(obj["kcal"]).flatMap { $0 >= 800 && $0 <= 7000 ? $0.rounded() : nil }
+            guard protein != nil || kcal != nil else { return nil }
+            return .setDietGoal(summary: summary, protein: protein, kcal: kcal)
+
+        default:
+            return nil
+        }
+    }
+
+    private static func parseTemplateDayEdit(_ obj: [String: Any]) -> CoachTemplateDayEdit? {
+        let day = (obj["day"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let title = (obj["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let rawExs = obj["exercises"] as? [[String: Any]], !rawExs.isEmpty else { return nil }
+        let exs: [CoachTemplateExerciseSpec] = rawExs.compactMap { row in
+            guard let name = (row["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { return nil }
+            let sets = max(1, min(12, Int(flexDouble(row["sets"]) ?? 3)))
+            let reps = flexRepsString(row["reps"]) ?? "8-12"
+            return CoachTemplateExerciseSpec(name: name, sets: sets, reps: reps)
+        }
+        guard !exs.isEmpty else { return nil }
+        return CoachTemplateDayEdit(day: day.isEmpty ? "day1" : day, title: title, exercises: exs)
+    }
+
+    private static func decodeTask(_ jsonText: String) -> CoachPlanWeekSpec? {
+        guard let data = jsonText.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawType = (obj["type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              rawType == "plan_week" else {
+            return nil
+        }
+        let days = max(1, min(7, Int(flexDouble(obj["days"]) ?? 4)))
+        let avoid = (obj["avoid"] as? [String] ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+        let note = (obj["note"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return CoachPlanWeekSpec(days: days, avoid: avoid, note: note)
+    }
+
+    private static func decodeMemoryOps(_ jsonText: String) -> [CoachMemoryOp] {
+        guard let data = jsonText.data(using: .utf8),
+              let raw = try? JSONSerialization.jsonObject(with: data) else {
+            return []
+        }
+        let dicts: [[String: Any]]
+        if let single = raw as? [String: Any] {
+            dicts = [single]
+        } else if let arr = raw as? [[String: Any]] {
+            dicts = arr
+        } else {
+            return []
+        }
+        return dicts.compactMap { obj in
+            guard let op = (obj["op"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                  ["add", "update", "remove", "delete"].contains(op) else { return nil }
+            let id = (obj["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let kindStr = (obj["kind"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let kind = kindStr.flatMap(CoachMemoryKind.init(rawValue:))
+            let text = (obj["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if op == "add" || op == "update" {
+                guard let text, !text.isEmpty else { return nil }
+            }
+            return CoachMemoryOp(op: op, id: id, kind: kind, text: text)
+        }
+    }
+
+    private static func decodeUsedMemories(_ jsonText: String) -> [String]? {
+        guard let data = jsonText.data(using: .utf8),
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [String] else {
+            return nil
+        }
+        let cleaned = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return cleaned.isEmpty ? nil : Array(cleaned.prefix(5))
     }
 
     // MARK: - 用本地快照求值嵌入式 App 卡片（数字 100% 来自快照，不信任模型）
