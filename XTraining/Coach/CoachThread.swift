@@ -657,6 +657,8 @@ final class CoachThreadStore: ObservableObject {
     static let shared = CoachThreadStore()
     static let maxItems = 600
     static let maxQueryRounds = 3
+    static let maxHistoryTurns = 30
+    static let maxHistoryChars = 6000
 
     typealias StreamExecutor = @Sendable (
         _ config: CoachConfig,
@@ -778,13 +780,23 @@ final class CoachThreadStore: ObservableObject {
         items = demoItems
     }
 
-    // MARK: - 发给模型的最近 20 条历史（晨报、确认卡、任务卡、记录卡转为一行摘要）
+    // MARK: - 发给模型的历史（最近 30 条且总字数 ≤ 6000 字，从最旧的开始裁剪）
 
-    func modelMessages(limit: Int = 20) -> [(role: String, content: String)] {
-        modelTurns(limit: limit).map { ($0.role, $0.content) }
+    static func trimTurns(_ turns: [CoachTurn], maxTurns: Int = CoachThreadStore.maxHistoryTurns, maxChars: Int = CoachThreadStore.maxHistoryChars) -> [CoachTurn] {
+        var sliced = turns.count > maxTurns ? Array(turns.suffix(maxTurns)) : turns
+        var total = sliced.reduce(0) { $0 + $1.content.count }
+        while sliced.count > 1 && total > maxChars {
+            total -= sliced[0].content.count
+            sliced.removeFirst()
+        }
+        return sliced
     }
 
-    func modelTurns(limit: Int = 20) -> [CoachTurn] {
+    func modelMessages(limit: Int = CoachThreadStore.maxHistoryTurns, maxChars: Int = CoachThreadStore.maxHistoryChars) -> [(role: String, content: String)] {
+        modelTurns(limit: limit, maxChars: maxChars).map { ($0.role, $0.content) }
+    }
+
+    func modelTurns(limit: Int = CoachThreadStore.maxHistoryTurns, maxChars: Int = CoachThreadStore.maxHistoryChars) -> [CoachTurn] {
         var out: [CoachTurn] = []
         for item in items {
             switch item {
@@ -809,10 +821,7 @@ final class CoachThreadStore: ObservableObject {
                 out.append(CoachTurn(role: "assistant", content: "[数据卡] \(card.oneLineSummary)"))
             }
         }
-        if out.count > limit {
-            return Array(out.suffix(limit))
-        }
-        return out
+        return Self.trimTurns(out, maxTurns: limit, maxChars: maxChars)
     }
 
     // MARK: - 每天第一次打开生成当天晨报（当天只一条，插在当天最上面）
@@ -952,7 +961,7 @@ final class CoachThreadStore: ObservableObject {
 
         let now = Date()
         _ = append(.user(id: UUID(), text: q, createdAt: now))
-        var loopTurns = modelTurns(limit: 20)
+        var loopTurns = modelTurns(limit: Self.maxHistoryTurns, maxChars: Self.maxHistoryChars)
 
         let assistantID = UUID()
         _ = append(.assistant(
