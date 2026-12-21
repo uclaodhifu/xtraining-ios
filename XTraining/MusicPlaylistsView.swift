@@ -210,36 +210,19 @@ struct MusicPlaylistsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                // 进度条：只在页面可见且播放中时每秒刷新
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    let elapsed = (isVisible && np.isPlaying)
-                        ? music.livePlaybackElapsed(at: ctx.date)
-                        : music.livePlaybackElapsed(at: np.sampledAt)
-                    let duration = max(0, np.duration)
-                    let fraction = duration > 0 ? min(1, max(0, elapsed / duration)) : 0
-                    let remaining = max(0, duration - elapsed)
-
-                    VStack(spacing: 6) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.primary.opacity(scheme == .dark ? 0.16 : 0.10))
-                                Capsule()
-                                    .fill(Theme.accent)
-                                    .frame(width: max(0, geo.size.width * fraction))
-                            }
-                        }
-                        .frame(height: 4)
-
-                        HStack {
-                            Text(TrainingMusicPlayer.formatTrackClock(elapsed))
-                            Spacer()
-                            Text("-\(TrainingMusicPlayer.formatTrackClock(remaining))")
-                        }
-                        .font(.system(size: 12))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                // 进度条：只在页面可见且播放中时跑每秒 timer，不可见或暂停时零开销
+                if isVisible && np.isPlaying {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        nowPlayingProgressBar(
+                            elapsed: music.livePlaybackElapsed(at: ctx.date),
+                            duration: max(0, np.duration)
+                        )
                     }
+                } else {
+                    nowPlayingProgressBar(
+                        elapsed: music.livePlaybackElapsed(at: np.sampledAt),
+                        duration: max(0, np.duration)
+                    )
                 }
 
                 // 居中三键控制：上一首 / 暂停播放 / 下一首
@@ -283,6 +266,32 @@ struct MusicPlaylistsView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+        }
+    }
+
+    private func nowPlayingProgressBar(elapsed: TimeInterval, duration: TimeInterval) -> some View {
+        let fraction = duration > 0 ? min(1, max(0, elapsed / duration)) : 0
+        let remaining = max(0, duration - elapsed)
+        return VStack(spacing: 6) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(scheme == .dark ? 0.16 : 0.10))
+                    Capsule()
+                        .fill(Theme.accent)
+                        .frame(width: max(0, geo.size.width * fraction))
+                }
+            }
+            .frame(height: 4)
+
+            HStack {
+                Text(TrainingMusicPlayer.formatTrackClock(elapsed))
+                Spacer()
+                Text("-\(TrainingMusicPlayer.formatTrackClock(remaining))")
+            }
+            .font(.system(size: 12))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
         }
     }
 
