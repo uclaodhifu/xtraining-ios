@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 底部页面：首页 / 赛事 / (热门) / 进步 / 我（iOS 26 以上是液态玻璃底栏，往下滑会自动收起）
+// 底部页面：首页 / 赛事 / (热门) / 动作库 / 进步 / 我（iOS 26 以上是液态玻璃底栏，往下滑会自动收起）
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var phase
@@ -29,13 +29,14 @@ struct RootView: View {
     @State private var wasInBackground = false
 
     // 每个页面固定一个 tag，关掉的页面（赛事 / 热门）直接不放进底栏
-    enum Tag { static let home = 0, races = 1, hot = 2, progress = 3, me = 4 }
+    enum Tag { static let home = 0, races = 1, hot = 2, progress = 3, me = 4, library = 5 }
 
     private static func initialTab() -> Int {
         guard let screen = DemoMode.screen else { return Tag.home }
         switch screen {
         case "races": return FeatureFlags.racesTab ? Tag.races : Tag.home
         case "progress": return Tag.progress
+        case "exlib", "exlib-detail": return Tag.library
         case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest": return Tag.me
         default: return Tag.home
         }
@@ -56,6 +57,9 @@ struct RootView: View {
                     .tint(Theme.accent)
                     .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(Tag.hot)
             }
+            TabPage { ExerciseLibView(standalone: true) }.equatable()
+                .tint(Theme.accent)
+                .tabItem { Label { Text(verbatim: AppLang.isChinese ? "动作库" : "Exercises") } icon: { Image(systemName: "figure.strengthtraining.traditional") } }.tag(Tag.library)
             TabPage { ProgressPage() }.equatable()
                 .tint(Theme.accent)
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tag.progress)
@@ -320,7 +324,7 @@ struct RootView: View {
         }
     }
     private func logTab(_ t: Int) {
-        let names = ["Home", "Races", "Trending", "Progress", "Me"]
+        let names = ["Home", "Races", "Trending", "Progress", "Me", "Library"]
         BugLog.add("Tab " + names[max(0, min(t, names.count - 1))])
     }
     private func logPhase(_ p: ScenePhase) {

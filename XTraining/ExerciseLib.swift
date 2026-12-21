@@ -376,32 +376,120 @@ enum ExerciseLib {
 // 动作库列表
 struct ExerciseLibView: View {
     @State private var q = ""
+    @State private var part: String? = nil
+    @State private var path: [LibEx] = []
+    /// 作为底栏页面时自己带导航栈；从别处推进来时用外面的
+    var standalone = false
+
+    init(standalone: Bool = false) { self.standalone = standalone }
+
+    private var shown: [LibEx] {
+        ExerciseLib.all.filter { x in
+            (part == nil || x.part == part)
+                && (q.isEmpty || x.name.localizedCaseInsensitiveContains(q) || x.enName.localizedCaseInsensitiveContains(q))
+        }
+    }
+
     var body: some View {
-        List {
-            ForEach(Parts.strength, id: \.self) { p in
-                let xs = ExerciseLib.all.filter {
-                    $0.part == p && (q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || $0.enName.localizedCaseInsensitiveContains(q))
+        if standalone {
+            NavigationStack(path: $path) {
+                content.navigationDestination(for: LibEx.self) { ExerciseDetail(ex: $0) }
+            }
+            .onAppear {
+                if DemoMode.screen == "exlib-detail", path.isEmpty, let sq = ExerciseLib.find("深蹲") { path = [sq] }
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("\(ExerciseLib.all.count) exercises · 3D demos")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .padding(.horizontal, 16).padding(.top, -8)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        chip(nil, String(localized: "All"))
+                        ForEach(Parts.strength, id: \.self) { p in chip(p, Parts.display(p)) }
+                    }
+                    .padding(.horizontal, 16)
                 }
-                if !xs.isEmpty {
-                    Section {
-                        ForEach(xs) { x in
-                            NavigationLink { ExerciseDetail(ex: x) } label: {
-                                HStack(spacing: 10) {
-                                    Circle().fill(Parts.color(p)).frame(width: 8, height: 8)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(x.displayName).font(.subheadline.bold())
-                                        Text(x.displayEquip).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    ForEach(shown) { x in
+                        if standalone {
+                            NavigationLink(value: x) { ExerciseTile(ex: x) }.buttonStyle(PressScale())
+                        } else {
+                            NavigationLink { ExerciseDetail(ex: x) } label: { ExerciseTile(ex: x) }.buttonStyle(PressScale())
                         }
-                    } header: { Text(Parts.display(p)) }
+                    }
+                }
+                .padding(.horizontal, 16)
+                if shown.isEmpty {
+                    Text("No matching exercises").font(.subheadline).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.top, 40)
                 }
             }
+            .padding(.bottom, 110)
+            .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
+        .background(Color(.systemGroupedBackground))
         .searchable(text: $q, prompt: "Search exercises")
         .navigationTitle("Exercise Library")
         .trackPerfPage("动作库")
+    }
+
+    private func chip(_ p: String?, _ title: String) -> some View {
+        let on = part == p
+        return Button {
+            Haptic.tap()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { part = p }
+        } label: {
+            Text(verbatim: title).font(.subheadline.weight(.semibold))
+                .foregroundStyle(on ? Color.white : Color.primary)
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(Capsule().fill(on ? Theme.accent : Color(.secondarySystemGroupedBackground)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 动作库里的一张小卡：3D 小人 + 名字 + 部位 · 器械
+struct ExerciseTile: View {
+    let ex: LibEx
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let dark = scheme == .dark
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                RadialGradient(colors: dark ? [Color(white: 0.165), Color(white: 0.11)] : [.white, Color(red: 0.953, green: 0.949, blue: 0.961)],
+                               center: UnitPoint(x: 0.5, y: 0.7), startRadius: 4, endRadius: 140)
+                if let m = ExerciseMotionLib.motion(for: ex) {
+                    ExerciseThumb(motion: m).padding(-8)
+                    Label { Text(verbatim: "3D") } icon: { Image(systemName: "cube") }
+                        .font(.caption2.bold()).foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(10)
+                } else {
+                    Image(systemName: "figure.strengthtraining.traditional").font(.system(size: 44)).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(height: 168)
+            .clipped()
+            Text(ex.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                .padding(.horizontal, 14).padding(.top, 8)
+            Text(verbatim: Parts.display(ex.part) + " · " + (ex.displayEquip.components(separatedBy: " · ").first ?? ex.displayEquip))
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 12)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityIdentifier("exerciseTile_\(ex.name)")
     }
 }
 
@@ -424,6 +512,7 @@ struct ExerciseDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if let m = ExerciseMotionLib.motion(for: ex) { ExerciseStageCard(motion: m) }
                 muscleCard
                 howToCard
                 historyCard

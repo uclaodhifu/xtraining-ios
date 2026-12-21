@@ -88,10 +88,6 @@ struct MeView: View {
                             MeCoachRow()
                         }
                         MeDivider(inset: 52)
-                        MeNav { ExerciseLibView() } label: {
-                            MeLinkLabel(system: "books.vertical", colors: [], title: String(localized: "Exercise Library"), sub: String(localized: "Form cues & target muscles"))
-                        }
-                        MeDivider(inset: 52)
                         MeNav { AnchorView() } label: {
                             MeLinkLabel(system: "scope", colors: [], title: String(localized: "Phase Comparison"), sub: String(localized: "Track strength shifts across bulk & cut anchors"))
                         }
