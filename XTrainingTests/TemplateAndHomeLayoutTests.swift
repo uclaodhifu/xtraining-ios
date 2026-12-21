@@ -123,4 +123,10 @@ final class TemplateAndHomeLayoutTests: XCTestCase {
         XCTAssertEqual(FriendsTodayCard.buildRecentPeople(world: world, now: 2000, limit: 5) { _ in false }.count, 5)
         XCTAssertEqual(FriendsTodayCard.buildRecentPeople(world: world, now: 2000) { _ in false }.count, 2)
     }
+
+    func testHomeTopGlobeBallVisibleWhenWeatherMoodEnabled() {
+        XCTAssertTrue(FeatureFlags.homeTopWeatherMood)
+        XCTAssertTrue(HomeView.showsTopGlobeBall(homeTopWeatherMood: FeatureFlags.homeTopWeatherMood))
+        XCTAssertFalse(HomeView.showsTopGlobeBall(homeTopWeatherMood: false))
+    }
 }
