@@ -157,7 +157,8 @@ struct XTrainingApp: App {
                             CoachThreadStore.shared.resumePausedTasksIfNeeded(store: store)
                         }
                     } else if FeatureFlags.coachChat, let scr = DemoMode.screen,
-                              scr == "coach-v2-morning" || scr == "coach-v2-chat" || scr == "coach-v2-memory" {
+                              scr == "coach-v2-morning" || scr == "coach-v2-chat" || scr == "coach-v2-memory"
+                                || scr == "coach-web-chat" || scr == "coach-web-settings" {
                         if scr == "coach-v2-memory" {
                             CoachV2DemoSeeder.seedMemoryItems()
                         }
@@ -195,6 +196,12 @@ struct XTrainingApp: App {
                             .environmentObject(store)
                     } else if demoCoachV2Screen == "coach-v2-memory" {
                         CoachMemoryAndNotifyView()
+                            .environmentObject(store)
+                    } else if demoCoachV2Screen == "coach-web-chat" {
+                        CoachView(demoVariant: "web-chat")
+                            .environmentObject(store)
+                    } else if demoCoachV2Screen == "coach-web-settings" {
+                        CoachSettingsView()
                             .environmentObject(store)
                     }
                 }

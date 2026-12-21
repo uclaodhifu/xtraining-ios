@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "This model doesn't support web search—answered offline.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This model doesn't support web search—answered offline."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个模型不支持联网，这次是离线回答"
+          }
+        }
+      }
+    },
+    "This provider does not support web search": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This provider does not support web search"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这家服务商不支持联网"
+          }
+        }
+      }
+    },
+    "Uses deepseek-flash when web search is enabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses deepseek-flash when web search is enabled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "联网时使用 deepseek-flash 模型"
+          }
+        }
+      }
+    },
+    "Web Search": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web Search"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "联网搜索"
+          }
+        }
+      }
+    },
+    "When web search is on, search queries are executed by DeepSeek / Google.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When web search is on, search queries are executed by DeepSeek / Google."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开了联网搜索时，搜索关键词会由 DeepSeek / Google 去搜。"
+          }
+        }
+      }
+    },
     "%lld pending": {
       "extractionState": "manual",
       "localizations": {

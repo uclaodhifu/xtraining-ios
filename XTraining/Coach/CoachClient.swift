@@ -142,7 +142,12 @@ enum CoachClient {
         return ""
     }
 
-    static func systemPrompt(mode: CoachMode, profile: [(String, String)], hits: [CoachHit]) -> String {
+    static func systemPrompt(
+        mode: CoachMode,
+        profile: [(String, String)],
+        hits: [CoachHit],
+        webEnabled: Bool? = nil
+    ) -> String {
         let kb = CoachKB.shared
         kb.load()
         var parts: [String] = [
@@ -173,6 +178,15 @@ enum CoachClient {
             actionLines.append("当你反问用户并给出 2 个快捷回复选项时，可附加：\n```xt-quick\n[\"好，就这么办\",\"先不用\"]\n```")
             actionLines.append("当回答涉及动作 12 周力量走势、本周容量分布或今日饮食进度时，可按需输出一个 ```xt-card 块让 App 用本地真实数据画小卡（支持 type: lift_trend[需带 exercise]、volume_week、diet_today）：\n```xt-card\n{\"type\":\"lift_trend\",\"exercise\":\"卧推\"}\n```")
             actionLines.append("当建议用户打开 App 内对应页面时，可附加 ```xt-jump 块（仅限 prep/diet/diet_goal/progress/supplements/log）：\n```xt-jump\n[\"prep\",\"diet\",\"diet_goal\"]\n```")
+            let isWebOn = webEnabled ?? CoachWebSettings.isEnabled(for: CoachConfig.load().provider)
+            if isWebOn {
+                actionLines.append("""
+                【联网搜索规则】
+                - 只有问到新研究、补剂或产品信息、比赛规则、最新新闻这类会变化的信息时才联网搜索；问用户自己的训练、饮食、体重或恢复数据时不要去搜。
+                - 搜索关键词里严禁携带用户的体重、伤病、体检数值等任何个人隐私数据。
+                - 引用了网上查到的内容时，要在句子里自然说明出处。
+                """)
+            }
             parts.append(actionLines.joined(separator: "\n"))
         }
         let filled = profile.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
