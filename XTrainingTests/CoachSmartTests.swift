@@ -153,8 +153,14 @@ final class CoachSmartTests: XCTestCase {
     @MainActor
     func testPreQueryRespectsPrivacyCapsAtThreeAndMarksNotFound() {
         let store = Store()
+        let origWorkouts = store.workouts
+        let origMeals = store.mealLog
+        defer {
+            store.workouts = origWorkouts
+            store.mealLog = origMeals
+        }
         store.workouts = []
-        store.meals = []
+        store.mealLog = []
 
         // (a) 关掉训练与饮食分享 → 预查列表为空
         let blockedIntent = CoachIntent.detect(

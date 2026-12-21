@@ -782,7 +782,7 @@ final class CoachThreadStore: ObservableObject {
 
     // MARK: - 发给模型的历史（最近 30 条且总字数 ≤ 6000 字，从最旧的开始裁剪）
 
-    static func trimTurns(_ turns: [CoachTurn], maxTurns: Int = CoachThreadStore.maxHistoryTurns, maxChars: Int = CoachThreadStore.maxHistoryChars) -> [CoachTurn] {
+    nonisolated static func trimTurns(_ turns: [CoachTurn], maxTurns: Int = CoachThreadStore.maxHistoryTurns, maxChars: Int = CoachThreadStore.maxHistoryChars) -> [CoachTurn] {
         var sliced = turns.count > maxTurns ? Array(turns.suffix(maxTurns)) : turns
         var total = sliced.reduce(0) { $0 + $1.content.count }
         while sliced.count > 1 && total > maxChars {
