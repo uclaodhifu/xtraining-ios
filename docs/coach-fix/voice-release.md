@@ -3,7 +3,7 @@
 用户 2026-12-21 真机反馈：按住麦克风说话，松开后什么都没发出去。
 
 - 从最新 `main` 拉分支 `fix/coach-voice-release`，一个 PR，标题「修复大队长按住说话松开不发送」。
-- 只改 `XTraining/Coach/CoachVoice.swift`、`XTraining/Coach/CoachView.swift` 的输入栏部分、`Localizable.xcstrings`、`XTrainingTests/`。不要碰 `RestTimer.swift`、`HomeView.swift`、`FeatureFlags`。
+- 只改 `XTraining/Coach/CoachVoice.swift`、`XTraining/Coach/CoachView.swift`、`XTraining/Coach/CoachThread.swift`（埋点）、`XTraining/BugLog.swift`（头部加一行）、`Localizable.xcstrings`、`XTrainingTests/`。不要碰 `RestTimer.swift`、`HomeView.swift`、`FeatureFlags`。
 - 跑 `gh workflow run tests.yml --ref fix/coach-voice-release`。**不要合并，不要发 TestFlight**。
 - 这个修复和第三版的 4 个 PR 互不依赖，可以先做。
 
@@ -56,6 +56,29 @@ private var pendingStop: (cancelled: Bool, onTranscript: (String) -> Void)?
 
 `handleVoiceTranscript` 不变：说「记下 / 好」确认最近的确认卡，其他照常 `send`。没设置 API Key 时 `send` 会打开设置页，这时先把识别出的文字填进输入框（`text = spoken`），设置完回来还能发。
 
+## 5. 诊断日志里看不到语音：补埋点
+
+用户 2026-12-21 23:46 发来的「问题录制」日志（1.0.1 (121)，iPhone18,2，iOS 27.2.1）里一条语音或大队长相关的记录都没有，原因有三个：
+
+- 头部的 `Input: Keyboard` 是**训练记录页的录入方式**（数字手写 / 全手写 / 键盘，来自 `InputMode.key`），跟语音无关，不代表没用语音。
+- `TapSpy` 只在手指按下时记一条 `Tap (x,y)`，不记按住多久、什么时候松开，所以按住说话在日志里只是一个普通的 Tap。
+- 大队长页面没有 `trackPerfPage`，卡顿记录里的页面只会显示「首页」「我」；`CoachVoice.swift` / `CoachThread.swift` 里也没有任何 `BugLog.add`。
+
+要补（只在 `#if INTERNAL` 下记，**不记说话内容和发出去的文字**，只记长度）：
+
+| 位置 | 记什么 |
+|---|---|
+| `CoachView` | `.trackPerfPage("大队长")`；打开 / 关闭时 `BugLog.add("Coach open from=<入口>")` / `"Coach close"` |
+| 麦克风 `DragGesture` | 按下 `"Mic down"`；松开 `"Mic up held=1.2s cancelled=false"` |
+| `CoachVoiceManager` | 每次状态变化 `"Voice state starting→recording"`；权限结果 `"Voice perm mic=granted speech=authorized"`；用了哪条识别 `"Voice engine=analyzer|legacy-ondevice|legacy-online"`；启动失败 / 识别出错带错误码 `"Voice error <domain>/<code>"`；收尾结果 `"Voice result len=14 waited=0.4s"` 或 `"Voice result empty"` / `"Voice finish timeout"` |
+| `handleVoiceTranscript` / `send` | `"Coach send via=voice|keyboard len=14"`；被拦下时写原因：`"Coach send blocked=noKey|healthConsent|busy|empty"` |
+| `CoachThreadStore.send` | 请求开始 / 结束：`"Coach request provider=deepseek ok=true 3.2s"`，失败带 HTTP 状态码 |
+| 输入框 | 获得 / 失去焦点 `"Coach input focus=true"` |
+
+`BugLog.header` 再加一行 `Coach: provider=<服务商> key=<有/无> voice=<上次用的识别方式>`（不写密钥本身）。
+
+加单测：`BugLog` 里录一次按住说话的假流程，检查上面几条按顺序出现，且日志里没有识别出来的原文。
+
 ## 测试（`XTrainingTests/CoachVoiceTests.swift`）
 
 把识别器抽成协议（`protocol CoachSpeechEngine { func start() async throws; func finish() async -> String }`），测试里用假的实现，不碰真麦克风：
@@ -76,4 +99,5 @@ private var pendingStop: (cancelled: Bool, onTranscript: (String) -> Void)?
 - [ ] 什么都没说就松手，提示「没听清」
 - [ ] 按住往下拖不会把大队长页面关掉
 - [ ] 不支持离线中文的手机也能识别，并提示用了在线识别
+- [ ] 再录一次「问题录制」，能看到 Mic down / up、语音状态、识别方式、结果长度和发送结果，看不到说话原文
 - [ ] 单元测试 workflow 通过
