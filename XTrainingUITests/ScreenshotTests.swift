@@ -547,18 +547,24 @@ final class ScreenshotTests: XCTestCase {
                         return app
                     }
 
-                    // 1. 首页滚动至「大队长 · 今日处方」卡完整居中
+                    // 1. 首页滚动至「大队长 · 今日处方」卡完整露出
                     let homeApp = launchScreen("home")
                     Thread.sleep(forTimeInterval: 2.0)
-                    let rxCard = homeApp.otherElements["coachHomeRxCard"].firstMatch
+                    let rxCard = homeApp.descendants(matching: .any)["coachHomeRxCard"].firstMatch
                     let screenH = homeApp.frame.height
-                    for _ in 0..<5 {
-                        if rxCard.exists && rxCard.frame.minY >= 50 && rxCard.frame.minY < screenH * 0.35 {
+                    for _ in 0..<8 {
+                        if rxCard.exists && rxCard.frame.minY >= 60 && rxCard.frame.maxY <= screenH - 90 {
                             break
                         }
-                        let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
-                        let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
-                        s.press(forDuration: 0.02, thenDragTo: e)
+                        if rxCard.exists && rxCard.frame.minY < 60 {
+                            let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                            let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60))
+                            s.press(forDuration: 0.02, thenDragTo: e)
+                        } else {
+                            let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+                            let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44))
+                            s.press(forDuration: 0.02, thenDragTo: e)
+                        }
                         Thread.sleep(forTimeInterval: 0.7)
                     }
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "01-coach-home-rx")
