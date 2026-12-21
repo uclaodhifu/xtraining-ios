@@ -746,6 +746,23 @@
         }
       }
     },
+    "%@ · Today": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 今天"
+          }
+        }
+      }
+    },
     "%@ ×%lld sets": {
       "extractionState": "manual",
       "localizations": {
@@ -1013,6 +1030,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "今天 %lld 个动作"
+          }
+        }
+      }
+    },
+    "%lld exercises · %lld sets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld exercises · %lld sets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 动作 · %lld 组"
           }
         }
       }
@@ -5961,6 +5995,23 @@
         }
       }
     },
+    "Cardio Live": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardio Live"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有氧计时中"
+          }
+        }
+      }
+    },
     "Change": {
       "extractionState": "manual",
       "localizations": {
@@ -10092,6 +10143,23 @@
         }
       }
     },
+    "Finish · %lld sets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish · %lld sets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成 · %lld 组"
+          }
+        }
+      }
+    },
     "Fire": {
       "extractionState": "manual",
       "localizations": {
@@ -12221,6 +12289,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "地球上不显示你，也看不到练了什么"
+          }
+        }
+      }
+    },
+    "Hide Parts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Parts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起部位"
           }
         }
       }
@@ -16001,6 +16086,23 @@
         }
       }
     },
+    "My Workouts (tap one to train)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Workouts (tap one to train)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的训练（点一个就开练）"
+          }
+        }
+      }
+    },
     "My joint hurts on this exercise—help me troubleshoot why": {
       "extractionState": "manual",
       "localizations": {
@@ -18893,6 +18995,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择部位"
+          }
+        }
+      }
+    },
+    "Pick Parts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick Parts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自选部位"
           }
         }
       }
@@ -26093,6 +26212,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "点了以后照常操作，把出问题的步骤做一遍"
+          }
+        }
+      }
+    },
+    "Tap to train": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to train"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点此开练"
           }
         }
       }
