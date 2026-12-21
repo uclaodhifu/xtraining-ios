@@ -201,9 +201,11 @@ struct CoachView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: chat.msgs.last?.content) { _, _ in
+                    guard !DemoMode.active else { return }
                     proxy.scrollTo("end", anchor: .bottom)
                 }
                 .onChange(of: chat.msgs.count) { _, _ in
+                    guard !DemoMode.active else { return }
                     withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) }
                 }
             }
@@ -317,6 +319,9 @@ struct CoachView: View {
             .task {
                 DispatchQueue.global(qos: .utility).async { CoachKB.shared.load() }
                 await refreshContext()
+                if DemoMode.active {
+                    seedDemoConversationIfNeeded()
+                }
                 if !didApplyInitialPrompt, let preset = initialPrompt, !preset.isEmpty {
                     didApplyInitialPrompt = true
                     text = preset
@@ -327,6 +332,38 @@ struct CoachView: View {
 
     private func refreshContext() async {
         liveCtx = await CoachContext.buildAsync(store: store, current: current)
+    }
+
+    private func seedDemoConversationIfNeeded() {
+        let mealItems = [
+            CoachMealItem(name: AppLang.isChinese ? "牛肉面" : "Beef Noodles", qty: AppLang.isChinese ? "1 碗" : "1 bowl", grams: 500, kcal: 560, protein: 28, carb: 75, fat: 15, isEstimated: true),
+            CoachMealItem(name: AppLang.isChinese ? "水煮蛋" : "Boiled Eggs", qty: AppLang.isChinese ? "2 个" : "2 pcs", grams: 100, kcal: 140, protein: 12, carb: 1, fat: 10, isEstimated: false),
+        ]
+        chat.msgs = [
+            CoachMsg(
+                role: "user",
+                content: AppLang.isChinese ? "中午吃了一碗牛肉面，加了两个鸡蛋" : "I had a bowl of beef noodles and two eggs for lunch"
+            ),
+            CoachMsg(
+                role: "assistant",
+                content: AppLang.isChinese
+                    ? "记好了。今天还差 68g 蛋白质，练完腿晚饭来 200g 鸡胸或者两勺蛋白粉，碳水别省。"
+                    : "Logged. You're 68g short on protein today—have 200g chicken breast or 2 scoops of whey after legs, and don't skimp on carbs.",
+                actions: [.logMeal(meal: .lunch, items: mealItems)],
+                actionStates: [.pending]
+            ),
+            CoachMsg(
+                role: "user",
+                content: AppLang.isChinese ? "卧推为啥俩月没涨" : "Why hasn't my bench press progressed in 2 months?"
+            ),
+            CoachMsg(
+                role: "assistant",
+                content: AppLang.isChinese
+                    ? "我看了你 10 月到现在：胸每周平均只有 8 组，推荐 10–20 组；蛋白质平均 1.2g/kg，偏低。先把胸加到每周 12 组、蛋白提到 1.8g/kg。要我把训练模板改了吗？"
+                    : "Looking at your logs since October: chest averaged only 8 sets/week (target 10–20) and protein averaged 1.2g/kg. Bump chest to 12 sets/week and protein to 1.8g/kg first. Want to update your template?",
+                quickReplies: AppLang.isChinese ? ["改模板", "先不用"] : ["Edit Template", "Not now"]
+            ),
+        ]
     }
 
     // 没填 Key 提示卡
@@ -1174,6 +1211,8 @@ struct CoachHomeCard: View {
                 dietTargetCard(diet: diet)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coachHomeRxCard")
     }
 
     @ViewBuilder

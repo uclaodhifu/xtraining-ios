@@ -86,6 +86,23 @@
         }
       }
     },
+    "%@ %lld sets/wk": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %lld sets/wk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本周%@ %lld 组"
+          }
+        }
+      }
+    },
     "%@ & more": {
       "extractionState": "manual",
       "localizations": {
@@ -2172,6 +2189,23 @@
         }
       }
     },
+    "12-Week Volume": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12-Week Volume"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12周每周组数"
+          }
+        }
+      }
+    },
     "1M": {
       "extractionState": "manual",
       "localizations": {
@@ -3502,6 +3536,23 @@
         }
       }
     },
+    "Allow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同意"
+          }
+        }
+      }
+    },
     "Allow access to see your playlists": {
       "extractionState": "manual",
       "localizations": {
@@ -3838,6 +3889,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "健康数据仅用于本机展示，不会同步到 iCloud，也不会上传到服务器。"
+          }
+        }
+      }
+    },
+    "Apple Health data such as sleep and HRV will be sent to your chosen AI provider (e.g. DeepSeek or Google) solely to provide training advice.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Health data such as sleep and HRV will be sent to your chosen AI provider (e.g. DeepSeek or Google) solely to provide training advice."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "睡眠、心率变异性等 Apple 健康数据会发给你选的 AI 服务商（如 DeepSeek / Google），只用来给你训练建议"
           }
         }
       }
@@ -5014,6 +5082,23 @@
         }
       }
     },
+    "Based on your training, sleep, diet & weight": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on your training, sleep, diet & weight"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读了你的训练、睡眠、饮食和体重"
+          }
+        }
+      }
+    },
     "Basketball": {
       "extractionState": "manual",
       "localizations": {
@@ -5978,6 +6063,23 @@
         }
       }
     },
+    "Carbs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carbs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "碳水"
+          }
+        }
+      }
+    },
     "Cardio": {
       "extractionState": "manual",
       "localizations": {
@@ -6652,6 +6754,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "大队长是 AI 虚拟教练，回答仅供参考，不是医疗建议；有疼痛请就医"
+          }
+        }
+      }
+    },
+    "Coach · Today's Plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach · Today's Plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大队长 · 今日处方"
           }
         }
       }
@@ -7838,6 +7957,23 @@
         }
       }
     },
+    "Data Groups Shared with Coach": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data Groups Shared with Coach"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送给大队长的数据分组"
+          }
+        }
+      }
+    },
     "Date": {
       "extractionState": "manual",
       "localizations": {
@@ -8399,6 +8535,23 @@
         }
       }
     },
+    "Diet & Nutrition Targets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diet & Nutrition Targets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "饮食与营养目标"
+          }
+        }
+      }
+    },
     "Dinner": {
       "extractionState": "manual",
       "localizations": {
@@ -8463,6 +8616,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "断开了，正在重连…"
+          }
+        }
+      }
+    },
+    "Don't Share Health Data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't Share Health Data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不发健康数据"
           }
         }
       }
@@ -9548,6 +9718,23 @@
         }
       }
     },
+    "Est.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Est."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "估算"
+          }
+        }
+      }
+    },
     "Est. 1RM": {
       "extractionState": "manual",
       "localizations": {
@@ -10088,6 +10275,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在获取最新论文…（需要联网）"
+          }
+        }
+      }
+    },
+    "Filled into input bar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filled into input bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已回填到输入框"
           }
         }
       }
@@ -10967,6 +11171,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正面"
+          }
+        }
+      }
+    },
+    "Fuel pre-workout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuel pre-workout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "练前多吃"
           }
         }
       }
@@ -12327,6 +12548,23 @@
         }
       }
     },
+    "Help me schedule my supplement timing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help me schedule my supplement timing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮我排一下补剂时段"
+          }
+        }
+      }
+    },
     "Hidden on Gym Globe; others won't see your workouts": {
       "extractionState": "manual",
       "localizations": {
@@ -12730,6 +12968,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "我能看到连杆（更准）"
+          }
+        }
+      }
+    },
+    "I had a bowl of beef noodles and two eggs for lunch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I had a bowl of beef noodles and two eggs for lunch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中午吃了一碗牛肉面加两个鸡蛋"
           }
         }
       }
@@ -13563,6 +13818,23 @@
         }
       }
     },
+    "Key Lift Trends (12w)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key Lift Trends (12w)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主项力量走势（12 周）"
+          }
+        }
+      }
+    },
     "Keyboard": {
       "extractionState": "manual",
       "localizations": {
@@ -14101,6 +14373,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "手走一格片升 %lld"
+          }
+        }
+      }
+    },
+    "Lift Trends (12w)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lift Trends (12w)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主项走势（12周）"
           }
         }
       }
@@ -14661,6 +14950,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "同一个动作练两次以上就能看"
+          }
+        }
+      }
+    },
+    "Log these sets to today's workout?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log these sets to today's workout?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮你记进今天的训练，对吗？"
+          }
+        }
+      }
+    },
+    "Log this as %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log this as %@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮你记成%@，对吗？"
+          }
+        }
+      }
+    },
+    "Log today's body weight?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log today's body weight?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮你记下今天的体重，对吗？"
+          }
+        }
+      }
+    },
+    "Logged to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logged to %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记入今日%@"
+          }
+        }
+      }
+    },
+    "Logged to today's workout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logged to today's workout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记入今天训练"
           }
         }
       }
@@ -15693,6 +16067,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "感受"
+          }
+        }
+      }
+    },
+    "Mood & Habits": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mood & Habits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "心情与习惯"
           }
         }
       }
@@ -17878,6 +18269,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还行"
+          }
+        }
+      }
+    },
+    "Omitted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已省略"
           }
         }
       }
@@ -20101,6 +20509,23 @@
         }
       }
     },
+    "Preview Sent to Coach": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview Sent to Coach"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次将发送的摘要预览"
+          }
+        }
+      }
+    },
     "Primary": {
       "extractionState": "manual",
       "localizations": {
@@ -20318,6 +20743,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "俯卧腿弯举"
+          }
+        }
+      }
+    },
+    "Protein": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protein"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蛋白质"
           }
         }
       }
@@ -21237,6 +21679,57 @@
         }
       }
     },
+    "Recovery (Sleep / HRV / RHR)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery (Sleep / HRV / RHR)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复数据（睡眠 / HRV / 静息心率）"
+          }
+        }
+      }
+    },
+    "Recovery Fair": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery Fair"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复 一般"
+          }
+        }
+      }
+    },
+    "Recovery Good": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery Good"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复 好"
+          }
+        }
+      }
+    },
     "Recovery Line": {
       "extractionState": "manual",
       "localizations": {
@@ -21250,6 +21743,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢复线"
+          }
+        }
+      }
+    },
+    "Recovery N/A": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery N/A"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复 暂无"
+          }
+        }
+      }
+    },
+    "Recovery Poor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery Poor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复 差"
           }
         }
       }
@@ -21318,6 +21845,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "参考文献"
+          }
+        }
+      }
+    },
+    "Refresh Today's Plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Today's Plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新今日处方"
           }
         }
       }
@@ -22795,6 +23339,23 @@
         }
       }
     },
+    "Saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记下"
+          }
+        }
+      }
+    },
     "Saved Reports": {
       "localizations": {
         "en": {
@@ -22841,6 +23402,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已存好 ✓"
+          }
+        }
+      }
+    },
+    "Say something, e.g. \"Bench 80 kg 8 reps 3 sets\"": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say something, e.g. \"Bench 80 kg 8 reps 3 sets\""
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说一句，比如「卧推 80 公斤 8 个 3 组」"
           }
         }
       }
@@ -23808,6 +24386,23 @@
         }
       }
     },
+    "Set by Coach": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set by Coach"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大队长定的"
+          }
+        }
+      }
+    },
     "Set up your split": {
       "extractionState": "manual",
       "localizations": {
@@ -23922,6 +24517,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "色情低俗"
+          }
+        }
+      }
+    },
+    "Share Apple Health Data?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share Apple Health Data?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享 Apple 健康数据？"
           }
         }
       }
@@ -24621,6 +25233,23 @@
         }
       }
     },
+    "Split & Templates": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split & Templates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分化计划与模板"
+          }
+        }
+      }
+    },
     "Split Cycle": {
       "extractionState": "manual",
       "localizations": {
@@ -24923,6 +25552,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始阻力"
+          }
+        }
+      }
+    },
+    "Start This Workout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start This Workout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按这个开始训练"
           }
         }
       }
@@ -25619,6 +26265,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "补剂柜"
+          }
+        }
+      }
+    },
+    "Supplements & Lab Flags": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supplements & Lab Flags"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补剂与体检异常"
+          }
+        }
+      }
+    },
+    "Supplements & Labs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supplements & Labs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补剂与体检"
           }
         }
       }
@@ -27281,6 +27961,40 @@
         }
       }
     },
+    "Today's Diet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's Diet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日饮食"
+          }
+        }
+      }
+    },
+    "Today's Nutrition": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's Nutrition"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天吃多少"
+          }
+        }
+      }
+    },
     "Today's Plan": {
       "extractionState": "manual",
       "localizations": {
@@ -27294,6 +28008,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "今天练什么"
+          }
+        }
+      }
+    },
+    "Today's Plan & Workout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's Plan & Workout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日训练与计划"
           }
         }
       }
@@ -27343,6 +28074,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日训练"
+          }
+        }
+      }
+    },
+    "Today's weight logged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's weight logged"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记下今日体重"
           }
         }
       }
@@ -27479,6 +28227,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "顶端过载"
+          }
+        }
+      }
+    },
+    "Total": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合计"
           }
         }
       }
@@ -27716,6 +28481,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "怎么练更好"
+          }
+        }
+      }
+    },
+    "Training Volume (7d & 12w)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training Volume (7d & 12w)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练量（近 7 天 & 12 周）"
           }
         }
       }
@@ -29413,6 +30195,23 @@
         }
       }
     },
+    "What weights should I lift today?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What weights should I lift today?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我今天该练多重"
+          }
+        }
+      }
+    },
     "What you'll learn": {
       "extractionState": "manual",
       "localizations": {
@@ -29579,6 +30378,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "阻力为什么忽轻忽重？"
+          }
+        }
+      }
+    },
+    "Why hasn't my bench press progressed in 2 months?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why hasn't my bench press progressed in 2 months?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卧推为啥俩月没涨"
           }
         }
       }
