@@ -954,20 +954,59 @@ struct CoachSettingsView: View {
     }
 }
 
-// MARK: - 首页入口卡片（第 4 步升级为「今日处方」卡）
+// MARK: - 首页入口卡片：大队长「今日处方」卡（无 Key / 失败 / 超时则退回一行简洁摘要）
 
 struct CoachHomeCard: View {
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var bus = PetBus.shared
-    @State private var open = false
+
+    @State private var openChat = false
+    @State private var startingWorkout: Workout? = nil
+    @State private var snapshot: CoachSnapshot? = nil
+    @State private var rxLines: [RxLine] = []
+    @State private var rxText: String? = nil
+    @State private var isLoadingRx = false
+    @State private var didAutoFetch = false
+
+    private var dark: Bool { colorScheme == .dark }
+    private var cardFill: Color { dark ? Theme.darkCardBase : Color(.secondarySystemGroupedBackground) }
+    private var subTileFill: Color { dark ? Color.white.opacity(0.06) : Color(.tertiarySystemGroupedBackground) }
+
     var body: some View {
-        Button { Haptic.tap(); open = true } label: {
+        Group {
+            if let text = effectiveRxText, let snap = snapshot {
+                prescriptionCard(text: text, snap: snap)
+            } else {
+                compactFallbackCard
+            }
+        }
+        .sheet(isPresented: $openChat) { CoachView() }
+        .sheet(item: $startingWorkout) { w in EntryView(workout: w) }
+        .task(id: store.rev) {
+            await loadSnapshotAndRx(forceRefresh: false)
+        }
+    }
+
+    private var effectiveRxText: String? {
+        if DemoMode.active {
+            return AppLang.isChinese
+                ? "昨晚只睡了 5 小时 12 分，HRV 比你平时低 18%。今天腿日照练，但不冲重量，深蹲比上次少 5kg。"
+                : "Only 5h 12m sleep last night and HRV is 18% below baseline. Keep leg day on track without chasing PRs—squat 5 kg lighter than last time."
+        }
+        return rxText
+    }
+
+    // MARK: - 退回形态：无 API Key / 失败 / 超时 15 秒时显示现有简洁一行摘要，绝不显示空卡
+
+    private var compactFallbackCard: some View {
+        Button { Haptic.tap(); openChat = true } label: {
             GlassCard(cornerRadius: 28, padding: 14) {
                 HStack(spacing: 12) {
                     PixelPet(state: bus.state == .lying ? .idle : bus.state, size: 48).frame(width: 50, height: 50)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Ask Coach").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
-                        Text(bus.bubble ?? CoachContext.build(store: store, current: nil).summary)
+                        Text(bus.bubble ?? (snapshot.map { CoachSnapshot.summary($0) } ?? CoachContext.build(store: store, current: nil).summary))
                             .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -978,7 +1017,327 @@ struct CoachHomeCard: View {
             }
         }
         .buttonStyle(PressScale())
-        .sheet(isPresented: $open) { CoachView() }
+    }
+
+    // MARK: - 完整「今日处方」卡（对齐效果图左两台）
+
+    @ViewBuilder
+    private func prescriptionCard(text: String, snap: CoachSnapshot) -> some View {
+        let lines = DemoMode.active ? demoRxLines() : rxLines
+        let recovery = CoachRecoveryLevel.evaluate(snap.recovery)
+        let primaryPart = snap.today.plannedParts.first(where: { $0 != "有氧" }) ?? (DemoMode.active ? "腿" : nil)
+        let weeklyPartSets = primaryPart.map { snap.volume7d.byPart[$0] ?? 0 } ?? 0
+
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                // 顶部：头像 + 标题 + 副标题 + 刷新/对话菜单
+                HStack(alignment: .center, spacing: 10) {
+                    Button { Haptic.tap(); openChat = true } label: {
+                        HStack(spacing: 10) {
+                            CoachAvatarBadge(size: 38)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(AppLang.isChinese ? "大队长 · 今日处方" : String(localized: "Coach · Today's Plan"))
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(.primary)
+                                Text(AppLang.isChinese ? "读了你的训练、睡眠、饮食和体重" : String(localized: "Based on your training, sleep, diet & weight"))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 4)
+
+                    Menu {
+                        Button {
+                            Haptic.tap()
+                            openChat = true
+                        } label: {
+                            Label(AppLang.isChinese ? "问大队长" : String(localized: "Ask Coach"), systemImage: "bubble.left.and.bubble.right")
+                        }
+                        Button {
+                            Haptic.tap()
+                            Task { await loadSnapshotAndRx(forceRefresh: true) }
+                        } label: {
+                            Label(AppLang.isChinese ? "刷新今日处方" : String(localized: "Refresh Today's Plan"), systemImage: "arrow.clockwise")
+                        }
+                        .disabled(isLoadingRx || !CoachConfig.hasKey)
+                    } label: {
+                        if isLoadingRx {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                }
+
+                // 模型生成的 2-3 句处方解读
+                Text(text)
+                    .font(.system(size: 15))
+                    .lineSpacing(3)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                // 三个状态标签（本地规则，不靠模型）
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if recovery != .unknown {
+                            rxTagPill(
+                                text: recovery.badgeText(),
+                                foreground: recoveryTint(recovery),
+                                background: recoveryTint(recovery).opacity(dark ? 0.22 : 0.14)
+                            )
+                        }
+                        if let splitLabel = splitBadgeText(snap: snap) {
+                            rxTagPill(
+                                text: splitLabel,
+                                foreground: .secondary,
+                                background: Color(.tertiarySystemFill)
+                            )
+                        }
+                        if let p = primaryPart {
+                            let partSets = DemoMode.active ? 6 : weeklyPartSets
+                            let label = AppLang.isChinese
+                                ? "本周\(Parts.display(p)) \(partSets) 组"
+                                : String(localized: "\(Parts.display(p)) \(partSets) sets/wk")
+                            rxTagPill(
+                                text: label,
+                                foreground: .secondary,
+                                background: Color(.tertiarySystemFill)
+                            )
+                        }
+                    }
+                }
+
+                // 本地算出的动作与重量列表
+                if !lines.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(lines.enumerated()), id: \.element.id) { idx, line in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(line.displayName)
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                HStack(spacing: 4) {
+                                    Text("\(line.sets) × \(line.reps)")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                    if let w = line.targetWeightKg {
+                                        Text("· \(WU.displayText(w, inLb: line.isLb))\(line.unitSymbol)")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.primary)
+                                        rxDeltaLabel(deltaKg: line.deltaKg, inLb: line.isLb)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 10)
+                            if idx < lines.count - 1 {
+                                Divider()
+                            }
+                        }
+                    }
+                }
+
+                // 「按这个开始训练」主操作按钮（走现有 EntryView + Cycle.workout 入口）
+                if !lines.isEmpty {
+                    Button {
+                        Haptic.tap(.medium)
+                        let parts = snap.today.plannedParts.isEmpty
+                            ? (primaryPart.map { [$0] } ?? [])
+                            : snap.today.plannedParts
+                        startingWorkout = CoachRx.buildWorkout(from: lines, parts: parts)
+                    } label: {
+                        Text(AppLang.isChinese ? "按这个开始训练" : String(localized: "Start This Workout"))
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Brand.ink)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(Capsule().fill(Theme.accent))
+                    }
+                    .buttonStyle(PressScale())
+                }
+            }
+            .padding(18)
+            .solidCardSurface(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+
+            // 下方「今天吃多少 · 大队长定的」三格（仅 FeatureFlags.diet 开启时）
+            if FeatureFlags.diet, let diet = snap.diet {
+                dietTargetCard(diet: diet)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func dietTargetCard(diet: CoachSnapshot.Diet) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(AppLang.isChinese ? "今天吃多少" : String(localized: "Today's Nutrition"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(AppLang.isChinese ? "大队长定的" : String(localized: "Set by Coach"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 10) {
+                dietMetricTile(
+                    title: AppLang.isChinese ? "热量" : String(localized: "Calories"),
+                    value: Health.formatIntWithCommas(Int(diet.target.kcal.rounded())),
+                    unit: "kcal",
+                    sub: diet.targetBadge
+                        ?? (AppLang.isChinese ? "已吃 \(Int(diet.today.kcal.rounded()))" : "\(Int(diet.today.kcal.rounded())) eaten")
+                )
+                dietMetricTile(
+                    title: AppLang.isChinese ? "蛋白质" : String(localized: "Protein"),
+                    value: "\(Int(diet.target.protein.rounded()))",
+                    unit: "g",
+                    sub: AppLang.isChinese ? "已吃 \(Int(diet.today.protein.rounded()))g" : "\(Int(diet.today.protein.rounded()))g eaten"
+                )
+                dietMetricTile(
+                    title: AppLang.isChinese ? "碳水" : String(localized: "Carbs"),
+                    value: "\(Int(diet.target.carb.rounded()))",
+                    unit: "g",
+                    sub: diet.today.carb > 0
+                        ? (AppLang.isChinese ? "已吃 \(Int(diet.today.carb.rounded()))g" : "\(Int(diet.today.carb.rounded()))g eaten")
+                        : (AppLang.isChinese ? "练前多吃" : String(localized: "Fuel pre-workout"))
+                )
+            }
+        }
+        .padding(16)
+        .solidCardSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func dietMetricTile(title: String, value: String, unit: String, sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(value)
+                    .font(.system(size: 20, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(unit)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            Text(sub)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(subTileFill)
+        )
+    }
+
+    @ViewBuilder
+    private func rxTagPill(text: String, foreground: Color, background: Color) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(background))
+    }
+
+    @ViewBuilder
+    private func rxDeltaLabel(deltaKg: Double?, inLb: Bool) -> some View {
+        if let d = deltaKg {
+            if d > 0.01 {
+                Text("+\(WU.deltaText(d, inLb: inLb))")
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ProgressColor.up)
+            } else if d < -0.01 {
+                Text("-\(WU.deltaText(d, inLb: inLb))")
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(.systemOrange))
+            } else {
+                Text(AppLang.isChinese ? "持平" : String(localized: "Same"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ProgressColor.same)
+            }
+        }
+    }
+
+    private func recoveryTint(_ level: CoachRecoveryLevel) -> Color {
+        switch level {
+        case .good: return ProgressColor.up
+        case .fair: return Color(.systemOrange)
+        case .poor: return ProgressColor.down
+        case .unknown: return .secondary
+        }
+    }
+
+    private func splitBadgeText(snap: CoachSnapshot) -> String? {
+        if DemoMode.active {
+            return AppLang.isChinese ? "腿 · 第 2/4 天" : "Legs · Day 2/4"
+        }
+        guard snap.today.cycleOn, let idx = snap.today.cycleDayIndex, snap.today.cycleTotalDays > 0 else {
+            return nil
+        }
+        let name = Cycle.name(snap.today.cycleStepParts)
+        return AppLang.isChinese
+            ? "\(name) · 第 \(idx + 1)/\(snap.today.cycleTotalDays) 天"
+            : "\(name) · Day \(idx + 1)/\(snap.today.cycleTotalDays)"
+    }
+
+    private func demoRxLines() -> [RxLine] {
+        [
+            RxLine(name: "深蹲", displayName: DataVocab.exercise("深蹲"), sets: 3, reps: "6", targetWeightKg: 100, deltaKg: -5, isLb: false, unitSymbol: "kg"),
+            RxLine(name: "罗马尼亚硬拉", displayName: DataVocab.exercise("罗马尼亚硬拉"), sets: 3, reps: "8", targetWeightKg: 80, deltaKg: 0, isLb: false, unitSymbol: "kg"),
+            RxLine(name: "腿举", displayName: DataVocab.exercise("腿举"), sets: 3, reps: "12", targetWeightKg: 160, deltaKg: 10, isLb: false, unitSymbol: "kg"),
+            RxLine(name: "坐姿腿弯举", displayName: DataVocab.exercise("坐姿腿弯举"), sets: 3, reps: "12", targetWeightKg: 45, deltaKg: 0, isLb: false, unitSymbol: "kg"),
+        ]
+    }
+
+    private func loadSnapshotAndRx(forceRefresh: Bool) async {
+        let snap = await CoachSnapshot.collect(store: store, current: nil)
+        let lines = CoachRx.prescribe(snapshot: snap)
+        snapshot = snap
+        rxLines = lines
+
+        guard !DemoMode.active else { return }
+        let today = snap.today.date
+
+        if !forceRefresh, let cached = CoachRx.loadCachedText(for: today) {
+            rxText = cached
+            return
+        }
+        guard CoachConfig.hasKey else {
+            rxText = nil
+            return
+        }
+        if !forceRefresh && didAutoFetch { return }
+        didAutoFetch = true
+        isLoadingRx = true
+        defer { isLoadingRx = false }
+
+        if let generated = await CoachRx.generateCommentary(snapshot: snap, lines: lines) {
+            CoachRx.saveCachedText(generated, for: today)
+            rxText = generated
+        } else if !forceRefresh {
+            rxText = nil
+        }
     }
 }
 
