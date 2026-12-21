@@ -188,6 +188,118 @@ struct CoachError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+struct CoachDateContext: Equatable {
+    let today: String
+    let weekdayIndex: Int      // 周一=0 ... 周日=6（与 Cycle.weekdayIndex 一致）
+    let weekdayZh: String
+    let timeHHmm: String
+    let timeZoneID: String
+    let yesterday: String
+    let tomorrow: String
+    let thisWeekStart: String
+    let thisWeekEnd: String
+    let lastWeekStart: String
+    let lastWeekEnd: String
+    let thisMonthStart: String
+    let lastMonthStart: String
+    let lastMonthEnd: String
+    let last30Start: String
+
+    static func make(now: Date = Date(), timeZone: TimeZone = .current) -> CoachDateContext {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .weekday], from: now)
+        let y = comps.year ?? 2026
+        let m = comps.month ?? 1
+        let d = comps.day ?? 1
+        let hh = comps.hour ?? 0
+        let mm = comps.minute ?? 0
+        let today = String(format: "%04d-%02d-%02d", y, m, d)
+        let timeHHmm = String(format: "%02d:%02d", hh, mm)
+        let rawWeekday = comps.weekday ?? 2 // Sun=1, Mon=2 ... Sat=7
+        let wdIdx = (rawWeekday + 5) % 7
+        return makeFromDay(today, weekdayIndex: wdIdx, timeHHmm: timeHHmm, timeZoneID: timeZone.identifier)
+    }
+
+    static func makeFromDay(
+        _ today: String,
+        weekdayIndex: Int? = nil,
+        timeHHmm: String = "12:00",
+        timeZoneID: String = TimeZone.current.identifier
+    ) -> CoachDateContext {
+        let wdIdx = weekdayIndex ?? Self.weekdayIndex(of: today)
+        let wdZh = Cycle.weekdayName(wdIdx, isChinese: true)
+        let yesterday = Self.addDays(today, -1)
+        let tomorrow = Self.addDays(today, 1)
+        let thisWeekStart = Self.addDays(today, -wdIdx)
+        let thisWeekEnd = Self.addDays(thisWeekStart, 6)
+        let lastWeekStart = Self.addDays(thisWeekStart, -7)
+        let lastWeekEnd = Self.addDays(thisWeekStart, -1)
+
+        let parts = today.split(separator: "-").compactMap { Int($0) }
+        let y = parts.count >= 1 ? parts[0] : 2026
+        let m = parts.count >= 2 ? parts[1] : 1
+        let thisMonthStart = String(format: "%04d-%02d-01", y, m)
+        let prevY = (m == 1) ? (y - 1) : y
+        let prevM = (m == 1) ? 12 : (m - 1)
+        let lastMonthStart = String(format: "%04d-%02d-01", prevY, prevM)
+        let lastMonthEnd = Self.addDays(thisMonthStart, -1)
+        let last30Start = Self.addDays(today, -29)
+
+        return CoachDateContext(
+            today: today,
+            weekdayIndex: wdIdx,
+            weekdayZh: wdZh,
+            timeHHmm: timeHHmm,
+            timeZoneID: timeZoneID,
+            yesterday: yesterday,
+            tomorrow: tomorrow,
+            thisWeekStart: thisWeekStart,
+            thisWeekEnd: thisWeekEnd,
+            lastWeekStart: lastWeekStart,
+            lastWeekEnd: lastWeekEnd,
+            thisMonthStart: thisMonthStart,
+            lastMonthStart: lastMonthStart,
+            lastMonthEnd: lastMonthEnd,
+            last30Start: last30Start
+        )
+    }
+
+    static func weekdayIndex(of ymd: String) -> Int {
+        let parts = ymd.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return Cycle.weekdayIndex(ymd) }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        var dc = DateComponents()
+        dc.year = parts[0]; dc.month = parts[1]; dc.day = parts[2]; dc.hour = 12
+        guard let dt = cal.date(from: dc) else { return Cycle.weekdayIndex(ymd) }
+        let w = cal.component(.weekday, from: dt) // Sun=1 ... Sat=7
+        return (w + 5) % 7
+    }
+
+    static func addDays(_ ymd: String, _ delta: Int) -> String {
+        let parts = ymd.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return Day.add(ymd, delta) }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        var dc = DateComponents()
+        dc.year = parts[0]; dc.month = parts[1]; dc.day = parts[2]; dc.hour = 12
+        guard let base = cal.date(from: dc),
+              let shifted = cal.date(byAdding: .day, value: delta, to: base) else {
+            return Day.add(ymd, delta)
+        }
+        let out = cal.dateComponents([.year, .month, .day], from: shifted)
+        return String(format: "%04d-%02d-%02d", out.year ?? parts[0], out.month ?? parts[1], out.day ?? parts[2])
+    }
+
+    var promptBlock: String {
+        """
+        【现在】\(today) \(weekdayZh) \(timeHHmm)（用户所在时区 \(timeZoneID)）
+        日期换算：昨天=\(yesterday)；本周=\(thisWeekStart) 到 \(thisWeekEnd)；上周=\(lastWeekStart) 到 \(lastWeekEnd)；本月=\(thisMonthStart) 到 \(today)；上个月=\(lastMonthStart) 到 \(lastMonthEnd)；最近 30 天=\(last30Start) 到 \(today)
+        """
+    }
+}
+
 enum CoachClient {
     private static func sourceSuffix(for hit: CoachHit) -> String {
         guard let src = hit.source else { return "" }
@@ -204,11 +316,15 @@ enum CoachClient {
         mode: CoachMode,
         profile: [(String, String)],
         hits: [CoachHit],
-        webEnabled: Bool? = nil
+        webEnabled: Bool? = nil,
+        now: Date = Date(),
+        timeZone: TimeZone = .current
     ) -> String {
         let kb = CoachKB.shared
         kb.load()
+        let dc = CoachDateContext.make(now: now, timeZone: timeZone)
         var parts: [String] = [
+            dc.promptBlock,
             FeatureFlags.isInternal
                 ? "在 X Training App 里，用户叫你「大队长」，你也以「大队长」自称（对外称呼自己是大队长，不主动提英文名）。你同时负责用户的饮食与补剂营养建议，回答营养、饮食与补剂问题时请结合档案里的饮食、目标、补剂与体检异常数据。"
                 : "在 X Training App 里，你是原创虚拟 AI 运动科学教练「大队长」（不是真人）。你同时负责饮食与补剂营养建议，回答营养问题时请结合档案里的饮食与健康数据。",
@@ -239,9 +355,9 @@ enum CoachClient {
             actionLines.append("""
             【按需本机查询协议 xt-query】
             快照只有今天和近 14 天平均，装不下几个月明细与完整食物库。当你遇到以下问题时，必须先输出 ```xt-query 块（一次最多 3 个，App 会在本机查完把结果交给你再回答），不要凭快照猜也不要编造：
-            - 问超过近 14 天的饮食、某天具体吃了什么、这个月蛋白平均够不够 → `{"type":"diet_log","from":"2026-12-01","to":"2026-12-20"}`（≤31 天）或 `{"type":"diet_stats","from":"2026-12-01","to":"2026-12-20"}`（≤90 天）
+            - 问超过近 14 天的饮食、某天具体吃了什么、这个月蛋白平均够不够 → `{"type":"diet_log","from":"\(dc.thisMonthStart)","to":"\(dc.today)"}`（≤31 天）或 `{"type":"diet_stats","from":"\(dc.thisMonthStart)","to":"\(dc.today)"}`（≤90 天）
             - 查食物营养、记饮食或排餐前核对食物库 → `{"type":"food_search","q":"牛肉面","limit":8}` 或 `{"type":"food_frequent","days":30}`（库里有的用库值，没有才估算并标「估算」）
-            - 查某段时间的训练明细、查某动作几个月/一年前的全部历史、读当前训练模板 → `{"type":"workout_log","from":"2026-11-01","to":"2026-11-30","exercise":"卧推"}`、`{"type":"exercise_history","exercise":"卧推"}`、`{"type":"template"}`、`{"type":"diet_plan","day":"2026-12-22"}`
+            - 查某段时间的训练明细、查某动作几个月/一年前的全部历史、读当前训练模板 → `{"type":"workout_log","from":"\(dc.lastMonthStart)","to":"\(dc.lastMonthEnd)","exercise":"卧推"}`、`{"type":"exercise_history","exercise":"卧推"}`、`{"type":"template"}`、`{"type":"diet_plan","day":"\(dc.tomorrow)"}`
             引用查到的数字时，务必在回答里写明对应日期范围。
             """)
             let isWebOn = webEnabled ?? CoachWebSettings.isEnabled(for: CoachConfig.load().provider)
