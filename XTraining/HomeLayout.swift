@@ -9,7 +9,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
 
     func title(isChinese: Bool = AppLang.isChinese) -> String {
         switch self {
-        case .musicGlobe: return FeatureFlags.homeTopWeatherMood ? (isChinese ? "音乐 + 打卡地球" : "Music + Gym Globe") : (isChinese ? "打卡地球" : "Gym Globe")
+        case .musicGlobe: return FeatureFlags.homeTopWeatherMood ? (isChinese ? "音乐 + 分化计划" : "Music + Split Plan") : (isChinese ? "打卡地球" : "Gym Globe")
         case .today: return isChinese ? "今日训练" : "Today's Training"
         case .coach: return isChinese ? "大队长" : "Coach"
         case .race: return isChinese ? "赛事提醒" : "Race Alerts"

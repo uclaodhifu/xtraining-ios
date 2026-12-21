@@ -1224,17 +1224,20 @@ struct HomeView: View {
         switch m {
         case .musicGlobe:
             if FeatureFlags.homeTopWeatherMood {
-                HStack(spacing: 12) {
-                    if let latestMusic = musicStore.latestSession {
-                        HomeFavoriteMusicCard(session: latestMusic) {
-                            musicDetailSession = latestMusic
+                // home-chips-v3：最爱听 + 分化计划两张小卡放进一张分组大卡（打卡地球从顶部好友头像进）
+                GlassCard(cornerRadius: 28, padding: 16) {
+                    HStack(alignment: .top, spacing: 12) {
+                        if let latestMusic = musicStore.latestSession {
+                            HomeFavoriteMusicCard(session: latestMusic) {
+                                musicDetailSession = latestMusic
+                            }
+                        } else {
+                            HomeEmptyMusicCard {
+                                showMusicEmptyGuide = true
+                            }
                         }
-                    } else {
-                        HomeEmptyMusicCard {
-                            showMusicEmptyGuide = true
-                        }
+                        HomeCyclePlanChip { showCycle = true }
                     }
-                    GlobeHomeCard(scroll: scroll, compact: true)
                 }
             } else {
                 GlobeHomeCard(scroll: scroll, compact: false)

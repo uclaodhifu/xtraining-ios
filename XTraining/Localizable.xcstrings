@@ -23264,6 +23264,23 @@
         }
       }
     },
+    "Set up your split": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up your split"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排一下分化"
+          }
+        }
+      }
+    },
     "Set-by-Set HR Replay": {
       "extractionState": "manual",
       "localizations": {
@@ -24056,6 +24073,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "分化周期"
+          }
+        }
+      }
+    },
+    "Split Plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split Plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分化计划"
           }
         }
       }

@@ -75,4 +75,36 @@ final class HomeChipsTests: XCTestCase {
         XCTAssertFalse(store.autoAddSleepTileIfNeeded(healthConnected: true))
         XCTAssertFalse(store.visibleHomeTiles.contains("sleep"))
     }
+
+    func testCyclePlanSummary() {
+        var weekly = Cycle()
+        weekly.on = true
+        weekly.weekly = true
+        weekly.steps = [["胸", "手臂"], ["背"], [], ["腿"], ["肩"], [], []]
+        XCTAssertEqual(HomeCyclePlanChip.splitCount(weekly), 4)
+        XCTAssertEqual(HomeCyclePlanChip.perWeek(weekly), 4)
+        XCTAssertEqual(HomeCyclePlanChip.summary(weekly, isChinese: true), "4 分化 · 每周 4 练")
+
+        // 默认 6 天循环：4 天要练，折算每周 ≈ 5 练
+        let rolling = Cycle()
+        XCTAssertEqual(HomeCyclePlanChip.splitCount(rolling), 4)
+        XCTAssertEqual(HomeCyclePlanChip.perWeek(rolling), 5)
+    }
+
+    func testCyclePlanWeekStates() {
+        var weekly = Cycle()
+        weekly.on = true
+        weekly.weekly = true
+        weekly.steps = [["胸", "手臂"], ["背"], [], ["腿"], ["肩"], [], []]
+        // 2026-12-24 是周四
+        let days = HomeCyclePlanChip.weekDays(today: "2026-12-24")
+        XCTAssertEqual(days.first, "2026-12-21")
+        XCTAssertEqual(days.last, "2026-12-27")
+        let states = HomeCyclePlanChip.dayStates(
+            cycle: weekly,
+            trainedDays: ["2026-12-21", "2026-12-22"],
+            today: "2026-12-24"
+        )
+        XCTAssertEqual(states, [.training, .training, .rest, .today, .training, .rest, .rest])
+    }
 }
