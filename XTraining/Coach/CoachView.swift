@@ -1,12 +1,17 @@
 import SwiftUI
 
-// MARK: - 大队长对话页：流式问答 + 自动带上训练数据
+// MARK: - 兼容 #81 演示数据引用的消息类型（实际主线程已由 CoachThreadStore 持久化管理）
 
 struct CoachMsg: Identifiable, Equatable {
     let id = UUID()
-    var role: String          // user / assistant
+    var role: String
     var content: String
     var hits: [CoachHit] = []
+    var actions: [CoachAction] = []
+    var actionStates: [CoachActionState] = []
+    var quickReplies: [String] = []
+    var cards: [CoachCardRequest] = []
+    var jumps: [CoachJumpTarget] = []
     var failed = false
 }
 
@@ -15,305 +20,2039 @@ final class CoachChat: ObservableObject {
     static let shared = CoachChat()
     @Published var msgs: [CoachMsg] = []
     @Published var busy = false
-    private var task: Task<Void, Never>?
+}
 
-    func send(_ text: String, mode: CoachMode, context: CoachContext?) {
-        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty, !busy else { return }
-        msgs.append(CoachMsg(role: "user", content: q))
-        let history = msgs.filter { !$0.failed && !$0.content.isEmpty }.map { (role: $0.role, content: $0.content) }
-        msgs.append(CoachMsg(role: "assistant", content: ""))
-        let idx = msgs.count - 1
-        busy = true
-        PetBus.shared.set(.thinking)
-        let cfg = CoachConfig.load()
-        task = Task {
-            // 检索时把正在练的动作名也带上，命中更准
-            let extra = context?.items.first(where: {
-                $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
-                    || $0.0 == String(localized: "Current Workout") || $0.0 == String(localized: "Today's Workout")
-            })?.1 ?? ""
-            let hits = await Task.detached { CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5) }.value
-            let sys = CoachClient.systemPrompt(mode: mode, profile: context?.items ?? [], hits: hits)
-            if idx < self.msgs.count { self.msgs[idx].hits = hits }
-            do {
-                _ = try await CoachClient.stream(config: cfg, system: sys, messages: history) { full in
-                    if idx < self.msgs.count { self.msgs[idx].content = full }
-                    if PetBus.shared.state != .speaking { PetBus.shared.set(.speaking) }
-                }
-                PetBus.shared.set(.idle)
-            } catch {
-                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
-                    PetBus.shared.set(.idle); self.busy = false; return
-                }
-                if idx < self.msgs.count {
-                    self.msgs[idx].failed = true
-                    self.msgs[idx].content = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                }
-                PetBus.shared.set(.idle)
-            }
-            self.busy = false
+/// 大队长头像圆标（「队」/ "C"）
+struct CoachAvatarBadge: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Theme.accent)
+            Text(verbatim: AppLang.isChinese ? "队" : "C")
+                .font(.system(size: size * 0.48, weight: .bold))
+                .foregroundStyle(Brand.ink)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// 恢复分圆环（用于晨报卡与首页今日处方卡顶部）
+struct CoachRecoveryRing: View {
+    let score: Int
+    let colorName: String
+    var size: CGFloat = 52
+    var lineWidth: CGFloat = 4.5
+    var fontSize: CGFloat = 17
+
+    private var ringColor: Color {
+        switch colorName {
+        case "green": return ProgressColor.up
+        case "orange": return Color(.systemOrange)
+        case "red": return ProgressColor.down
+        default: return .secondary
         }
     }
 
-    func stop() { task?.cancel(); busy = false; PetBus.shared.set(.idle) }
-    func clear() { stop(); msgs = [] }
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.primary.opacity(0.10), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: CGFloat(max(0, min(100, score))) / 100.0)
+                .stroke(ringColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(score)")
+                .font(.system(size: fontSize, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        }
+        .frame(width: size, height: size)
+    }
 }
+
+// MARK: - 演示数据构建（用于 PR 截图与 UI 验收，精确对应效果图 F / G / E）
+
+@MainActor
+enum CoachV2DemoSeeder {
+    static func seedMemoryItems() {
+        let now = Date()
+        let items: [CoachMemoryItem] = AppLang.isChinese ? [
+            CoachMemoryItem(text: "目标：增肌到 80kg", kind: .goal, createdAt: now, lastUsedAt: now),
+            CoachMemoryItem(text: "右肩不适，避开过头推", kind: .body, createdAt: now, lastUsedAt: now),
+            CoachMemoryItem(text: "喝牛奶胀气，用无乳糖蛋白粉", kind: .diet, createdAt: now, lastUsedAt: now),
+            CoachMemoryItem(text: "周三加班，不安排训练", kind: .schedule, createdAt: now, lastUsedAt: now),
+        ] : [
+            CoachMemoryItem(text: "Goal: Lean bulk to 80kg", kind: .goal, createdAt: now, lastUsedAt: now),
+            CoachMemoryItem(text: "Right shoulder discomfort — avoid overhead press", kind: .body, createdAt: now, lastUsedAt: now),
+            CoachMemoryItem(text: "Bloated from milk — use lactose-free whey", kind: .diet, createdAt: now, lastUsedAt: now),
+            CoachMemoryItem(text: "Busy Wednesdays — no workouts scheduled", kind: .schedule, createdAt: now, lastUsedAt: now),
+        ]
+        CoachMemoryStore.shared.replaceAllForDemo(items)
+    }
+
+    static func seedMorningThread() {
+        seedMemoryItems()
+        var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        comps.hour = 7
+        comps.minute = 30
+        let morningDate = Calendar.current.date(from: comps) ?? Date()
+
+        let approvalID = UUID()
+        let approval = CoachApproval(
+            id: approvalID,
+            kind: .editTemplate,
+            summary: AppLang.isChinese ? "胸每周只有 8 组，周四加一节胸：" : "Chest is only 8 sets/week—add a chest session on Thu:",
+            beforeText: AppLang.isChinese ? "周四 · 有氧 30 分钟" : "Thu · Cardio 30 min",
+            afterText: AppLang.isChinese ? "周四 · 上斜卧推 4 组 + 夹胸 3 组 + 有氧 15 分钟" : "Thu · Incline Press 4× + Fly 3× + Cardio 15m",
+            payload: CoachApprovalPayload(editDays: [
+                CoachTemplateDayEdit(day: "thu", title: "周四 · 胸", exercises: [
+                    CoachTemplateExerciseSpec(name: "上斜卧推", sets: 4, reps: "8-10"),
+                    CoachTemplateExerciseSpec(name: "蝴蝶机夹胸", sets: 3, reps: "12-15"),
+                ])
+            ]),
+            status: .pending,
+            createdAt: morningDate
+        )
+
+        let brief = CoachBrief(
+            date: Day.today,
+            headerLine: AppLang.isChinese ? "晨报 · 周一 · 腿日 2/4" : "Morning Brief · Mon · Legs 2/4",
+            recoveryScore: 61,
+            recoveryColor: "orange",
+            recoveryLevel: CoachRecoveryLevel.fair.rawValue,
+            recoverySubtitle: AppLang.isChinese ? "睡眠 5h12 · HRV 比平时低 18%" : "Sleep 5h12 · HRV 18% below avg",
+            todos: [
+                CoachBriefTodo(id: "workout", title: AppLang.isChinese ? "训练" : "Workout", valueText: AppLang.isChinese ? "0/4 动作" : "0/4 ex", progress: 0, isAccent: false),
+                CoachBriefTodo(id: "protein", title: AppLang.isChinese ? "蛋白质" : "Protein", valueText: "42/150g", progress: 42.0 / 150.0, isAccent: true),
+                CoachBriefTodo(id: "supplements", title: AppLang.isChinese ? "补剂" : "Supplements", valueText: "2/4", progress: 0.5, isAccent: true),
+            ],
+            alerts: [
+                CoachBriefAlert(id: "p", dot: .pink, text: AppLang.isChinese ? "这周蛋白质 4 天没达标，平均差 35g" : "Protein missed target 4d this week (avg -35g)"),
+                CoachBriefAlert(id: "b", dot: .green, text: AppLang.isChinese ? "卧推 8 周没涨，我想调一下你的计划 ↓" : "Bench stalled 8w — let me adjust your plan ↓", linkedApprovalID: approvalID),
+            ],
+            aiTitle: AppLang.isChinese ? "恢复一般，今天练腿不冲重量" : "Fair recovery—keep leg day controlled",
+            fallbackTitle: AppLang.isChinese ? "今天练腿，深蹲减 5kg。还有 2 件事。" : "Leg day today, squat -5kg. 2 more notes.",
+            generatedApproval: approval
+        )
+
+        CoachThreadStore.shared.replaceAllForDemo([
+            .dayDivider(id: UUID(), date: morningDate),
+            .brief(id: UUID(), brief: brief, createdAt: morningDate),
+            .approval(id: UUID(), approval: approval, createdAt: morningDate),
+        ])
+    }
+
+    static func seedDayChatThread() {
+        seedMemoryItems()
+        var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        comps.hour = 12
+        comps.minute = 40
+        let noonDate = Calendar.current.date(from: comps) ?? Date()
+
+        let mealItems = [
+            CoachMealItem(name: AppLang.isChinese ? "牛肉面" : "Beef Noodles", qty: AppLang.isChinese ? "1 碗" : "1 bowl", grams: 500, kcal: 560, protein: 28, carb: 75, fat: 15, isEstimated: true),
+            CoachMealItem(name: AppLang.isChinese ? "水煮蛋" : "Boiled Eggs", qty: AppLang.isChinese ? "2 个" : "2 pcs", grams: 100, kcal: 140, protein: 12, carb: 1, fat: 10, isEstimated: false),
+        ]
+
+        let planTask = CoachTask(
+            title: AppLang.isChinese ? "下周 4 天训练计划已排好" : "Next week's 4-day plan is ready",
+            subtitle: AppLang.isChinese ? "周一腿 · 周二胸 · 周四背 · 周六肩臂" : "Mon Legs · Tue Chest · Thu Back · Sat Shoulders/Arms",
+            status: .completed,
+            spec: CoachPlanWeekSpec(days: 4, avoid: ["wed"]),
+            plannedDays: [
+                CoachPlannedDay(day: "mon", label: AppLang.isChinese ? "周一腿" : "Mon Legs", exercises: [
+                    CoachTemplateExerciseSpec(name: "深蹲", sets: 4, reps: "6-8"),
+                    CoachTemplateExerciseSpec(name: "罗马尼亚硬拉", sets: 3, reps: "8-10"),
+                    CoachTemplateExerciseSpec(name: "腿举", sets: 3, reps: "10-12"),
+                ]),
+                CoachPlannedDay(day: "tue", label: AppLang.isChinese ? "周二胸" : "Tue Chest", exercises: [
+                    CoachTemplateExerciseSpec(name: "卧推", sets: 4, reps: "6-8"),
+                    CoachTemplateExerciseSpec(name: "上斜卧推", sets: 3, reps: "8-10"),
+                    CoachTemplateExerciseSpec(name: "蝴蝶机夹胸", sets: 3, reps: "12-15"),
+                ]),
+                CoachPlannedDay(day: "thu", label: AppLang.isChinese ? "周四背" : "Thu Back", exercises: [
+                    CoachTemplateExerciseSpec(name: "引体向上", sets: 4, reps: "6-10"),
+                    CoachTemplateExerciseSpec(name: "杠铃划船", sets: 4, reps: "8-10"),
+                    CoachTemplateExerciseSpec(name: "高位下拉", sets: 3, reps: "10-12"),
+                ]),
+                CoachPlannedDay(day: "sat", label: AppLang.isChinese ? "周六肩臂" : "Sat Shoulders & Arms", exercises: [
+                    CoachTemplateExerciseSpec(name: "侧平举", sets: 4, reps: "12-15"),
+                    CoachTemplateExerciseSpec(name: "反向飞鸟", sets: 3, reps: "15"),
+                    CoachTemplateExerciseSpec(name: "二头弯举", sets: 3, reps: "10-12"),
+                    CoachTemplateExerciseSpec(name: "三头下压", sets: 3, reps: "10-12"),
+                ]),
+            ],
+            createdAt: noonDate
+        )
+
+        CoachThreadStore.shared.replaceAllForDemo([
+            .dayDivider(id: UUID(), date: noonDate),
+            .user(id: UUID(), text: AppLang.isChinese ? "中午吃了一碗牛肉面加两个鸡蛋" : "I had a bowl of beef noodles and two eggs for lunch", createdAt: noonDate),
+            .action(id: UUID(), action: .logMeal(meal: .lunch, items: mealItems), state: .pending, createdAt: noonDate),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "记好了。今天还差 **68g 蛋白**，练完腿晚饭来 200g 鸡胸或两勺蛋白粉。你喝牛奶胀气，**蛋白粉选无乳糖的**。"
+                    : "Logged. You're **68g short on protein** today—have 200g chicken breast or 2 scoops of whey after legs. Since milk causes bloating, go with **lactose-free whey**.",
+                usedMemory: [AppLang.isChinese ? "喝牛奶胀气" : "Bloated from milk"],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                failed: false,
+                createdAt: noonDate
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "帮我把下周四天的计划排一下，周三加班" : "Plan a 4-day split for next week—I work late Wednesday", createdAt: noonDate),
+            .task(id: UUID(), task: planTask, createdAt: noonDate),
+        ])
+    }
+}
+
+// MARK: - 主对话页：Duet 式一条主线程（晨报 + 确认卡 + 无气泡回答 + 记忆 + 后台任务）
 
 struct CoachView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
     var current: Workout? = nil
-    @ObservedObject private var chat = CoachChat.shared
+    var initialPrompt: String? = nil
+    var viewingContext: String? = nil
+    var scrollToApprovalID: UUID? = nil
+    var autoWeeklyReview: Bool = false
+    var demoVariant: String? = nil
+
+    @ObservedObject private var thread = CoachThreadStore.shared
+    @ObservedObject private var memoryStore = CoachMemoryStore.shared
     @ObservedObject private var bus = PetBus.shared
+    @ObservedObject private var voice = CoachVoiceManager.shared
     @AppStorage("xt.coach.useData") private var useData = true
     @AppStorage("xt.coach.mode") private var modeRaw = CoachMode.coach.rawValue
+
     @State private var text = ""
+    @State private var didBootstrap = false
     @State private var showSettings = false
     @State private var showData = false
+    @State private var showMemorySheet = false
+    @State private var memorySheetHighlightID: UUID? = nil
+    @State private var memorySheetScrollToNotify = false
+    @State private var inspectingTask: CoachTask? = nil
+    @State private var showPrep = false
+    @State private var showDiet = false
+    @State private var showDietGoal = false
+    @State private var showSleep = false
+    @State private var showSupplements = false
+    @State private var showProgressPart: StrID? = nil
+    @State private var showProgressAll = false
+    @State private var showTodayWorkout: Workout? = nil
     @State private var hasKey = CoachConfig.hasKey
+    @State private var liveCtx = CoachContext()
+    @State private var showHealthConsentAlert = false
+    @State private var pendingQuestion: String? = nil
+    @State private var isHoldingMic = false
+    @State private var scrollRequestID: UUID? = nil
     @FocusState private var focused: Bool
 
     private var mode: CoachMode { CoachMode(rawValue: modeRaw) ?? .coach }
-    private var ctx: CoachContext { CoachContext.build(store: store, current: current) }
+    private var dark: Bool { colorScheme == .dark }
     private var chatPetState: PetState { bus.state == .lying ? .idle : bus.state }
 
-    private var quick: [String] {
-        [
-            String(localized: "Review my weekly effective sets per muscle—am I doing too little or too much?"),
-            String(localized: "My joint hurts on this exercise—help me troubleshoot why"),
-            String(localized: "Based on my recent weights, how should I set up top + back-off sets next?"),
+    private var starterPrompts: [String] {
+        if AppLang.isChinese {
+            return [
+                "中午吃了一碗牛肉面加两个鸡蛋",
+                "帮我把下周四天的计划排一下，周三加班",
+                "我今天该练多重",
+            ]
+        }
+        return [
+            String(localized: "I had a bowl of beef noodles and two eggs for lunch"),
+            String(localized: "Plan a 4-day split for next week—I work late Wednesday"),
+            String(localized: "What weights should I lift today?"),
         ]
+    }
+
+    private var userBubbleFill: Color {
+        dark ? Color(hex: 0x2A181F) : Theme.accent.opacity(0.14)
+    }
+
+    private var cardFill: Color {
+        dark ? Color(hex: 0x161618) : Color(hex: 0xF3F3F6)
+    }
+
+    private var subTileFill: Color {
+        dark ? Color(hex: 0x050507) : Color.white
+    }
+
+    private var pinkActionFill: Color {
+        dark ? Theme.accent.opacity(0.24) : Theme.accent.opacity(0.14)
+    }
+
+    private var pendingApprovalItems: [(itemID: UUID, approval: CoachApproval)] {
+        thread.items.compactMap { item in
+            if case .approval(let id, let ap, _) = item, ap.status == .pending {
+                return (id, ap)
+            }
+            return nil
+        }
     }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 16) {
-                        Text("Coach is a virtual AI assistant. Advice is for reference only and not medical advice; consult a doctor for pain.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
-                        if !hasKey { keyCard }
-                        if chat.msgs.isEmpty { welcome } else {
-                            ForEach(chat.msgs) { m in bubble(m).id(m.id) }
+                VStack(spacing: 0) {
+                    // 未处理的「需要你确认」细横幅（演示模式朝报图不重叠顶部）
+                    if !pendingApprovalItems.isEmpty && demoVariant != "morning" {
+                        pendingApprovalBanner(count: pendingApprovalItems.count) {
+                            if let first = pendingApprovalItems.first {
+                                Haptic.tap()
+                                withAnimation(.snappy) {
+                                    proxy.scrollTo(first.itemID, anchor: .center)
+                                }
+                            }
                         }
-                        Color.clear.frame(height: 1).id("end")
                     }
-                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
-                    .frame(maxWidth: 720).frame(maxWidth: .infinity)
+
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            if !hasKey && !DemoMode.active { keyCard }
+                            if thread.items.isEmpty {
+                                welcome
+                            } else {
+                                ForEach(thread.items) { item in
+                                    threadRow(item, scrollProxy: proxy)
+                                        .id(item.id)
+                                }
+                            }
+                            Color.clear.frame(height: 1).id("end")
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .padding(.bottom, 16)
+                        .frame(maxWidth: 720)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .simultaneousGesture(TapGesture().onEnded { voice.stopSpeaking() })
+                    .onChange(of: thread.items.count) { _, _ in
+                        guard !DemoMode.active else { return }
+                        withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+                    }
+                    .onChange(of: scrollRequestID) { _, target in
+                        guard let target else { return }
+                        withAnimation(.snappy) { proxy.scrollTo(target, anchor: .center) }
+                        scrollRequestID = nil
+                    }
+                    .task {
+                        await bootstrapIfNeeded(proxy: proxy)
+                    }
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: chat.msgs.last?.content) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
-                .onChange(of: chat.msgs.count) { _, _ in withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) } }
             }
             .safeAreaInset(edge: .bottom) { inputBar }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Coach")
+            .background(Theme.bg(colorScheme).ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-                ToolbarItem(placement: .principal) {
-                    Picker("Mode", selection: $modeRaw) {
-                        ForEach(CoachMode.allCases) { Text($0.name).tag($0.rawValue) }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        Haptic.tap()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                    .pickerStyle(.segmented).frame(width: 190)
+                }
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 8) {
+                        CoachAvatarBadge(size: 28)
+                        Text(AppLang.isChinese ? "大队长" : String(localized: "Coach"))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.primary)
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button { showSettings = true } label: { Label("Set Up My API Key", systemImage: "key.fill") }
-                        if !chat.msgs.isEmpty {
-                            Button(role: .destructive) { chat.clear() } label: { Label("Clear Chat", systemImage: "trash") }
+                        Button {
+                            memorySheetHighlightID = nil
+                            memorySheetScrollToNotify = false
+                            showMemorySheet = true
+                        } label: {
+                            Label(
+                                AppLang.isChinese ? "大队长记得" : String(localized: "Coach Remembers"),
+                                systemImage: "brain.head.profile"
+                            )
                         }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                        Button {
+                            memorySheetHighlightID = nil
+                            memorySheetScrollToNotify = true
+                            showMemorySheet = true
+                        } label: {
+                            Label(
+                                AppLang.isChinese ? "提醒设置" : String(localized: "Reminders"),
+                                systemImage: "bell.badge"
+                            )
+                        }
+                        Button { showData = true } label: {
+                            Label(
+                                AppLang.isChinese ? "能看到的数据" : String(localized: "Included Training Data"),
+                                systemImage: "slider.horizontal.3"
+                            )
+                        }
+                        Button { showSettings = true } label: {
+                            Label(
+                                AppLang.isChinese ? "服务商设置" : String(localized: "Coach Settings"),
+                                systemImage: "key.fill"
+                            )
+                        }
+                        Divider()
+                        Section(AppLang.isChinese ? "对话模式" : String(localized: "Mode")) {
+                            ForEach(CoachMode.allCases) { m in
+                                Button {
+                                    modeRaw = m.rawValue
+                                } label: {
+                                    if mode == m {
+                                        Label(m.name, systemImage: "checkmark")
+                                    } else {
+                                        Text(m.name)
+                                    }
+                                }
+                            }
+                        }
+                        if !thread.items.isEmpty {
+                            Divider()
+                            Button(role: .destructive) { thread.clear() } label: {
+                                Label(String(localized: "Clear Chat"), systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
                 }
             }
-            .sheet(isPresented: $showSettings, onDismiss: { hasKey = CoachConfig.hasKey }) { CoachSettingsView() }
-            .sheet(isPresented: $showData) { CoachDataSheet(ctx: ctx) }
-            .onAppear { DispatchQueue.global(qos: .utility).async { CoachKB.shared.load() } }
+            .sheet(isPresented: $showSettings, onDismiss: { hasKey = CoachConfig.hasKey }) {
+                CoachSettingsView()
+            }
+            .sheet(isPresented: $showMemorySheet, onDismiss: {
+                Task { await refreshContext() }
+            }) {
+                CoachMemoryAndNotifyView(
+                    highlightMemoryID: memorySheetHighlightID,
+                    scrollToNotifySection: memorySheetScrollToNotify
+                )
+            }
+            .sheet(item: $inspectingTask) { task in
+                CoachPlanDetailSheet(task: task) {
+                    inspectingTask = nil
+                    if let itemID = thread.items.first(where: {
+                        if case .task(_, let t, _) = $0 { return t.id == task.id }
+                        return false
+                    })?.id {
+                        _ = thread.insertApprovalForCompletedTask(taskItemID: itemID)
+                    }
+                }
+            }
+            .sheet(isPresented: $showData, onDismiss: {
+                Task { await refreshContext() }
+            }) {
+                CoachDataSheet(snapshot: liveCtx.snapshot ?? CoachSnapshot.collectSync(store: store, current: current))
+            }
+            .sheet(isPresented: $showPrep) {
+                PrepView()
+            }
+            .sheet(isPresented: $showDiet) {
+                NavigationStack { DietView(initialTab: 0) }
+            }
+            .sheet(isPresented: $showDietGoal) {
+                NavigationStack { DietGoalView() }
+            }
+            .sheet(isPresented: $showSleep) {
+                NavigationStack { SleepDetailView() }
+            }
+            .sheet(isPresented: $showSupplements) {
+                NavigationStack { SupplementsCabinetView() }
+            }
+            .sheet(item: $showProgressPart) { item in
+                NavigationStack { PartProgressDetailView(part: item.id) }
+            }
+            .sheet(isPresented: $showProgressAll) {
+                NavigationStack { ProgressPage() }
+            }
+            .sheet(item: $showTodayWorkout) { w in
+                EntryView(workout: w)
+            }
+            .onDisappear {
+                voice.stopSpeaking()
+            }
+            .alert(
+                AppLang.isChinese ? "分享 Apple 健康数据？" : String(localized: "Share Apple Health Data?"),
+                isPresented: $showHealthConsentAlert
+            ) {
+                Button(AppLang.isChinese ? "同意" : String(localized: "Allow")) {
+                    CoachPrivacy.setHealthConsent(.granted)
+                    Task { await refreshContext() }
+                    if let q = pendingQuestion {
+                        pendingQuestion = nil
+                        dispatchSend(q)
+                    }
+                }
+                Button(AppLang.isChinese ? "不发健康数据" : String(localized: "Don't Share Health Data"), role: .cancel) {
+                    CoachPrivacy.setHealthConsent(.denied)
+                    Task { await refreshContext() }
+                    if let q = pendingQuestion {
+                        pendingQuestion = nil
+                        dispatchSend(q)
+                    }
+                }
+            } message: {
+                Text(
+                    AppLang.isChinese
+                        ? "睡眠、心率变异性等 Apple 健康数据会发给你选的 AI 服务商（如 DeepSeek / Google），只用来给你训练建议"
+                        : String(localized: "Apple Health data such as sleep and HRV will be sent to your chosen AI provider (e.g. DeepSeek or Google) solely to provide training advice.")
+                )
+            }
         }
     }
 
-    // 没填 Key
+    // MARK: - 首次进入初始化（晨报 + 滚到指定卡片或最新一条 + 恢复暂停任务）
+
+    private func bootstrapIfNeeded(proxy: ScrollViewProxy) async {
+        guard !didBootstrap else { return }
+        didBootstrap = true
+        DispatchQueue.global(qos: .utility).async { CoachKB.shared.load() }
+        memoryStore.migrateInjuryIfNeeded()
+        await refreshContext()
+
+        if DemoMode.active {
+            if demoVariant == "morning" {
+                CoachV2DemoSeeder.seedMorningThread()
+            } else {
+                CoachV2DemoSeeder.seedDayChatThread()
+            }
+            return
+        }
+
+        if let snap = liveCtx.snapshot {
+            _ = thread.ensureTodayBrief(snapshot: snap)
+        }
+        thread.resumePausedTasksIfNeeded(store: store)
+
+        // 自动滚动：指定待确认卡优先，否则滚到最新一条
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        if let targetApprovalID = scrollToApprovalID,
+           let itemID = thread.itemID(forApprovalID: targetApprovalID) {
+            withAnimation(.snappy) { proxy.scrollTo(itemID, anchor: .center) }
+        } else {
+            proxy.scrollTo("end", anchor: .bottom)
+        }
+
+        if let preset = initialPrompt, !preset.isEmpty {
+            text = preset
+        } else if autoWeeklyReview && hasKey {
+            let prompt = AppLang.isChinese
+                ? "帮我复盘一下本周的训练、饮食和恢复情况，并给出下周重点建议。"
+                : "Review my training, diet, and recovery for this week and suggest priorities for next week."
+            dispatchSend(prompt)
+        }
+
+        Task {
+            await thread.populateTodayBriefTitleIfNeeded()
+        }
+    }
+
+    private func refreshContext() async {
+        liveCtx = await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
+    }
+
+    // MARK: - 待确认横幅
+
+    private func pendingApprovalBanner(count: Int, onTap: @escaping () -> Void) -> some View {
+        Button(action: onTap) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Theme.accent)
+                    .frame(width: 7, height: 7)
+                Text(
+                    AppLang.isChinese
+                        ? "有 \(count) 件事等你确认"
+                        : String(localized: "\(count) pending confirmation")
+                )
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                Spacer()
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.accent.opacity(0.85))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(pinkActionFill)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 单条线程元素渲染
+
+    @ViewBuilder
+    private func threadRow(_ item: CoachItem, scrollProxy: ScrollViewProxy) -> some View {
+        switch item {
+        case .dayDivider(_, let date):
+            Text(formatDayDivider(date))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 2)
+
+        case .user(_, let content, _):
+            HStack {
+                Spacer(minLength: 60)
+                Text(content)
+                    .font(.system(size: 16))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 11)
+                    .background(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(userBubbleFill)
+                    )
+            }
+
+        case .assistant(let itemID, let content, let usedMemory, let savedMemories, let hits, let quickReplies, let jumps, let failed, _):
+            assistantBlock(
+                itemID: itemID,
+                content: content,
+                usedMemory: usedMemory,
+                savedMemories: savedMemories,
+                hits: hits,
+                quickReplies: quickReplies,
+                jumps: jumps,
+                failed: failed
+            )
+
+        case .brief(_, let brief, _):
+            briefCard(brief, scrollProxy: scrollProxy)
+
+        case .approval(let itemID, let approval, _):
+            approvalCard(approval, itemID: itemID)
+
+        case .task(let itemID, let task, _):
+            taskCard(task, itemID: itemID)
+
+        case .action(let itemID, let action, let state, _):
+            actionCard(action, state: state, itemID: itemID)
+
+        case .card(_, let cardReq, _):
+            if let snap = liveCtx.snapshot, let resolved = CoachAction.resolveCard(cardReq, snapshot: snap) {
+                embeddedDataCard(resolved)
+            }
+        }
+    }
+
+    // MARK: - 晨报卡（对照效果图 F 上半）
+
+    @ViewBuilder
+    private func briefCard(_ brief: CoachBrief, scrollProxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // 顶部：晨报 · 周一 · 腿日 2/4
+            HStack {
+                Text(brief.headerLine)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+
+            // 恢复分圆环 + AI 标题 + 副标题
+            HStack(alignment: .center, spacing: 14) {
+                if let score = brief.recoveryScore {
+                    CoachRecoveryRing(
+                        score: score,
+                        colorName: brief.recoveryColor,
+                        size: 54,
+                        lineWidth: 4.5,
+                        fontSize: 18
+                    )
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(brief.displayTitle)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(brief.recoverySubtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+
+            // 三件待办小格（按开关动态平分宽度）
+            if !brief.todos.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(brief.todos) { todo in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(todo.title)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Text(todo.valueText)
+                                .font(.system(size: 14, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color.primary.opacity(dark ? 0.14 : 0.10))
+                                    Capsule()
+                                        .fill(todo.isAccent ? Theme.accent : Color.secondary.opacity(0.6))
+                                        .frame(width: max(todo.progress > 0 ? 6 : 0, geo.size.width * CGFloat(min(1, max(0, todo.progress)))))
+                                }
+                            }
+                            .frame(height: 3.5)
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .fill(subTileFill)
+                        )
+                    }
+                }
+            }
+
+            // 2-3 条要注意的事
+            if !brief.alerts.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(brief.alerts.enumerated()), id: \.element.id) { idx, alert in
+                        if idx > 0 {
+                            Divider().opacity(0.6)
+                        } else {
+                            Divider().opacity(0.6)
+                        }
+                        Button {
+                            if let aid = alert.linkedApprovalID, let itemID = thread.itemID(forApprovalID: aid) {
+                                Haptic.tap()
+                                withAnimation(.snappy) { scrollProxy.scrollTo(itemID, anchor: .center) }
+                            }
+                        } label: {
+                            HStack(alignment: .center, spacing: 10) {
+                                Circle()
+                                    .fill(alertDotColor(alert.dot))
+                                    .frame(width: 7, height: 7)
+                                Text(alert.text)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(.primary)
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(alert.linkedApprovalID == nil)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(cardFill)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coachBriefCard")
+    }
+
+    private func alertDotColor(_ dot: CoachBriefAlert.DotColor) -> Color {
+        switch dot {
+        case .red: return ProgressColor.down
+        case .pink: return Theme.accent
+        case .green: return ProgressColor.up
+        case .orange: return Color(.systemOrange)
+        case .gray: return .secondary
+        }
+    }
+
+    // MARK: - 需要你确认卡（对照效果图 F 下半）
+
+    @ViewBuilder
+    private func approvalCard(_ approval: CoachApproval, itemID: UUID) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(AppLang.isChinese ? "需要你确认" : String(localized: "Needs Confirmation"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Spacer()
+                Text(approval.kind.displayTitle())
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+
+            Text(approval.summary)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            // 改前 / 改后对比框
+            VStack(alignment: .leading, spacing: 6) {
+                Text(approval.beforeText)
+                    .font(.system(size: 13))
+                    .strikethrough(true, color: .secondary)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(approval.afterText)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(ProgressColor.up)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(dark ? Color.black.opacity(0.65) : Color.white)
+            )
+
+            // 底部按钮 / 状态
+            switch approval.status {
+            case .pending:
+                HStack(spacing: 10) {
+                    Button {
+                        if thread.approve(itemID: itemID, store: store) {
+                            Haptic.success()
+                            Task { await refreshContext() }
+                        }
+                    } label: {
+                        Text(AppLang.isChinese ? "同意" : String(localized: "Approve"))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Theme.accent)
+                            )
+                    }
+                    .buttonStyle(PressScale())
+
+                    Button {
+                        thread.reject(itemID: itemID)
+                        Haptic.tap()
+                    } label: {
+                        Text(AppLang.isChinese ? "先不改" : String(localized: "Not Now"))
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(dark ? Color.white.opacity(0.10) : Color(.tertiarySystemFill))
+                            )
+                    }
+                    .buttonStyle(PressScale())
+                }
+
+            case .approved:
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(ProgressColor.up)
+                    Text(AppLang.isChinese ? "已改好" : String(localized: "Applied"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    if approval.canUndo() {
+                        Text("·")
+                            .foregroundStyle(.tertiary)
+                        Button {
+                            if thread.undoApproval(itemID: itemID, store: store) {
+                                Haptic.tap()
+                                Task { await refreshContext() }
+                            }
+                        } label: {
+                            Text(AppLang.isChinese ? "撤销" : String(localized: "Undo"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+            case .rejected:
+                Text(AppLang.isChinese ? "先不改" : String(localized: "Skipped"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+
+            case .reverted:
+                Text(AppLang.isChinese ? "已撤销" : String(localized: "Reverted"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Theme.accent.opacity(dark ? 0.11 : 0.06))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(Theme.accent.opacity(dark ? 0.72 : 0.60), lineWidth: 1)
+                )
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coachApprovalCard")
+    }
+
+    // MARK: - 无气泡大队长回答（对照效果图 G 中间）
+
+    @ViewBuilder
+    private func assistantBlock(
+        itemID: UUID,
+        content: String,
+        usedMemory: [String],
+        savedMemories: [CoachMemoryChange],
+        hits: [CoachHitRef],
+        quickReplies: [String],
+        jumps: [CoachJumpTarget],
+        failed: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // 左边小头像 + 「大队长」灰字
+            HStack(spacing: 6) {
+                CoachAvatarBadge(size: 20)
+                Text(AppLang.isChinese ? "大队长" : String(localized: "Coach"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            // 全宽正文排版（无气泡，支持 **加粗** 与 - 列表）
+            if content.isEmpty {
+                ProgressView()
+                    .padding(.vertical, 4)
+            } else {
+                coachMarkdownBody(content, failed: failed)
+            }
+
+            // 用到了记忆（点进「大队长记得」对应那条）
+            if !usedMemory.isEmpty && !failed {
+                HStack(spacing: 4) {
+                    Text(AppLang.isChinese ? "用到了记忆：" : String(localized: "Used memory:"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(usedMemory.enumerated()), id: \.offset) { idx, name in
+                        if idx > 0 {
+                            Text("·").font(.system(size: 12)).foregroundStyle(.tertiary)
+                        }
+                        Button {
+                            Haptic.tap()
+                            memorySheetHighlightID = memoryStore.findItem(matchingDisplayName: name)?.id
+                            memorySheetScrollToNotify = false
+                            showMemorySheet = true
+                        } label: {
+                            Text(name)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            // 刚自动记住的条目 + 撤销
+            ForEach(savedMemories) { change in
+                HStack(spacing: 4) {
+                    Text(
+                        change.undone
+                            ? (AppLang.isChinese ? "已撤销记忆：\(change.text)" : "Undid memory: \(change.text)")
+                            : (AppLang.isChinese ? "记住了：\(change.text)" : "Remembered: \(change.text)")
+                    )
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    if !change.undone {
+                        Text("·").font(.system(size: 12)).foregroundStyle(.tertiary)
+                        Button {
+                            Haptic.tap()
+                            thread.undoMemoryChange(assistantItemID: itemID, changeID: change.id)
+                        } label: {
+                            Text(AppLang.isChinese ? "撤销" : String(localized: "Undo"))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            // 参考来源折叠（沿用 #81）
+            if !hits.isEmpty && !failed && !content.isEmpty {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(hits) { h in
+                            Text("· " + h.title)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
+                } label: {
+                    Text(
+                        FeatureFlags.isInternal
+                            ? String(localized: "Referenced \(hits.count) quotes & studies")
+                            : String(localized: "Referenced \(hits.count) studies & guidelines")
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                .tint(.secondary)
+            }
+
+            // 跳转胶囊（沿用 #81）
+            if !jumps.isEmpty && !failed {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(jumps) { target in
+                            Button {
+                                handleJump(target, relatedExercise: nil)
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text(target.title())
+                                        .font(.system(size: 13, weight: .semibold))
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .bold))
+                                }
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 12)
+                                .frame(height: 34)
+                                .background(Capsule().fill(pinkActionFill))
+                            }
+                            .buttonStyle(PressScale())
+                        }
+                    }
+                }
+            }
+
+            // 快捷建议按钮（沿用 #81）
+            if !quickReplies.isEmpty && !failed {
+                HStack(spacing: 10) {
+                    ForEach(Array(quickReplies.enumerated()), id: \.offset) { idx, reply in
+                        let primary = idx == 0
+                        Button {
+                            handleQuickReply(reply)
+                        } label: {
+                            Text(reply)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(primary ? Theme.accent : Color.primary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 40)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(primary ? pinkActionFill : Color(.tertiarySystemFill))
+                                )
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 2)
+    }
+
+    // 支持 **加粗** 与 - 列表的全宽 Markdown 排版
+    @ViewBuilder
+    private func coachMarkdownBody(_ raw: String, failed: Bool) -> some View {
+        let lines = raw.components(separatedBy: "\n")
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.isEmpty {
+                    Color.clear.frame(height: 4)
+                } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("• ") {
+                    let body = String(trimmed.dropFirst(2))
+                    HStack(alignment: .top, spacing: 7) {
+                        Text("•")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.secondary)
+                        Text(inlineMarkdown(body))
+                            .font(.system(size: 16))
+                            .lineSpacing(4)
+                            .foregroundStyle(failed ? Color.red : Color.primary)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.leading, 4)
+                } else {
+                    Text(inlineMarkdown(line))
+                        .font(.system(size: 16))
+                        .lineSpacing(4)
+                        .foregroundStyle(failed ? Color.red : Color.primary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    private func inlineMarkdown(_ s: String) -> AttributedString {
+        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    }
+
+    // MARK: - 后台任务卡（对照效果图 G 下半）
+
+    @ViewBuilder
+    private func taskCard(_ task: CoachTask, itemID: UUID) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                switch task.status {
+                case .running:
+                    ProgressView()
+                        .frame(width: 24, height: 24)
+                case .paused:
+                    Image(systemName: "pause.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(Color(.systemOrange))
+                case .completed:
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 24))
+                        .foregroundStyle(ProgressColor.up)
+                case .failed:
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(ProgressColor.down)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(task.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(task.subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 6)
+
+                if task.status == .completed {
+                    Button {
+                        Haptic.tap()
+                        inspectingTask = task
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text(AppLang.isChinese ? "看看" : String(localized: "View"))
+                                .font(.system(size: 13, weight: .semibold))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(cardFill)
+            )
+
+            // 完成后的两个胶囊操作：「放进训练模板」/「再改改」
+            if task.status == .completed {
+                HStack(spacing: 8) {
+                    Button {
+                        Haptic.tap()
+                        if let ap = thread.insertApprovalForCompletedTask(taskItemID: itemID),
+                           let apItemID = thread.itemID(forApprovalID: ap.id) {
+                            scrollRequestID = apItemID
+                        }
+                    } label: {
+                        Text(AppLang.isChinese ? "放进训练模板" : String(localized: "Add to Template"))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(
+                                Capsule()
+                                    .fill(dark ? Color.clear : Color.white)
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(Color.primary.opacity(dark ? 0.22 : 0.16), lineWidth: 1)
+                                    )
+                            )
+                    }
+                    .buttonStyle(PressScale())
+
+                    Button {
+                        Haptic.tap()
+                        text = AppLang.isChinese ? "把下周计划改一下：" : "Adjust next week's plan: "
+                        focused = true
+                    } label: {
+                        Text(AppLang.isChinese ? "再改改" : String(localized: "Adjust"))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(
+                                Capsule()
+                                    .fill(dark ? Color.clear : Color.white)
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(Color.primary.opacity(dark ? 0.22 : 0.16), lineWidth: 1)
+                                    )
+                            )
+                    }
+                    .buttonStyle(PressScale())
+
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coachTaskCard")
+    }
+
+    // MARK: - 结构化记账确认卡（log_meal / log_sets / log_weight，对照效果图 G 上半）
+
+    @ViewBuilder
+    private func actionCard(
+        _ action: CoachAction,
+        state: CoachActionState,
+        itemID: UUID
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch action {
+            case .logMeal(let meal, let items):
+                Text(
+                    state == .done
+                        ? (AppLang.isChinese ? "已记入今日\(meal.title)" : String(localized: "Logged to \(meal.title)"))
+                        : (AppLang.isChinese ? "帮你记成\(meal.title)，对吗？" : String(localized: "Log this as \(meal.title)?"))
+                )
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+
+                VStack(spacing: 8) {
+                    ForEach(items) { item in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(item.name) \(item.qty)")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            if item.isEstimated {
+                                Text(AppLang.isChinese ? "估算" : String(localized: "Est."))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Spacer(minLength: 6)
+                            Text(
+                                AppLang.isChinese
+                                    ? "\(Int(item.kcal.rounded())) kcal · 蛋白 \(fmtNum(item.protein))g"
+                                    : "\(Int(item.kcal.rounded())) kcal · P \(fmtNum(item.protein))g"
+                            )
+                            .font(.system(size: 14))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Divider()
+
+                let sumKcal = items.reduce(0.0) { $0 + $1.kcal }
+                let sumProtein = items.reduce(0.0) { $0 + $1.protein }
+                HStack {
+                    Text(AppLang.isChinese ? "合计" : String(localized: "Total"))
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(
+                        AppLang.isChinese
+                            ? "\(Int(sumKcal.rounded())) kcal · 蛋白 \(fmtNum(sumProtein))g"
+                            : "\(Int(sumKcal.rounded())) kcal · P \(fmtNum(sumProtein))g"
+                    )
+                    .font(.system(size: 15, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                }
+
+            case .logSets(let exercise, let sets, let unit):
+                Text(
+                    state == .done
+                        ? (AppLang.isChinese ? "已记入今天训练" : String(localized: "Logged to today's workout"))
+                        : (AppLang.isChinese ? "帮你记进今天的训练，对吗？" : String(localized: "Log these sets to today's workout?"))
+                )
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+
+                VStack(spacing: 6) {
+                    ForEach(Array(sets.enumerated()), id: \.offset) { sIdx, row in
+                        HStack {
+                            Text(
+                                AppLang.isChinese
+                                    ? "\(DataVocab.exercise(exercise)) 第 \(sIdx + 1) 组"
+                                    : "\(DataVocab.exercise(exercise)) Set \(sIdx + 1)"
+                            )
+                            .font(.system(size: 15, weight: .medium))
+                            Spacer()
+                            Text("\(row.w.isEmpty ? "BW" : "\(row.w)\(unit.rawValue)") × \(row.r)")
+                                .font(.system(size: 14))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Divider()
+
+                HStack {
+                    Text(AppLang.isChinese ? "合计" : String(localized: "Total"))
+                        .font(.system(size: 15, weight: .bold))
+                    Spacer()
+                    Text(AppLang.isChinese ? "\(sets.count) 组" : String(localized: "\(sets.count) sets"))
+                        .font(.system(size: 15, weight: .bold))
+                        .monospacedDigit()
+                }
+
+            case .logWeight(let kg):
+                Text(
+                    state == .done
+                        ? (AppLang.isChinese ? "已记下今日体重" : String(localized: "Today's weight logged"))
+                        : (AppLang.isChinese ? "帮你记下今天的体重，对吗？" : String(localized: "Log today's body weight?"))
+                )
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+
+                HStack {
+                    Text(String(localized: "Body Weight"))
+                        .font(.system(size: 15, weight: .bold))
+                    Spacer()
+                    Text("\(WU.displayText(kg, inLb: false)) kg")
+                        .font(.system(size: 16, weight: .bold))
+                        .monospacedDigit()
+                }
+            }
+
+            if state == .pending {
+                HStack(spacing: 10) {
+                    Button {
+                        CoachAction.apply(action, store: store, current: current, allowDiet: FeatureFlags.diet)
+                        thread.markActionState(itemID: itemID, state: .done)
+                        Haptic.success()
+                        Task { await refreshContext() }
+                    } label: {
+                        Text(AppLang.isChinese ? "记下" : String(localized: "Save"))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(pinkActionFill)
+                            )
+                    }
+                    .buttonStyle(PressScale())
+
+                    Button {
+                        text = action.editPrefillText()
+                        thread.markActionState(itemID: itemID, state: .dismissed)
+                        focused = true
+                        Haptic.tap()
+                    } label: {
+                        Text(AppLang.isChinese ? "改一下" : String(localized: "Edit"))
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(dark ? Color.white.opacity(0.10) : Color(.tertiarySystemFill))
+                            )
+                    }
+                    .buttonStyle(PressScale())
+                }
+                .padding(.top, 2)
+            } else if state == .done {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(ProgressColor.up)
+                    Text(AppLang.isChinese ? "已记下" : String(localized: "Saved"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text(AppLang.isChinese ? "已回填到输入框" : String(localized: "Filled into input bar"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(dark ? Color(hex: 0x0B0B0D) : Color.white)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(dark ? 0.14 : 0.10), lineWidth: 0.7)
+                )
+        )
+    }
+
+    // MARK: - 没填 Key 提示卡 & 空态欢迎页
+
     private var keyCard: some View {
         Button { showSettings = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: "key.fill").font(.title3).foregroundStyle(Brand.pink)
-                    .frame(width: 40, height: 40).background(Circle().fill(Brand.pink.opacity(0.12)))
+                Image(systemName: "key.fill")
+                    .font(.title3)
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(pinkActionFill))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Set Up My API Key").font(.subheadline.bold()).foregroundStyle(.primary)
-                    Text("Use your own Gemini, DeepSeek, or OpenAI key—stored only on this device").font(.caption).foregroundStyle(.secondary)
+                    Text("Use your own Gemini, DeepSeek, or OpenAI key—stored only on this device")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color(.tertiaryLabel))
             }
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardFill))
         }
         .buttonStyle(PressScale())
     }
 
     private var welcome: some View {
         VStack(spacing: 16) {
-            PixelPet(state: chatPetState, size: 104).frame(width: 120, height: 120)
-            VStack(spacing: 4) {
+            PixelPet(state: chatPetState, size: 96).frame(width: 112, height: 112)
+            VStack(spacing: 6) {
                 Text("I'm Coach").font(.title2.bold())
                 Text("Your sports-science coach. Ask about form, pain, or programming—\nI'll answer using your real logs in X Training.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text("Coach is a virtual AI assistant. Advice is for reference only and not medical advice; consult a doctor for pain.")
+                    .font(.caption2).foregroundStyle(.tertiary).multilineTextAlignment(.center)
+                    .padding(.top, 2)
             }
             VStack(spacing: 8) {
-                ForEach(quick, id: \.self) { q in
+                ForEach(starterPrompts, id: \.self) { q in
                     Button { send(q) } label: {
-                        Text(q).font(.subheadline).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                        Text(q)
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 16).padding(.vertical, 12)
-                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(cardFill))
                     }
                     .buttonStyle(PressScale())
                 }
             }
         }
-        .padding(.top, 24)
+        .padding(.top, 20)
     }
 
-    @ViewBuilder private func bubble(_ m: CoachMsg) -> some View {
-        if m.role == "user" {
-            HStack {
-                Spacer(minLength: 48)
-                Text(m.content).font(.body).foregroundStyle(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Brand.pink))
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Coach").font(.caption.bold()).foregroundStyle(.secondary)
-                if m.content.isEmpty {
-                    ProgressView().padding(.vertical, 6)
-                } else {
-                    Text(md(m.content)).font(.body)
-                        .foregroundStyle(m.failed ? Color.red : Color.primary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if !m.hits.isEmpty && !m.failed && !m.content.isEmpty {
-                    DisclosureGroup {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(m.hits) { h in
-                                Text("· " + h.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
-                    } label: {
-                        Text(FeatureFlags.isInternal
-                             ? String(localized: "Referenced \(m.hits.count) quotes & studies")
-                             : String(localized: "Referenced \(m.hits.count) studies & guidelines"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .tint(.secondary)
-                }
-            }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-        }
-    }
+    // MARK: - 底部输入栏（占位符对齐效果图 F/G，保留按住说话三态按钮）
 
     private var inputBar: some View {
         VStack(spacing: 8) {
-            // 这次会带上哪些数据，点开能看全部
-            HStack(spacing: 8) {
-                Button { useData.toggle(); Haptic.tap() } label: {
-                    Image(systemName: useData ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(useData ? Brand.pink : Color.secondary)
-                }
-                Button { showData = true } label: {
-                    HStack(spacing: 4) {
-                        Text(useData ? String(localized: "Include training data: \(ctx.summary)") : String(localized: "Training data excluded"))
-                            .lineLimit(1)
-                        if useData { Image(systemName: "chevron.right").font(.caption.bold()) }
+            if voice.permissionDenied {
+                Button {
+                    if let u = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(u)
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "mic.slash.fill")
+                            .font(.system(size: 12))
+                        Text(AppLang.isChinese ? "去设置打开麦克风与语音识别" : String(localized: "Enable Microphone in Settings"))
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pinkActionFill))
                 }
-                .disabled(!useData)
-                Spacer(minLength: 0)
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-            HStack(alignment: .bottom, spacing: 8) {
-                PixelPet(state: chatPetState, size: 44).frame(width: 44, height: 44)
-                TextField("Ask Coach...", text: $text, axis: .vertical)
+
+            HStack(alignment: .bottom, spacing: 10) {
+                if voice.isRecording {
+                    HStack(spacing: 10) {
+                        voiceWaveformBars(level: voice.audioLevel)
+                        Text(
+                            voice.isCancelling
+                                ? (AppLang.isChinese ? "松开取消" : String(localized: "Release to cancel"))
+                                : (voice.liveTranscript.isEmpty
+                                    ? (AppLang.isChinese ? "松开发送，上滑取消" : String(localized: "Release to send, slide up to cancel"))
+                                    : voice.liveTranscript)
+                        )
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(voice.isCancelling ? Color.red : Color.primary)
+                        .lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 42)
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(voice.isCancelling ? Color.red.opacity(0.14) : pinkActionFill)
+                    )
+                } else {
+                    TextField(
+                        AppLang.isChinese
+                            ? "交给大队长一件事，或者说一句记下来"
+                            : String(localized: "Give Coach a task, or say something to log"),
+                        text: $text,
+                        axis: .vertical
+                    )
+                    .font(.system(size: 15))
                     .lineLimit(1...5)
                     .focused($focused)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
-                Button {
-                    if chat.busy { chat.stop() } else { send(text) }
-                } label: {
-                    Image(systemName: chat.busy ? "stop.circle.fill" : "arrow.up.circle.fill")
-                        .font(.system(size: 34))
-                        .foregroundStyle(chat.busy || !text.trimmingCharacters(in: .whitespaces).isEmpty ? Brand.pink : Color(.tertiaryLabel))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(cardFill)
+                    )
                 }
-                .disabled(!chat.busy && text.trimmingCharacters(in: .whitespaces).isEmpty)
-                .padding(.bottom, 2)
+
+                let canSend = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                if thread.busy || canSend {
+                    Button {
+                        if thread.busy {
+                            thread.stop()
+                            voice.stopSpeaking()
+                        } else {
+                            send(text)
+                        }
+                    } label: {
+                        ZStack {
+                            Circle().fill(Theme.accent)
+                            Image(systemName: thread.busy ? "stop.fill" : "arrow.up")
+                                .font(.system(size: thread.busy ? 13 : 16, weight: .bold))
+                                .foregroundStyle(Brand.ink)
+                        }
+                        .frame(width: 40, height: 40)
+                    }
+                } else {
+                    ZStack {
+                        Circle()
+                            .fill(
+                                voice.permissionDenied
+                                    ? Color(.tertiarySystemFill)
+                                    : (voice.isCancelling ? Color.red : pinkActionFill)
+                            )
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(voice.permissionDenied ? Color.secondary : (voice.isCancelling ? .white : Theme.accent))
+                    }
+                    .frame(width: 40, height: 40)
+                    .scaleEffect(voice.isRecording ? 1.12 : 1.0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.7), value: voice.isRecording)
+                    .contentShape(Circle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard !voice.permissionDenied else { return }
+                                if !isHoldingMic {
+                                    isHoldingMic = true
+                                    Haptic.tap(.medium)
+                                    voice.startRecording()
+                                }
+                                voice.isCancelling = value.translation.height < -55
+                            }
+                            .onEnded { value in
+                                guard isHoldingMic else { return }
+                                isHoldingMic = false
+                                let cancelled = value.translation.height < -55
+                                voice.finishRecording(cancelled: cancelled) { spoken in
+                                    handleVoiceTranscript(spoken)
+                                }
+                            }
+                    )
+                    .accessibilityLabel(AppLang.isChinese ? "按住说话" : String(localized: "Hold to Speak"))
+                }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
-        .background(.bar)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .background(Theme.bg(colorScheme))
+    }
+
+    // MARK: - 嵌入式本地卡片（沿用 #81）
+
+    @ViewBuilder
+    private func embeddedDataCard(_ data: CoachCardData) -> some View {
+        switch data {
+        case .liftTrend(let exercise, let displayName, let latest1RMKg, let statusText, let points, let isLb, let unitSymbol):
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(
+                        AppLang.isChinese
+                            ? "\(displayName) · 估算最大重量 · 12 周"
+                            : "\(displayName) · Est. 1RM · 12w"
+                    )
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(AppLang.isChinese ? "进步页" : String(localized: "Progress"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(WU.displayText(latest1RMKg, inLb: isLb))")
+                        .font(.system(size: 24, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    Text("\(unitSymbol) · \(statusText)")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+
+                coachMiniTrendChart(points: points)
+                    .frame(height: 52)
+
+                Button {
+                    Haptic.tap()
+                    handleJump(.progress, relatedExercise: exercise)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(AppLang.isChinese ? "在进步页打开" : String(localized: "Open in Progress"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardFill))
+
+        case .volumeWeek(let totalSets, let rows):
+            let maxSets = max(1, rows.map(\.sets).max() ?? 1)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(AppLang.isChinese ? "本周训练量" : String(localized: "Weekly Volume"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(AppLang.isChinese ? "共 \(totalSets) 组" : "\(totalSets) sets")
+                        .font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                VStack(spacing: 6) {
+                    ForEach(rows.prefix(6), id: \.part) { row in
+                        HStack(spacing: 8) {
+                            Text(row.displayName)
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 44, alignment: .leading)
+                            GeometryReader { g in
+                                Capsule()
+                                    .fill(Theme.accent.opacity(0.85))
+                                    .frame(width: max(8, g.size.width * CGFloat(row.sets) / CGFloat(maxSets)), height: 8)
+                                    .frame(maxHeight: .infinity, alignment: .center)
+                            }
+                            .frame(height: 14)
+                            Text("\(row.sets)")
+                                .font(.system(size: 12, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, alignment: .trailing)
+                        }
+                    }
+                }
+                Button {
+                    Haptic.tap()
+                    handleJump(.progress, relatedExercise: rows.first?.part)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(AppLang.isChinese ? "在进步页打开" : String(localized: "Open in Progress"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardFill))
+
+        case .dietToday(let kcal, let targetKcal, let protein, let targetProtein, let carb, let targetCarb, let fat, let targetFat):
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(AppLang.isChinese ? "今日饮食" : String(localized: "Today's Diet"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Int(kcal.rounded())) / \(Int(targetKcal.rounded())) kcal")
+                        .font(.system(size: 13, weight: .bold))
+                        .monospacedDigit()
+                }
+                HStack(spacing: 12) {
+                    Text(AppLang.isChinese ? "蛋白 \(Int(protein.rounded()))/\(Int(targetProtein.rounded()))g" : "P \(Int(protein.rounded()))/\(Int(targetProtein.rounded()))g")
+                    Text(AppLang.isChinese ? "碳水 \(Int(carb.rounded()))/\(Int(targetCarb.rounded()))g" : "C \(Int(carb.rounded()))/\(Int(targetCarb.rounded()))g")
+                    Text(AppLang.isChinese ? "脂肪 \(Int(fat.rounded()))/\(Int(targetFat.rounded()))g" : "F \(Int(fat.rounded()))/\(Int(targetFat.rounded()))g")
+                }
+                .font(.system(size: 12))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+
+                Button {
+                    Haptic.tap()
+                    handleJump(.diet, relatedExercise: nil)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(AppLang.isChinese ? "看饮食记录" : String(localized: "View Diet Log"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardFill))
+        }
+    }
+
+    @ViewBuilder
+    private func coachMiniTrendChart(points: [Double]) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let minV = (points.min() ?? 0) * 0.96
+            let maxV = max(minV + 1, (points.max() ?? 1) * 1.03)
+            let span = max(0.01, maxV - minV)
+
+            ZStack {
+                if points.count >= 3 {
+                    let markerX = w * 0.42
+                    Path { p in
+                        p.move(to: CGPoint(x: markerX, y: 2))
+                        p.addLine(to: CGPoint(x: markerX, y: h - 2))
+                    }
+                    .stroke(Color.secondary.opacity(0.28), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+
+                Path { p in
+                    for (i, val) in points.enumerated() {
+                        let x = points.count > 1 ? w * CGFloat(i) / CGFloat(points.count - 1) : w / 2
+                        let norm = (val - minV) / span
+                        let y = h - 4 - CGFloat(norm) * (h - 8)
+                        if i == 0 { p.move(to: CGPoint(x: x, y: y)) }
+                        else { p.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                }
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func voiceWaveformBars(level: CGFloat) -> some View {
+        HStack(spacing: 3) {
+            ForEach(0..<4, id: \.self) { idx in
+                let factor: CGFloat = [0.65, 1.0, 0.8, 0.55][idx]
+                Capsule()
+                    .fill(voice.isCancelling ? Color.red : Theme.accent)
+                    .frame(width: 3, height: max(6, 20 * level * factor))
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: level)
+    }
+
+    // MARK: - 日期分隔格式化（「今天 7:30」「昨天 18:20」「12月18日 9:10」）
+
+    private func formatDayDivider(_ date: Date) -> String {
+        let cal = Calendar.current
+        let hm = date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits))
+        if cal.isDateInToday(date) {
+            return AppLang.isChinese ? "今天 \(hm)" : "Today \(hm)"
+        }
+        if cal.isDateInYesterday(date) {
+            return AppLang.isChinese ? "昨天 \(hm)" : "Yesterday \(hm)"
+        }
+        let dayPart = date.formatted(.dateTime.month(.abbreviated).day())
+        return "\(dayPart) \(hm)"
+    }
+
+    // MARK: - 交互处理
+
+    private func handleJump(_ target: CoachJumpTarget, relatedExercise: String?) {
+        Haptic.tap()
+        voice.stopSpeaking()
+        switch target {
+        case .prep:
+            showPrep = true
+        case .diet:
+            if FeatureFlags.diet { showDiet = true }
+        case .dietGoal:
+            if FeatureFlags.diet { showDietGoal = true }
+        case .supplements:
+            if FeatureFlags.healthLab { showSupplements = true }
+        case .log:
+            if let cur = current {
+                showTodayWorkout = cur
+            } else if let existing = store.todays.max(by: { $0.createdAt < $1.createdAt }) {
+                showTodayWorkout = existing
+            } else {
+                var w = Workout()
+                w.date = Day.today
+                showTodayWorkout = w
+            }
+        case .progress:
+            if let ex = relatedExercise, let part = Parts.of(ex) {
+                showProgressPart = StrID(id: part)
+            } else if let ex = relatedExercise, Parts.strength.contains(ex) {
+                showProgressPart = StrID(id: ex)
+            } else {
+                showProgressAll = true
+            }
+        }
+    }
+
+    private func handleVoiceTranscript(_ spoken: String) {
+        if CoachVoice.isVoiceConfirm(spoken) {
+            if let lastPending = thread.items.last(where: {
+                if case .action(_, _, let state, _) = $0 { return state == .pending }
+                return false
+            }), case .action(let itemID, let action, _, _) = lastPending {
+                CoachAction.apply(action, store: store, current: current, allowDiet: FeatureFlags.diet)
+                thread.markActionState(itemID: itemID, state: .done)
+                Haptic.success()
+                Task { await refreshContext() }
+                voice.speakIfNeeded(AppLang.isChinese ? "记好了" : "Saved")
+                return
+            }
+        }
+        send(spoken)
+    }
+
+    private func handleQuickReply(_ reply: String) {
+        let lower = reply.lowercased()
+        let opensPrep = reply.contains("改模板") || lower.contains("template")
+        if opensPrep {
+            Haptic.tap()
+            showPrep = true
+            if hasKey {
+                send(reply)
+            }
+        } else {
+            send(reply)
+        }
     }
 
     private func send(_ q: String) {
-        guard hasKey else { showSettings = true; return }
-        Haptic.tap()
-        chat.send(q, mode: mode, context: useData ? ctx : nil)
-        text = ""
+        let trimmed = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard hasKey else {
+            showSettings = true
+            return
+        }
+        let hasRecovery = (liveCtx.snapshot?.recovery?.hasAnyMetric == true) || Health.shared.connected
+        if useData && CoachPrivacy.needsHealthConsentPrompt(hasRecoveryData: hasRecovery) {
+            pendingQuestion = trimmed
+            showHealthConsentAlert = true
+            return
+        }
+        dispatchSend(trimmed)
     }
 
-    private func md(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    private func dispatchSend(_ q: String) {
+        Haptic.tap()
+        voice.stopSpeaking()
+        thread.send(q, mode: mode, store: store, current: current, useData: useData, viewingContext: viewingContext)
+        text = ""
     }
 }
 
-// 这次发给大队长的数据（看得见、可关掉）
-struct CoachDataSheet: View {
-    let ctx: CoachContext
+// MARK: - 后台任务排好的下周计划详情弹窗（「看看 ›」）
+
+struct CoachPlanDetailSheet: View {
+    let task: CoachTask
+    let onApplyToTemplate: () -> Void
     @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(task.plannedDays) { day in
+                    Section(day.label) {
+                        ForEach(day.exercises) { ex in
+                            HStack {
+                                Text(DataVocab.exercise(ex.name))
+                                    .font(.system(size: 15, weight: .medium))
+                                Spacer()
+                                Text("\(ex.sets) × \(ex.reps)")
+                                    .font(.system(size: 14))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(task.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLang.isChinese ? "放进模板" : String(localized: "Add to Template")) {
+                        onApplyToTemplate()
+                    }
+                    .bold()
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - 大队长能看到的数据（每组独立开关 + 记忆开关 + Apple 健康数据首次同意 + 实时预览）
+
+struct CoachDataSheet: View {
+    let snapshot: CoachSnapshot
+    @Environment(\.dismiss) private var dismiss
+    @State private var enabledGroups: Set<CoachShareGroup> = CoachPrivacy.enabledGroups()
+    @State private var healthConsented: Bool = CoachPrivacy.isHealthConsented()
+    @State private var showHealthConsentAlert = false
+
+    private var previewItems: [(String, String)] {
+        CoachSnapshot.render(
+            snapshot,
+            enabledGroups: enabledGroups,
+            healthConsented: healthConsented
+        )
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(Array(ctx.items.enumerated()), id: \.offset) { _, it in
+                    ForEach(CoachShareGroup.availableCases) { group in
+                        Toggle(
+                            group.title(),
+                            isOn: Binding(
+                                get: {
+                                    if group == .recovery {
+                                        return enabledGroups.contains(.recovery) && healthConsented
+                                    }
+                                    return enabledGroups.contains(group)
+                                },
+                                set: { next in
+                                    if group == .recovery && next && !healthConsented {
+                                        showHealthConsentAlert = true
+                                        return
+                                    }
+                                    CoachPrivacy.setEnabled(group, next)
+                                    if next { enabledGroups.insert(group) }
+                                    else { enabledGroups.remove(group) }
+                                }
+                            )
+                        )
+                    }
+                } header: {
+                    Text(AppLang.isChinese ? "发送给大队长的数据分组" : String(localized: "Data Groups Shared with Coach"))
+                } footer: {
+                    Text("This data is sent directly to your chosen provider only when you ask a question. X Training never stores or uploads it. Edit injury notes in Me → Coach.")
+                }
+
+                Section(AppLang.isChinese ? "本次将发送的摘要预览" : String(localized: "Preview Sent to Coach")) {
+                    ForEach(Array(previewItems.enumerated()), id: \.offset) { _, it in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(it.0).font(.caption.bold()).foregroundStyle(.secondary)
                             Text(it.1).font(.subheadline)
                         }
                         .padding(.vertical, 2)
                     }
-                } footer: {
-                    Text("This data is sent directly to your chosen provider only when you ask a question. X Training never stores or uploads it. Edit injury notes in Me → Coach.")
                 }
             }
             .navigationTitle("Included Training Data")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .alert(
+                AppLang.isChinese ? "分享 Apple 健康数据？" : String(localized: "Share Apple Health Data?"),
+                isPresented: $showHealthConsentAlert
+            ) {
+                Button(AppLang.isChinese ? "同意" : String(localized: "Allow")) {
+                    CoachPrivacy.setHealthConsent(.granted)
+                    healthConsented = true
+                    enabledGroups.insert(.recovery)
+                }
+                Button(AppLang.isChinese ? "不发健康数据" : String(localized: "Don't Share Health Data"), role: .cancel) {
+                    CoachPrivacy.setHealthConsent(.denied)
+                    healthConsented = false
+                    enabledGroups.remove(.recovery)
+                }
+            } message: {
+                Text(
+                    AppLang.isChinese
+                        ? "睡眠、心率变异性等 Apple 健康数据会发给你选的 AI 服务商（如 DeepSeek / Google），只用来给你训练建议"
+                        : String(localized: "Apple Health data such as sleep and HRV will be sent to your chosen AI provider (e.g. DeepSeek or Google) solely to provide training advice.")
+                )
+            }
         }
         .presentationDetents([.medium, .large])
     }
 }
 
-// MARK: - 设置：服务商、Key（钥匙串）、伤病备注、陪练开关
+// MARK: - 设置：服务商、Key（钥匙串）、伤病备注、语音、陪练开关
 
 struct CoachSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var cfg = CoachConfig.load()
     @AppStorage(CoachContext.injuryKey) private var injury = ""
+    @AppStorage(CoachSpeakMode.storageKey) private var speakModeRaw = CoachSpeakMode.headphonesOnly.rawValue
     @AppStorage(PetBus.enabledKey) private var petOn = true
     @AppStorage(PetBus.posKey) private var petPos = ""
     @State private var posReset = false
+    @State private var showMemorySheet = false
 
     var body: some View {
         NavigationStack {
             Form {
+                if FeatureFlags.coachChat {
+                    Section {
+                        Button {
+                            showMemorySheet = true
+                        } label: {
+                            HStack {
+                                Label(
+                                    AppLang.isChinese ? "大队长记得与提醒设置" : String(localized: "Memories & Reminders"),
+                                    systemImage: "brain.head.profile"
+                                )
+                                .foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.bold())
+                                    .foregroundStyle(Color(.tertiaryLabel))
+                            }
+                        }
+                    }
+                }
                 Section {
                     Picker("Provider", selection: Binding(get: { cfg.provider }, set: { p in cfg = CoachConfig.load(p) })) {
                         ForEach(CoachProvider.allCases) { Text($0.name).tag($0) }
@@ -347,6 +2086,17 @@ struct CoachSettingsView: View {
                     Text("Included when you ask Coach for more accurate troubleshooting and exercise selection.")
                 }
                 Section {
+                    Picker(AppLang.isChinese ? "念出回答" : String(localized: "Read Replies Aloud"), selection: $speakModeRaw) {
+                        ForEach(CoachSpeakMode.allCases) { m in
+                            Text(m.title()).tag(m.rawValue)
+                        }
+                    }
+                } header: {
+                    Text(AppLang.isChinese ? "语音" : String(localized: "Voice"))
+                } footer: {
+                    Text(AppLang.isChinese ? "朗读时会自动压低背景音乐，念完恢复，不会打断 Apple Music。" : String(localized: "Ducks background music while speaking and restores it afterward without interrupting Apple Music."))
+                }
+                Section {
                     Toggle("Show Pixel Coach on Workout Screen", isOn: $petOn)
                     if petOn {
                         Button {
@@ -375,35 +2125,462 @@ struct CoachSettingsView: View {
                     Button("Save") { cfg.save(); Haptic.success(); dismiss() }.bold()
                 }
             }
+            .sheet(isPresented: $showMemorySheet) {
+                CoachMemoryAndNotifyView()
+            }
         }
     }
 }
 
-// MARK: - 首页入口卡片
+// MARK: - 首页入口卡片：大队长「今日处方」卡（顶部加一行晨报恢复分小环 + AI 标题 + 待确认角标）
 
 struct CoachHomeCard: View {
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var bus = PetBus.shared
-    @State private var open = false
+    @ObservedObject private var thread = CoachThreadStore.shared
+
+    @State private var openChat = false
+    @State private var chatScrollToApprovalID: UUID? = nil
+    @State private var startingWorkout: Workout? = nil
+    @State private var snapshot: CoachSnapshot? = nil
+    @State private var rxLines: [RxLine] = []
+    @State private var rxText: String? = nil
+    @State private var isLoadingRx = false
+    @State private var didAutoFetch = false
+
+    private var dark: Bool { colorScheme == .dark }
+    private var subTileFill: Color { dark ? Color.white.opacity(0.06) : Color(.tertiarySystemGroupedBackground) }
+    private var pinkBadgeFill: Color { dark ? Theme.accent.opacity(0.24) : Theme.accent.opacity(0.14) }
+
+    private var todayBrief: CoachBrief? { thread.latestTodayBrief }
+    private var pendingApprovals: [CoachApproval] { thread.pendingApprovals }
+
     var body: some View {
-        Button { Haptic.tap(); open = true } label: {
-            GlassCard(cornerRadius: 28, padding: 14) {
-                HStack(spacing: 12) {
-                    PixelPet(state: bus.state == .lying ? .idle : bus.state, size: 48).frame(width: 50, height: 50)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Ask Coach").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
-                        Text(bus.bubble ?? CoachContext.build(store: store, current: nil).summary)
-                            .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+        Group {
+            if let text = effectiveRxText, let snap = snapshot {
+                prescriptionCard(text: text, snap: snap)
+            } else {
+                compactFallbackCard
+            }
+        }
+        .sheet(isPresented: $openChat, onDismiss: { chatScrollToApprovalID = nil }) {
+            CoachView(scrollToApprovalID: chatScrollToApprovalID)
+        }
+        .sheet(item: $startingWorkout) { w in EntryView(workout: w) }
+        .task(id: store.rev) {
+            await loadSnapshotAndRx(forceRefresh: false)
+        }
+    }
+
+    private func openCoachToPendingOrLatest() {
+        Haptic.tap()
+        chatScrollToApprovalID = pendingApprovals.first?.id
+        openChat = true
+    }
+
+    private var effectiveRxText: String? {
+        if DemoMode.active {
+            return AppLang.isChinese
+                ? "昨晚只睡了 5 小时 12 分，HRV 比你平时低 18%。今天腿日照练，但不冲重量，深蹲比上次少 5kg。"
+                : "Only 5h 12m sleep last night and HRV is 18% below baseline. Keep leg day on track without chasing PRs—squat 5 kg lighter than last time."
+        }
+        return rxText
+    }
+
+    /// 第 7 节：有晨报时显示恢复分小环 + AI 标题；有待确认的事时右上角粉色小角标「1 件待确认」
+    @ViewBuilder
+    private var briefHeaderStrip: some View {
+        if todayBrief != nil || !pendingApprovals.isEmpty {
+            Button {
+                openCoachToPendingOrLatest()
+            } label: {
+                HStack(spacing: 8) {
+                    if let brief = todayBrief {
+                        if let score = brief.recoveryScore {
+                            CoachRecoveryRing(
+                                score: score,
+                                colorName: brief.recoveryColor,
+                                size: 26,
+                                lineWidth: 2.8,
+                                fontSize: 10
+                            )
+                        }
+                        Text(brief.displayTitle)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                    if !pendingApprovals.isEmpty {
+                        Text(
+                            AppLang.isChinese
+                                ? "\(pendingApprovals.count) 件待确认"
+                                : String(localized: "\(pendingApprovals.count) pending")
+                        )
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(pinkBadgeFill))
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(subTileFill)
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - 退回形态：无 API Key / 失败 / 超时 15 秒时显示简洁摘要（仍展示晨报条 + 待确认角标）
+
+    private var compactFallbackCard: some View {
+        Button { openCoachToPendingOrLatest() } label: {
+            GlassCard(cornerRadius: 28, padding: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    briefHeaderStrip
+                    HStack(spacing: 12) {
+                        PixelPet(state: bus.state == .lying ? .idle : bus.state, size: 48).frame(width: 50, height: 50)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Ask Coach").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
+                            Text(bus.bubble ?? (snapshot.map { CoachSnapshot.summary($0) } ?? CoachContext.build(store: store, current: nil).summary))
+                                .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
         }
         .buttonStyle(PressScale())
-        .sheet(isPresented: $open) { CoachView() }
+    }
+
+    // MARK: - 完整「今日处方」卡（顶部加晨报恢复分小环 + AI 标题 + 待确认角标，其余沿用 #81）
+
+    @ViewBuilder
+    private func prescriptionCard(text: String, snap: CoachSnapshot) -> some View {
+        let lines = DemoMode.active ? demoRxLines() : rxLines
+        let recovery = CoachRecoveryLevel.evaluate(snap.recovery)
+        let primaryPart = snap.today.plannedParts.first(where: { $0 != "有氧" }) ?? (DemoMode.active ? "腿" : nil)
+        let weeklyPartSets = primaryPart.map { snap.volume7d.byPart[$0] ?? 0 } ?? 0
+
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                briefHeaderStrip
+
+                HStack(alignment: .center, spacing: 10) {
+                    Button { openCoachToPendingOrLatest() } label: {
+                        HStack(spacing: 10) {
+                            CoachAvatarBadge(size: 38)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(AppLang.isChinese ? "大队长 · 今日处方" : String(localized: "Coach · Today's Plan"))
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(.primary)
+                                Text(AppLang.isChinese ? "读了你的训练、睡眠、饮食和体重" : String(localized: "Based on your training, sleep, diet & weight"))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 4)
+
+                    Menu {
+                        Button {
+                            openCoachToPendingOrLatest()
+                        } label: {
+                            Label(AppLang.isChinese ? "问大队长" : String(localized: "Ask Coach"), systemImage: "bubble.left.and.bubble.right")
+                        }
+                        Button {
+                            Haptic.tap()
+                            Task { await loadSnapshotAndRx(forceRefresh: true) }
+                        } label: {
+                            Label(AppLang.isChinese ? "刷新今日处方" : String(localized: "Refresh Today's Plan"), systemImage: "arrow.clockwise")
+                        }
+                        .disabled(isLoadingRx || !CoachConfig.hasKey)
+                    } label: {
+                        if isLoadingRx {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                }
+
+                Text(text)
+                    .font(.system(size: 15))
+                    .lineSpacing(3)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if recovery != .unknown {
+                            rxTagPill(
+                                text: recovery.badgeText(),
+                                foreground: recoveryTint(recovery),
+                                background: recoveryTint(recovery).opacity(dark ? 0.22 : 0.14)
+                            )
+                        }
+                        if let splitLabel = splitBadgeText(snap: snap) {
+                            rxTagPill(
+                                text: splitLabel,
+                                foreground: .secondary,
+                                background: Color(.tertiarySystemFill)
+                            )
+                        }
+                        if let p = primaryPart {
+                            let partSets = DemoMode.active ? 6 : weeklyPartSets
+                            let label = AppLang.isChinese
+                                ? "本周\(Parts.display(p)) \(partSets) 组"
+                                : String(localized: "\(Parts.display(p)) \(partSets) sets/wk")
+                            rxTagPill(
+                                text: label,
+                                foreground: .secondary,
+                                background: Color(.tertiarySystemFill)
+                            )
+                        }
+                    }
+                }
+
+                if !lines.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(lines.enumerated()), id: \.element.id) { idx, line in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(line.displayName)
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                HStack(spacing: 4) {
+                                    Text("\(line.sets) × \(line.reps)")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                    if let w = line.targetWeightKg {
+                                        Text("· \(WU.displayText(w, inLb: line.isLb))\(line.unitSymbol)")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.primary)
+                                        rxDeltaLabel(deltaKg: line.deltaKg, inLb: line.isLb)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 10)
+                            if idx < lines.count - 1 {
+                                Divider()
+                            }
+                        }
+                    }
+                }
+
+                if !lines.isEmpty {
+                    Button {
+                        Haptic.tap(.medium)
+                        let parts = snap.today.plannedParts.isEmpty
+                            ? (primaryPart.map { [$0] } ?? [])
+                            : snap.today.plannedParts
+                        startingWorkout = CoachRx.buildWorkout(from: lines, parts: parts)
+                    } label: {
+                        Text(AppLang.isChinese ? "按这个开始训练" : String(localized: "Start This Workout"))
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Brand.ink)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(Capsule().fill(Theme.accent))
+                    }
+                    .buttonStyle(PressScale())
+                }
+            }
+            .padding(18)
+            .solidCardSurface(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+
+            if FeatureFlags.diet, let diet = snap.diet {
+                dietTargetCard(diet: diet)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coachHomeRxCard")
+    }
+
+    @ViewBuilder
+    private func dietTargetCard(diet: CoachSnapshot.Diet) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(AppLang.isChinese ? "今天吃多少" : String(localized: "Today's Nutrition"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(AppLang.isChinese ? "大队长定的" : String(localized: "Set by Coach"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 10) {
+                dietMetricTile(
+                    title: AppLang.isChinese ? "热量" : String(localized: "Calories"),
+                    value: Health.formatIntWithCommas(Int(diet.target.kcal.rounded())),
+                    unit: "kcal",
+                    sub: diet.targetBadge
+                        ?? (AppLang.isChinese ? "已吃 \(Int(diet.today.kcal.rounded()))" : "\(Int(diet.today.kcal.rounded())) eaten")
+                )
+                dietMetricTile(
+                    title: AppLang.isChinese ? "蛋白质" : String(localized: "Protein"),
+                    value: "\(Int(diet.target.protein.rounded()))",
+                    unit: "g",
+                    sub: AppLang.isChinese ? "已吃 \(Int(diet.today.protein.rounded()))g" : "\(Int(diet.today.protein.rounded()))g eaten"
+                )
+                dietMetricTile(
+                    title: AppLang.isChinese ? "碳水" : String(localized: "Carbs"),
+                    value: "\(Int(diet.target.carb.rounded()))",
+                    unit: "g",
+                    sub: diet.today.carb > 0
+                        ? (AppLang.isChinese ? "已吃 \(Int(diet.today.carb.rounded()))g" : "\(Int(diet.today.carb.rounded()))g eaten")
+                        : (AppLang.isChinese ? "练前多吃" : String(localized: "Fuel pre-workout"))
+                )
+            }
+        }
+        .padding(16)
+        .solidCardSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func dietMetricTile(title: String, value: String, unit: String, sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(value)
+                    .font(.system(size: 20, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(unit)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            Text(sub)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(subTileFill)
+        )
+    }
+
+    @ViewBuilder
+    private func rxTagPill(text: String, foreground: Color, background: Color) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(background))
+    }
+
+    @ViewBuilder
+    private func rxDeltaLabel(deltaKg: Double?, inLb: Bool) -> some View {
+        if let d = deltaKg {
+            if d > 0.01 {
+                Text("+\(WU.deltaText(d, inLb: inLb))")
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ProgressColor.up)
+            } else if d < -0.01 {
+                Text("-\(WU.deltaText(d, inLb: inLb))")
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(.systemOrange))
+            } else {
+                Text(AppLang.isChinese ? "持平" : String(localized: "Same"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ProgressColor.same)
+            }
+        }
+    }
+
+    private func recoveryTint(_ level: CoachRecoveryLevel) -> Color {
+        switch level {
+        case .good: return ProgressColor.up
+        case .fair: return Color(.systemOrange)
+        case .poor: return ProgressColor.down
+        case .unknown: return .secondary
+        }
+    }
+
+    private func splitBadgeText(snap: CoachSnapshot) -> String? {
+        if DemoMode.active {
+            return AppLang.isChinese ? "腿 · 第 2/4 天" : "Legs · Day 2/4"
+        }
+        guard snap.today.cycleOn, let idx = snap.today.cycleDayIndex, snap.today.cycleTotalDays > 0 else {
+            return nil
+        }
+        let name = Cycle.name(snap.today.cycleStepParts)
+        return AppLang.isChinese
+            ? "\(name) · 第 \(idx + 1)/\(snap.today.cycleTotalDays) 天"
+            : "\(name) · Day \(idx + 1)/\(snap.today.cycleTotalDays)"
+    }
+
+    private func demoRxLines() -> [RxLine] {
+        [
+            RxLine(name: "深蹲", displayName: DataVocab.exercise("深蹲"), sets: 3, reps: "6", targetWeightKg: 100, deltaKg: -5, isLb: false, unitSymbol: "kg"),
+            RxLine(name: "罗马尼亚硬拉", displayName: DataVocab.exercise("罗马尼亚硬拉"), sets: 3, reps: "8", targetWeightKg: 80, deltaKg: 0, isLb: false, unitSymbol: "kg"),
+            RxLine(name: "腿举", displayName: DataVocab.exercise("腿举"), sets: 3, reps: "12", targetWeightKg: 160, deltaKg: 10, isLb: false, unitSymbol: "kg"),
+            RxLine(name: "坐姿腿弯举", displayName: DataVocab.exercise("坐姿腿弯举"), sets: 3, reps: "12", targetWeightKg: 45, deltaKg: 0, isLb: false, unitSymbol: "kg"),
+        ]
+    }
+
+    private func loadSnapshotAndRx(forceRefresh: Bool) async {
+        let snap = await CoachSnapshot.collect(store: store, current: nil)
+        let lines = CoachRx.prescribe(snapshot: snap)
+        snapshot = snap
+        rxLines = lines
+
+        guard !DemoMode.active else { return }
+        let today = snap.today.date
+
+        if FeatureFlags.coachChat {
+            _ = thread.ensureTodayBrief(snapshot: snap)
+        }
+
+        if !forceRefresh, let cached = CoachRx.loadCachedText(for: today) {
+            rxText = cached
+            return
+        }
+        guard CoachConfig.hasKey else {
+            rxText = nil
+            return
+        }
+        if !forceRefresh && didAutoFetch { return }
+        didAutoFetch = true
+        isLoadingRx = true
+        defer { isLoadingRx = false }
+
+        if let generated = await CoachRx.generateCommentary(snapshot: snap, lines: lines) {
+            CoachRx.saveCachedText(generated, for: today)
+            rxText = generated
+        } else if !forceRefresh {
+            rxText = nil
+        }
     }
 }
 

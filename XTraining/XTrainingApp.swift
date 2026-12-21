@@ -19,6 +19,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 _ = SupplementRules.shared
             }
         }
+        if FeatureFlags.coachChat {
+            CoachNotifier.registerBackgroundTask()
+            CoachMemoryStore.shared.migrateInjuryIfNeeded()
+        }
         if FeatureFlags.cardioWatch {
             CardioController.shared.installMirroringHandler()
         }
@@ -72,6 +76,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 userInfo: info,
                 store: AppDelegate.sharedStore
             )
+            if FeatureFlags.coachChat {
+                CoachRouteBus.shared.openFromNotification(userInfo: info)
+            }
         }
     }
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
@@ -83,6 +90,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func applicationDidEnterBackground(_ application: UIApplication) {
         AppDelegate.sharedStore?.flushSaves()
         HeartLive.shared.handleAppDidEnterBackground()
+        if FeatureFlags.coachChat {
+            CoachNotifier.handleEnterBackground(store: AppDelegate.sharedStore)
+        }
     }
     func applicationWillTerminate(_ application: UIApplication) {
         AppDelegate.sharedStore?.flushSaves()
@@ -112,8 +122,11 @@ struct XTrainingApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var store: Store
     @ObservedObject private var gymStore = GymStore.shared
+    @ObservedObject private var coachRoute = CoachRouteBus.shared
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("theme") private var theme = "system"
     @AppStorage("skin") private var skin = "ins"
+    @State private var demoCoachV2Screen: String? = nil
 
     init() {
         let s = Store()
@@ -138,6 +151,51 @@ struct XTrainingApp: App {
                     if !DemoMode.active {
                         await LaunchGate.shared.waitUntilSplashDone()
                         CloudSync.shared.start(store)
+                        if FeatureFlags.coachChat {
+                            let snap = await CoachSnapshot.collect(store: store, current: nil)
+                            _ = CoachThreadStore.shared.ensureTodayBrief(snapshot: snap)
+                            CoachThreadStore.shared.resumePausedTasksIfNeeded(store: store)
+                        }
+                    } else if FeatureFlags.coachChat, let scr = DemoMode.screen,
+                              scr == "coach-v2-morning" || scr == "coach-v2-chat" || scr == "coach-v2-memory" {
+                        if scr == "coach-v2-memory" {
+                            CoachV2DemoSeeder.seedMemoryItems()
+                        }
+                        demoCoachV2Screen = scr
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    guard FeatureFlags.coachChat, !DemoMode.active else { return }
+                    if phase == .active {
+                        Task {
+                            let snap = await CoachSnapshot.collect(store: store, current: nil)
+                            _ = CoachThreadStore.shared.ensureTodayBrief(snapshot: snap)
+                            CoachThreadStore.shared.resumePausedTasksIfNeeded(store: store)
+                        }
+                    }
+                }
+                .sheet(item: $coachRoute.destination) { dest in
+                    if FeatureFlags.coachChat {
+                        switch dest {
+                        case .chat(let approvalID, let autoReview):
+                            CoachView(scrollToApprovalID: approvalID, autoWeeklyReview: autoReview)
+                                .environmentObject(store)
+                        }
+                    }
+                }
+                .fullScreenCover(isPresented: Binding(
+                    get: { demoCoachV2Screen != nil },
+                    set: { if !$0 { demoCoachV2Screen = nil } }
+                )) {
+                    if demoCoachV2Screen == "coach-v2-morning" {
+                        CoachView(demoVariant: "morning")
+                            .environmentObject(store)
+                    } else if demoCoachV2Screen == "coach-v2-chat" {
+                        CoachView(demoVariant: "chat")
+                            .environmentObject(store)
+                    } else if demoCoachV2Screen == "coach-v2-memory" {
+                        CoachMemoryAndNotifyView()
+                            .environmentObject(store)
                     }
                 }
                 .alert(gymStore.keyAuthError ?? "", isPresented: Binding(get: { !gymStore.inGlobeOverlay && gymStore.keyAuthError != nil }, set: { if !$0 { gymStore.keyAuthError = nil } })) {

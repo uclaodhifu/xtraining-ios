@@ -147,12 +147,34 @@ enum CoachClient {
         kb.load()
         var parts: [String] = [
             FeatureFlags.isInternal
-                ? "在 X Training App 里，用户叫你「大队长」，你也以「大队长」自称（对外称呼自己是大队长，不主动提英文名）。"
-                : "在 X Training App 里，你是原创虚拟 AI 运动科学教练「大队长」（不是真人）。",
+                ? "在 X Training App 里，用户叫你「大队长」，你也以「大队长」自称（对外称呼自己是大队长，不主动提英文名）。你同时负责用户的饮食与补剂营养建议，回答营养、饮食与补剂问题时请结合档案里的饮食、目标、补剂与体检异常数据。"
+                : "在 X Training App 里，你是原创虚拟 AI 运动科学教练「大队长」（不是真人）。你同时负责饮食与补剂营养建议，回答营养问题时请结合档案里的饮食与健康数据。",
             kb.corePrompt,
             "\n" + mode.prompt,
             "\n【回答格式】这是手机聊天界面：先给结论，再分点讲，整体控制在 400 字内；可以用 **加粗**，不要用表格和多级标题。引用论文只能用参考里给出的出处，不得自己编造论文名或数据。",
         ]
+        if FeatureFlags.coachChat {
+            var actionLines: [String] = [
+                "\n【结构化记录与快捷建议规则】",
+                "当用户说自己吃了什么、练了什么动作组数、或称了体重时，先用一句话简洁复述确认，再在回答末尾输出一个 ```xt-action 代码块（严格合法 JSON，不要注释）：",
+            ]
+            if FeatureFlags.diet {
+                actionLines.append("- 记饮食（log_meal，meal 取 breakfast/lunch/dinner/snack，未说则按当前时段猜）：\n```xt-action\n{\"type\":\"log_meal\",\"meal\":\"lunch\",\"items\":[{\"name\":\"牛肉面\",\"qty\":\"1 碗\",\"grams\":500,\"kcal\":560,\"protein\":28,\"carb\":75,\"fat\":15}]}\n```")
+            }
+            actionLines.append("- 记训练组（log_sets，unit 取 kg 或 lb）：\n```xt-action\n{\"type\":\"log_sets\",\"exercise\":\"卧推\",\"sets\":[{\"w\":80,\"r\":8},{\"w\":80,\"r\":8},{\"w\":80,\"r\":8}],\"unit\":\"kg\"}\n```")
+            actionLines.append("- 记体重（log_weight，单位固定 kg）：\n```xt-action\n{\"type\":\"log_weight\",\"kg\":72.4}\n```")
+            actionLines.append("- 改训练模板（edit_template，所有改动都必须通过确认卡，不能直接修改）：\n```xt-action\n{\"type\":\"edit_template\",\"day\":\"thu\",\"summary\":\"胸每周只有 8 组，周四加一节胸：\",\"exercises\":[{\"name\":\"上斜卧推\",\"sets\":4,\"reps\":\"8-10\"},{\"name\":\"蝴蝶机夹胸\",\"sets\":3,\"reps\":\"12-15\"}]}\n```")
+            if FeatureFlags.diet {
+                actionLines.append("- 改饮食目标（set_diet_goal，支持 protein 和/或 kcal，必须走确认卡）：\n```xt-action\n{\"type\":\"set_diet_goal\",\"protein\":150,\"summary\":\"把每日蛋白目标调到 150g\"}\n```")
+            }
+            actionLines.append("- 后台排下周训练计划（当用户说「帮我排下周计划」之类时输出 xt-task）：\n```xt-task\n{\"type\":\"plan_week\",\"days\":4,\"avoid\":[\"wed\"]}\n```")
+            actionLines.append("- 长期记忆（xt-memory，支持 op: add/update/remove，kind 取 goal/body/diet/schedule/preference）：只记对训练和饮食有长期用处的事实和偏好，不记一次性的话，不记体检数值等敏感细节（已在快照里）：\n```xt-memory\n{\"op\":\"add\",\"kind\":\"diet\",\"text\":\"喝牛奶胀气，用无乳糖蛋白粉\"}\n```")
+            actionLines.append("- 当你回答用到了档案「大队长记得」里的记忆时，在末尾输出 xt-used 列出用到的记忆短名：\n```xt-used\n[\"喝牛奶胀气\"]\n```")
+            actionLines.append("当你反问用户并给出 2 个快捷回复选项时，可附加：\n```xt-quick\n[\"好，就这么办\",\"先不用\"]\n```")
+            actionLines.append("当回答涉及动作 12 周力量走势、本周容量分布或今日饮食进度时，可按需输出一个 ```xt-card 块让 App 用本地真实数据画小卡（支持 type: lift_trend[需带 exercise]、volume_week、diet_today）：\n```xt-card\n{\"type\":\"lift_trend\",\"exercise\":\"卧推\"}\n```")
+            actionLines.append("当建议用户打开 App 内对应页面时，可附加 ```xt-jump 块（仅限 prep/diet/diet_goal/progress/supplements/log）：\n```xt-jump\n[\"prep\",\"diet\",\"diet_goal\"]\n```")
+            parts.append(actionLines.joined(separator: "\n"))
+        }
         let filled = profile.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if !filled.isEmpty {
             parts.append("\n【当前用户训练档案（来自 X Training 真实记录，请结合这些数据回答，数据不够就直说）】\n" + filled.map { "- \($0.0): \($0.1)" }.joined(separator: "\n"))
@@ -177,7 +199,7 @@ enum CoachClient {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if !cfg.apiKey.isEmpty { req.setValue("Bearer " + cfg.apiKey, forHTTPHeaderField: "Authorization") }
-        let msgs: [[String: String]] = [["role": "system", "content": system]] + messages.suffix(12).map { ["role": $0.role, "content": $0.content] }
+        let msgs: [[String: String]] = [["role": "system", "content": system]] + messages.suffix(20).map { ["role": $0.role, "content": $0.content] }
         let body: [String: Any] = ["model": cfg.model, "temperature": 0.78, "stream": true, "messages": msgs]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
@@ -207,12 +229,12 @@ enum CoachClient {
         return full
     }
 
-    // 非流式一次请求（复用鉴权与 baseURL，供饮食识别 / 热量表结构化 JSON 解析使用）
-    static func complete(config cfg: CoachConfig, system: String, user: String) async throws -> String {
+    // 非流式一次请求（复用鉴权与 baseURL，供饮食识别 / 热量表 / 首页今日处方使用）
+    static func complete(config cfg: CoachConfig, system: String, user: String, timeout: TimeInterval = 60) async throws -> String {
         guard cfg.ready, let url = URL(string: cfg.baseURL.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + "/chat/completions") else {
             throw CoachError(message: String(localized: "Tap the key icon to add your own API Key (Gemini, DeepSeek, SiliconFlow, or OpenAI)."))
         }
-        var req = URLRequest(url: url, timeoutInterval: 60)
+        var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !cfg.apiKey.isEmpty { req.setValue("Bearer " + cfg.apiKey, forHTTPHeaderField: "Authorization") }

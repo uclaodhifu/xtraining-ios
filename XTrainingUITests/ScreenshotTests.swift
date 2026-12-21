@@ -539,6 +539,54 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
+                if screen == "coach-v1-flow" {
+                    func launchScreen(_ target: String) -> XCUIApplication {
+                        let app = XCUIApplication()
+                        var args = ["-demoData", "YES", "-demoScreen", target]
+                        if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
+                        if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
+                        if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
+                        app.launchArguments = args
+                        app.launch()
+                        return app
+                    }
+
+                    // 1. 首页滚动至「大队长 · 今日处方」卡完整露出
+                    let homeApp = launchScreen("home")
+                    Thread.sleep(forTimeInterval: 2.0)
+                    let rxCard = homeApp.descendants(matching: .any)["coachHomeRxCard"].firstMatch
+                    let screenH = homeApp.frame.height
+                    for _ in 0..<8 {
+                        if rxCard.exists && rxCard.frame.minY >= 60 && rxCard.frame.maxY <= screenH - 90 {
+                            break
+                        }
+                        if rxCard.exists && rxCard.frame.minY < 60 {
+                            let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                            let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60))
+                            s.press(forDuration: 0.02, thenDragTo: e)
+                        } else {
+                            let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+                            let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44))
+                            s.press(forDuration: 0.02, thenDragTo: e)
+                        }
+                        Thread.sleep(forTimeInterval: 0.7)
+                    }
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-coach-home-rx")
+
+                    // 2. 大队长对话：记一餐确认卡（顶部区域）
+                    let coachApp = launchScreen("coach")
+                    Thread.sleep(forTimeInterval: 2.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-coach-meal")
+
+                    // 3. 大队长对话：向下滚看「卧推为啥俩月没涨」回答与快捷建议按钮
+                    let startCoord = coachApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.76))
+                    let endCoord = coachApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+                    startCoord.press(forDuration: 0.02, thenDragTo: endCoord)
+                    Thread.sleep(forTimeInterval: 0.8)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-coach-plateau")
+                    continue
+                }
+
                 if screen == "me-unit" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "me"]
