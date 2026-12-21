@@ -1,4 +1,4 @@
-# 大队长第一期：AI 读全部数据 + 对话界面重做（实施计划 / 交接）
+# 大队长第一期：AI 读全部数据 + 对话界面重做 + 联网搜索（实施计划 / 交接）
 
 写给实施方（反重力）。做完后由 Claude 按文末「验收清单」逐条验收。
 
@@ -116,6 +116,45 @@
 5. 下方「今天吃多少 · 大队长定的」三格：热量 / 蛋白质 / 碳水，数值来自 `store.dietGoal.target(for:)`，小字显示「练腿日 +200」「已吃 42g」等。diet 开关关着时这一块不显示。
 6. 生成时机：每天第一次进首页且有 API Key 时，后台用一次非流式请求，要求模型返回 JSON（`{"text":..., "exercises":[{"name","sets","reps","weight"}]}`），结果按日期缓存在 `UserDefaults`（`xt.coach.rx.<yyyy-MM-dd>`），当天不重复请求；下拉或卡片「…」里可以手动刷新。没 Key、失败、或超时 15 秒，就退回现在的一行摘要，不显示空卡。
 
+### 第 5 步：联网搜索（DeepSeek 和 Gemini 都要）
+
+用户要求：DeepSeek 和 Gemini 都能联网，搜索都由服务商在他们那边执行，App 不自己接搜索服务。下面的接口格式是 2026-12-21 从官方文档核对的，动手前再看一眼文档有没有变：
+DeepSeek <https://api-docs.deepseek.com/guides/web_tools>；Gemini <https://ai.google.dev/gemini-api/docs/google-search>、<https://ai.google.dev/gemini-api/docs/streaming>、<https://ai.google.dev/gemini-api/docs/interactions>。
+
+1. **把发请求拆成「传输层」**。新文件 `XTraining/Coach/CoachTransport.swift`：
+
+   ```swift
+   protocol CoachTransport {
+       func stream(system: String, history: [CoachTurn], web: Bool,
+                   onEvent: @escaping (CoachStreamEvent) -> Void) async throws -> CoachReply
+   }
+   enum CoachStreamEvent { case text(String)          // 到目前为止的完整正文
+                           case searching([String])   // 正在搜的关键词
+                           case reading(String) }     // 正在读的网址
+   struct CoachReply { var text: String; var sources: [CoachSource]; var raw: Data? }  // raw 用于下一轮原样回传
+   struct CoachSource: Hashable, Codable { var url: String; var title: String; var site: String? }
+   ```
+
+   三个实现：
+   - `OpenAICompatTransport`：就是现在 `CoachClient.stream` 的逻辑搬过来，硅基流动 / OpenAI / 自定义继续用它。`web` 参数忽略。
+   - `DeepSeekTransport`：仍然是 `POST {baseURL}/chat/completions`（`https://api.deepseek.com/chat/completions`），`web == true` 时请求体加
+     `"tools":[{"type":"deepseek_web_search"},{"type":"deepseek_read_url"}]` 和 `"thinking":{"type":"disabled"}`，并且**模型强制用 `deepseek-flash`**（官方目前只有它支持联网工具）。不要同时传 `web_search_options`（会 400）。
+     流式解析：正文照旧读 `choices[0].delta.content`；`choices[0].server_tool_event` 里 `type == "call_started"` 时，`call.action.queries` → `.searching`，`call.action.url` → `.reading`；最后一个带 `finish_reason` 的 chunk 的 `delta` 里有完整的 `annotations`（`url_citation`，下标按 Unicode 码点算）和 `server_tool_calls`（`sources[].url/title/site_name`），从这里整理出 `sources`。
+     多轮：上一轮助手消息要把 `server_tool_calls` 原样带回去（存在 `CoachReply.raw`）。
+   - `GeminiTransport`：Gemini 改走原生 Interactions 接口，**不再走** `…/v1beta/openai` 兼容接口（兼容接口不支持搜索）。
+     `POST https://generativelanguage.googleapis.com/v1beta/interactions`，请求头 `x-goog-api-key: <key>`、`Api-Revision: 2026-05-20`；请求体 `model`（用户设置里的模型）、`system_instruction`、`input`（把历史整理成多轮输入）、`"store": false`（不让 Google 保存对话）、`"stream": true`，`web == true` 时加 `"tools":[{"type":"google_search"}]`。
+     流式是 SSE：`event_type == "step.start"` 且 `step.type == "google_search_call"` → `.searching(arguments.queries)`；`step.delta` 里 `delta.type == "text"` 累加正文；`model_output` 里文字块的 `annotations`（`type == "url_citation"`，有 `url`、`title`）整理成 `sources`；`google_search_result` 里的 `search_suggestions`（一段 HTML）存下来，见第 4 点。
+     因为 `store:false`，不能用 `previous_interaction_id`，每次都带完整历史。
+2. **设置**（`CoachSettingsView`）：加一行开关「联网搜索」，DeepSeek、Gemini 默认开；其他服务商这一行置灰，小字「这家服务商不支持联网」。DeepSeek 开着联网时小字说明「联网时使用 deepseek-flash 模型」。存 `UserDefaults` 键 `xt.coach.web.<provider>`。
+3. **提示词**（`CoachClient.systemPrompt`）加一段：只有问到新研究、补剂 / 产品信息、比赛规则、新闻这类会变的东西才搜；问用户自己的训练、饮食数据不要搜；**搜索关键词里不要带用户的体重、伤病、体检数值等个人信息**；用了网上的内容要在句子里说明出处。
+4. **界面**：
+   - 生成中，大队长气泡上方显示一行灰字「正在搜索：xxx」/「正在读：域名」，有正文出来后消失。
+   - 回答下面一排来源小胶囊（网站名或标题，最多 5 个，多了「+N」），点开用 `SFSafariViewController`。
+   - Gemini 的 `search_suggestions`：按 Google 搜索落地服务的条款要求展示（用一个不可滚动、高度自适应的小 `WKWebView` 放在来源下面）。实施前读一遍条款 <https://ai.google.dev/gemini-api/terms>，按条款来，拿不准就在 PR 里写出来。
+   - 「大队长能看到的数据」页底部加一句：「开了联网搜索时，搜索关键词会由 DeepSeek / Google 去搜。」
+5. **出错兜底**：带工具的请求返回 400（比如模型不支持），自动去掉工具重试一次，回答下面小字「这个模型不支持联网，这次是离线回答」。不要静默失败。
+6. `CoachChat.send` 改成按服务商选传输层，第 2 步的 `xt-action` 解析、第 3 步的界面都不变。
+
 ## 测试（`XTrainingTests/CoachV1Tests.swift`）
 
 至少这些，全部不依赖网络和 HealthKit：
@@ -127,6 +166,9 @@
 5. `apply(.logMeal)` 后 `store.mealLog` 多了对应条目、`source == "coach"`；`apply(.logSets)` 在有 / 没有今天训练两种情况下都对；`apply(.logWeight)` 写进 `weights`。
 6. 恢复标签规则：睡眠 < 均值 80% 或 HRV < 均值 85% 为「一般」，两个都低为「差」。
 7. 送审版：`FeatureFlags.coachChat == false` 时首页不出现大队长卡（现有 `InternalBuildTests` 的写法）。
+8. 联网请求体：DeepSeek 开 / 关联网时的请求 JSON（开时有两个工具、模型是 `deepseek-flash`、没有 `web_search_options`）；Gemini 开 / 关联网时的请求 JSON（地址是 `/v1beta/interactions`、有 `store:false`、开时有 `google_search`）。请求体构造写成纯函数方便测。
+9. 流式解析：用写死的 SSE 文本（照官方文档的样例）喂给 DeepSeek 和 Gemini 解析器，检查 `.searching` 事件、最终正文、`sources` 都对；中文正文里的引用下标按码点算对。
+10. 400 兜底：模拟带工具请求 400，会去掉工具重试一次并标记「离线回答」。
 
 现有测试（`CoachTests`、`CoachKBV6Tests`、`CoachPetTests`）要继续通过；如果改了 `CoachContext.build` 的签名，同步改这几个测试。
 
@@ -138,7 +180,7 @@
 
 ## 验收清单（Claude 验收时逐条对）
 
-- [ ] 只动了 `XTraining/Coach/`、`Localizable.xcstrings`、`XTrainingTests/`，以及（如需要）`Prep.swift` 的跳转入口；`HomeView.swift` 顶部和地球相关代码零改动
+- [ ] 只动了 `XTraining/Coach/`（含新的 `CoachTransport.swift`）、`Localizable.xcstrings`、`XTrainingTests/`，以及（如需要）`Prep.swift` 的跳转入口；`HomeView.swift` 顶部和地球相关代码零改动
 - [ ] 送审版编译路径下大队长完全不出现
 - [ ] 系统提示里能看到睡眠、HRV、饮食、12 周组数、主项走势、模板、补剂体检（对应开关打开时）
 - [ ] 提示长度有上限，超了按优先级砍
@@ -148,4 +190,8 @@
 - [ ] 坏 JSON 不崩、不露出代码块
 - [ ] 对话页、首页卡浅色 / 深色都和效果图一致
 - [ ] 中英文文案都有
+- [ ] DeepSeek、Gemini 都能联网：问「2026 年肌酸有什么新研究」会显示「正在搜索」，回答带来源胶囊，点开能看原网页
+- [ ] 问自己的训练数据时不去搜；搜索关键词里没有体重、伤病等个人数据
+- [ ] Gemini 走 Interactions 接口且 `store:false`；搜索建议按条款展示
+- [ ] 硅基流动 / OpenAI / 自定义照常能用，联网开关置灰
 - [ ] 单元测试 workflow 通过
