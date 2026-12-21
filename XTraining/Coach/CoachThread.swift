@@ -670,6 +670,7 @@ final class CoachThreadStore: ObservableObject {
     @Published var activeAssistantID: UUID? = nil
     @Published var webStatusText: String? = nil
     @Published var queryStatusText: String? = nil
+    private(set) var lastIntent: CoachIntent? = nil
 
     var transportFactory: (CoachConfig) -> CoachTransport = { cfg in
         CoachTransportRunner.makeTransport(config: cfg)
@@ -993,6 +994,35 @@ final class CoachThreadStore: ObservableObject {
         let freshCtx: CoachContext? = useData
             ? await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
             : nil
+        let intent = CoachIntent.detect(
+            q,
+            today: Day.today,
+            store: store,
+            previous: self.lastIntent,
+            enabledGroups: enabledGroupsOverride,
+            allowDiet: allowDiet
+        )
+        self.lastIntent = intent
+
+        var executedQueries: [CoachQuery] = []
+        if useData && !intent.queries.isEmpty {
+            let pre = CoachIntent.runPreQueries(
+                for: intent,
+                store: store,
+                today: Day.today,
+                enabledGroups: enabledGroupsOverride,
+                allowDiet: allowDiet
+            ) { status in
+                self.queryStatusText = status
+            }
+            executedQueries.append(contentsOf: pre.executed)
+            if let hiddenMsg = pre.hiddenMessage {
+                let insertIdx = max(0, loopTurns.count - 1)
+                loopTurns.insert(CoachTurn(role: "user", content: hiddenMsg), at: insertIdx)
+            }
+            self.queryStatusText = nil
+        }
+
         let extra = freshCtx?.items.first(where: {
             $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
                 || $0.0 == String(localized: "Current Workout")
@@ -1001,12 +1031,11 @@ final class CoachThreadStore: ObservableObject {
         let hits = await Task.detached {
             CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5)
         }.value
-        let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits, webEnabled: webOn)
+        let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits, webEnabled: webOn, intent: intent)
         let hitRefs = hits.map { CoachHitRef(id: $0.id, title: $0.title) }
         self.updateAssistant(id: assistantID) { $0.hits = hitRefs }
 
         do {
-            var executedQueries: [CoachQuery] = []
             var allSources: [CoachWebSource] = []
             var seenSourceURLs: Set<String> = []
             var latestSuggestionsHTML: String? = nil
@@ -1017,6 +1046,11 @@ final class CoachThreadStore: ObservableObject {
             var hitQueryCap = false
 
             while true {
+                let reqOptions = CoachRequestOptions(
+                    web: webOn,
+                    thinking: intent.isComplex,
+                    temperature: intent.recommendedTemperature(afterQuery: queryRound > 0 || !executedQueries.isEmpty)
+                )
                 let reply: CoachReply
                 if let customExecutor {
                     let rawFull = try await customExecutor(cfg, sys, loopTurns.map { ($0.role, $0.content) }) { full in
@@ -1031,7 +1065,7 @@ final class CoachThreadStore: ObservableObject {
                         transport: activeTransport,
                         system: sys,
                         history: loopTurns,
-                        web: webOn
+                        options: reqOptions
                     ) { event in
                         switch event {
                         case .thinking:
@@ -1521,6 +1555,7 @@ final class CoachThreadStore: ObservableObject {
         }
         backgroundTasks.removeAll()
         items = []
+        lastIntent = nil
         save()
     }
 }

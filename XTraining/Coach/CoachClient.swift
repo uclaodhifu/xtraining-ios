@@ -313,10 +313,13 @@ enum CoachClient {
     }
 
     static func systemPrompt(
-        mode: CoachMode,
+        mode: CoachMode = .coach,
         profile: [(String, String)],
         hits: [CoachHit],
         webEnabled: Bool? = nil,
+        intent: CoachIntent? = nil,
+        allowDiet: Bool = FeatureFlags.diet,
+        includeCoachChat: Bool = FeatureFlags.coachChat,
         now: Date = Date(),
         timeZone: TimeZone = .current
     ) -> String {
