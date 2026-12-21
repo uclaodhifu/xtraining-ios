@@ -4,6 +4,7 @@ import Foundation
 
 enum CoachShareGroup: String, CaseIterable, Identifiable {
     case today
+    case memory
     case recovery
     case injury
     case volume
@@ -33,6 +34,7 @@ enum CoachShareGroup: String, CaseIterable, Identifiable {
     func title(isChinese: Bool = AppLang.isChinese) -> String {
         switch self {
         case .today: return isChinese ? "今日训练与计划" : String(localized: "Today's Plan & Workout")
+        case .memory: return isChinese ? "记忆" : String(localized: "Memories")
         case .recovery: return isChinese ? "恢复数据（睡眠 / HRV / 静息心率）" : String(localized: "Recovery (Sleep / HRV / RHR)")
         case .injury: return isChinese ? "伤病 / 身体备注" : String(localized: "Injury / Body Notes")
         case .volume: return isChinese ? "训练量（近 7 天 & 12 周）" : String(localized: "Training Volume (7d & 12w)")
@@ -193,6 +195,7 @@ struct CoachSnapshot: Equatable {
         var cardioMinutes: Double = 0
         var trainDays28d: Int = 0
         var streak: Int = 0
+        var daysSinceLastWorkout: Int = 0
     }
 
     struct WeeklyVolume: Equatable {
@@ -241,6 +244,8 @@ struct CoachSnapshot: Equatable {
         var avg14d: Nutrition?
         var avg14dDays: Int
         var proteinPerKg: Double?
+        var proteinMissedDays7d: Int = 0
+        var avgProteinDeficit7d: Double = 0
     }
 
     struct Plan: Equatable {
@@ -287,6 +292,7 @@ struct CoachSnapshot: Equatable {
     var mood: [MoodItem] = []
     var habits: HabitSummary? = nil
     var injury: String = ""
+    var memories: [String] = []
     var weightUnit: String = "kg"
 
     // MARK: - 恢复数据缓存（HealthKit 超时 300ms 时兜底）
@@ -399,12 +405,18 @@ struct CoachSnapshot: Equatable {
             let d = Day.between($0.date, today)
             return d >= 0 && d < 28 && !$0.exercises.isEmpty
         }.map(\.date)).count
+        let lastWorkoutDate = allWorkouts
+            .filter { !$0.exercises.isEmpty && $0.date <= today }
+            .map(\.date)
+            .max()
+        let daysSinceLast = lastWorkoutDate.map { max(0, Day.between($0, today)) } ?? 0
         let vol7d = Volume7d(
             byPart: byPart7d,
             totalSets: total7d,
             cardioMinutes: cardio7d,
             trainDays28d: trainDays28,
-            streak: store.streak
+            streak: store.streak,
+            daysSinceLastWorkout: daysSinceLast
         )
 
         // 3. 近 12 周每周每部位组数
@@ -486,13 +498,28 @@ struct CoachSnapshot: Equatable {
                 guard let kg = store.latestWeightKg, kg > 0, let p = avg14?.protein, p > 0 else { return nil }
                 return ((p / kg) * 100).rounded() / 100
             }()
+            var missed7 = 0
+            var deficitSum7 = 0.0
+            let proteinGoal = target.protein
+            if proteinGoal > 0 {
+                for back in 1...7 {
+                    let d = Day.add(today, -back)
+                    if let n = byDay[d], (n.kcal > 0 || n.protein > 0), n.protein < proteinGoal {
+                        missed7 += 1
+                        deficitSum7 += (proteinGoal - n.protein)
+                    }
+                }
+            }
+            let avgDeficit7 = missed7 > 0 ? (deficitSum7 / Double(missed7)).rounded() : 0
             dietInfo = Diet(
                 today: todayDiet,
                 target: target,
                 targetBadge: badge,
                 avg14d: avg14,
                 avg14dDays: loggedDays,
-                proteinPerKg: pPerKg
+                proteinPerKg: pPerKg,
+                proteinMissedDays7d: missed7,
+                avgProteinDeficit7d: avgDeficit7
             )
         }
 
@@ -576,9 +603,10 @@ struct CoachSnapshot: Equatable {
         // 11. 恢复（若未传，则先用内存缓存或 Health 同步缓存的睡眠）
         let effectiveRecovery: Recovery? = recovery ?? fallbackCachedRecovery()
 
-        // 12. 伤病备注（截 300 字）
+        // 12. 伤病备注（截 300 字）+ 本机记忆（最多 30 条，按 lastUsedAt 排序）
         let injury = (UserDefaults.standard.string(forKey: CoachContext.injuryKey) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        let topMemories = CoachMemoryStore.shared.topForPrompt(limit: 30).map(\.text)
 
         return CoachSnapshot(
             today: todayInfo,
@@ -593,6 +621,7 @@ struct CoachSnapshot: Equatable {
             mood: moodItems,
             habits: habitSummary,
             injury: String(injury.prefix(300)),
+            memories: topMemories,
             weightUnit: WU.s
         )
     }
@@ -805,7 +834,8 @@ struct CoachSnapshot: Equatable {
         budget: Int = 3500,
         enabledGroups: Set<CoachShareGroup>? = nil,
         healthConsented: Bool? = nil,
-        isChinese: Bool = AppLang.isChinese
+        isChinese: Bool = AppLang.isChinese,
+        memories: [CoachMemoryItem]? = nil
     ) -> [(String, String)] {
         let enabled = enabledGroups ?? CoachPrivacy.enabledGroups()
         let consented = healthConsented ?? CoachPrivacy.isHealthConsented()
@@ -891,6 +921,28 @@ struct CoachSnapshot: Equatable {
                         pinned: false
                     ))
                 }
+            }
+        }
+
+        // 1.5 记忆（优先级仅次于「今天」，最多 30 条按 lastUsedAt 排序；关掉「记忆」开关不发）
+        if enabled.contains(.memory) {
+            let memTexts: [String]
+            if let explicit = memories {
+                memTexts = explicit.sorted {
+                    if $0.lastUsedAt != $1.lastUsedAt { return $0.lastUsedAt > $1.lastUsedAt }
+                    return $0.createdAt > $1.createdAt
+                }.prefix(30).map(\.text)
+            } else {
+                memTexts = Array(s.memories.prefix(30))
+            }
+            let cleanedMems = memTexts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            if !cleanedMems.isEmpty {
+                sections.append(Section(
+                    shortName: isChinese ? "记忆" : "Memories",
+                    title: isChinese ? "大队长记得" : String(localized: "Coach Memories"),
+                    body: cleanedMems.joined(separator: sep),
+                    pinned: false
+                ))
             }
         }
 

@@ -79,7 +79,9 @@ targets:
         NSHealthUpdateUsageDescription: X Training saves your strength workouts (duration, heart rate, energy) to Apple Health.
         NSCalendarsWriteOnlyAccessUsageDescription: Used to add health checkup follow-ups and pre-exam reminders to your Calendar when you tap Add to Calendar.
         NSBluetoothAlwaysUsageDescription: Connect a heart-rate strap or a watch broadcasting heart rate to see live heart rate and know when to start your next set.
-        UIBackgroundModes: [bluetooth-central, audio]
+        UIBackgroundModes: [bluetooth-central, audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.kaigreen.xtraining.coach.brief
         LSApplicationCategoryType: public.app-category.healthcare-fitness
         NSSupportsLiveActivities: true
         LSApplicationQueriesSchemes: [snssdk1128, iosamap]
