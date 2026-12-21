@@ -13,18 +13,15 @@ enum Paper {
     static func hand(_ size: CGFloat) -> Font { .custom("Noteworthy-Bold", size: size) }
 }
 
+// 涨跌色统一取自 ProgressColor（ProgressJudge.swift）
 enum Tone {
-    static let up = Color(.systemGreen)
-    static let down = Color(.systemRed)
-    static let gold = Color(.systemGreen)
+    static let up = ProgressColor.up
+    static let down = ProgressColor.down
+    static let gold = ProgressColor.up
     static let first = Color.secondary
 
     static func num(_ t: Trend) -> Color {
-        switch t {
-        case .up: return Color(.systemGreen)
-        case .down: return Color(.systemRed)
-        default: return Color.primary
-        }
+        t == .same ? Color.primary : ProgressColor.trend(t)
     }
 
     static func fill(_ t: Trend, pr: Bool = false) -> Color {
@@ -47,20 +44,20 @@ enum Tone {
     }
 }
 
-// 和上次比差多少：重量不同写 ±kg/lb，重量一样写 ±reps，都一样写“持平”
+// 和上次比差多少（拿两次各自最好的一组正式组比）：重量不同写 ±kg/lb，重量一样写 ±reps，都一样写“持平”
 func deltaText(_ a: Exercise, _ b: Exercise?) -> String {
     guard let b else { return String(localized: "First") }
     let inLb = WU.lb(for: a.name)
     let unit = inLb ? "lb" : "kg"
-    let d = a.best - b.best
+    let ab = ProgressJudge.best(a.sets), bb = ProgressJudge.best(b.sets)
+    let aw = ab?.weight ?? 0, bw = bb?.weight ?? 0
+    let d = aw - bw
     if abs(d) > 0.001 {
-        let dispDiff = ((WU.display(a.best, inLb: inLb) - WU.display(b.best, inLb: inLb)) * 100).rounded() / 100
+        let dispDiff = ((WU.display(aw, inLb: inLb) - WU.display(bw, inLb: inLb)) * 100).rounded() / 100
         let mag = abs(dispDiff) >= 0.01 ? fmtNum(abs(dispDiff)) : WU.deltaText(d, inLb: inLb)
         return (d > 0 ? "+" : "−") + mag + " " + unit
     }
-    let ar = a.sets.filter { $0.weight == a.best }.map(\.reps).max() ?? 0
-    let br = b.sets.filter { $0.weight == b.best }.map(\.reps).max() ?? 0
-    let r = ar - br
+    let r = (ab?.reps ?? 0) - (bb?.reps ?? 0)
     if abs(r) > 0.001 { return (r > 0 ? "+" : "−") + String(localized: "\(fmtNum(abs(r))) reps") }
     return String(localized: "Same")
 }
