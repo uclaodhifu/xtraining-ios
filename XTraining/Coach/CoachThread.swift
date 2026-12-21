@@ -510,6 +510,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     case action(id: UUID, action: CoachAction, state: CoachActionState, createdAt: Date)
     case card(id: UUID, card: CoachCardRequest, createdAt: Date)
     case dayDivider(id: UUID, date: Date)
+    case notice(id: UUID, text: String, createdAt: Date)
 
     var id: UUID {
         switch self {
@@ -521,6 +522,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
         case .action(let id, _, _, _): return id
         case .card(let id, _, _): return id
         case .dayDivider(let id, _): return id
+        case .notice(let id, _, _): return id
         }
     }
 
@@ -534,6 +536,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
         case .action(_, _, _, let d): return d
         case .card(_, _, let d): return d
         case .dayDivider(_, let d): return d
+        case .notice(_, _, let d): return d
         }
     }
 
@@ -543,7 +546,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     }
 
     private enum TopKeys: String, CodingKey {
-        case user, assistant, brief, approval, task, action, card, dayDivider
+        case user, assistant, brief, approval, task, action, card, dayDivider, notice
     }
     private enum AssistantKeys: String, CodingKey {
         case id, text, usedMemory, savedMemories, hits, quickReplies, jumps
@@ -598,6 +601,9 @@ enum CoachItem: Codable, Identifiable, Equatable {
         } else if c.contains(.dayDivider) {
             let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .dayDivider)
             self = .dayDivider(id: try s.decode(UUID.self, forKey: .id), date: try s.decode(Date.self, forKey: .date))
+        } else if c.contains(.notice) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .notice)
+            self = .notice(id: try s.decode(UUID.self, forKey: .id), text: try s.decode(String.self, forKey: .text), createdAt: try s.decode(Date.self, forKey: .createdAt))
         } else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown CoachItem"))
         }
@@ -639,6 +645,9 @@ enum CoachItem: Codable, Identifiable, Equatable {
         case .dayDivider(let id, let date):
             var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .dayDivider)
             try s.encode(id, forKey: .id); try s.encode(date, forKey: .date)
+        case .notice(let id, let text, let createdAt):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .notice)
+            try s.encode(id, forKey: .id); try s.encode(text, forKey: .text); try s.encode(createdAt, forKey: .createdAt)
         }
     }
 }
@@ -778,7 +787,7 @@ final class CoachThreadStore: ObservableObject {
         var out: [CoachTurn] = []
         for item in items {
             switch item {
-            case .dayDivider:
+            case .dayDivider, .notice:
                 continue
             case .user(_, let text, _):
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -882,6 +891,22 @@ final class CoachThreadStore: ObservableObject {
     }
 
     // MARK: - 发送消息（按服务商走传输层 + 联网搜索 + 400 离线降级 + 最多 3 轮 xt-query 本地查询循环 + 解析全部块）
+
+    @discardableResult
+    func migrateLegacyModelIfNeeded(
+        for provider: CoachProvider? = nil,
+        defaults: UserDefaults = .standard,
+        isChinese: Bool = AppLang.isChinese
+    ) -> Bool {
+        guard let migrated = CoachConfig.migrateLegacyModelIfNeeded(for: provider, defaults: defaults) else {
+            return false
+        }
+        let msg = isChinese
+            ? "已经把模型换成 \(migrated.newModel)，回答会更准"
+            : "Switched model to \(migrated.newModel) for more accurate replies."
+        _ = append(.notice(id: UUID(), text: msg, createdAt: Date()))
+        return true
+    }
 
     @discardableResult
     func insertTemplateProgressCard(day: String?) -> UUID {
@@ -1009,6 +1034,8 @@ final class CoachThreadStore: ObservableObject {
                         web: webOn
                     ) { event in
                         switch event {
+                        case .thinking:
+                            self.webStatusText = AppLang.isChinese ? "正在想…" : "Thinking…"
                         case .searching(let queries):
                             let joined = queries.joined(separator: "、")
                             self.webStatusText = AppLang.isChinese ? "正在搜索：\(joined)" : "Searching: \(joined)"
@@ -1162,9 +1189,13 @@ final class CoachThreadStore: ObservableObject {
                 return
             }
             let errMsg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            let isModelGone = (error as? CoachHTTPError)?.isModelUnavailable == true
             self.updateAssistant(id: assistantID) { state in
                 state.text = errMsg
                 state.failed = true
+                if isModelGone {
+                    state.jumps = [.settings]
+                }
             }
             self.save()
             PetBus.shared.set(.idle)

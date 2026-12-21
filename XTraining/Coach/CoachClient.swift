@@ -3,6 +3,15 @@ import Security
 
 // MARK: - 大队长：BYOK（自己填 API Key），App 直接连你选的服务商，不经过任何服务器
 
+struct CoachModelOption: Identifiable, Hashable {
+    var id: String { model }
+    let model: String
+    let zhNote: String
+    let enNote: String
+
+    var note: String { AppLang.isChinese ? zhNote : enNote }
+}
+
 enum CoachProvider: String, CaseIterable, Identifiable {
     case gemini, deepseek, siliconflow, openai, custom
     var id: String { rawValue }
@@ -35,11 +44,40 @@ enum CoachProvider: String, CaseIterable, Identifiable {
     }
     var model: String {
         switch self {
-        case .gemini: return "gemini-3.5-flash-lite"
-        case .deepseek: return "deepseek-chat"
-        case .siliconflow: return "Qwen/Qwen2.5-72B-Instruct"
-        case .openai: return "gpt-4o-mini"
+        case .gemini: return "gemini-helium"
+        case .deepseek: return "deepseek-flash"
+        case .siliconflow: return "deepseek-ai/DeepSeek-V3"
+        case .openai: return "gpt-6.2-sol"
         case .custom: return ""
+        }
+    }
+    var recommendedModels: [CoachModelOption] {
+        switch self {
+        case .gemini:
+            return [
+                CoachModelOption(model: "gemini-helium", zhNote: "推荐：又快又聪明", enNote: "Recommended: fast and smart"),
+                CoachModelOption(model: "gemini-4-neon", zhNote: "更强，回答慢一些", enNote: "Stronger, slightly slower"),
+                CoachModelOption(model: "gemini-3.5-flash-lite", zhNote: "最省钱，理解力弱", enNote: "Cheapest, weaker reasoning"),
+            ]
+        case .deepseek:
+            return [
+                CoachModelOption(model: "deepseek-flash", zhNote: "推荐：又快又聪明", enNote: "Recommended: fast and smart"),
+                CoachModelOption(model: "deepseek-v4-pro", zhNote: "更强，不支持看图", enNote: "Stronger, no image input"),
+            ]
+        case .openai:
+            return [
+                CoachModelOption(model: "gpt-6.2-sol", zhNote: "推荐：又快又聪明", enNote: "Recommended: fast and smart"),
+                CoachModelOption(model: "gpt-6.3-astra", zhNote: "更强，回答慢一些", enNote: "Stronger, slightly slower"),
+                CoachModelOption(model: "gpt-6-luna", zhNote: "最省钱，理解力弱", enNote: "Cheapest, weaker reasoning"),
+            ]
+        case .siliconflow:
+            return [
+                CoachModelOption(model: "deepseek-ai/DeepSeek-V3", zhNote: "推荐：又快又聪明", enNote: "Recommended: fast and smart"),
+                CoachModelOption(model: "deepseek-ai/DeepSeek-R1", zhNote: "更强，回答慢一些", enNote: "Stronger reasoning, slower"),
+                CoachModelOption(model: "Qwen/Qwen3.6-27B", zhNote: "均衡省钱", enNote: "Balanced and budget-friendly"),
+            ]
+        case .custom:
+            return []
         }
     }
     var helpURL: URL? {
@@ -92,19 +130,39 @@ struct CoachConfig: Equatable {
     static func baseKey(_ p: CoachProvider) -> String { "xt.coach.base." + p.rawValue }
     static func modelKey(_ p: CoachProvider) -> String { "xt.coach.model." + p.rawValue }
 
-    static func load(_ p: CoachProvider? = nil) -> CoachConfig {
-        let ud = UserDefaults.standard
-        let pv = p ?? CoachProvider(rawValue: ud.string(forKey: providerKey) ?? "") ?? .deepseek
-        let base = ud.string(forKey: baseKey(pv)).flatMap { $0.isEmpty ? nil : $0 } ?? pv.baseURL
-        let model = ud.string(forKey: modelKey(pv)).flatMap { $0.isEmpty ? nil : $0 } ?? pv.model
+    /// 历史旧版默认模型名，自动升级为新版主力默认模型（用户自行填写的其他模型名不动）
+    static let deprecatedDefaultModels: [CoachProvider: Set<String>] = [
+        .deepseek: ["deepseek-chat", "deepseek-reasoner"],
+        .gemini: ["gemini-3.5-flash-lite"],
+    ]
+
+    static func load(_ p: CoachProvider? = nil, defaults: UserDefaults = .standard) -> CoachConfig {
+        let pv = p ?? CoachProvider(rawValue: defaults.string(forKey: providerKey) ?? "") ?? .deepseek
+        let base = defaults.string(forKey: baseKey(pv)).flatMap { $0.isEmpty ? nil : $0 } ?? pv.baseURL
+        let model = defaults.string(forKey: modelKey(pv)).flatMap { $0.isEmpty ? nil : $0 } ?? pv.model
         return CoachConfig(provider: pv, baseURL: base, model: model, apiKey: Keychain.get("key." + pv.rawValue) ?? "")
     }
-    func save() {
-        let ud = UserDefaults.standard
-        ud.set(provider.rawValue, forKey: CoachConfig.providerKey)
-        ud.set(baseURL == provider.baseURL ? "" : baseURL, forKey: CoachConfig.baseKey(provider))
-        ud.set(model == provider.model ? "" : model, forKey: CoachConfig.modelKey(provider))
+    func save(defaults: UserDefaults = .standard) {
+        defaults.set(provider.rawValue, forKey: CoachConfig.providerKey)
+        defaults.set(baseURL == provider.baseURL ? "" : baseURL, forKey: CoachConfig.baseKey(provider))
+        defaults.set(model == provider.model ? "" : model, forKey: CoachConfig.modelKey(provider))
         Keychain.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), "key." + provider.rawValue)
+    }
+
+    @discardableResult
+    static func migrateLegacyModelIfNeeded(
+        for provider: CoachProvider? = nil,
+        defaults: UserDefaults = .standard
+    ) -> (provider: CoachProvider, oldModel: String, newModel: String)? {
+        let pv = provider ?? CoachProvider(rawValue: defaults.string(forKey: providerKey) ?? "") ?? .deepseek
+        guard let deprecated = deprecatedDefaultModels[pv],
+              let stored = defaults.string(forKey: modelKey(pv))?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !stored.isEmpty,
+              deprecated.contains(stored) else {
+            return nil
+        }
+        defaults.set("", forKey: modelKey(pv))
+        return (pv, stored, pv.model)
     }
     var ready: Bool {
         let local = baseURL.contains("127.0.0.1") || baseURL.contains("localhost")
@@ -212,6 +270,7 @@ enum CoachClient {
 
     // 流式对话：一边收一边回调；返回完整回答
     static func stream(config cfg: CoachConfig, system: String, messages: [(role: String, content: String)],
+                       temperature: Double = 0.5,
                        onDelta: @MainActor (String) -> Void) async throws -> String {
         guard cfg.ready, let url = URL(string: cfg.baseURL.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + "/chat/completions") else {
             throw CoachError(message: String(localized: "Tap the key icon to add your own API Key (Gemini, DeepSeek, SiliconFlow, or OpenAI)."))
@@ -221,8 +280,8 @@ enum CoachClient {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if !cfg.apiKey.isEmpty { req.setValue("Bearer " + cfg.apiKey, forHTTPHeaderField: "Authorization") }
-        let msgs: [[String: String]] = [["role": "system", "content": system]] + messages.suffix(20).map { ["role": $0.role, "content": $0.content] }
-        let body: [String: Any] = ["model": cfg.model, "temperature": 0.78, "stream": true, "messages": msgs]
+        let msgs: [[String: String]] = [["role": "system", "content": system]] + messages.suffix(30).map { ["role": $0.role, "content": $0.content] }
+        let body: [String: Any] = ["model": cfg.model, "temperature": temperature, "stream": true, "messages": msgs]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (bytes, resp) = try await URLSession.shared.bytes(for: req)
@@ -230,7 +289,11 @@ enum CoachClient {
         if http.statusCode != 200 {
             var text = ""
             for try await line in bytes.lines { text += line; if text.count > 300 { break } }
-            throw CoachError(message: friendly(http.statusCode, text))
+            throw CoachHTTPError(
+                statusCode: http.statusCode,
+                body: text,
+                friendlyMessage: CoachTransportRunner.friendlyHTTPMessage(http.statusCode, text)
+            )
         }
         var full = ""
         for try await raw in bytes.lines {
@@ -286,12 +349,6 @@ enum CoachClient {
     }
 
     private static func friendly(_ code: Int, _ text: String) -> String {
-        switch code {
-        case 401, 403: return String(localized: "Invalid API Key or unauthorized (\(code)). Check your key in settings.")
-        case 402: return String(localized: "Insufficient API Key balance (402).")
-        case 404: return String(localized: "Model or endpoint not found (404). Check your model name and base URL.")
-        case 429: return String(localized: "Rate limit reached or quota exceeded (429). Try again shortly.")
-        default: return String(localized: "Provider error \(code): \(String(text.prefix(160)))")
-        }
+        CoachTransportRunner.friendlyHTTPMessage(code, text)
     }
 }

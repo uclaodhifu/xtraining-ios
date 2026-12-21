@@ -724,6 +724,7 @@ struct CoachView: View {
         if let snap = liveCtx.snapshot {
             _ = thread.ensureTodayBrief(snapshot: snap)
         }
+        _ = thread.migrateLegacyModelIfNeeded()
         thread.resumePausedTasksIfNeeded(store: store)
 
         if let tplDay = initialTemplateProgressDay {
@@ -798,6 +799,15 @@ struct CoachView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 2)
+
+        case .notice(_, let text, _):
+            Text(text)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
 
         case .user(_, let content, _):
             HStack {
@@ -2089,6 +2099,8 @@ struct CoachView: View {
             } else {
                 showProgressAll = true
             }
+        case .settings:
+            showSettings = true
         }
     }
 
@@ -2313,6 +2325,7 @@ struct CoachSettingsView: View {
     @State private var posReset = false
     @State private var showMemorySheet = false
     @State private var webSearchEnabled = CoachWebSettings.isEnabled(for: CoachConfig.load().provider)
+    @State private var useCustomModel = !CoachConfig.load().provider.recommendedModels.contains(where: { $0.model == CoachConfig.load().model })
 
     var body: some View {
         NavigationStack {
@@ -2340,6 +2353,7 @@ struct CoachSettingsView: View {
                     Picker("Provider", selection: Binding(get: { cfg.provider }, set: { p in
                         cfg = CoachConfig.load(p)
                         webSearchEnabled = CoachWebSettings.isEnabled(for: p)
+                        useCustomModel = !p.recommendedModels.contains(where: { $0.model == cfg.model })
                     })) {
                         ForEach(CoachProvider.allCases) { Text($0.name).tag($0) }
                     }
@@ -2378,14 +2392,64 @@ struct CoachSettingsView: View {
                 } header: { Text("API Key") } footer: {
                     Text("Stored only in this iPhone's Keychain—never synced or uploaded. Requests go directly from the app to your provider.")
                 }
+                Section(AppLang.isChinese ? "模型" : String(localized: "Model")) {
+                    let options = cfg.provider.recommendedModels
+                    ForEach(options) { opt in
+                        let selected = !useCustomModel && cfg.model == opt.model
+                        Button {
+                            Haptic.tap()
+                            useCustomModel = false
+                            cfg.model = opt.model
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(opt.model)
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                    Text(opt.note)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if selected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if !options.isEmpty {
+                        Button {
+                            Haptic.tap()
+                            useCustomModel = true
+                        } label: {
+                            HStack {
+                                Text(AppLang.isChinese ? "自定义模型名" : String(localized: "Custom Model Name"))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if useCustomModel {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if useCustomModel || options.isEmpty {
+                        TextField(cfg.provider.model.isEmpty ? "model-name" : cfg.provider.model, text: $cfg.model)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                }
                 Section("Advanced") {
                     LabeledContent("Base URL") {
                         TextField(cfg.provider.baseURL.isEmpty ? "https://…/v1" : cfg.provider.baseURL, text: $cfg.baseURL)
                             .multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    }
-                    LabeledContent("Model") {
-                        TextField(cfg.provider.model, text: $cfg.model)
-                            .multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 }
                 Section {
