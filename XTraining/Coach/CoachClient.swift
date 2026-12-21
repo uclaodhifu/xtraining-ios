@@ -142,7 +142,12 @@ enum CoachClient {
         return ""
     }
 
-    static func systemPrompt(mode: CoachMode, profile: [(String, String)], hits: [CoachHit]) -> String {
+    static func systemPrompt(
+        mode: CoachMode,
+        profile: [(String, String)],
+        hits: [CoachHit],
+        webEnabled: Bool? = nil
+    ) -> String {
         let kb = CoachKB.shared
         kb.load()
         var parts: [String] = [
@@ -181,6 +186,15 @@ enum CoachClient {
             - 查某段时间的训练明细、查某动作几个月/一年前的全部历史、读当前训练模板 → `{"type":"workout_log","from":"2026-11-01","to":"2026-11-30","exercise":"卧推"}`、`{"type":"exercise_history","exercise":"卧推"}`、`{"type":"template"}`、`{"type":"diet_plan","day":"2026-12-22"}`
             引用查到的数字时，务必在回答里写明对应日期范围。
             """)
+            let isWebOn = webEnabled ?? CoachWebSettings.isEnabled(for: CoachConfig.load().provider)
+            if isWebOn {
+                actionLines.append("""
+                【联网搜索规则】
+                - 只有问到新研究、补剂或产品信息、比赛规则、最新新闻这类会变化的信息时才联网搜索；问用户自己的训练、饮食、体重或恢复数据时不要去搜。
+                - 搜索关键词里严禁携带用户的体重、伤病、体检数值等任何个人隐私数据。
+                - 引用了网上查到的内容时，要在句子里自然说明出处。
+                """)
+            }
             parts.append(actionLines.joined(separator: "\n"))
         }
         let filled = profile.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

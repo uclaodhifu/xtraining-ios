@@ -1,4 +1,6 @@
+import SafariServices
 import SwiftUI
+import WebKit
 
 // MARK: - 兼容 #81 演示数据引用的消息类型（实际主线程已由 CoachThreadStore 持久化管理）
 
@@ -201,6 +203,10 @@ enum CoachV2DemoSeeder {
                 hits: [],
                 quickReplies: [],
                 jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
                 queries: [],
                 failed: false,
                 createdAt: noonDate
@@ -208,6 +214,60 @@ enum CoachV2DemoSeeder {
             .user(id: UUID(), text: AppLang.isChinese ? "帮我把下周四天的计划排一下，周三加班" : "Plan a 4-day split for next week—I work late Wednesday", createdAt: noonDate),
             .task(id: UUID(), task: planTask, createdAt: noonDate),
         ])
+    }
+
+    static func seedWebSearchThread() {
+        let now = Date()
+        let searchingID = UUID()
+        let sampleSources: [CoachWebSource] = [
+            CoachWebSource(url: "https://pubmed.ncbi.nlm.nih.gov/creatine-2026", title: "Creatine Monohydrate & Cognitive Performance 2026 Review", site: "PubMed"),
+            CoachWebSource(url: "https://jissn.biomedcentral.com/creatine-2026", title: "ISSN Position Stand Update on Creatine", site: "JISSN"),
+            CoachWebSource(url: "https://examine.com/supplements/creatine/", title: "Creatine Evidence Summary", site: "Examine"),
+        ]
+        CoachThreadStore.shared.replaceAllForDemo([
+            .dayDivider(id: UUID(), date: now),
+            .user(id: UUID(), text: AppLang.isChinese ? "2026 年肌酸有什么新研究？" : "Any new creatine research in 2026?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "结合 PubMed 和 JISSN 的最新综述，**一水肌酸**依然是证据最硬的补剂：\n- **力量与增肌**：每天 **3–5g** 持续补充即可，不需要冲击期；训练后配碳水蛋白吸收略优。\n- **睡眠不足时的认知保护**：2025–2026 多项临床试验发现，熬夜或睡眠受限时单次高剂量（0.2–0.35g/kg）可显著减缓反应速度与工作记忆下降。\n- **安全性**：健康人群长期服用不伤肾，血肌酐略升多为代谢产物假象。"
+                    : "Based on recent PubMed and JISSN reviews, **creatine monohydrate** remains the gold standard:\n- **Strength & hypertrophy**: **3–5g/day** consistently works without a loading phase.\n- **Sleep-deprivation cognition**: Recent 2025–2026 trials show higher acute doses help preserve processing speed under sleep loss.\n- **Safety**: Long-term use is well-tolerated in healthy adults.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [.supplements],
+                sources: sampleSources,
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [],
+                failed: false,
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "今年奥赛古典健体体重上限改了吗？" : "Did Classic Physique weight caps change this year?", createdAt: now),
+            .assistant(
+                id: searchingID,
+                text: "",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [],
+                failed: false,
+                createdAt: now
+            ),
+        ])
+        CoachThreadStore.shared.activeAssistantID = searchingID
+        CoachThreadStore.shared.queryStatusText = nil
+        CoachThreadStore.shared.webStatusText = AppLang.isChinese
+            ? "正在搜索：2026 IFBB Classic Physique weight limits"
+            : "Searching: 2026 IFBB Classic Physique weight limits"
     }
 
     static func demoPrepPlan() -> PrepPlan {
@@ -259,6 +319,10 @@ enum CoachV2DemoSeeder {
                 hits: [],
                 quickReplies: [],
                 jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
                 queries: [.template, .exerciseHistory(exercise: "深蹲", from: nil, to: nil)],
                 failed: false,
                 createdAt: now
@@ -282,6 +346,10 @@ enum CoachV2DemoSeeder {
                 hits: [],
                 quickReplies: [],
                 jumps: [.diet, .dietGoal],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
                 queries: [.dietStats(from: "2026-12-01", to: "2026-12-20")],
                 failed: false,
                 createdAt: now
@@ -295,12 +363,17 @@ enum CoachV2DemoSeeder {
                 hits: [],
                 quickReplies: [],
                 jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
                 queries: [],
                 failed: false,
                 createdAt: now
             ),
         ])
         CoachThreadStore.shared.activeAssistantID = activeID
+        CoachThreadStore.shared.webStatusText = nil
         CoachThreadStore.shared.queryStatusText = AppLang.isChinese
             ? "正在翻你 12/15–12/15 的饮食记录…"
             : "Checking your diet logs (12/15–12/15)…"
@@ -345,6 +418,7 @@ struct CoachView: View {
     @State private var showProgressPart: StrID? = nil
     @State private var showProgressAll = false
     @State private var showTodayWorkout: Workout? = nil
+    @State private var safariURL: CoachIdentURL? = nil
     @State private var hasKey = CoachConfig.hasKey
     @State private var liveCtx = CoachContext()
     @State private var showHealthConsentAlert = false
@@ -586,6 +660,10 @@ struct CoachView: View {
             .sheet(item: $showTodayWorkout) { w in
                 EntryView(workout: w)
             }
+            .sheet(item: $safariURL) { item in
+                CoachSafariView(url: item.url)
+                    .ignoresSafeArea()
+            }
             .onDisappear {
                 voice.stopSpeaking()
             }
@@ -631,6 +709,8 @@ struct CoachView: View {
         if DemoMode.active {
             if demoVariant == "morning" {
                 CoachV2DemoSeeder.seedMorningThread()
+            } else if demoVariant == "web-chat" {
+                CoachV2DemoSeeder.seedWebSearchThread()
             } else if demoVariant == "v3-progress" {
                 CoachV2DemoSeeder.seedV3TemplateProgressThread()
             } else if demoVariant == "v3-query" {
@@ -733,7 +813,7 @@ struct CoachView: View {
                     )
             }
 
-        case .assistant(let itemID, let content, let usedMemory, let savedMemories, let hits, let quickReplies, let jumps, _, let failed, _):
+        case .assistant(let itemID, let content, let usedMemory, let savedMemories, let hits, let quickReplies, let jumps, let sources, let sugHTML, _, let fellBackOffline, _, let failed, _):
             assistantBlock(
                 itemID: itemID,
                 content: content,
@@ -742,6 +822,9 @@ struct CoachView: View {
                 hits: hits,
                 quickReplies: quickReplies,
                 jumps: jumps,
+                sources: sources,
+                searchSuggestionsHTML: sugHTML,
+                fellBackOffline: fellBackOffline,
                 failed: failed
             )
 
@@ -1043,6 +1126,9 @@ struct CoachView: View {
         hits: [CoachHitRef],
         quickReplies: [String],
         jumps: [CoachJumpTarget],
+        sources: [CoachWebSource],
+        searchSuggestionsHTML: String?,
+        fellBackOffline: Bool,
         failed: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1054,14 +1140,25 @@ struct CoachView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // 查询期间灰字提示（「正在翻你 12/1–12/20 的饮食记录…」）
-            if thread.activeAssistantID == itemID, let status = thread.queryStatusText, !status.isEmpty {
+            // 查询期间或生成中联网搜索状态提示
+            if thread.activeAssistantID == itemID, let qStatus = thread.queryStatusText, !qStatus.isEmpty {
                 HStack(spacing: 7) {
                     ProgressView()
                         .controlSize(.mini)
-                    Text(status)
+                    Text(qStatus)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                .padding(.vertical, 2)
+            } else if thread.activeAssistantID == itemID, let wStatus = thread.webStatusText, !wStatus.isEmpty, content.isEmpty {
+                HStack(spacing: 7) {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text(wStatus)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
                 .padding(.vertical, 2)
             } else if content.isEmpty {
@@ -1072,6 +1169,31 @@ struct CoachView: View {
             // 全宽正文排版（无气泡，支持 **加粗** 与 - 列表）
             if !content.isEmpty {
                 coachMarkdownBody(content, failed: failed)
+            }
+
+            // 400 自动降级离线提示
+            if fellBackOffline && !failed {
+                Text(
+                    AppLang.isChinese
+                        ? "这个模型不支持联网，这次是离线回答"
+                        : String(localized: "This model doesn't support web search—answered offline.")
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            }
+
+            // 联网来源小胶囊（最多 5 个，多了 +N，点击 SFSafariViewController 打开）
+            if !sources.isEmpty && !failed {
+                CoachWebSourcesBar(sources: sources, dark: dark) { url in
+                    safariURL = CoachIdentURL(url: url)
+                }
+            }
+
+            // Gemini Google Search Grounding 建议芯片（按条款原样展示）
+            if let sugHTML = searchSuggestionsHTML, !sugHTML.isEmpty, !failed {
+                CoachSearchSuggestionsWebView(html: sugHTML) { url in
+                    safariURL = CoachIdentURL(url: url)
+                }
             }
 
             // 用到了记忆（点进「大队长记得」对应那条）
@@ -2126,7 +2248,14 @@ struct CoachDataSheet: View {
                 } header: {
                     Text(AppLang.isChinese ? "发送给大队长的数据分组" : String(localized: "Data Groups Shared with Coach"))
                 } footer: {
-                    Text("This data is sent directly to your chosen provider only when you ask a question. X Training never stores or uploads it. Edit injury notes in Me → Coach.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("This data is sent directly to your chosen provider only when you ask a question. X Training never stores or uploads it. Edit injury notes in Me → Coach.")
+                        Text(
+                            AppLang.isChinese
+                                ? "开了联网搜索时，搜索关键词会由 DeepSeek / Google 去搜。"
+                                : String(localized: "When web search is on, search queries are executed by DeepSeek / Google.")
+                        )
+                    }
                 }
 
                 Section(AppLang.isChinese ? "本次将发送的摘要预览" : String(localized: "Preview Sent to Coach")) {
@@ -2183,6 +2312,7 @@ struct CoachSettingsView: View {
     @AppStorage(PetBus.posKey) private var petPos = ""
     @State private var posReset = false
     @State private var showMemorySheet = false
+    @State private var webSearchEnabled = CoachWebSettings.isEnabled(for: CoachConfig.load().provider)
 
     var body: some View {
         NavigationStack {
@@ -2207,11 +2337,37 @@ struct CoachSettingsView: View {
                     }
                 }
                 Section {
-                    Picker("Provider", selection: Binding(get: { cfg.provider }, set: { p in cfg = CoachConfig.load(p) })) {
+                    Picker("Provider", selection: Binding(get: { cfg.provider }, set: { p in
+                        cfg = CoachConfig.load(p)
+                        webSearchEnabled = CoachWebSettings.isEnabled(for: p)
+                    })) {
                         ForEach(CoachProvider.allCases) { Text($0.name).tag($0) }
                     }
                     if let u = cfg.provider.helpURL {
                         Link(destination: u) { Label("Get a \(cfg.provider.short) API Key", systemImage: "arrow.up.right.square") }
+                    }
+                    let supportsWeb = CoachWebSettings.supportsWeb(cfg.provider)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Toggle(
+                            AppLang.isChinese ? "联网搜索" : String(localized: "Web Search"),
+                            isOn: Binding(
+                                get: { supportsWeb && webSearchEnabled },
+                                set: { next in
+                                    webSearchEnabled = next
+                                    CoachWebSettings.setEnabled(next, for: cfg.provider)
+                                }
+                            )
+                        )
+                        .disabled(!supportsWeb)
+                        if !supportsWeb {
+                            Text(AppLang.isChinese ? "这家服务商不支持联网" : String(localized: "This provider does not support web search"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if cfg.provider == .deepseek && webSearchEnabled {
+                            Text(AppLang.isChinese ? "联网时使用 deepseek-flash 模型" : String(localized: "Uses deepseek-flash when web search is enabled"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 } header: { Text("Model Provider") } footer: {
                     Text("Bring your own API key—usage is billed directly to your account. Gemini offers a free tier; DeepSeek and OpenAI are also supported.")
@@ -2733,6 +2889,157 @@ struct CoachHomeCard: View {
             rxText = generated
         } else if !forceRefresh {
             rxText = nil
+        }
+    }
+}
+
+// MARK: - 联网来源胶囊 + SFSafariViewController + Gemini 搜索建议合规 WebView
+
+struct CoachIdentURL: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+struct CoachSafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+
+    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
+}
+
+struct CoachWebSourcesBar: View {
+    let sources: [CoachWebSource]
+    let dark: Bool
+    let onOpen: (URL) -> Void
+
+    @State private var expanded = false
+
+    private var visibleSources: [CoachWebSource] {
+        expanded ? sources : Array(sources.prefix(5))
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(visibleSources) { src in
+                    Button {
+                        if let url = URL(string: src.url) {
+                            Haptic.tap()
+                            onOpen(url)
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "globe")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(src.displayLabel)
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(dark ? Color(hex: 0x1E1E22) : Color(.tertiarySystemFill))
+                        )
+                    }
+                    .buttonStyle(PressScale())
+                }
+
+                if !expanded && sources.count > 5 {
+                    Button {
+                        Haptic.tap()
+                        expanded = true
+                    } label: {
+                        Text("+\(sources.count - 5)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(Theme.accent.opacity(dark ? 0.22 : 0.14))
+                            )
+                    }
+                    .buttonStyle(PressScale())
+                }
+            }
+        }
+    }
+}
+
+/// 按 Google Search Grounding 条款原样展示 search_suggestions HTML（不修改样式、不可滚动、点击芯片直达搜索结果页）
+struct CoachSearchSuggestionsWebView: View {
+    let html: String
+    let onOpenURL: (URL) -> Void
+    @State private var contentHeight: CGFloat = 48
+
+    var body: some View {
+        CoachSuggestionsWKRepresentable(html: html, height: $contentHeight, onOpenURL: onOpenURL)
+            .frame(maxWidth: .infinity)
+            .frame(height: max(36, min(220, contentHeight)))
+    }
+}
+
+private struct CoachSuggestionsWKRepresentable: UIViewRepresentable {
+    let html: String
+    @Binding var height: CGFloat
+    let onOpenURL: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(height: $height, onOpenURL: onOpenURL)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.isOpaque = false
+        wv.backgroundColor = .clear
+        wv.scrollView.isScrollEnabled = false
+        wv.scrollView.bounces = false
+        wv.navigationDelegate = context.coordinator
+        context.coordinator.lastHTML = html
+        wv.loadHTMLString(html, baseURL: nil)
+        return wv
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        if context.coordinator.lastHTML != html {
+            context.coordinator.lastHTML = html
+            uiView.loadHTMLString(html, baseURL: nil)
+        }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        @Binding var height: CGFloat
+        let onOpenURL: (URL) -> Void
+        var lastHTML = ""
+
+        init(height: Binding<CGFloat>, onOpenURL: @escaping (URL) -> Void) {
+            _height = height
+            self.onOpenURL = onOpenURL
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.evaluateJavaScript("document.documentElement.scrollHeight") { [weak self] result, _ in
+                if let h = result as? CGFloat, h > 10 {
+                    DispatchQueue.main.async { self?.height = h }
+                } else if let d = result as? Double, d > 10 {
+                    DispatchQueue.main.async { self?.height = CGFloat(d) }
+                }
+            }
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url {
+                DispatchQueue.main.async { self.onOpenURL(url) }
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
         }
     }
 }

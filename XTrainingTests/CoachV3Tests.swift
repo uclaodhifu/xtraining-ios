@@ -334,7 +334,7 @@ final class CoachV3Tests: XCTestCase {
         XCTAssertEqual(round, 2, "应请求两轮：第 1 轮查询 + 第 2 轮回答")
         XCTAssertTrue(capturedSecondRoundMessages.contains { $0.role == "user" && $0.content.hasPrefix("【App 查询结果，用户看不到】") })
         let assistantItems = thread.items.compactMap { item -> (String, [CoachQuery])? in
-            if case .assistant(_, let text, _, _, _, _, _, let queries, _, _) = item { return (text, queries) }
+            if case .assistant(_, let text, _, _, _, _, _, _, _, _, _, let queries, _, _) = item { return (text, queries) }
             return nil
         }
         XCTAssertEqual(assistantItems.count, 1, "只应保留一条大队长回答")
@@ -370,7 +370,7 @@ final class CoachV3Tests: XCTestCase {
         )
 
         XCTAssertEqual(endlessRounds, 3, "最多连查 3 轮就必须停下")
-        if case .assistant(_, let text, _, _, _, _, _, let queries, _, _) = thread.items.last {
+        if case .assistant(_, let text, _, _, _, _, _, _, _, _, _, let queries, _, _) = thread.items.last {
             XCTAssertTrue(text.contains("查得有点多") || text.contains("narrowing your question"), "第 3 轮停止应附加提示，实际：\(text)")
             XCTAssertEqual(queries.count, 3)
         } else {
