@@ -234,4 +234,55 @@ final class TodayTrainingTests: XCTestCase {
             XCTAssertEqual(hNormalCard, hRestCard, accuracy: 0.01)
         }
     }
+
+    // 首页「开始训练」大卡：只有还没开练的普通日才进二级页，其余状态保持一键直达
+    func testHomeHeroOpensStartPageOnlyWhenNotStarted() {
+        XCTAssertTrue(HomeView.homeHeroOpensStartPage(hasDraft: false, trained: false, isRestOnly: false))
+        XCTAssertFalse(HomeView.homeHeroOpensStartPage(hasDraft: true, trained: false, isRestOnly: false))
+        XCTAssertFalse(HomeView.homeHeroOpensStartPage(hasDraft: false, trained: true, isRestOnly: false))
+        XCTAssertFalse(HomeView.homeHeroOpensStartPage(hasDraft: false, trained: false, isRestOnly: true))
+        XCTAssertFalse(HomeView.homeHeroOpensStartPage(hasDraft: false, trained: true, isRestOnly: false, done: true))
+    }
+
+    @MainActor
+    func testHomeHeroKeepsBannerHeightAndStartPageRenders() {
+        let store = Store()
+        let origWorkouts = store.workouts
+        let origRest = store.restDays
+        let origDone = store.doneDays
+        let origCycle = store.cycle
+        defer {
+            store.workouts = origWorkouts
+            store.restDays = origRest
+            store.doneDays = origDone
+            store.cycle = origCycle
+        }
+
+        store.workouts = []
+        store.doneDays = []
+        store.restDays = []
+        var cy = Cycle(on: true, steps: [["胸"], ["背"], [], ["腿"]], start: Day.today)
+        cy.plans = [[], [], [], [PrepEx(name: "深蹲", sets: 4, reps: "6-8")]]
+        store.cycle = cy
+
+        for width: CGFloat in [400, 768] {
+            let target = CGSize(width: width, height: UIView.layoutFittingExpandedSize.height)
+            let heroHost = UIHostingController(
+                rootView: HomeView(testProbe: .homeHero)
+                    .frame(width: width)
+                    .environmentObject(store)
+            )
+            // 大卡尺寸不变：和原来的品牌 X 大卡一样高
+            XCTAssertEqual(heroHost.sizeThatFits(in: target).height, HomeView.heroBannerHeight, accuracy: 0.5)
+
+            let pageHost = UIHostingController(
+                rootView: HomeView(testProbe: .startPage)
+                    .frame(width: width, height: 800)
+                    .environmentObject(store)
+            )
+            pageHost.view.frame = CGRect(x: 0, y: 0, width: width, height: 800)
+            pageHost.view.layoutIfNeeded()
+            XCTAssertEqual(pageHost.sizeThatFits(in: CGSize(width: width, height: 800)).height, 800, accuracy: 0.5)
+        }
+    }
 }

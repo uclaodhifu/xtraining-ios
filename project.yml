@@ -43,6 +43,7 @@ targets:
         com.apple.developer.healthkit.access: []
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
         com.apple.developer.weatherkit: true
+        com.apple.developer.usernotifications.time-sensitive: true
     info:
       path: XTraining/Info.plist
       properties:
@@ -77,7 +78,7 @@ targets:
         NSHealthUpdateUsageDescription: X Training saves your strength workouts (duration, heart rate, energy) to Apple Health.
         NSCalendarsWriteOnlyAccessUsageDescription: Used to add health checkup follow-ups and pre-exam reminders to your Calendar when you tap Add to Calendar.
         NSBluetoothAlwaysUsageDescription: Connect a heart-rate strap or a watch broadcasting heart rate to see live heart rate and know when to start your next set.
-        UIBackgroundModes: [bluetooth-central]
+        UIBackgroundModes: [bluetooth-central, audio]
         LSApplicationCategoryType: public.app-category.healthcare-fitness
         NSSupportsLiveActivities: true
         LSApplicationQueriesSchemes: [snssdk1128, iosamap]

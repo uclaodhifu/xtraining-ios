@@ -60,7 +60,7 @@ func prevMonth(_ m: String) -> String {
 }
 
 // 多了绿、少了红
-func diffColor(_ a: Double, _ b: Double) -> Color { a > b ? Color(hex: 0x2f9e44) : a < b ? Color(hex: 0xe03131) : .secondary }
+func diffColor(_ a: Double, _ b: Double) -> Color { a > b ? ProgressColor.up : a < b ? ProgressColor.down : ProgressColor.same }
 func diffText(_ a: Double, _ b: Double, _ unit: String = "") -> String {
     let d = a - b
     if abs(d) < 0.001 { return String(localized: "Even") }
@@ -131,13 +131,16 @@ struct MonthCompare: View {
         return s
     }
 
-    // 每个动作这个月最重的一组（同重量取次数最多）
+    // 每个动作这个月最好的一组正式组（力量分最高，和全 App 的进步判定同一把尺子；热身 / 递减组不算）
     private func bests(_ m: String) -> [String: SetRow] {
         var out: [String: SetRow] = [:]
         for w in store.workouts where w.date.hasPrefix(m) {
             for x in w.exercises where !x.isCardio {
-                for s in x.sets where s.weight > 0 {
-                    if let o = out[x.name], o.weight > s.weight || (o.weight == s.weight && o.reps >= s.reps) { continue }
+                for s in ProgressJudge.scoredSets(x.sets) {
+                    if let o = out[x.name] {
+                        let so = Overload.e1(o.weight, o.reps), sn = Overload.e1(s.weight, s.reps)
+                        if so > sn || (so == sn && o.weight >= s.weight) { continue }
+                    }
                     out[x.name] = s
                 }
             }
@@ -215,10 +218,11 @@ struct MonthCompare: View {
     private func exTile(_ i: Int, _ name: String, _ old: SetRow?, _ new: SetRow?) -> some View {
         let exLb = WU.lb(for: name)
         let exUnit = WU.symbol(for: name)
+        // 涨跌结论统一用 ProgressJudge（力量分 ±0.5% 内持平，同重量多做次数算进步）
         let t: Trend = {
             guard let o = old, let n = new else { return .none }
-            if abs(n.weight - o.weight) > 0.001 { return n.weight > o.weight ? .up : .down }
-            return n.reps > o.reps ? .up : n.reps < o.reps ? .down : .same
+            return ProgressJudge.verdict(ProgressJudge.Best(weight: n.weight, reps: n.reps),
+                                         ProgressJudge.Best(weight: o.weight, reps: o.reps)).trend
         }()
         let tag: String = {
             guard let o = old, let n = new else { return new == nil ? String(localized: "Not Trained") : String(localized: "New") }
@@ -478,8 +482,8 @@ struct AnchorView: View {
         Section {
             HStack(spacing: 14) {
                 summary("\(hs.count)", String(localized: "Sessions"), .primary)
-                summary("\(up)", String(localized: "Above Anchor"), Color(hex: 0x2f9e44))
-                summary("\(down)", String(localized: "Below Anchor"), Color(hex: 0xe03131))
+                summary("\(up)", String(localized: "Above Anchor"), ProgressColor.up)
+                summary("\(down)", String(localized: "Below Anchor"), ProgressColor.down)
             }
             if hs.isEmpty {
                 Text(phase == nil ? String(localized: "Not trained yet") : String(localized: "Not trained in this phase")).font(.footnote).foregroundStyle(.secondary)

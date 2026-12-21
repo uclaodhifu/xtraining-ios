@@ -201,6 +201,8 @@ struct RootView: View {
                     await RaceFeed.shared.refresh(follow: store.follow, force: fromBg)
                 }
                 await Health.shared.loadToday(force: fromBg)
+                // 进步页花瓣统计在后台先算好，第一次点「进步」就不用在主线程现算（以前首次进入会卡一下）
+                await PetalCache.shared.refresh(workouts: store.workouts, rev: store.rev)
             }
         }
         if #available(iOS 26.0, *) {

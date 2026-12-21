@@ -665,6 +665,10 @@ struct BodyFigure: View {
         ("腿", "M 64,148 C 61,145 57,145 55,148 C 53,156 54,166 56,176 C 58,181 61,181 63,177 C 65,168 66,157 64,148 Z"),
     ]
 
+    // SVG 字符串只解析一次（以前每次重绘都要把 50 多条路径重新拆字符串）
+    static let frontUnit: [(String?, Path)] = front.map { ($0.0, path($0.1, sx: 1, sy: 1)) }
+    static let backUnit: [(String?, Path)] = backSide.map { ($0.0, path($0.1, sx: 1, sy: 1)) }
+
     static func path(_ d: String, sx: CGFloat, sy: CGFloat) -> Path {
         var p = Path(); var nums: [CGPoint] = []; var cmd = ""
         func flush() {
@@ -691,9 +695,9 @@ struct BodyFigure: View {
 
     var body: some View {
         Canvas { g, size in
-            let sx = size.width / 100, sy = size.height / 200
-            for (part, d) in back ? Self.backSide : Self.front {
-                let path = Self.path(d, sx: sx, sy: sy)
+            let t = CGAffineTransform(scaleX: size.width / 100, y: size.height / 200)
+            for (part, unit) in back ? Self.backUnit : Self.frontUnit {
+                let path = unit.applying(t)
                 if let p = part {
                     let v = level(p)
                     g.fill(path, with: .color(Color.gray.opacity(0.18)))

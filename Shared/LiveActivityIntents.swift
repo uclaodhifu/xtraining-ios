@@ -8,6 +8,8 @@ enum LiveActivityActionRouter {
     static var onCardioEnd: (() async -> Void)?
     static var onRestAddSeconds: ((Int) async -> Void)?
     static var onRestSkip: (() async -> Void)?
+    static var onMusicTogglePlay: (() async -> Void)?
+    static var onMusicSkip: ((Int) async -> Void)?   // +1 下一首，-1 上一首
 }
 
 struct PauseResumeCardioIntent: LiveActivityIntent {
@@ -68,6 +70,44 @@ struct SkipRestIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         let handler = await MainActor.run { LiveActivityActionRouter.onRestSkip }
         await handler?()
+        return .result()
+    }
+}
+
+// MARK: - 锁屏训练音乐卡：暂停 / 切歌不用解锁（控制系统「音乐」App 的播放器）
+
+struct ToggleWorkoutMusicIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Play or Pause Workout Music"
+    static var openAppWhenRun: Bool = false
+
+    init() {}
+
+    func perform() async throws -> some IntentResult {
+        let handler = await MainActor.run { LiveActivityActionRouter.onMusicTogglePlay }
+        await handler?()
+        return .result()
+    }
+}
+
+struct SkipWorkoutMusicIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Skip Workout Music Track"
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Direction")
+    var direction: Int
+
+    init() {
+        self.direction = 1
+    }
+
+    init(direction: Int) {
+        self.direction = direction
+    }
+
+    func perform() async throws -> some IntentResult {
+        let dir = direction
+        let handler = await MainActor.run { LiveActivityActionRouter.onMusicSkip }
+        await handler?(dir)
         return .result()
     }
 }

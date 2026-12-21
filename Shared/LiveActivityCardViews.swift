@@ -1,6 +1,7 @@
 import ActivityKit
 import AppIntents
 import SwiftUI
+import UIKit
 
 // 灵动岛与锁屏共享配色（严格单一强调色 #FF2D55 + 计时黄 #FFD60A）
 enum LiveActivityPalette {
@@ -311,13 +312,32 @@ struct CardioLockScreenCardView: View {
 struct RestIslandCompactLeadingView: View {
     let s: RestAttributes.ContentState
 
+    /// 有歌时按样图显示「下一组/总组数」；没歌时保持原来的「当前组/总组数」
+    private var setText: String? {
+        if s.music != nil { return s.compactSetText }
+        guard let idx = s.setIndex, let total = s.setTotal, total > 0 else { return nil }
+        return "\(idx)/\(total)"
+    }
+
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "dumbbell.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white)
-            if let idx = s.setIndex, let total = s.setTotal, total > 0 {
-                Text("\(idx)/\(total)")
+        HStack(spacing: 6) {
+            if let m = s.music {
+                // 灵动岛左边是封面（实时活动放不下图片，用专辑主色渐变块）
+                MusicCoverTile(music: m, size: 22, radius: 6)
+                if !s.exercise.isEmpty {
+                    Text(s.exercise)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .frame(maxWidth: 64, alignment: .leading)
+                }
+            } else {
+                Image(systemName: "dumbbell.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            if let text = setText {
+                Text(text)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
@@ -332,7 +352,11 @@ struct RestIslandCompactTrailingView: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if renderStaticRingForPreview {
+            if s.music?.isPlaying == true {
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(LiveActivityPalette.accent)
+            } else if renderStaticRingForPreview {
                 let total = max(1, s.end.timeIntervalSince(s.start))
                 let rem = max(0, s.end.timeIntervalSinceNow)
                 let frac = min(1.0, max(0.0, rem / total))
@@ -494,18 +518,229 @@ struct RestIslandBottomView: View {
     }
 }
 
-struct RestLockScreenCardView: View {
-    let s: RestAttributes.ContentState
+// MARK: - 锁屏训练音乐卡（music-lock.png）：上半部分组间休息倒计时，下半部分正在放的歌，暂停 / 切歌不用解锁
+
+/// 白天 / 夜间两套颜色（锁屏跟系统外观走）
+struct RestLockPalette {
+    let scheme: ColorScheme
+    var dark: Bool { scheme == .dark }
+    var primary: Color { dark ? .white : .black }
+    var secondary: Color { dark ? Color.white.opacity(0.62) : Color.black.opacity(0.55) }
+    var track: Color { dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10) }
+    var softButton: Color { dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08) }
+    var divider: Color { dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08) }
+
+    /// activityBackgroundTint 只能给一个颜色，用动态 UIColor 跟系统外观切换
+    static let background = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.11, green: 0.11, blue: 0.13, alpha: 0.94)
+            : UIColor(red: 0.97, green: 0.97, blue: 0.99, alpha: 0.94)
+    })
+}
+
+/// 封面块：专辑主色 → 偏紫的渐变（实时活动整包 4KB 放不下图片）
+struct MusicCoverTile: View {
+    let music: RestMusicState
+    var size: CGFloat = 56
+    var radius: CGFloat = 14
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .center) {
-                RestIslandHeaderLeadingView(s: s)
-                Spacer(minLength: 8)
-                RestIslandHeaderTrailingView(s: s)
+        let c = music.tintRGB
+        let base = Color(red: c.r, green: c.g, blue: c.b)
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(LinearGradient(colors: [base, base.opacity(0.75), Color(red: 0.62, green: 0.25, blue: 0.95)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: "music.note")
+                    .font(.system(size: size * 0.34, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+            )
+    }
+}
+
+struct RestLockScreenCardView: View {
+    let s: RestAttributes.ContentState
+    @Environment(\.colorScheme) private var scheme
+
+    private var zh: Bool { s.isChinese ?? true }
+    private var p: RestLockPalette { RestLockPalette(scheme: scheme) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            ProgressView(timerInterval: s.start...s.end, countsDown: true) {
+                EmptyView()
+            } currentValueLabel: {
+                EmptyView()
             }
-            RestIslandBottomView(s: s)
+            .progressViewStyle(.linear)
+            .tint(LiveActivityPalette.accent)
+
+            HStack(spacing: 6) {
+                Text(s.restTotalText)
+                if let b = s.bpm {
+                    Image(systemName: "heart.fill").font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(LiveActivityPalette.accent)
+                    Text("\(b)" + (s.line.map { "→\($0)" } ?? ""))
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 8)
+                if let day = s.dayProgressText {
+                    Text(day).monospacedDigit()
+                }
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(p.secondary)
+            .lineLimit(1)
+
+            HStack(spacing: 10) {
+                Button(intent: AddRestTimeIntent(seconds: 15)) {
+                    Text(zh ? "+15 秒" : "+15s")
+                        .font(.system(size: 15, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(p.primary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(p.softButton, in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: SkipRestIntent()) {
+                    Text(zh ? "完成这组" : "Done Resting")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(LiveActivityPalette.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let m = s.music {
+                Rectangle().fill(p.divider).frame(height: 0.5)
+                RestLockMusicRow(music: m, zh: zh, palette: p)
+            }
         }
         .padding(16)
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("X")
+                .font(.system(size: 20, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.white.opacity(p.dark ? 0.14 : 0), lineWidth: 0.5)
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(s.lockTitle)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(p.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let next = s.nextSetText {
+                    Text(zh ? "目标 \(next)" : "Target \(next)")
+                        .font(.system(size: 13))
+                        .monospacedDigit()
+                        .foregroundStyle(p.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Text(timerInterval: s.start...s.end, countsDown: true)
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(LiveActivityPalette.accent)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .frame(maxWidth: 96, alignment: .trailing)
+        }
+    }
+}
+
+struct RestLockMusicRow: View {
+    let music: RestMusicState
+    let zh: Bool
+    let palette: RestLockPalette
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            HStack(alignment: .center, spacing: 12) {
+                MusicCoverTile(music: music, size: 52, radius: 12)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(music.title)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(palette.primary)
+                        .lineLimit(1)
+                    Text(music.artist)
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.secondary)
+                        .lineLimit(1)
+                    if music.hadPR {
+                        Text(zh ? "上次听它破了 PR" : "You hit a PR to this")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(LiveActivityPalette.accent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(LiveActivityPalette.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    }
+                    progress
+                        .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 10) {
+                    Button(intent: SkipWorkoutMusicIntent(direction: -1)) {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.primary)
+                            .frame(width: 30, height: 40)
+                    }
+                    .buttonStyle(.plain)
+                    Button(intent: ToggleWorkoutMusicIntent()) {
+                        Image(systemName: music.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(palette.primary)
+                            .frame(width: 44, height: 44)
+                            .background(palette.softButton, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    Button(intent: SkipWorkoutMusicIntent(direction: 1)) {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.primary)
+                            .frame(width: 30, height: 40)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack(spacing: 3) {
+                Image(systemName: "music.note").font(.system(size: 11, weight: .semibold))
+                Text("Apple Music").font(.system(size: 12))
+            }
+            .foregroundStyle(palette.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var progress: some View {
+        Group {
+            if let range = music.playbackInterval {
+                ProgressView(timerInterval: range, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+            } else {
+                ProgressView(value: music.staticProgress)
+            }
+        }
+        .progressViewStyle(.linear)
+        .tint(palette.primary)
+        .frame(maxWidth: 150)
     }
 }

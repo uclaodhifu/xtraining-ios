@@ -286,6 +286,10 @@ struct HeroTopBannerView: View, Equatable {
     let restGlass: Bool
     let isDoneGlass: Bool
     let onStartTap: () -> Void
+    /// 首页顶部独立大卡：四个角都是圆角 28（老的一体大卡只圆上面两个角）
+    var roundAllCorners: Bool = false
+    /// 点文字区域进「开始训练」二级页（练到一半要完成训练、换一天等都在那里）
+    var onOpenDetails: (() -> Void)? = nil
 
     @State private var didPulseStart = false
     @State private var startPulseScale: CGFloat = 1.0
@@ -300,10 +304,11 @@ struct HeroTopBannerView: View, Equatable {
     }
 
     var body: some View {
+        let bottomRadius: CGFloat = roundAllCorners ? 28 : 0
         let topShape = UnevenRoundedRectangle(
             topLeadingRadius: 28,
-            bottomLeadingRadius: 0,
-            bottomTrailingRadius: 0,
+            bottomLeadingRadius: bottomRadius,
+            bottomTrailingRadius: bottomRadius,
             topTrailingRadius: 28,
             style: .continuous
         )
@@ -312,10 +317,16 @@ struct HeroTopBannerView: View, Equatable {
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(tag)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .lineLimit(1)
+                HStack(spacing: 2) {
+                    Text(tag)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                    if onOpenDetails != nil {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(.white.opacity(0.65))
                 Text(title)
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(.white)
@@ -329,6 +340,14 @@ struct HeroTopBannerView: View, Equatable {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard let onOpenDetails else { return }
+                Haptic.tap()
+                onOpenDetails()
+            }
+            .accessibilityAddTraits(onOpenDetails != nil ? .isButton : [])
+            .accessibilityIdentifier("homeHeroDetailsArea")
 
             Button(action: onStartTap) {
                 HStack(spacing: 10) {
@@ -905,6 +924,8 @@ struct HomeView: View {
     enum TestProbe {
         case banner
         case card
+        case homeHero
+        case startPage
     }
 
     @EnvironmentObject var store: Store
@@ -926,6 +947,7 @@ struct HomeView: View {
     @State private var hasDraft = EntryDraft.hasDraft
     @State private var path: [HomeRoute] = []
     @State private var showCycle = false
+    @State private var showStartPage = false   // 首页大卡「开始训练」→ 二级页
     @State private var showLayoutEditor = false
     @AppStorage(HomeLayout.orderKey) private var layoutOrderRaw = ""
     @AppStorage(HomeLayout.hiddenKey) private var layoutHiddenRaw = ""
@@ -1067,6 +1089,17 @@ struct HomeView: View {
         (!hasDraft && !trained && isRestOnly) || (done && !hasDraft)
     }
 
+    /// 首页大卡白色按钮是不是「开始训练 → 进二级页」：还没练、没草稿、不是休息日、没完成时才是；
+    /// 练到一半是「继续训练」、休息日是「照常训练」、练完是「查看今天训练」，这些仍直接执行
+    static func homeHeroOpensStartPage(
+        hasDraft: Bool,
+        trained: Bool,
+        isRestOnly: Bool,
+        done: Bool = false
+    ) -> Bool {
+        !hasDraft && !trained && !isRestOnly && !done
+    }
+
     static func heroTitleText(
         isRestOnly: Bool,
         todaysParts: [String],
@@ -1130,6 +1163,12 @@ struct HomeView: View {
             heroTopBanner
         case .card:
             heroCard
+        case .homeHero:
+            makeHomeHero(todays: store.todays)
+        case .startPage:
+            NavigationStack {
+                StartTrainingView(card: makeHeroCard(todays: store.todays), onEditCycle: {})
+            }
         case nil:
             mainBody
         }
@@ -1148,6 +1187,12 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 Self.destinationView(for: route)
+            }
+            .navigationDestination(isPresented: $showStartPage) {
+                StartTrainingView(
+                    card: makeHeroCard(todays: store.todays),
+                    onEditCycle: { showCycle = true }
+                )
             }
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
@@ -1284,7 +1329,7 @@ struct HomeView: View {
                             LegacyScrollThresholdReader()
                         }
                     }
-                makeHeroCard(todays: todays)
+                makeHomeHero(todays: todays)
                     .equatable()
                 ForEach(HomeLayout.visible(orderRaw: layoutOrderRaw, hiddenRaw: layoutHiddenRaw)) { m in
                     homeModule(m, todays: todays, scroll: scroll)
@@ -1324,6 +1369,13 @@ struct HomeView: View {
             }
             let nextDraft = EntryDraft.hasDraft
             if nextDraft != hasDraft { hasDraft = nextDraft }
+            if DemoMode.screen == "home-start", !showStartPage {
+                if store.cycle.steps.count > 3, !store.cycle.plan(at: 3).isEmpty {
+                    pickedDay = 3
+                    pickedDayDate = Day.today
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showStartPage = true }
+            }
             if DemoMode.screen == "tpl-home", pickedDay == nil, store.cycle.steps.count > 3, !store.cycle.plan(at: 3).isEmpty {
                 pickedDay = 3
                 pickedDayDate = Day.today
@@ -1459,7 +1511,12 @@ struct HomeView: View {
         makeHeroCard(todays: store.todays)
     }
 
-    private func makeHeroBanner(todays: [Workout]) -> HeroTopBannerView {
+    /// 首页顶部「开始训练」大卡：只有品牌 X 大卡，选哪天、休息、完成训练都在二级页
+    private func makeHomeHero(todays: [Workout]) -> HeroTopBannerView {
+        makeHeroBanner(todays: todays, forHome: true)
+    }
+
+    private func makeHeroBanner(todays: [Workout], forHome: Bool = false) -> HeroTopBannerView {
         let today = Day.today
         let trained = !todays.isEmpty
         let setCount = todays.reduce(0) { $0 + $1.setCount }
@@ -1494,13 +1551,21 @@ struct HomeView: View {
             chosen: currentChosen
         )
         let subtitle = heroSubtitle(today: today, todays: todays, todaySets: setCount, isRestOnly: isRestOnly)
-        let buttonTitle = Self.startButtonTitle(
+        let opensStartPage = forHome && Self.homeHeroOpensStartPage(
             hasDraft: hasDraft,
             trained: trained,
             isRestOnly: isRestOnly,
-            chosen: currentChosen,
             done: isDone
         )
+        let buttonTitle = opensStartPage
+            ? (AppLang.isChinese ? "开始训练" : String(localized: "Start Workout"))
+            : Self.startButtonTitle(
+                hasDraft: hasDraft,
+                trained: trained,
+                isRestOnly: isRestOnly,
+                chosen: currentChosen,
+                done: isDone
+            )
 
         return HeroTopBannerView(
             tag: tag,
@@ -1510,6 +1575,11 @@ struct HomeView: View {
             restGlass: restGlass,
             isDoneGlass: isDoneGlass,
             onStartTap: {
+                if opensStartPage {
+                    Haptic.tap(.medium)
+                    showStartPage = true
+                    return
+                }
                 Haptic.tap(.medium)
                 if isRestGlassOnly {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
@@ -1543,7 +1613,9 @@ struct HomeView: View {
                 editing = hasDraft
                     ? newWorkout(currentChosen)
                     : (todays.max { $0.createdAt < $1.createdAt } ?? templateOrNewWorkout(currentChosen))
-            }
+            },
+            roundAllCorners: forHome,
+            onOpenDetails: forHome ? { showStartPage = true } : nil
         )
     }
 
