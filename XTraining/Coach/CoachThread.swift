@@ -496,6 +496,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
         hits: [CoachHitRef],
         quickReplies: [String],
         jumps: [CoachJumpTarget],
+        queries: [CoachQuery] = [],
         failed: Bool,
         createdAt: Date
     )
@@ -509,7 +510,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     var id: UUID {
         switch self {
         case .user(let id, _, _): return id
-        case .assistant(let id, _, _, _, _, _, _, _, _): return id
+        case .assistant(let id, _, _, _, _, _, _, _, _, _): return id
         case .brief(let id, _, _): return id
         case .approval(let id, _, _): return id
         case .task(let id, _, _): return id
@@ -522,7 +523,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     var timestamp: Date {
         switch self {
         case .user(_, _, let d): return d
-        case .assistant(_, _, _, _, _, _, _, _, let d): return d
+        case .assistant(_, _, _, _, _, _, _, _, _, let d): return d
         case .brief(_, _, let d): return d
         case .approval(_, _, let d): return d
         case .task(_, _, let d): return d
@@ -536,15 +537,144 @@ enum CoachItem: Codable, Identifiable, Equatable {
         if case .dayDivider = self { return true }
         return false
     }
+
+    private enum TopKeys: String, CodingKey {
+        case user, assistant, brief, approval, task, action, card, dayDivider
+    }
+    private enum AssistantKeys: String, CodingKey {
+        case id, text, usedMemory, savedMemories, hits, quickReplies, jumps, queries, failed, createdAt
+    }
+    private enum GenericKeys: String, CodingKey {
+        case id, text, createdAt, brief, approval, task, action, state, card, date
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: TopKeys.self)
+        if c.contains(.user) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .user)
+            self = .user(
+                id: try s.decode(UUID.self, forKey: .id),
+                text: try s.decode(String.self, forKey: .text),
+                createdAt: try s.decode(Date.self, forKey: .createdAt)
+            )
+        } else if c.contains(.assistant) {
+            let s = try c.nestedContainer(keyedBy: AssistantKeys.self, forKey: .assistant)
+            self = .assistant(
+                id: try s.decode(UUID.self, forKey: .id),
+                text: try s.decode(String.self, forKey: .text),
+                usedMemory: try s.decodeIfPresent([String].self, forKey: .usedMemory) ?? [],
+                savedMemories: try s.decodeIfPresent([CoachMemoryChange].self, forKey: .savedMemories) ?? [],
+                hits: try s.decodeIfPresent([CoachHitRef].self, forKey: .hits) ?? [],
+                quickReplies: try s.decodeIfPresent([String].self, forKey: .quickReplies) ?? [],
+                jumps: try s.decodeIfPresent([CoachJumpTarget].self, forKey: .jumps) ?? [],
+                queries: try s.decodeIfPresent([CoachQuery].self, forKey: .queries) ?? [],
+                failed: try s.decodeIfPresent(Bool.self, forKey: .failed) ?? false,
+                createdAt: try s.decode(Date.self, forKey: .createdAt)
+            )
+        } else if c.contains(.brief) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .brief)
+            self = .brief(
+                id: try s.decode(UUID.self, forKey: .id),
+                brief: try s.decode(CoachBrief.self, forKey: .brief),
+                createdAt: try s.decode(Date.self, forKey: .createdAt)
+            )
+        } else if c.contains(.approval) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .approval)
+            self = .approval(
+                id: try s.decode(UUID.self, forKey: .id),
+                approval: try s.decode(CoachApproval.self, forKey: .approval),
+                createdAt: try s.decode(Date.self, forKey: .createdAt)
+            )
+        } else if c.contains(.task) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .task)
+            self = .task(
+                id: try s.decode(UUID.self, forKey: .id),
+                task: try s.decode(CoachTask.self, forKey: .task),
+                createdAt: try s.decode(Date.self, forKey: .createdAt)
+            )
+        } else if c.contains(.action) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .action)
+            self = .action(
+                id: try s.decode(UUID.self, forKey: .id),
+                action: try s.decode(CoachAction.self, forKey: .action),
+                state: try s.decode(CoachActionState.self, forKey: .state),
+                createdAt: try s.decode(Date.self, forKey: .createdAt)
+            )
+        } else if c.contains(.card) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .card)
+            self = .card(
+                id: try s.decode(UUID.self, forKey: .id),
+                card: try s.decode(CoachCardRequest.self, forKey: .card),
+                createdAt: try s.decode(Date.self, forKey: .createdAt)
+            )
+        } else if c.contains(.dayDivider) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .dayDivider)
+            self = .dayDivider(
+                id: try s.decode(UUID.self, forKey: .id),
+                date: try s.decode(Date.self, forKey: .date)
+            )
+        } else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown CoachItem case"))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: TopKeys.self)
+        switch self {
+        case .user(let id, let text, let createdAt):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .user)
+            try s.encode(id, forKey: .id); try s.encode(text, forKey: .text); try s.encode(createdAt, forKey: .createdAt)
+        case .assistant(let id, let text, let used, let saved, let hits, let quicks, let jumps, let queries, let failed, let createdAt):
+            var s = c.nestedContainer(keyedBy: AssistantKeys.self, forKey: .assistant)
+            try s.encode(id, forKey: .id); try s.encode(text, forKey: .text)
+            try s.encode(used, forKey: .usedMemory); try s.encode(saved, forKey: .savedMemories)
+            try s.encode(hits, forKey: .hits); try s.encode(quicks, forKey: .quickReplies)
+            try s.encode(jumps, forKey: .jumps); try s.encode(queries, forKey: .queries)
+            try s.encode(failed, forKey: .failed); try s.encode(createdAt, forKey: .createdAt)
+        case .brief(let id, let brief, let createdAt):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .brief)
+            try s.encode(id, forKey: .id); try s.encode(brief, forKey: .brief); try s.encode(createdAt, forKey: .createdAt)
+        case .approval(let id, let approval, let createdAt):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .approval)
+            try s.encode(id, forKey: .id); try s.encode(approval, forKey: .approval); try s.encode(createdAt, forKey: .createdAt)
+        case .task(let id, let task, let createdAt):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .task)
+            try s.encode(id, forKey: .id); try s.encode(task, forKey: .task); try s.encode(createdAt, forKey: .createdAt)
+        case .action(let id, let action, let state, let createdAt):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .action)
+            try s.encode(id, forKey: .id); try s.encode(action, forKey: .action)
+            try s.encode(state, forKey: .state); try s.encode(createdAt, forKey: .createdAt)
+        case .card(let id, let card, let createdAt):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .card)
+            try s.encode(id, forKey: .id); try s.encode(card, forKey: .card); try s.encode(createdAt, forKey: .createdAt)
+        case .dayDivider(let id, let date):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .dayDivider)
+            try s.encode(id, forKey: .id); try s.encode(date, forKey: .date)
+        }
+    }
 }
 
 @MainActor
 final class CoachThreadStore: ObservableObject {
     static let shared = CoachThreadStore()
     static let maxItems = 600
+    static let maxQueryRounds = 3
+
+    typealias StreamExecutor = @Sendable (
+        _ config: CoachConfig,
+        _ system: String,
+        _ messages: [(role: String, content: String)],
+        _ onDelta: @MainActor @escaping (String) -> Void
+    ) async throws -> String
 
     @Published private(set) var items: [CoachItem] = []
     @Published var busy = false
+    @Published var activeAssistantID: UUID? = nil
+    @Published var queryStatusText: String? = nil
+
+    var streamExecutor: StreamExecutor = { cfg, sys, msgs, onDelta in
+        try await CoachClient.stream(config: cfg, system: sys, messages: msgs, onDelta: onDelta)
+    }
 
     private let fileURL: URL
     private let memoryStore: CoachMemoryStore
@@ -658,7 +788,7 @@ final class CoachThreadStore: ObservableObject {
             case .user(_, let text, _):
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty { out.append(("user", t)) }
-            case .assistant(_, let text, _, _, _, _, _, let failed, _):
+            case .assistant(_, let text, _, _, _, _, _, _, let failed, _):
                 guard !failed else { continue }
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty { out.append(("assistant", t)) }
@@ -756,7 +886,14 @@ final class CoachThreadStore: ObservableObject {
         }
     }
 
-    // MARK: - 发送消息（流式回答 + 解析所有 v1/v2 块）
+    // MARK: - 发送消息（流式回答 + 最多 3 轮 xt-query 本地查询循环 + 解析全部块）
+
+    @discardableResult
+    func insertTemplateProgressCard(day: String?) -> UUID {
+        let item = CoachItem.card(id: UUID(), card: .templateProgress(day: day), createdAt: Date())
+        _ = append(item)
+        return item.id
+    }
 
     func send(
         _ text: String,
@@ -766,12 +903,35 @@ final class CoachThreadStore: ObservableObject {
         useData: Bool,
         viewingContext: String? = nil
     ) {
+        streamTask = Task { [weak self] in
+            guard let self else { return }
+            await self.sendAndAwait(
+                text,
+                mode: mode,
+                store: store,
+                current: current,
+                useData: useData,
+                viewingContext: viewingContext
+            )
+        }
+    }
+
+    func sendAndAwait(
+        _ text: String,
+        mode: CoachMode,
+        store: Store,
+        current: Workout?,
+        useData: Bool,
+        viewingContext: String? = nil,
+        allowDietOverride: Bool? = nil,
+        enabledGroupsOverride: Set<CoachShareGroup>? = nil
+    ) async {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy else { return }
 
         let now = Date()
         _ = append(.user(id: UUID(), text: q, createdAt: now))
-        let history = modelMessages(limit: 20)
+        var loopMessages = modelMessages(limit: 20)
 
         let assistantID = UUID()
         _ = append(.assistant(
@@ -782,122 +942,180 @@ final class CoachThreadStore: ObservableObject {
             hits: [],
             quickReplies: [],
             jumps: [],
+            queries: [],
             failed: false,
             createdAt: now
         ))
 
         busy = true
+        activeAssistantID = assistantID
+        queryStatusText = nil
         PetBus.shared.set(.thinking)
         let cfg = CoachConfig.load()
-        let allowDiet = FeatureFlags.diet
+        let allowDiet = allowDietOverride ?? FeatureFlags.diet
         let allowHealthLab = FeatureFlags.healthLab
+        let executor = self.streamExecutor
 
-        streamTask = Task { [weak self] in
-            guard let self else { return }
-            let freshCtx: CoachContext? = useData
-                ? await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
-                : nil
-            let extra = freshCtx?.items.first(where: {
-                $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
-                    || $0.0 == String(localized: "Current Workout")
-                    || $0.0 == String(localized: "Today's Workout")
-            })?.1 ?? ""
-            let hits = await Task.detached {
-                CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5)
-            }.value
-            let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits)
-            let hitRefs = hits.map { CoachHitRef(id: $0.id, title: $0.title) }
-            self.updateAssistant(id: assistantID) { _, _, _, _, h, _, _, _ in h = hitRefs }
+        defer {
+            self.busy = false
+            self.activeAssistantID = nil
+            self.queryStatusText = nil
+        }
 
-            do {
-                let rawFull = try await CoachClient.stream(config: cfg, system: sys, messages: history) { full in
+        let freshCtx: CoachContext? = useData
+            ? await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
+            : nil
+        let extra = freshCtx?.items.first(where: {
+            $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
+                || $0.0 == String(localized: "Current Workout")
+                || $0.0 == String(localized: "Today's Workout")
+        })?.1 ?? ""
+        let hits = await Task.detached {
+            CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5)
+        }.value
+        let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits)
+        let hitRefs = hits.map { CoachHitRef(id: $0.id, title: $0.title) }
+        self.updateAssistant(id: assistantID) { _, _, _, _, h, _, _, _, _ in h = hitRefs }
+
+        do {
+            var executedQueries: [CoachQuery] = []
+            var finalParsed = CoachAction.ParseResult(clean: "", actions: [], quickReplies: [])
+            var queryRound = 0
+            var hitQueryCap = false
+
+            while true {
+                let rawFull = try await executor(cfg, sys, loopMessages) { full in
                     let partial = CoachAction.parseAll(full, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
-                    self.updateAssistant(id: assistantID) { content, _, _, _, _, _, _, _ in
+                    self.updateAssistant(id: assistantID) { content, _, _, _, _, _, _, _, _ in
                         content = partial.clean
                     }
                     if PetBus.shared.state != .speaking { PetBus.shared.set(.speaking) }
                 }
 
-                let finalParsed = CoachAction.parseAll(rawFull, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
-                let resolvedActions = finalParsed.actions.map { CoachAction.resolve($0, store: store) }
+                finalParsed = CoachAction.parseAll(rawFull, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
 
-                // 1) 写入记忆（xt-memory）+ 更新用到记忆（xt-used）
-                let memChanges = self.memoryStore.apply(ops: finalParsed.memoryOps)
-                if !finalParsed.usedMemories.isEmpty {
-                    _ = self.memoryStore.markUsed(names: finalParsed.usedMemories)
-                }
+                if !finalParsed.queries.isEmpty {
+                    let batch = Array(finalParsed.queries.prefix(CoachQuery.maxQueriesPerTurn))
+                    executedQueries.append(contentsOf: batch)
+                    queryRound += 1
 
-                // 2) 更新回答文本与标签
-                self.updateAssistant(id: assistantID) { content, usedMem, savedMem, _, _, quicks, jumps, _ in
-                    content = finalParsed.clean
-                    usedMem = finalParsed.usedMemories
-                    savedMem = memChanges
-                    quicks = finalParsed.quickReplies
-                    jumps = finalParsed.jumps
-                }
-
-                // 3) 嵌入式本地卡片（xt-card）与记录确认卡（xt-action: log_meal / log_sets / log_weight）
-                // 记账确认卡紧挨着回答前或后呈现；放在回答前（若回答紧随其后）或紧跟回答后
-                let cardNow = Date()
-                for cardReq in finalParsed.cards {
-                    _ = self.append(.card(id: UUID(), card: cardReq, createdAt: cardNow))
-                }
-                for act in resolvedActions {
-                    _ = self.append(.action(id: UUID(), action: act, state: .pending, createdAt: cardNow))
-                }
-
-                // 4) 需要你确认卡（edit_template / set_diet_goal，绝不直接写库）
-                let currentPlan = PrepStore.shared.plan
-                let currentDiet = store.dietGoal
-                for draft in finalParsed.approvalDrafts {
-                    let approval = CoachApprovalEngine.buildApproval(
-                        from: draft,
-                        currentPlan: currentPlan,
-                        currentDietGoal: currentDiet
-                    )
-                    _ = self.append(.approval(id: UUID(), approval: approval, createdAt: cardNow))
-                    if UIApplication.shared.applicationState != .active {
-                        CoachNotifier.sendImmediateIfInBackground(
-                            category: .approval,
-                            title: AppLang.isChinese ? "大队长有件事等你确认" : String(localized: "Coach Needs Your Confirmation"),
-                            body: approval.summary,
-                            route: "approval",
-                            approvalID: approval.id
-                        )
+                    if queryRound >= Self.maxQueryRounds {
+                        hitQueryCap = true
+                        break
                     }
-                }
 
-                // 5) 交给他的后台任务（xt-task: plan_week）
-                for taskSpec in finalParsed.tasks {
-                    self.startPlanWeekTask(spec: taskSpec, store: store)
-                }
+                    // 在回答位置展示灰字查询提示，本地跑完结果交给下一轮模型
+                    self.queryStatusText = batch.first?.statusText()
+                    var resultSections: [String] = []
+                    for query in batch {
+                        self.queryStatusText = query.statusText()
+                        let res = CoachQuery.run(
+                            query,
+                            store: store,
+                            today: Day.today,
+                            enabledGroups: enabledGroupsOverride,
+                            allowDiet: allowDiet
+                        )
+                        resultSections.append(res)
+                    }
 
-                // 6) 朗读
-                if current != nil,
-                   let firstSetAction = resolvedActions.first(where: { if case .logSets = $0 { return true }; return false }),
-                   let confirmSpeech = CoachVoice.confirmPrompt(for: firstSetAction) {
-                    CoachVoiceManager.shared.speakIfNeeded(confirmSpeech)
-                } else {
-                    CoachVoiceManager.shared.speakIfNeeded(finalParsed.clean)
+                    // 把本轮带查询块的消息和本地结果拼进临时历史，不写入可见线程
+                    loopMessages.append(("assistant", rawFull))
+                    let hiddenResult = "【App 查询结果，用户看不到】\n" + resultSections.joined(separator: "\n\n")
+                    loopMessages.append(("user", hiddenResult))
+                    self.queryStatusText = nil
+                    continue
                 }
-
-                self.save()
-                PetBus.shared.set(.idle)
-            } catch {
-                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
-                    PetBus.shared.set(.idle)
-                    self.busy = false
-                    return
-                }
-                let errMsg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                self.updateAssistant(id: assistantID) { content, _, _, _, _, _, _, failed in
-                    content = errMsg
-                    failed = true
-                }
-                self.save()
-                PetBus.shared.set(.idle)
+                break
             }
-            self.busy = false
+
+            if hitQueryCap {
+                let capNote = AppLang.isChinese
+                    ? "查得有点多，你可以说具体点。"
+                    : String(localized: "That took several lookups—try narrowing your question a bit.")
+                if finalParsed.clean.isEmpty {
+                    finalParsed.clean = capNote
+                } else {
+                    finalParsed.clean += "\n\n" + capNote
+                }
+            }
+
+            let resolvedActions = finalParsed.actions.map { CoachAction.resolve($0, store: store) }
+
+            // 1) 写入记忆（xt-memory）+ 更新用到记忆（xt-used）
+            let memChanges = self.memoryStore.apply(ops: finalParsed.memoryOps)
+            if !finalParsed.usedMemories.isEmpty {
+                _ = self.memoryStore.markUsed(names: finalParsed.usedMemories)
+            }
+
+            // 2) 更新回答文本、查询记录（只存查询本身，不存结果）与标签
+            self.updateAssistant(id: assistantID) { content, usedMem, savedMem, _, _, quicks, jumps, queriesField, _ in
+                content = finalParsed.clean
+                usedMem = finalParsed.usedMemories
+                savedMem = memChanges
+                quicks = finalParsed.quickReplies
+                jumps = finalParsed.jumps
+                queriesField = executedQueries
+            }
+
+            // 3) 嵌入式本地卡片（xt-card）与记录确认卡（xt-action: log_meal / log_sets / log_weight）
+            let cardNow = Date()
+            for cardReq in finalParsed.cards {
+                _ = self.append(.card(id: UUID(), card: cardReq, createdAt: cardNow))
+            }
+            for act in resolvedActions {
+                _ = self.append(.action(id: UUID(), action: act, state: .pending, createdAt: cardNow))
+            }
+
+            // 4) 需要你确认卡（edit_template / set_diet_goal，绝不直接写库）
+            let currentPlan = PrepStore.shared.plan
+            let currentDiet = store.dietGoal
+            for draft in finalParsed.approvalDrafts {
+                let approval = CoachApprovalEngine.buildApproval(
+                    from: draft,
+                    currentPlan: currentPlan,
+                    currentDietGoal: currentDiet
+                )
+                _ = self.append(.approval(id: UUID(), approval: approval, createdAt: cardNow))
+                if UIApplication.shared.applicationState != .active {
+                    CoachNotifier.sendImmediateIfInBackground(
+                        category: .approval,
+                        title: AppLang.isChinese ? "大队长有件事等你确认" : String(localized: "Coach Needs Your Confirmation"),
+                        body: approval.summary,
+                        route: "approval",
+                        approvalID: approval.id
+                    )
+                }
+            }
+
+            // 5) 交给他的后台任务（xt-task: plan_week）
+            for taskSpec in finalParsed.tasks {
+                self.startPlanWeekTask(spec: taskSpec, store: store)
+            }
+
+            // 6) 朗读
+            if current != nil,
+               let firstSetAction = resolvedActions.first(where: { if case .logSets = $0 { return true }; return false }),
+               let confirmSpeech = CoachVoice.confirmPrompt(for: firstSetAction) {
+                CoachVoiceManager.shared.speakIfNeeded(confirmSpeech)
+            } else {
+                CoachVoiceManager.shared.speakIfNeeded(finalParsed.clean)
+            }
+
+            self.save()
+            PetBus.shared.set(.idle)
+        } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                PetBus.shared.set(.idle)
+                return
+            }
+            let errMsg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            self.updateAssistant(id: assistantID) { content, _, _, _, _, _, _, _, failed in
+                content = errMsg
+                failed = true
+            }
+            self.save()
+            PetBus.shared.set(.idle)
         }
     }
 
@@ -911,14 +1129,15 @@ final class CoachThreadStore: ObservableObject {
             inout [CoachHitRef],
             inout [String],
             inout [CoachJumpTarget],
+            inout [CoachQuery],
             inout Bool
         ) -> Void
     ) {
         guard let idx = items.firstIndex(where: { $0.id == id }),
-              case .assistant(let aid, var text, var used, var saved, var hits, var quicks, var jumps, var failed, var createdAt) = items[idx] else {
+              case .assistant(let aid, var text, var used, var saved, var hits, var quicks, var jumps, var queries, var failed, var createdAt) = items[idx] else {
             return
         }
-        mutate(&text, &used, &saved, &createdAt, &hits, &quicks, &jumps, &failed)
+        mutate(&text, &used, &saved, &createdAt, &hits, &quicks, &jumps, &queries, &failed)
         items[idx] = .assistant(
             id: aid,
             text: text,
@@ -927,6 +1146,7 @@ final class CoachThreadStore: ObservableObject {
             hits: hits,
             quickReplies: quicks,
             jumps: jumps,
+            queries: queries,
             failed: failed,
             createdAt: createdAt
         )
@@ -981,7 +1201,7 @@ final class CoachThreadStore: ObservableObject {
 
     func undoMemoryChange(assistantItemID: UUID, changeID: UUID) {
         guard let idx = items.firstIndex(where: { $0.id == assistantItemID }),
-              case .assistant(let id, let text, let used, var saved, let hits, let quicks, let jumps, let failed, let createdAt) = items[idx],
+              case .assistant(let id, let text, let used, var saved, let hits, let quicks, let jumps, let queries, let failed, let createdAt) = items[idx],
               let cIdx = saved.firstIndex(where: { $0.id == changeID }) else { return }
         if memoryStore.undo(saved[cIdx]) {
             saved[cIdx].undone = true
@@ -993,6 +1213,7 @@ final class CoachThreadStore: ObservableObject {
                 hits: hits,
                 quickReplies: quicks,
                 jumps: jumps,
+                queries: queries,
                 failed: failed,
                 createdAt: createdAt
             )

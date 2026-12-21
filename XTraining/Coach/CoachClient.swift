@@ -171,8 +171,16 @@ enum CoachClient {
             actionLines.append("- 长期记忆（xt-memory，支持 op: add/update/remove，kind 取 goal/body/diet/schedule/preference）：只记对训练和饮食有长期用处的事实和偏好，不记一次性的话，不记体检数值等敏感细节（已在快照里）：\n```xt-memory\n{\"op\":\"add\",\"kind\":\"diet\",\"text\":\"喝牛奶胀气，用无乳糖蛋白粉\"}\n```")
             actionLines.append("- 当你回答用到了档案「大队长记得」里的记忆时，在末尾输出 xt-used 列出用到的记忆短名：\n```xt-used\n[\"喝牛奶胀气\"]\n```")
             actionLines.append("当你反问用户并给出 2 个快捷回复选项时，可附加：\n```xt-quick\n[\"好，就这么办\",\"先不用\"]\n```")
-            actionLines.append("当回答涉及动作 12 周力量走势、本周容量分布或今日饮食进度时，可按需输出一个 ```xt-card 块让 App 用本地真实数据画小卡（支持 type: lift_trend[需带 exercise]、volume_week、diet_today）：\n```xt-card\n{\"type\":\"lift_trend\",\"exercise\":\"卧推\"}\n```")
+            actionLines.append("当回答涉及动作 12 周力量走势、本周容量分布、今日饮食进度或某天训练模板全部动作的进步图时，可按需输出一个 ```xt-card 块让 App 用本地真实数据画小卡（支持 type: lift_trend[需带 exercise]、volume_week、diet_today、template_progress[可选 day 如 day2]）：\n```xt-card\n{\"type\":\"template_progress\",\"day\":\"day2\"}\n```")
             actionLines.append("当建议用户打开 App 内对应页面时，可附加 ```xt-jump 块（仅限 prep/diet/diet_goal/progress/supplements/log）：\n```xt-jump\n[\"prep\",\"diet\",\"diet_goal\"]\n```")
+            actionLines.append("""
+            【按需本机查询协议 xt-query】
+            快照只有今天和近 14 天平均，装不下几个月明细与完整食物库。当你遇到以下问题时，必须先输出 ```xt-query 块（一次最多 3 个，App 会在本机查完把结果交给你再回答），不要凭快照猜也不要编造：
+            - 问超过近 14 天的饮食、某天具体吃了什么、这个月蛋白平均够不够 → `{"type":"diet_log","from":"2026-12-01","to":"2026-12-20"}`（≤31 天）或 `{"type":"diet_stats","from":"2026-12-01","to":"2026-12-20"}`（≤90 天）
+            - 查食物营养、记饮食或排餐前核对食物库 → `{"type":"food_search","q":"牛肉面","limit":8}` 或 `{"type":"food_frequent","days":30}`（库里有的用库值，没有才估算并标「估算」）
+            - 查某段时间的训练明细、查某动作几个月/一年前的全部历史、读当前训练模板 → `{"type":"workout_log","from":"2026-11-01","to":"2026-11-30","exercise":"卧推"}`、`{"type":"exercise_history","exercise":"卧推"}`、`{"type":"template"}`、`{"type":"diet_plan","day":"2026-12-22"}`
+            引用查到的数字时，务必在回答里写明对应日期范围。
+            """)
             parts.append(actionLines.joined(separator: "\n"))
         }
         let filled = profile.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

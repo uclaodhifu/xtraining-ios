@@ -46,12 +46,14 @@ enum CoachCardRequest: Codable, Equatable {
     case liftTrend(exercise: String)
     case volumeWeek
     case dietToday
+    case templateProgress(day: String?)
 
     var oneLineSummary: String {
         switch self {
         case .liftTrend(let ex): return "12周走势(\(ex))"
         case .volumeWeek: return "本周训练量"
         case .dietToday: return "今日饮食"
+        case .templateProgress(let day): return "模板进步图(\(day ?? "当前"))"
         }
     }
 }
@@ -85,6 +87,23 @@ enum CoachCardData: Equatable {
         var sets: Int
     }
 
+    struct TemplateProgressPoint: Equatable {
+        var weekStart: String   // 周一 yyyy-MM-dd
+        var value: Double       // 力量为估算 1RM (kg)；有氧为当周总分钟数
+    }
+
+    struct TemplateProgressRow: Equatable, Identifiable {
+        var id: String { exercise }
+        var exercise: String
+        var displayName: String
+        var isCardio: Bool
+        var weeklyPoints: [TemplateProgressPoint]
+        var latestValue: Double?
+        var delta4Weeks: Double?
+        var isLb: Bool
+        var unitSymbol: String
+    }
+
     case liftTrend(
         exercise: String,
         displayName: String,
@@ -105,6 +124,7 @@ enum CoachCardData: Equatable {
         fat: Double,
         targetFat: Double
     )
+    case templateProgress(dayTitle: String, rows: [TemplateProgressRow])
 }
 
 struct CoachWatchingPill: Equatable, Identifiable {
@@ -175,6 +195,7 @@ enum CoachAction: Codable, Equatable {
         var tasks: [CoachPlanWeekSpec] = []
         var memoryOps: [CoachMemoryOp] = []
         var usedMemories: [String] = []
+        var queries: [CoachQuery] = []
     }
 
     var oneLineSummary: String {
@@ -210,12 +231,13 @@ enum CoachAction: Codable, Equatable {
         var tasks: [CoachPlanWeekSpec] = []
         var memoryOps: [CoachMemoryOp] = []
         var usedMemories: [String] = []
+        var queries: [CoachQuery] = []
         var out = ""
         var idx = text.startIndex
 
         let knownTags = [
             "xt-action", "xt-quick", "xt-card", "xt-jump",
-            "xt-task", "xt-memory", "xt-used",
+            "xt-task", "xt-memory", "xt-used", "xt-query",
         ]
 
         while idx < text.endIndex {
@@ -239,8 +261,9 @@ enum CoachAction: Codable, Equatable {
             let isTaskBlock = rawTag == "xt-task"
             let isMemoryBlock = rawTag == "xt-memory"
             let isUsedBlock = rawTag == "xt-used"
+            let isQueryBlock = rawTag == "xt-query"
             let isSpecialBlock = isActionBlock || isQuickBlock || isCardBlock || isJumpBlock
-                || isTaskBlock || isMemoryBlock || isUsedBlock
+                || isTaskBlock || isMemoryBlock || isUsedBlock || isQueryBlock
             let isPartialSpecialTag: Bool = {
                 guard tagLineEnd == text.endIndex, !rawTag.isEmpty else { return false }
                 return knownTags.contains { $0.hasPrefix(rawTag) }
@@ -303,6 +326,11 @@ enum CoachAction: Codable, Equatable {
                         usedMemories.append(u)
                     }
                 }
+            } else if isQueryBlock {
+                if queries.count < CoachQuery.maxQueriesPerTurn,
+                   let parsedQ = CoachQuery.decode(from: payload) {
+                    queries.append(parsedQ)
+                }
             }
 
             idx = closeRange.upperBound
@@ -327,7 +355,8 @@ enum CoachAction: Codable, Equatable {
             approvalDrafts: approvalDrafts,
             tasks: tasks,
             memoryOps: memoryOps,
-            usedMemories: usedMemories
+            usedMemories: usedMemories,
+            queries: queries
         )
     }
 
@@ -425,6 +454,9 @@ enum CoachAction: Codable, Equatable {
             return .volumeWeek
         case "diet_today":
             return allowDiet ? .dietToday : nil
+        case "template_progress":
+            let day = (obj["day"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .templateProgress(day: day?.isEmpty == false ? day : nil)
         default:
             return nil
         }
@@ -628,7 +660,104 @@ enum CoachAction: Codable, Equatable {
                 fat: d.today.fat,
                 targetFat: d.target.fat
             )
+
+        case .templateProgress(let dayHint):
+            return resolveTemplateProgress(
+                dayHint: dayHint,
+                prepPlan: snapshot.plan.prepPlan,
+                workouts: [],
+                today: snapshot.today.date,
+                isChinese: isChinese
+            )
         }
+    }
+
+    /// 纯函数：按模板某一天 + 全部历史训练记录，本地计算每个动作的每周最好 e1RM（有氧按每周总分钟）与 4 周变化
+    static func resolveTemplateProgress(
+        dayHint: String?,
+        prepPlan: PrepPlan,
+        workouts: [Workout],
+        today: String = Day.today,
+        isChinese: Bool = AppLang.isChinese
+    ) -> CoachCardData? {
+        guard !prepPlan.days.isEmpty else { return nil }
+
+        let targetDay: PrepDay = {
+            if let hint = dayHint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty {
+                if let idx = CoachApprovalEngine.findMatchingDayIndex(for: hint, in: prepPlan) {
+                    return prepPlan.days[idx]
+                }
+                let lower = hint.lowercased()
+                if let match = prepPlan.days.first(where: { $0.name.lowercased().contains(lower) || lower.contains($0.name.lowercased()) }) {
+                    return match
+                }
+            }
+            let idx = min(max(0, prepPlan.next), prepPlan.days.count - 1)
+            return prepPlan.days[idx]
+        }()
+
+        let validExs = targetDay.exercises.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard !validExs.isEmpty else { return nil }
+
+        let validWorkouts = workouts.filter { $0.date <= today }.sorted { $0.date < $1.date }
+
+        let rows: [CoachCardData.TemplateProgressRow] = validExs.map { prepEx in
+            let canonical = DataVocab.englishToChineseExercise[prepEx.name.lowercased()] ?? prepEx.name
+            let lower = canonical.lowercased()
+            let isCardio = prepEx.cardio || Parts.of(canonical) == "有氧"
+            let inLb = WU.lb(for: canonical)
+            let sym = isCardio ? (isChinese ? "分钟" : "min") : WU.symbol(for: canonical)
+            let disp = isChinese ? canonical : DataVocab.exercise(canonical)
+
+            var byWeek: [String: Double] = [:]
+            for w in validWorkouts {
+                for ex in w.exercises where (ex.name == canonical || ex.name.lowercased() == lower || ex.displayName.lowercased() == lower) {
+                    let wk = CoachSnapshot.weekStartMonday(for: w.date)
+                    if isCardio || ex.isCardio {
+                        let mins = ex.sets.compactMap { Double($0.min) }.reduce(0, +)
+                        if mins > 0 {
+                            byWeek[wk, default: 0] += mins
+                        }
+                    } else {
+                        let scored = ProgressJudge.scoredSets(ex.sets)
+                        let candidates = scored.isEmpty ? ex.sets.filter { $0.weight > 0 } : scored
+                        for s in candidates {
+                            let reps = max(1, s.reps)
+                            let e1 = CoachSnapshot.epley1RM(weightKg: s.weight, reps: reps)
+                            if e1 > (byWeek[wk] ?? 0) {
+                                byWeek[wk] = e1
+                            }
+                        }
+                    }
+                }
+            }
+
+            let points = byWeek.keys.sorted().map { wk in
+                CoachCardData.TemplateProgressPoint(weekStart: wk, value: byWeek[wk] ?? 0)
+            }
+            let latest = points.last
+            let delta4w: Double? = {
+                guard let last = latest, points.count >= 2 else { return nil }
+                let cutoff = Day.add(last.weekStart, -28)
+                // 优先找 4 周前及之前最近的一周；若历史不足 4 周则与最早一周对比
+                let ref = points.dropLast().last(where: { $0.weekStart <= cutoff }) ?? points.first
+                guard let r = ref else { return nil }
+                return last.value - r.value
+            }()
+
+            return CoachCardData.TemplateProgressRow(
+                exercise: canonical,
+                displayName: disp,
+                isCardio: isCardio,
+                weeklyPoints: points,
+                latestValue: latest?.value,
+                delta4Weeks: delta4w,
+                isLb: inLb,
+                unitSymbol: sym
+            )
+        }
+
+        return .templateProgress(dayTitle: targetDay.name, rows: rows)
     }
 
     // MARK: - 顶部「他正在看」数据胶囊（关闭分享开关或未同意健康数据时不显示）
