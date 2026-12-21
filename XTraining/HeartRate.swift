@@ -165,21 +165,28 @@ final class HeartLive: ObservableObject {
         HRLog.add(v)
     }
 
-    // 打开记录页或开始休息计时时调用：只在记录页（inEntry == true）或休息计时进行中才开启耳机心率 HKWorkoutSession
+    /// iOS 26+ 训练进行中（记录页开着或在休息）保持 HKWorkoutSession 运行，即使没有心率耳机也不挂起 App，以便锁屏切歌实时更新
+    var shouldKeepBackgroundSession: Bool {
+        let activeWorkout = inEntry || isRestTimerRunningProvider()
+        guard activeWorkout else { return false }
+        return sessionWanted || (HeartLive.canSession && FeatureFlags.workoutMusic)
+    }
+
+    // 打开记录页或开始休息计时时调用：只在记录页（inEntry == true）或休息计时进行中才开启 HKWorkoutSession
     func start(source: String = "EntryView") {
         stopTask?.cancel(); stopTask = nil; isStopLaterScheduled = false
         backgroundStopTask?.cancel(); backgroundStopTask = nil
         if !running { started = Date() }
         running = true
         if bleOn { ble.start() }
-        if sessionWanted && (inEntry || isRestTimerRunningProvider()) {
+        if shouldKeepBackgroundSession {
             sessionStartTask?.cancel()
             let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
             if !DemoMode.active && !isUnitTest {
                 sessionStartTask = Task { [weak self] in
                     _ = await Health.shared.ensureHeart()
                     guard let self, !Task.isCancelled else { return }
-                    guard self.running, self.sessionWanted, (self.inEntry || self.isRestTimerRunningProvider()) else { return }
+                    guard self.running, self.shouldKeepBackgroundSession else { return }
                     self.startSession(source: source)
                 }
             }
@@ -290,7 +297,7 @@ final class HeartLive: ObservableObject {
     }
 
     private func startSession(source: String) {
-        guard session == nil, sessionWanted, (inEntry || isRestTimerRunningProvider()) else { return }
+        guard session == nil, shouldKeepBackgroundSession else { return }
         if #available(iOS 26.0, *) {
             let s = HRSession(store: Health.shared.hk)
             s.onBPM = { v in MainActor.assumeIsolated { HeartLive.shared.receive(v, from: String(localized: "Earbuds / Watch"), kind: .session); HeartLive.shared.sessionStatus = String(localized: "Reading live HR from Earbuds / Watch") } }

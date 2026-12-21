@@ -388,6 +388,7 @@ struct EntryView: View {
         }
         HeartLive.shared.inEntry = true
         HeartLive.shared.start(source: "EntryView")
+        registerWorkoutLiveSession()
         if FeatureFlags.workoutMusic && (isNewAtOpen || workout.date == Day.today) {
             WorkoutMusicRecorder.shared.start(workoutID: workout.id, title: workout.displayTitle, date: workout.date)
         }
@@ -424,7 +425,10 @@ struct EntryView: View {
         draftSaveTask?.cancel()
         draftSaveTask = nil
         HeartLive.shared.inEntry = false
-        if !RestTimer.shared.running {
+        if RestTimer.shared.running {
+            RestTimer.shared.detachWorkoutSessionKeepingRest()
+        } else {
+            RestTimer.shared.endWorkoutActivity()
             HeartLive.shared.stopLater(reason: "leaveEntry")
         }
         if FeatureFlags.workoutMusic {
@@ -1433,6 +1437,9 @@ struct EntryView: View {
         closed = true
         draftSaveTask?.cancel()
         draftSaveTask = nil
+        RestTimer.shared.endWorkoutActivity()
+        HeartLive.shared.inEntry = false
+        HeartLive.shared.stop(reason: "workoutSaved")
         for i in workout.exercises.indices {
             workout.exercises[i].name = workout.exercises[i].name.trimmingCharacters(in: .whitespaces)
         }
@@ -1589,6 +1596,73 @@ struct EntryView: View {
             ? "第 \(si + 1) 组完成 · 已自动开始休息"
             : "Set \(si + 1) done · Rest started"
         showAutoRestNotice(msg)
+    }
+
+    private func registerWorkoutLiveSession() {
+        let startDate = workout.createdAt > 0 ? Date(timeIntervalSince1970: workout.createdAt / 1000) : Date()
+        let firstStrength = workout.exercises.first { !$0.isCardio }
+        let doneCount = firstStrength?.sets.filter(\.isDone).count
+        let dayProgress = AutoRest.dayProgress(workout.exercises)
+        RestTimer.shared.beginWorkoutSession(
+            startedAt: startDate,
+            exercise: firstStrength?.name ?? "",
+            setIndex: doneCount,
+            setTotal: firstStrength?.sets.count,
+            daySetsDone: dayProgress.done,
+            daySetsTotal: dayProgress.total
+        )
+        RestTimer.shared.onFinishCurrentSet = {
+            finishCurrentSetFromLiveActivity()
+        }
+    }
+
+    /// 锁屏点「完成这组 · 开始休息」：把当前动作的下一未完成组打勾并按自动休息设置开始休息
+    private func finishCurrentSetFromLiveActivity() -> Bool {
+        let preferredName = RestTimer.shared.currentExercise
+        let targetExerciseIndex: Int? = {
+            if !preferredName.isEmpty,
+               let idx = workout.exercises.firstIndex(where: {
+                   !$0.isCardio && ($0.name == preferredName || DataVocab.exercise($0.name) == preferredName)
+                       && $0.sets.contains(where: { !$0.isDone })
+               }) {
+                return idx
+            }
+            return workout.exercises.firstIndex(where: { !$0.isCardio && $0.sets.contains(where: { !$0.isDone }) })
+        }()
+        guard let xi = targetExerciseIndex,
+              let si = workout.exercises[xi].sets.firstIndex(where: { !$0.isDone }) else {
+            return false
+        }
+        let exName = workout.exercises[xi].name
+        let exLb = WU.lb(for: exName)
+        let prevSet: SetRow? = si > 0 ? workout.exercises[xi].sets[si - 1] : nil
+        let histSet: SetRow? = {
+            let h = history[exName] ?? lookupHistory(for: exName)
+            let prevSets = h.prevExercise?.sets ?? []
+            guard si < prevSets.count else { return prevSets.last }
+            return prevSets[si]
+        }()
+        if workout.exercises[xi].sets[si].w.trimmingCharacters(in: .whitespaces).isEmpty {
+            let fallbackW = (prevSet?.w.isEmpty == false ? prevSet?.w : histSet?.w) ?? ""
+            if !fallbackW.isEmpty {
+                workout.exercises[xi].sets[si].w = fallbackW
+            } else if let refW = RestTimer.shared.nextWeight, !refW.isEmpty {
+                let numeric = refW.replacingOccurrences(of: " kg", with: "").replacingOccurrences(of: " lb", with: "")
+                workout.exercises[xi].sets[si].w = WU.storedKgString(fromInput: numeric, fromLb: exLb)
+            }
+        }
+        if workout.exercises[xi].sets[si].r.trimmingCharacters(in: .whitespaces).isEmpty {
+            let fallbackR = (prevSet?.r.isEmpty == false ? prevSet?.r : histSet?.r) ?? ""
+            if !fallbackR.isEmpty {
+                workout.exercises[xi].sets[si].r = fallbackR
+            } else if let refR = RestTimer.shared.nextReps, refR > 0 {
+                workout.exercises[xi].sets[si].r = "\(refR)"
+            }
+        }
+        workout.exercises[xi].sets[si].done = true
+        EntryDraft.save(workout)
+        startRestTimer(for: workout.exercises[xi], setIndex: si)
+        return true
     }
 
     private func showAutoRestNotice(_ message: String) {

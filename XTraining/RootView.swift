@@ -21,6 +21,8 @@ struct RootView: View {
     @State private var demoCardioLive = false
     @State private var demoCardioIsland = false
     @State private var demoTrainIsland = false
+    @State private var demoLockMusicRest = false
+    @State private var demoLockMusicSet = false
     @State private var demoDietScan = false
     @State private var demoDietLibrary = false
     @State private var demoCycle = false
@@ -159,6 +161,12 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $demoTrainIsland) {
             LiveActivityShowcaseView(kind: .rest)
+        }
+        .fullScreenCover(isPresented: $demoLockMusicRest) {
+            LiveActivityShowcaseView(kind: .lockMusicRest)
+        }
+        .fullScreenCover(isPresented: $demoLockMusicSet) {
+            LiveActivityShowcaseView(kind: .lockMusicSet)
         }
         .sheet(isPresented: $demoDietScan) {
             DietScanResultSheet(
@@ -306,6 +314,10 @@ struct RootView: View {
             demoCardioIsland = true
         case "train-island":
             demoTrainIsland = true
+        case "lock-music-rest":
+            demoLockMusicRest = true
+        case "lock-music-set":
+            demoLockMusicSet = true
         case "diet-scan":
             if FeatureFlags.diet {
                 demoDietScan = true

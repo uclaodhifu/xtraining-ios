@@ -45,6 +45,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         LiveActivityActionRouter.onRestSkip = {
             RestTimer.shared.stop()
         }
+        LiveActivityActionRouter.onFinishSet = {
+            RestTimer.shared.finishCurrentSetFromLiveActivity()
+        }
         LiveActivityActionRouter.onMusicTogglePlay = {
             TrainingMusicPlayer.shared.togglePlay()
         }

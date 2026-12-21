@@ -95,11 +95,20 @@ enum TrainingMusicPR {
     }
 }
 
+struct LiveMusicFingerprint: Equatable {
+    let trackID: String
+    let title: String
+    let artist: String
+    let isPlaying: Bool
+    let artworkFile: String?
+}
+
 struct TrainingNowPlaying: Equatable {
     let trackID: String
     let title: String
     let artist: String
     let artwork: UIImage?
+    var artworkFile: String? = nil
     var isPlaying: Bool
     let tintHex: UInt32
     let hadPR: Bool
@@ -107,8 +116,13 @@ struct TrainingNowPlaying: Equatable {
     let duration: TimeInterval
     var sampledAt: Date
 
+    var fingerprint: LiveMusicFingerprint {
+        LiveMusicFingerprint(trackID: trackID, title: title, artist: artist, isPlaying: isPlaying, artworkFile: artworkFile)
+    }
+
     static func == (l: TrainingNowPlaying, r: TrainingNowPlaying) -> Bool {
         l.trackID == r.trackID && l.isPlaying == r.isPlaying && l.title == r.title
+            && l.artworkFile == r.artworkFile
             && Int(l.elapsed) == Int(r.elapsed) && l.hadPR == r.hadPR
     }
 
@@ -121,7 +135,8 @@ struct TrainingNowPlaying: Equatable {
             hadPR: hadPR,
             elapsed: elapsed,
             duration: duration,
-            sampledAt: sampledAt
+            sampledAt: sampledAt,
+            artworkFile: artworkFile
         )
     }
 }
@@ -141,6 +156,13 @@ final class TrainingMusicPlayer: ObservableObject {
     private var observing = false
     private var observers: [NSObjectProtocol] = []
     private var prCache: [String: Bool] = [:]
+    private var pollTask: Task<Void, Never>?
+    private var lastPushedFingerprint: LiveMusicFingerprint?
+
+    /// 兜底轮询专用判定：只在正在放的歌或播放状态发生变化时才更新 Live Activity，避免无谓消耗系统配额
+    static func shouldRefreshLiveActivity(previous: LiveMusicFingerprint?, current: LiveMusicFingerprint?) -> Bool {
+        previous != current
+    }
 
     private var isUnitTest: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -254,6 +276,37 @@ final class TrainingMusicPlayer: ObservableObject {
         return nowPlaying?.liveState()
     }
 
+    /// 训练进行中每 10 秒兜底对比一次正在放的歌，只有变了才推 Live Activity
+    func startWorkoutPolling() {
+        guard !isUnitTest, !DemoMode.active, pollTask == nil else { return }
+        lastPushedFingerprint = nowPlaying?.fingerprint
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, !Task.isCancelled else { return }
+                guard RestTimer.shared.hasActiveWorkoutCard else {
+                    self.pollTask = nil
+                    return
+                }
+                self.pollIfTrackChanged()
+            }
+        }
+    }
+
+    func stopWorkoutPolling() {
+        pollTask?.cancel()
+        pollTask = nil
+        lastPushedFingerprint = nil
+    }
+
+    func pollIfTrackChanged() {
+        refreshNowPlaying()
+        let current = nowPlaying?.fingerprint
+        guard Self.shouldRefreshLiveActivity(previous: lastPushedFingerprint, current: current) else { return }
+        lastPushedFingerprint = current
+        RestTimer.shared.refreshLiveActivity()
+    }
+
     private func scheduleRefresh() {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(500))
@@ -263,6 +316,7 @@ final class TrainingMusicPlayer: ObservableObject {
 
     private func playbackChanged() {
         refreshNowPlaying()
+        lastPushedFingerprint = nowPlaying?.fingerprint
         RestTimer.shared.refreshLiveActivity()
     }
 
@@ -275,6 +329,14 @@ final class TrainingMusicPlayer: ObservableObject {
         let artist = item.artist ?? "Apple Music"
         let id = item.playbackStoreID.isEmpty ? "\(title)|\(artist)" : item.playbackStoreID
         let art = item.artwork?.image(at: CGSize(width: 180, height: 180))
+        let artworkFile: String? = {
+            if let old = nowPlaying, old.trackID == id, let existing = old.artworkFile,
+               RestArtworkStore.loadArtwork(fileName: existing) != nil {
+                return existing
+            }
+            guard let art else { return nil }
+            return RestArtworkStore.saveArtwork(art, trackID: id)
+        }()
         let tint: UInt32 = {
             if let old = nowPlaying, old.trackID == id { return old.tintHex }
             return DominantColorExtractor.averageHex(from: art?.jpegData(compressionQuality: 0.6))
@@ -292,6 +354,7 @@ final class TrainingMusicPlayer: ObservableObject {
             title: title,
             artist: artist,
             artwork: art,
+            artworkFile: artworkFile,
             isPlaying: player.playbackState == .playing,
             tintHex: tint,
             hadPR: hadPR,
