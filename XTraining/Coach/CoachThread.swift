@@ -111,10 +111,17 @@ enum CoachApprovalEngine {
         return nil
     }
 
+    private static func localizedExerciseName(_ name: String, isChinese: Bool) -> String {
+        if isChinese {
+            return DataVocab.englishToChineseExercise[name.lowercased()] ?? name
+        }
+        return DataVocab.exerciseEnglishMap[name] ?? DataVocab.exercise(name)
+    }
+
     static func formatExercises(_ exs: [PrepEx], isChinese: Bool = AppLang.isChinese) -> String {
         guard !exs.isEmpty else { return isChinese ? "无安排" : "Empty" }
         return exs.map { ex in
-            let name = DataVocab.exercise(ex.name)
+            let name = localizedExerciseName(ex.name, isChinese: isChinese)
             if ex.cardio {
                 return "\(name) \(ex.reps)"
             }
@@ -125,7 +132,7 @@ enum CoachApprovalEngine {
     static func formatSpecs(_ specs: [CoachTemplateExerciseSpec], isChinese: Bool = AppLang.isChinese) -> String {
         guard !specs.isEmpty else { return isChinese ? "无安排" : "Empty" }
         return specs.map { spec in
-            let name = DataVocab.exercise(spec.name)
+            let name = localizedExerciseName(spec.name, isChinese: isChinese)
             return isChinese ? "\(name) \(spec.sets) 组" : "\(name) \(spec.sets)×\(spec.reps)"
         }.joined(separator: " + ")
     }
