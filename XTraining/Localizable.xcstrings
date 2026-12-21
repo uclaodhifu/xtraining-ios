@@ -2357,6 +2357,23 @@
         }
       }
     },
+    "A chime, then your next set is read out. Music ducks briefly. Works with the app in the background.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chime, then your next set is read out. Music ducks briefly. Works with the app in the background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到点「叮」一声，再报下一组的动作、重量和次数，音乐会临时调小。App 在后台也会响。"
+          }
+        }
+      }
+    },
     "AI Linkage Detection": {
       "extractionState": "manual",
       "localizations": {
@@ -3430,6 +3447,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "同一天还练了：%@"
+          }
+        }
+      }
+    },
+    "Always": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总是"
           }
         }
       }
@@ -7258,6 +7292,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "王冠"
+          }
+        }
+      }
+    },
+    "Cue Off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cue Off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关"
           }
         }
       }
@@ -11581,6 +11632,23 @@
         }
       }
     },
+    "Headphones Only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Headphones Only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅耳机"
+          }
+        }
+      }
+    },
     "Health Checkup": {
       "localizations": {
         "en": {
@@ -13846,6 +13914,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "顶端偏轻"
+          }
+        }
+      }
+    },
+    "Light taps in the last 3 seconds, three strong buzzes at zero": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light taps in the last 3 seconds, three strong buzzes at zero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最后 3 秒每秒轻震，到点连震三下"
           }
         }
       }
@@ -23958,6 +24043,23 @@
         }
       }
     },
+    "Sound & Voice Cue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound & Voice Cue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示音和语音"
+          }
+        }
+      }
+    },
     "Spam or Ads": {
       "extractionState": "manual",
       "localizations": {
@@ -27984,6 +28086,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "版本"
+          }
+        }
+      }
+    },
+    "Vibrate When Rest Ends": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vibrate When Rest Ends"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "休息结束震动"
           }
         }
       }

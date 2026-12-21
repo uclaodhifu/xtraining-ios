@@ -48,7 +48,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
     // App 开着的时候，休息结束也弹横幅、响提示音
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+        // 休息结束：App 开着时震动/提示音/语音由 RestAlert 自己出，这里只弹横幅，免得响两遍
+        let id = notification.request.identifier
+        if id == "rest-end" || id == "rest-hr" { return [.banner, .list] }
+        return [.banner, .sound, .list]
     }
     // 通知快捷按钮（补剂柜「吃了 / 30 分钟后 / 今天跳过」无需打开界面即可后台记账）
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
