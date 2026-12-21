@@ -234,7 +234,8 @@ final class LockMusicCardV2Tests: XCTestCase {
         XCTAssertTrue(timer.hasActiveWorkoutCard)
         let setState = timer.makeLiveState(start: Date(), end: Date().addingTimeInterval(3600))
         XCTAssertTrue(setState.isInSet)
-        XCTAssertEqual(setState.lockTitle, "深蹲 · 第 3 组进行中")
+        let expectedTitle = AppLang.isChinese ? "深蹲 · 第 3 组进行中" : "Squat · Set 3 in progress"
+        XCTAssertEqual(setState.lockTitle, expectedTitle)
         XCTAssertNotNil(setState.setStartedAt)
         XCTAssertEqual(setState.workoutStartedAt, workoutStart)
 
