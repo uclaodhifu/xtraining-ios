@@ -616,8 +616,14 @@ enum CoachQuery: Codable, Equatable {
                 let setsCount = max(1, ex.rows?.count ?? ex.sets)
                 let reps = ex.reps.isEmpty ? "8-12" : ex.reps
                 let lastWeightText: String = {
-                    guard !ex.cardio,
-                          let lastSets = store.lastSets(for: ex.name),
+                    guard !ex.cardio else {
+                        return isChinese ? "无历史重量" : "no prior weight"
+                    }
+                    let recent = store.workouts
+                        .sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
+                        .compactMap { w in w.exercises.first(where: { $0.name == ex.name && !$0.sets.isEmpty })?.sets }
+                        .first
+                    guard let lastSets = recent,
                           let maxW = lastSets.map(\.weight).max(), maxW > 0 else {
                         return isChinese ? "无历史重量" : "no prior weight"
                     }
