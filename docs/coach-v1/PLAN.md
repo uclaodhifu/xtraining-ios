@@ -7,6 +7,15 @@
 - 只在内部版生效：所有新东西都在 `FeatureFlags.coachChat` 为 true 时才出现（这个开关只在 `#if INTERNAL` 下为 true）。送审版行为不能变。
 - 编译和测试只靠 GitHub Actions：`gh workflow run tests.yml --ref coach-v1`（15–25 分钟）。**不要合并、不要发 TestFlight**，这两步要用户点头。
 
+## 二队长并进大队长（用户 2026-12-21 定）
+
+不再单独做二队长：训练、饮食、补剂、恢复、体检都由大队长一个人回答。二队长之前只有占位（`FeatureFlags.coach2`、补剂柜右上角灰色「问二队长（即将上线）」），没有知识库和代码。本期：
+
+- `CoachClient.systemPrompt` 的人格段加一句：大队长同时负责饮食和补剂，回答营养问题时结合快照里的饮食和体检数据。
+- 补剂柜菜单里「问二队长（即将上线）」改成「问大队长」，点了打开大队长对话并预填「帮我排一下补剂时段」（内部版 `coachChat` 开时才出现，关时按原样隐藏）。这一处允许改 `SupplementsViews.swift`。
+- `FeatureFlags.coach2` 的值不动，只是不再引用。
+- 营养知识库这期不加，后面单独做（会放进 `coach-kb.json` 并打 `nutrition` 标签）。
+
 ## 不要碰的地方
 
 - 首页顶部右上角（心情 / 天气胶囊、好友头像胶囊）和打卡地球入口：另一个线程正在改。`HomeView.swift` 里只允许动 `case .coach:` 那一个分支，别的不动。
@@ -87,6 +96,7 @@
 2. 新文件 `XTraining/Coach/CoachAction.swift`：
    - `enum CoachAction: Equatable { case logMeal(DietMeal, [Item]), logSets(String, [SetRow], unit), logWeight(Double) }`
    - `static func parse(_ text: String) -> (clean: String, actions: [CoachAction])`：把 ` ```xt-action ... ``` ` 块从正文里拿掉，JSON 解析失败就当没有（正文照常显示，不报错）。流式过程中半截代码块不要露出来（遇到 ` ```xt-action ` 开头之后的内容先不显示）。
+   - 确认卡出来之前先查食物库：对 `log_meal` 的每一项用 `FoodDatabase.shared.search(name, limit: 1)`（再加用户自己的 `store.foods`）找同名食物，找到就用库里每 100g 的数值按 `grams` 重新算 kcal / 蛋白 / 碳水 / 脂肪，卡片这一行不加标记；找不到才用模型给的数，这一行后面加灰色小字「估算」。
    - `@MainActor func apply(_ a: CoachAction, store: Store)`：
      - `logMeal` → 每项一个 `MealEntry`（`day: Day.today`、`source: "coach"`、`unitLabel` 用 `qty`），调 `store.addMealEntry`。diet 开关关着就不出这个动作。
      - `logSets` → 追加到今天的训练（有正在进行的就加到那次，没有就新建一次当天训练），单位按 `WU` 转换。
@@ -104,6 +114,7 @@
 5. 输入栏：圆角输入框，占位「说一句，比如『卧推 80 公斤 8 个 3 组』」，右边粉色圆按钮。第一期按钮就是发送（有字时）/ 停止（生成中）；麦克风语音输入放第二期，图标先不放。
 6. 空状态：保留现有介绍和示例问题，示例问题换成能体现「读全部数据」的：「中午吃了一碗牛肉面加两个鸡蛋」「卧推为啥俩月没涨」「我今天该练多重」。
 7. 「大队长能看到的数据」（`CoachDataSheet`）：按第 1 步的分组列出来，每组一个开关（默认全开，存 `UserDefaults`，键 `xt.coach.share.<组名>`）。关掉的组 `render` 时直接跳过。这是隐私上必须有的：数据会发到用户自己填的模型服务商。
+   - **第一次发 Apple 健康数据前要征得同意**：恢复（睡眠 / HRV / 静息心率）这一组第一次要进 `render` 时，弹一次说明「睡眠、心率变异性等 Apple 健康数据会发给你选的 AI 服务商（如 DeepSeek / Google），只用来给你训练建议」，按钮「同意」/「不发健康数据」。选不发就把这一组开关关掉；结果存 `xt.coach.healthConsent`，之后不再弹。App 审核指南 5.1.3 要求 HealthKit 数据给第三方前取得明确同意，现在做好，上架时不用返工。
 8. 中英文：新文案全部进 `Localizable.xcstrings`，中文、英文都填。
 
 ### 第 4 步：首页「今日处方」卡（效果图左两台）
@@ -111,13 +122,17 @@
 只改 `CoachHomeCard`（在 `CoachView.swift` 里），`HomeView` 里 `.coach` 分支不动。
 
 1. 卡片头：「队」头像 +「大队长 · 今日处方」+ 小字「读了你的训练、睡眠、饮食和体重」。
-2. 正文两三句（模型生成）+ 三个标签：恢复（好 / 一般 / 差，按睡眠和 HRV 相对 30 天均值算，规则写死在本地，不靠模型）、「腿 · 第 2/4 天」（分化）、「本周腿 6 组」。
-3. 动作列表：今天该练的动作，每行「名字 ……… 组 × 次 · 重量 增减」，增减按上次同动作对比，涨用绿、降用橙、持平灰（沿用 #78 加重 / 减重颜色）。
+2. 正文两三句（模型生成，只写文字，不出数字以外的处方）+ 三个标签：恢复（好 / 一般 / 差，按睡眠和 HRV 相对 30 天均值算，规则写死在本地，不靠模型）、「腿 · 第 2/4 天」（分化）、「本周腿 6 组」。
+3. 动作列表：今天该练的动作，每行「名字 ……… 组 × 次 · 重量 增减」。**动作、组数、次数、重量全部在本地按规则算，不让模型定**：动作和组次取模板（`PrepStore.shared.plan` 今天那天）或分化；重量 = 上次同动作工作组的重量，恢复「好」且上次每组都做满目标次数 → 加一档（杠铃 2.5kg、哑铃 / 器械按 `plateCfg` 最小档，没有就 2.5kg），恢复「一般」→ 持平，恢复「差」→ 减约 5% 并取整到最小档；没历史的动作只显示组 × 次，不写重量。规则写成纯函数 `CoachRx.prescribe(snapshot:) -> [RxLine]` 方便测。增减按上次同动作对比，涨用绿、降用橙、持平灰（沿用 #78 加重 / 减重颜色）。
 4. 「按这个开始训练」：把列表变成一次新训练打开记录页（走首页「开始训练」现有入口的同一个方法，不要另写一套）。
 5. 下方「今天吃多少 · 大队长定的」三格：热量 / 蛋白质 / 碳水，数值来自 `store.dietGoal.target(for:)`，小字显示「练腿日 +200」「已吃 42g」等。diet 开关关着时这一块不显示。
-6. 生成时机：每天第一次进首页且有 API Key 时，后台用一次非流式请求，要求模型返回 JSON（`{"text":..., "exercises":[{"name","sets","reps","weight"}]}`），结果按日期缓存在 `UserDefaults`（`xt.coach.rx.<yyyy-MM-dd>`），当天不重复请求；下拉或卡片「…」里可以手动刷新。没 Key、失败、或超时 15 秒，就退回现在的一行摘要，不显示空卡。
+6. 生成时机：每天第一次进首页且有 API Key 时，后台用一次非流式请求，把本地算好的处方和快照一起发给模型，只要模型返回 JSON `{"text":...}`（两三句解释为什么这么练，不许改数字），结果按日期缓存在 `UserDefaults`（`xt.coach.rx.<yyyy-MM-dd>`），当天不重复请求；下拉或卡片「…」里可以手动刷新。没 Key、失败、或超时 15 秒，就退回现在的一行摘要，不显示空卡。
 
-### 第 5 步：联网搜索（DeepSeek 和 Gemini 都要）
+### 第 5 步：联网搜索（DeepSeek 和 Gemini 都要）——单独第二个 PR
+
+**先别做这一步。** 第 1–4 步一个 PR（`coach-v1`）测完、用户点头合进去之后，再从新的 `main` 拉 `coach-v1-web` 做这一步，单独一个 PR。原因：要重写 Gemini 接口，风险最大，分开出问题好查。
+
+**动手前先核对模型名**：下面写的 DeepSeek 联网模型 `deepseek-flash` 以及请求字段没有被第二个人核对过，先打开官方文档确认模型名、工具名和流式字段，和这里不一致就以文档为准，并在 PR 描述里写明改了什么。
 
 用户要求：DeepSeek 和 Gemini 都能联网，搜索都由服务商在他们那边执行，App 不自己接搜索服务。下面的接口格式是 2026-12-21 从官方文档核对的，动手前再看一眼文档有没有变：
 DeepSeek <https://api-docs.deepseek.com/guides/web_tools>；Gemini <https://ai.google.dev/gemini-api/docs/google-search>、<https://ai.google.dev/gemini-api/docs/streaming>、<https://ai.google.dev/gemini-api/docs/interactions>。
@@ -156,7 +171,7 @@ DeepSeek <https://api-docs.deepseek.com/guides/web_tools>；Gemini <https://ai.g
 5. **出错兜底**：带工具的请求返回 400（比如模型不支持），自动去掉工具重试一次，回答下面小字「这个模型不支持联网，这次是离线回答」。不要静默失败。
 6. `CoachChat.send` 改成按服务商选传输层，第 2 步的 `xt-action` 解析、第 3 步的界面都不变。
 
-## 测试（`XTrainingTests/CoachV1Tests.swift`）
+## 测试（`XTrainingTests/CoachV1Tests.swift`；第 8–10 条属于第二个 PR）
 
 至少这些，全部不依赖网络和 HealthKit：
 
@@ -165,6 +180,9 @@ DeepSeek <https://api-docs.deepseek.com/guides/web_tools>；Gemini <https://ai.g
 3. 主项走势：造 12 周卧推数据，检查每周最好一组和 1RM 计算。
 4. `CoachAction.parse`：正常 JSON、坏 JSON、一条消息两个块、没闭合的半截块（流式中）四种情况。
 5. `apply(.logMeal)` 后 `store.mealLog` 多了对应条目、`source == "coach"`；`apply(.logSets)` 在有 / 没有今天训练两种情况下都对；`apply(.logWeight)` 写进 `weights`。
+6a. `CoachRx.prescribe`：恢复好且上次做满 → 加一档；一般 → 持平；差 → 减约 5% 取整；没历史 → 不给重量。
+6b. 食物库优先：库里有的项用库数值、无「估算」；库里没有的用模型数值并标「估算」。
+6c. 健康数据同意：没同意时 `render` 结果不含恢复段。
 6. 恢复标签规则：睡眠 < 均值 80% 或 HRV < 均值 85% 为「一般」，两个都低为「差」。
 7. 送审版：`FeatureFlags.coachChat == false` 时首页不出现大队长卡（现有 `InternalBuildTests` 的写法）。
 8. 联网请求体：DeepSeek 开 / 关联网时的请求 JSON（开时有两个工具、模型是 `deepseek-flash`、没有 `web_search_options`）；Gemini 开 / 关联网时的请求 JSON（地址是 `/v1beta/interactions`、有 `store:false`、开时有 `google_search`）。请求体构造写成纯函数方便测。
@@ -181,7 +199,7 @@ DeepSeek <https://api-docs.deepseek.com/guides/web_tools>；Gemini <https://ai.g
 
 ## 验收清单（Claude 验收时逐条对）
 
-- [ ] 只动了 `XTraining/Coach/`（含新的 `CoachTransport.swift`）、`Localizable.xcstrings`、`XTrainingTests/`，以及（如需要）`Prep.swift` 的跳转入口；`HomeView.swift` 顶部和地球相关代码零改动
+- [ ] 只动了 `XTraining/Coach/`（含新的 `CoachTransport.swift`）、`Localizable.xcstrings`、`XTrainingTests/`、`SupplementsViews.swift` 的「问大队长」入口，以及（如需要）`Prep.swift` 的跳转入口；`HomeView.swift` 顶部和地球相关代码零改动
 - [ ] 送审版编译路径下大队长完全不出现
 - [ ] 在饮食页 / 训练页记一笔，回到对话马上问，大队长的回答用的是刚记的数据
 - [ ] 系统提示里能看到睡眠、HRV、饮食、12 周组数、主项走势、模板、补剂体检（对应开关打开时）
@@ -196,4 +214,9 @@ DeepSeek <https://api-docs.deepseek.com/guides/web_tools>；Gemini <https://ai.g
 - [ ] 问自己的训练数据时不去搜；搜索关键词里没有体重、伤病等个人数据
 - [ ] Gemini 走 Interactions 接口且 `store:false`；搜索建议按条款展示
 - [ ] 硅基流动 / OpenAI / 自定义照常能用，联网开关置灰
+- [ ] 今日处方的重量来自本地规则（改模型回复也不影响数字）
+- [ ] 记饮食先查食物库，查不到的项标「估算」
+- [ ] 第一次发健康数据前有同意弹窗，选不发后提示里没有睡眠 / HRV
+- [ ] 补剂柜里是「问大队长」，没有二队长字样
+- [ ] 联网搜索在单独的第二个 PR 里
 - [ ] 单元测试 workflow 通过
