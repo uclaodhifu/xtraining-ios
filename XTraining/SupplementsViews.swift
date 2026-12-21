@@ -42,119 +42,87 @@ struct SupplementHomeTile: View {
         let isEmpty = tileState == .empty
         let allCompleted = tileState == .done
         let next = nextSlotItems
-        let activeColor: Color = allCompleted ? TileColor.supplementDone : TileColor.supplementPending
+        let tint = HomeChipColor.medication
         let segTotal = max(1, total)
 
-        GlassCard(cornerRadius: 24, padding: 14, surfaceFill: FeatureFlags.newPalette ? TileColor.surface(.supplements) : nil) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 5) {
-                    if FeatureFlags.newPalette {
-                        Image(systemName: "pills.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(activeColor)
-                    }
-                    Text(
-                        isEmpty
-                            ? (AppLang.isChinese ? "补剂" : String(localized: "Supplements"))
-                            : (AppLang.isChinese ? "补剂 · \(done)/\(total)" : "Supps · \(done)/\(total)")
-                    )
-                    .font(.system(size: 14, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                    Spacer(minLength: 4)
-                    // 右上角状态小点按钮：有待吃补剂时点一下快捷打勾「下一顿」；为空或全部吃完时进补剂柜
-                    Button {
-                        if let next {
-                            Haptic.success()
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                store.markSlot(next.slot, status: .taken, on: Day.today)
-                            }
-                        } else {
-                            Haptic.tap()
-                            onOpenCabinet()
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(isEmpty ? Color.primary.opacity(0.25) : activeColor)
-                                .frame(width: 6, height: 6)
-                            Text(
-                                isEmpty
-                                    ? (AppLang.isChinese ? "添加" : "Add")
-                                    : (allCompleted
-                                        ? (AppLang.isChinese ? "已完成" : "Done")
-                                        : (AppLang.isChinese ? "进行中" : "Active"))
-                            )
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        }
-                        .padding(.vertical, 2)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("supplementHomeActionButton")
-                    .accessibilityLabel(AppLang.isChinese ? "勾选下一顿补剂" : "Mark Next Slot Taken")
+        // 右上角圆圈：有待吃补剂时点一下勾选「下一顿」；全部吃完显示实心勾；为空时进补剂柜
+        let checkButton = Button {
+            if let next {
+                Haptic.success()
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    store.markSlot(next.slot, status: .taken, on: Day.today)
                 }
+            } else {
+                Haptic.tap()
+                onOpenCabinet()
+            }
+        } label: {
+            ZStack {
+                if allCompleted {
+                    Circle().fill(tint)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                } else if isEmpty {
+                    Circle().strokeBorder(tint, lineWidth: 1.5)
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(tint)
+                } else {
+                    Circle().strokeBorder(tint, lineWidth: 1.5)
+                }
+            }
+            .frame(width: 24, height: 24)
+            .frame(width: 36, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("supplementHomeActionButton")
+        .accessibilityLabel(AppLang.isChinese ? "勾选下一顿补剂" : "Mark Next Slot Taken")
 
+        HomeChip(
+            title: isEmpty
+                ? (AppLang.isChinese ? "补剂" : String(localized: "Supplements"))
+                : (AppLang.isChinese ? "补剂 · \(done)/\(total)" : "Supps · \(done)/\(total)"),
+            icon: "pills.fill",
+            tint: tint,
+            trailingAccessory: AnyView(checkButton)
+        ) {
+            Group {
                 if isEmpty {
                     Text(AppLang.isChinese ? "添加补剂" : String(localized: "Add Supplements"))
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
                     Text(AppLang.isChinese ? "拍瓶子自动识别" : String(localized: "Scan bottle to add"))
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                 } else if allCompleted {
                     Text(AppLang.isChinese ? "今日已吃完" : String(localized: "All Done Today"))
                         .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(TileColor.supplementDone)
-                        .lineLimit(1)
+                        .foregroundStyle(.primary)
                     Text(AppLang.isChinese ? "共 \(total) 种" : "\(total) items")
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                 } else if let next {
                     let firstName = next.items.first?.name ?? ""
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(next.slot.shortTitle)
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Text(firstName)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(TileColor.supplementPending)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .padding(.top, 2)
+                    Text(firstName.isEmpty ? next.slot.shortTitle : "\(next.slot.shortTitle) \(firstName)")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .minimumScaleFactor(0.7)
                 } else {
                     Text(AppLang.isChinese ? "今日已处理" : "Handled Today")
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 2)
-
-                // N 段迷你进度条（没吃完蓝/青，全部吃完绿）
-                HStack(spacing: 4) {
-                    let segs = isEmpty ? 6 : min(max(segTotal, 4), 10)
-                    let filledSegs = isEmpty ? 0 : (allCompleted ? segs : Int(round(Double(done) / Double(segTotal) * Double(segs))))
-                    ForEach(0..<segs, id: \.self) { i in
-                        Capsule()
-                            .fill(i < filledSegs ? activeColor : Color.primary.opacity(0.12))
-                            .frame(height: 4)
-                    }
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
-            .contentShape(Rectangle())
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: allCompleted)
+            .lineLimit(1)
+
+            let segs = isEmpty ? 6 : min(max(segTotal, 4), 10)
+            let filledSegs = isEmpty ? 0 : (allCompleted ? segs : Int(round(Double(done) / Double(segTotal) * Double(segs))))
+            HomeChipSegments(filled: filledSegs, total: segs, tint: tint)
+                .padding(.top, 4)
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: allCompleted)
         .onTapGesture {
             Haptic.tap()
             onOpenCabinet()

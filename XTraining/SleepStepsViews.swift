@@ -27,164 +27,66 @@ struct SleepTile: View {
     }
 
     var body: some View {
-        let hitSleepGoal = health.lastNight.map { $0.asleep >= Double(health.sleepGoalMin) * 60.0 } ?? false
         Tile(
             title: String(localized: "Sleep"),
-            icon: "moon.fill",
-            tint: TileColor.sleep,
-            surfaceKind: .sleep,
-            statusText: (health.connected && health.lastNight != nil) ? (hitSleepGoal ? (AppLang.isChinese ? "达标" : "Met") : (AppLang.isChinese ? "偏少" : "Low")) : nil,
-            statusColor: TileColor.sleep
+            icon: "bed.double.fill",
+            tint: HomeChipColor.sleep,
+            caption: (health.connected && health.lastNight != nil) ? HomeChipText.lastNight : nil
         ) {
             if !health.connected {
-                Text("—")
-                    .font(.system(size: 32, weight: .semibold))
+                HomeChipValue("—")
                     .foregroundStyle(.tertiary)
-                Text(AppLang.isChinese ? "连接 Apple 健康" : String(localized: "Connect Apple Health"))
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HomeChipFooter(text: String(localized: "Connect Apple Health"))
             } else if let night = health.lastNight, night.asleep > 0 {
                 let (h, m) = Self.durationParts(night.asleep)
-                let goalSec = Double(health.sleepGoalMin) * 60.0
-                let hitGoal = night.asleep >= goalSec
-
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("\(h)")
-                        .font(.system(size: 30, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    Text(AppLang.isChinese ? "小时" : "h")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(TileColor.sleep)
-                    Text("\(m)")
-                        .font(.system(size: 30, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    Text(AppLang.isChinese ? "分" : "m")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(TileColor.sleep)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-
-                let rangeStr = Self.timeRangeText(night)
                 let goalStr = Health.formatSleepGoal(health.sleepGoalMin)
-                Text(
-                    AppLang.isChinese
-                        ? (rangeStr.map { "昨晚 \($0) · 目标 \(goalStr)" } ?? "目标 \(goalStr)")
-                        : (rangeStr.map { "\($0) · Goal \(goalStr)" } ?? "Goal \(goalStr)")
-                )
-                .font(.system(size: 13))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-
-                Spacer(minLength: 2)
-
-                // 近 7 晚小柱子（最后一根达标实色、未达标 60% 透明，其余 30% 透明）
                 let nights = Array(health.recentNights.suffix(7))
-                let maxSec = max(goalSec, nights.map(\.asleep).max() ?? 3600, 3600)
-                HStack(alignment: .bottom, spacing: 5) {
-                    ForEach(Array(nights.enumerated()), id: \.offset) { idx, n in
-                        let isLast = idx == nights.count - 1
-                        let ratio = n.asleep > 0 ? max(0.22, min(1.0, n.asleep / maxSec)) : 0.16
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(
-                                n.asleep <= 0
-                                    ? Color.primary.opacity(0.10)
-                                    : (isLast
-                                        ? (hitGoal ? TileColor.sleep : TileColor.sleep.opacity(0.60))
-                                        : TileColor.sleep.opacity(0.30))
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: max(4, 16 * ratio))
+                HomeChipValue(parts: [
+                    .init(value: "\(h)", unit: AppLang.isChinese ? "小时" : "h"),
+                    .init(value: "\(m)", unit: AppLang.isChinese ? "分" : "m")
+                ])
+                HomeChipFooter(text: AppLang.isChinese ? "目标 \(goalStr)" : "Goal \(goalStr)") {
+                    if nights.count >= 2 {
+                        HomeChipBars(values: nights.map(\.asleep), tint: HomeChipColor.sleep)
                     }
                 }
-                .frame(height: 16, alignment: .bottom)
             } else {
-                Text("—")
-                    .font(.system(size: 32, weight: .semibold))
+                HomeChipValue("—")
                     .foregroundStyle(.tertiary)
-                Text(AppLang.isChinese ? "Apple 健康里还没有数据" : "No data in Apple Health")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                HomeChipFooter(text: AppLang.isChinese ? "Apple 健康里还没有数据" : "No data in Apple Health")
             }
         }
         .accessibilityIdentifier("sleepHomeTile")
     }
 }
 
-// MARK: - 首页「步数」小卡（读 Apple 健康，只有大数字+单位带颜色，六格进度条）
+// MARK: - 首页「步数」小卡（读 Apple 健康，活动橙，六格进度条）
 struct StepsTile: View {
     @ObservedObject private var health = Health.shared
 
     var body: some View {
-        let hitStepGoal = (health.todaySteps ?? 0) >= Double(health.stepGoal)
         Tile(
             title: String(localized: "Steps"),
             icon: "figure.walk",
-            tint: TileColor.steps,
-            surfaceKind: .steps,
-            statusText: (health.connected && health.todaySteps != nil) ? (hitStepGoal ? (AppLang.isChinese ? "达标" : "Met") : (AppLang.isChinese ? "进行中" : "Active")) : nil,
-            statusColor: TileColor.steps
+            tint: HomeChipColor.activity,
+            caption: (health.connected && health.todaySteps != nil) ? HomeChipText.today : nil
         ) {
             if !health.connected {
-                Text("—")
-                    .font(.system(size: 32, weight: .semibold))
+                HomeChipValue("—")
                     .foregroundStyle(.tertiary)
-                Text(AppLang.isChinese ? "连接 Apple 健康" : String(localized: "Connect Apple Health"))
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HomeChipFooter(text: String(localized: "Connect Apple Health"))
             } else if let steps = health.todaySteps {
                 let intSteps = max(0, Int(steps.rounded()))
                 let pct = Health.stepPercent(steps: steps, goal: health.stepGoal)
                 let goalText = Health.formatStepGoal(health.stepGoal)
                 let filledSegs = min(6, max(0, Int(((steps / Double(max(1, health.stepGoal))) * 6.0).rounded())))
-
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(Health.formatIntWithCommas(intSteps))
-                        .font(.system(size: 30, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.68)
-                    Text(AppLang.isChinese ? "步" : "steps")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(TileColor.steps)
-                        .lineLimit(1)
-                }
-
-                Text(AppLang.isChinese ? "目标 \(goalText) · 已走 \(pct)%" : "Goal \(goalText) · \(pct)%")
-                    .font(.system(size: 13))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-
-                Spacer(minLength: 2)
-
-                // 六格进度条（同补剂卡样式）
-                HStack(spacing: 4) {
-                    ForEach(0..<6, id: \.self) { i in
-                        Capsule()
-                            .fill(i < filledSegs ? TileColor.steps : Color.primary.opacity(0.12))
-                            .frame(height: 4)
-                    }
-                }
+                HomeChipValue(Health.formatIntWithCommas(intSteps), unit: AppLang.isChinese ? "步" : "steps")
+                HomeChipFooter(text: AppLang.isChinese ? "目标 \(goalText) · \(pct)%" : "Goal \(goalText) · \(pct)%")
+                HomeChipSegments(filled: filledSegs, total: 6, tint: HomeChipColor.activity)
             } else {
-                Text("—")
-                    .font(.system(size: 32, weight: .semibold))
+                HomeChipValue("—")
                     .foregroundStyle(.tertiary)
-                Text(AppLang.isChinese ? "Apple 健康里还没有数据" : "No data in Apple Health")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                HomeChipFooter(text: AppLang.isChinese ? "Apple 健康里还没有数据" : "No data in Apple Health")
             }
         }
         .accessibilityIdentifier("stepsHomeTile")

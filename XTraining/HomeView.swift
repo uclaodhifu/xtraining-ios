@@ -1269,17 +1269,20 @@ struct HomeView: View {
         switch m {
         case .musicGlobe:
             if FeatureFlags.homeTopWeatherMood {
-                HStack(spacing: 12) {
-                    if let latestMusic = musicStore.latestSession {
-                        HomeFavoriteMusicCard(session: latestMusic) {
-                            musicDetailSession = latestMusic
+                // home-chips-v3：最爱听 + 分化计划两张小卡放进一张分组大卡（打卡地球从顶部好友头像进）
+                GlassCard(cornerRadius: 28, padding: 16) {
+                    HStack(alignment: .top, spacing: 12) {
+                        if let latestMusic = musicStore.latestSession {
+                            HomeFavoriteMusicCard(session: latestMusic) {
+                                musicDetailSession = latestMusic
+                            }
+                        } else {
+                            HomeEmptyMusicCard {
+                                showMusicEmptyGuide = true
+                            }
                         }
-                    } else {
-                        HomeEmptyMusicCard {
-                            showMusicEmptyGuide = true
-                        }
+                        HomeCyclePlanChip { showCycle = true }
                     }
-                    GlobeHomeCard(scroll: scroll, compact: true)
                 }
             } else {
                 GlobeHomeCard(scroll: scroll, compact: false)
@@ -1377,7 +1380,7 @@ struct HomeView: View {
                 pickedDay = 3
                 pickedDayDate = Day.today
             }
-            if DemoMode.screen == "home-scroll" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
+            if DemoMode.screen == "home-scroll" || DemoMode.screen == "home-chips" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
                 scroll.setScrolled(true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
                     proxy.scrollTo("bodyStatsSection", anchor: .top)

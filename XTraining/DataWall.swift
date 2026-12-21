@@ -14,13 +14,11 @@ struct DataWall: View {
 
     var body: some View {
         let tiles = store.visibleHomeTiles
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderRow(
-                title: String(localized: "Body Stats"),
-                actionTitle: String(localized: "Edit"),
-                action: { Haptic.tap(); showEditor = true }
-            )
-
+        HomeChipGroup(
+            title: String(localized: "Body Stats"),
+            actionTitle: String(localized: "Edit"),
+            action: { showEditor = true }
+        ) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(tiles, id: \.self) { id in
                     tileView(for: id)
@@ -197,51 +195,26 @@ struct MiniBarSpark: View {
     }
 }
 
-// 首页数据卡统一外壳（PR2 新配色：白天淡色底 / 夜间 #1C1C1E 深灰，顶部彩色小图标 + 右上状态小点）
+// 首页数据卡统一外壳（2026.12.21 home-chips-v3：训练周期小卡样式，彩色图标+彩色标题，右上灰色时间）
 struct Tile<Content: View>: View {
     let title: String
     var icon: String = ""
     var tint: Color = .primary
-    var surfaceKind: TileColor.SurfaceKind? = nil
-    var statusText: String? = nil
-    var statusColor: Color? = nil
+    var caption: String? = nil
+    var highlighted: Bool = false
     var trailingAccessory: AnyView? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
-        let fill: Color? = (FeatureFlags.newPalette ? surfaceKind.map { TileColor.surface($0) } : nil)
-        GlassCard(cornerRadius: 24, padding: 14, surfaceFill: fill) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 5) {
-                    if FeatureFlags.newPalette, !icon.isEmpty {
-                        Image(systemName: icon)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(tint)
-                    }
-                    Text(title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    Spacer(minLength: 4)
-                    if let trailingAccessory {
-                        trailingAccessory
-                    } else if FeatureFlags.newPalette, let statusText, !statusText.isEmpty {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(statusColor ?? tint)
-                                .frame(width: 6, height: 6)
-                            Text(statusText)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                content
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
+        HomeChip(
+            title: title,
+            icon: icon,
+            tint: tint,
+            caption: caption,
+            highlighted: highlighted,
+            trailingAccessory: trailingAccessory
+        ) {
+            content
         }
     }
 }
@@ -263,13 +236,10 @@ struct WeightTile: View {
         return isChinese ? "30 天 \(deltaStr)" : "30d \(deltaStr)"
     }
 
-    private func recentStatus(_ rows: [WeightRow]) -> String? {
-        guard rows.count >= 2, let last = rows.last else { return nil }
-        let prev = rows[rows.count - 2]
-        let diff = last.kg - prev.kg
-        if diff <= -0.1 { return AppLang.isChinese ? "下降中" : "Falling" }
-        if diff >= 0.1 { return AppLang.isChinese ? "上升中" : "Rising" }
-        return AppLang.isChinese ? "稳定" : "Steady"
+    /// 30 天前以来第一条体重（没有就用最早一条）
+    static func baseline30d(_ rows: [WeightRow], today: String = Day.today) -> WeightRow? {
+        let from = Day.add(today, -30)
+        return rows.first(where: { $0.date >= from }) ?? rows.first
     }
 
     var body: some View {
@@ -279,55 +249,25 @@ struct WeightTile: View {
         Tile(
             title: String(localized: "Body Weight"),
             icon: "scalemass.fill",
-            tint: TileColor.weight,
-            surfaceKind: .weight,
-            statusText: recentStatus(rows),
-            statusColor: TileColor.weight
+            tint: HomeChipColor.body,
+            caption: rows.last.map { HomeChipText.dayCaption($0.date) }
         ) {
             if let last = rows.last {
-                HStack(alignment: .bottom, spacing: 4) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text(Self.formattedKg(last.kg))
-                                .font(.system(size: 28, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Text(verbatim: Self.unitText)
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(TileColor.weight)
-                        }
-
-                        if rows.count > 1 {
-                            let prev = rows[rows.count - 2]
-                            let d = ((last.kg - prev.kg) * 10).rounded() / 10
-                            let sign = d > 0 ? "+" : (d < 0 ? "−" : "")
-                            Text(AppLang.isChinese ? "比上次 \(sign)\(fmtNum(abs(d)))" : "vs prev \(sign)\(fmtNum(abs(d)))")
-                                .font(.system(size: 12))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        } else {
-                            Text(Day.label(last.date))
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 2)
+                HomeChipValue(Self.formattedKg(last.kg), unit: Self.unitText)
+                let base = Self.baseline30d(rows)
+                HomeChipFooter(
+                    text: (rows.count > 1 && base != nil && base!.date != last.date)
+                        ? Self.deltaLabel(lastKg: last.kg, firstKg: base!.kg)
+                        : Day.label(last.date)
+                ) {
                     if sparkValues.count >= 2 {
-                        MiniSparkline(values: sparkValues, color: TileColor.weight)
+                        HomeChipBars(values: sparkValues, tint: HomeChipColor.body, uniform: true)
                     }
                 }
             } else {
-                Text("—")
-                    .font(.system(size: 28, weight: .bold))
+                HomeChipValue("—")
                     .foregroundStyle(.tertiary)
-                Text("Tap to log weight")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HomeChipFooter(text: String(localized: "Tap to log weight"))
             }
         }
     }
@@ -345,10 +285,6 @@ struct VolumeTile: View {
         let thisWeek = store.workouts.filter { $0.date >= mon && $0.date <= Day.today }.reduce(0) { $0 + $1.setCount }
         let prevWeek = store.workouts.filter { $0.date >= lastMon && $0.date <= Day.add(lastMon, elapsed) }.reduce(0) { $0 + $1.setCount }
         let diff = thisWeek - prevWeek
-        let isGoalMet = thisWeek > 0 && (prevWeek == 0 ? thisWeek >= 12 : thisWeek >= prevWeek)
-        let status = thisWeek > 0
-            ? (isGoalMet ? (AppLang.isChinese ? "达标" : "On Track") : (AppLang.isChinese ? "进行中" : "Active"))
-            : nil
         let daily7: [Double] = (-6...0).map { offset in
             let day = Day.add(Day.today, offset)
             return Double(store.workouts.filter { $0.date == day }.reduce(0) { $0 + $1.setCount })
@@ -356,41 +292,18 @@ struct VolumeTile: View {
 
         Tile(
             title: String(localized: "Weekly Sets"),
-            icon: "bolt.fill",
-            tint: TileColor.volume,
-            surfaceKind: .volume,
-            statusText: status,
-            statusColor: isGoalMet ? TileColor.weight : TileColor.volume
+            icon: "dumbbell.fill",
+            tint: HomeChipColor.activity,
+            caption: HomeChipText.thisWeek
         ) {
-            HStack(alignment: .bottom, spacing: 4) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(thisWeek)")
-                            .font(.system(size: 28, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.primary)
-                            .contentTransition(.numericText())
-                        Text("sets")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(TileColor.volume)
-                    }
-
-                    if prevWeek > 0 || thisWeek > 0 {
-                        let deltaStr = diff >= 0 ? "+\(diff)" : "−\(abs(diff))"
-                        Text(AppLang.isChinese ? "比上周 \(deltaStr)" : "vs last wk \(deltaStr)")
-                            .font(.system(size: 12))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    } else {
-                        Text("Last 7d: \(store.sets7) sets")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 2)
-                MiniBarSpark(values: daily7, color: TileColor.volume)
+            HomeChipValue("\(thisWeek)", unit: AppLang.isChinese ? "组" : "sets")
+            let deltaStr = diff >= 0 ? "+\(diff)" : "−\(abs(diff))"
+            HomeChipFooter(
+                text: (prevWeek > 0 || thisWeek > 0)
+                    ? (AppLang.isChinese ? "比上周 \(deltaStr)" : "vs last wk \(deltaStr)")
+                    : String(localized: "Last 7d: \(store.sets7) sets")
+            ) {
+                HomeChipBars(values: daily7, tint: HomeChipColor.activity)
             }
         }
     }
@@ -449,70 +362,25 @@ struct PRTile: View {
         }
     }
 
-    private func progressionBars(for exerciseName: String) -> [Double] {
-        var bests: [Double] = []
-        for w in store.workouts.sorted(by: { $0.date < $1.date }) {
-            let maxW = w.exercises
-                .filter { $0.name == exerciseName && !$0.isCardio }
-                .flatMap(\.sets)
-                .map(\.weight)
-                .max() ?? 0
-            if maxW > 0 { bests.append(maxW) }
-        }
-        let tail = Array(bests.suffix(7))
-        if tail.count >= 2 { return tail }
-        return tail.isEmpty ? [] : [tail[0] * 0.85, tail[0] * 0.9, tail[0] * 0.94, tail[0]]
-    }
-
     var body: some View {
         let p = current
         let isRecentPR = p.map { max(0, Day.between($0.date, Day.today)) <= 7 } ?? false
-        let status: String? = p.map { _ in
-            isRecentPR ? (AppLang.isChinese ? "新纪录" : "New PR") : (AppLang.isChinese ? "最佳" : "Best")
-        }
 
         Tile(
             title: String(localized: "Personal Record"),
-            icon: "star.fill",
-            tint: TileColor.pr,
-            surfaceKind: .pr,
-            statusText: status,
-            statusColor: TileColor.pr
+            icon: "trophy.fill",
+            tint: HomeChipColor.record,
+            caption: p.map { HomeChipText.dayCaption($0.date) },
+            highlighted: isRecentPR
         ) {
             if let p {
                 let exLb = WU.lb(for: p.name)
-                let bars = progressionBars(for: p.name)
-                HStack(alignment: .bottom, spacing: 4) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text(WU.displayText(p.kg, inLb: exLb))
-                                .font(.system(size: 28, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Text(WU.symbol(for: p.name))
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(TileColor.pr)
-                        }
-                        Text(DataVocab.exercise(p.name))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 2)
-                    if !bars.isEmpty {
-                        MiniBarSpark(values: bars, color: TileColor.pr)
-                    }
-                }
+                HomeChipValue(WU.displayText(p.kg, inLb: exLb), unit: WU.symbol(for: p.name))
+                HomeChipFooter(text: Self.subtitle(for: p))
             } else {
-                Text("—")
-                    .font(.system(size: 28, weight: .bold))
+                HomeChipValue("—")
                     .foregroundStyle(.tertiary)
-                Text("Log more lifts to unlock")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HomeChipFooter(text: String(localized: "Log more lifts to unlock"))
             }
         }
     }
@@ -610,25 +478,11 @@ struct StreakTile: View {
         Tile(
             title: String(localized: "Streak"),
             icon: "flame.fill",
-            tint: TileColor.streak,
-            surfaceKind: .streak,
-            statusText: store.streak > 0 ? (AppLang.isChinese ? "连续中" : "Active") : nil,
-            statusColor: TileColor.streak
+            tint: HomeChipColor.activity,
+            caption: HomeChipText.today
         ) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(store.streak)")
-                    .font(.system(size: 28, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-                    .contentTransition(.numericText())
-                Text(AppLang.isChinese ? "天" : "days")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(TileColor.streak)
-            }
-            Text("\(store.weekCount) days this week")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            HomeChipValue("\(store.streak)", unit: AppLang.isChinese ? "天" : "days")
+            HomeChipFooter(text: String(localized: "\(store.weekCount) days this week"))
         }
     }
 }

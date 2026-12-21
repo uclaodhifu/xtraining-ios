@@ -438,6 +438,11 @@ enum DemoData {
             seedLabReports(store: store, today: today)
             if DemoMode.screen == "home-datawall-color" {
                 store.homeTiles = ["weight", "volume", "pr", "streak", "supplements"]
+            } else if DemoMode.screen == "home-chips" {
+                // 2026.12.21 home-chips-v3 效果图：体重 / 本周组数 / 个人纪录 / 补剂 / 饮食 / 睡眠
+                store.homeTiles = FeatureFlags.diet
+                    ? ["weight", "volume", "pr", "supplements", "diet", "sleep"]
+                    : ["weight", "volume", "pr", "supplements", "sleep", "steps"]
             } else if DemoMode.screen == "home-sleep-steps" {
                 store.homeTiles = ["weight", "volume", "sleep", "steps", "pr", "supplements"]
             } else if DemoMode.screen == "sleep-steps-flow" {
