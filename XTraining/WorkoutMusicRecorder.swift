@@ -259,38 +259,115 @@ enum AppleMusicPlaylistError: LocalizedError {
 }
 
 enum AppleMusicPlaylistSaver {
+    /// 采样时 trackID 优先存的是 playbackStoreID（纯数字 = Apple Music 曲库 ID）；没有时是「歌名|歌手」
+    static func catalogID(of trackID: String) -> String? {
+        let t = trackID.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, t != "0", t.allSatisfy(\.isNumber) else { return nil }
+        return t
+    }
+
+    static func playlistName(for session: WorkoutMusicSession) -> String {
+        "X Training · \(session.workoutTitle) (\(Day.shortDate(session.date)))"
+    }
+
     static func save(session: WorkoutMusicSession) async throws -> String {
         let status = await MusicAuthorization.request()
         guard status == .authorized else {
             throw AppleMusicPlaylistError.permissionDenied
         }
+        let name = playlistName(for: session)
+        let desc = AppLang.isChinese ? "由 X Training 训练记录自动生成" : "Created from X Training workout"
 
-        var matchedSongs: [Song] = []
-        for track in session.tracks {
-            let term = track.artist.isEmpty ? track.title : "\(track.title) \(track.artist)"
-            var req = MusicCatalogSearchRequest(term: term, types: [Song.self])
-            req.limit = 1
-            if let resp = try? await req.response(), let song = resp.songs.first {
-                matchedSongs.append(song)
+        // 1) MusicKit：先用已存的曲库 ID 精确取歌，取不到再按「歌名 歌手」搜
+        var musicKitError: String? = nil
+        do {
+            let songs = try await matchSongs(session: session)
+            if !songs.isEmpty {
+                _ = try await MusicLibrary.shared.createPlaylist(name: name, description: desc, items: songs)
+                return name
             }
+            musicKitError = "no catalog match"
+        } catch {
+            musicKitError = String(describing: error)
         }
+        BugLog.add("music: MusicKit playlist failed: \(musicKitError ?? "-"), fallback MediaPlayer")
 
-        guard !matchedSongs.isEmpty else {
+        // 2) 兜底：MediaPlayer 旧接口按曲库 ID 建歌单（不依赖 MusicKit 开发者令牌）
+        let ids = session.tracks.compactMap { catalogID(of: $0.trackID) }
+        let localItems = session.tracks.compactMap { localItem(for: $0) }
+        guard !ids.isEmpty || !localItems.isEmpty else {
             throw AppleMusicPlaylistError.noMatchingSongs
         }
-
-        let name = AppLang.isChinese
-            ? "X Training · \(session.workoutTitle) (\(Day.shortDate(session.date)))"
-            : "X Training · \(session.workoutTitle) (\(Day.shortDate(session.date)))"
         do {
-            _ = try await MusicLibrary.shared.createPlaylist(
-                name: name,
-                description: AppLang.isChinese ? "由 X Training 训练记录自动生成" : "Created from X Training workout",
-                items: matchedSongs
-            )
+            try await saveWithMediaPlayer(name: name, description: desc, productIDs: ids, localItems: localItems)
             return name
         } catch {
+            BugLog.add("music: MediaPlayer playlist failed: \(error)")
             throw AppleMusicPlaylistError.saveFailed(error.localizedDescription)
+        }
+    }
+
+    private static func matchSongs(session: WorkoutMusicSession) async throws -> [Song] {
+        var byID: [String: Song] = [:]
+        let ids = session.tracks.compactMap { catalogID(of: $0.trackID) }
+        if !ids.isEmpty {
+            let req = MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: ids.map { MusicItemID($0) })
+            let resp = try await req.response()
+            for song in resp.items { byID[song.id.rawValue] = song }
+        }
+        var result: [Song] = []
+        var seen = Set<String>()
+        for track in session.tracks {
+            var song: Song? = catalogID(of: track.trackID).flatMap { byID[$0] }
+            if song == nil {
+                let term = track.artist.isEmpty || track.artist == "Apple Music" ? track.title : "\(track.title) \(track.artist)"
+                var req = MusicCatalogSearchRequest(term: term, types: [Song.self])
+                req.limit = 1
+                song = try await req.response().songs.first
+            }
+            if let song, seen.insert(song.id.rawValue).inserted {
+                result.append(song)
+            }
+        }
+        return result
+    }
+
+    /// 没有曲库 ID 的歌（本地导入的），在本机资料库里按歌名+歌手找
+    private static func localItem(for track: WorkoutTrackPlay) -> MPMediaItem? {
+        guard catalogID(of: track.trackID) == nil else { return nil }
+        let q = MPMediaQuery.songs()
+        q.addFilterPredicate(MPMediaPropertyPredicate(value: track.title, forProperty: MPMediaItemPropertyTitle))
+        return q.items?.first { ($0.artist ?? "") == track.artist } ?? q.items?.first
+    }
+
+    private static func saveWithMediaPlayer(name: String, description: String, productIDs: [String], localItems: [MPMediaItem]) async throws {
+        let meta = MPMediaPlaylistCreationMetadata(name: name)
+        meta.descriptionText = description
+        let playlist: MPMediaPlaylist = try await withCheckedThrowingContinuation { cont in
+            MPMediaLibrary.default().getPlaylist(with: UUID(), creationMetadata: meta) { pl, err in
+                if let pl { cont.resume(returning: pl) } else { cont.resume(throwing: err ?? AppleMusicPlaylistError.saveFailed("playlist nil")) }
+            }
+        }
+        var added = 0
+        var lastError: Error? = nil
+        for pid in productIDs {
+            do {
+                try await playlist.addItem(withProductID: pid)
+                added += 1
+            } catch {
+                lastError = error
+            }
+        }
+        if !localItems.isEmpty {
+            do {
+                try await playlist.add(localItems)
+                added += localItems.count
+            } catch {
+                lastError = error
+            }
+        }
+        if added == 0 {
+            throw lastError ?? AppleMusicPlaylistError.noMatchingSongs
         }
     }
 }
