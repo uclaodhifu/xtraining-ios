@@ -329,6 +329,7 @@ struct DietView: View {
     @State private var editingPortionSubject: DietPortionSubject? = nil
     @State private var demoTrayItems: [DietTrayItem] = []
     @State private var initialized = false
+    @State private var showCoach = false
     @StateObject private var flow = DietFlowModel()
 
     private var todayStr: String {
@@ -561,6 +562,32 @@ struct DietView: View {
                     flow.showGoalSheet = true
                 }
                 .accessibilityIdentifier("dietGoalButton")
+
+                if FeatureFlags.coachChat {
+                    Menu {
+                        Button {
+                            Haptic.tap()
+                            showCoach = true
+                        } label: {
+                            Label(
+                                AppLang.isChinese ? "问大队长" : String(localized: "Ask Coach"),
+                                systemImage: "sparkles"
+                            )
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 40, height: 40)
+                            .glassSurface(in: Circle(), interactive: true)
+                    }
+                    .sheet(isPresented: $showCoach) {
+                        CoachView(
+                            initialPrompt: AppLang.isChinese ? "帮我看看今天的饮食和蛋白还差多少" : "Review my diet and remaining protein today",
+                            viewingContext: AppLang.isChinese ? "今日饮食（\(selectedDay)）" : "Today's Diet (\(selectedDay))"
+                        )
+                    }
+                }
             }
         }
     }

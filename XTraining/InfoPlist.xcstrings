@@ -109,13 +109,30 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Video recording captures sound by default. X Training does not use or upload it."
+            "value": "Used for press-to-talk voice conversations with Coach on this device."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录视频时系统会一起录声音，X Training 不会使用也不会上传。"
+            "value": "用来按住说话和大队长对话，语音仅在设备端识别，不保存也不上传。"
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to transcribe your voice locally on-device when talking to Coach."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用来在本机将你的语音转为文字，方便和大队长对话和记录训练。"
           }
         }
       }

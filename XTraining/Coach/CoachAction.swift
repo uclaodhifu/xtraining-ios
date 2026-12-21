@@ -42,6 +42,77 @@ struct CoachMealItem: Equatable, Codable, Identifiable {
     }
 }
 
+enum CoachCardRequest: Equatable {
+    case liftTrend(exercise: String)
+    case volumeWeek
+    case dietToday
+}
+
+enum CoachJumpTarget: String, CaseIterable, Equatable, Identifiable {
+    case prep
+    case diet
+    case dietGoal = "diet_goal"
+    case progress
+    case supplements
+    case log
+
+    var id: String { rawValue }
+
+    func title(isChinese: Bool = AppLang.isChinese) -> String {
+        switch self {
+        case .prep: return isChinese ? "改训练模板" : String(localized: "Edit Template")
+        case .diet: return isChinese ? "看饮食记录" : String(localized: "View Diet Log")
+        case .dietGoal: return isChinese ? "设蛋白目标" : String(localized: "Set Protein Goal")
+        case .progress: return isChinese ? "在进步页打开" : String(localized: "Open in Progress")
+        case .supplements: return isChinese ? "看补剂柜" : String(localized: "Open Supplements")
+        case .log: return isChinese ? "看今天训练" : String(localized: "View Today's Log")
+        }
+    }
+}
+
+enum CoachCardData: Equatable {
+    struct VolumeRow: Equatable {
+        var part: String
+        var displayName: String
+        var sets: Int
+    }
+
+    case liftTrend(
+        exercise: String,
+        displayName: String,
+        latest1RMKg: Double,
+        statusText: String,
+        points: [Double],
+        isLb: Bool,
+        unitSymbol: String
+    )
+    case volumeWeek(totalSets: Int, rows: [VolumeRow])
+    case dietToday(
+        kcal: Double,
+        targetKcal: Double,
+        protein: Double,
+        targetProtein: Double,
+        carb: Double,
+        targetCarb: Double,
+        fat: Double,
+        targetFat: Double
+    )
+}
+
+struct CoachWatchingPill: Equatable, Identifiable {
+    enum Destination: Equatable {
+        case log
+        case diet
+        case sleep
+        case progress
+    }
+
+    let id: String
+    let group: CoachShareGroup
+    let text: String
+    let destination: Destination
+}
+
 enum CoachAction: Equatable {
     case logMeal(meal: DietMeal, items: [CoachMealItem])
     case logSets(exercise: String, sets: [SetRow], unit: CoachWeightUnit)
@@ -51,67 +122,69 @@ enum CoachAction: Equatable {
         var clean: String
         var actions: [CoachAction]
         var quickReplies: [String]
+        var cards: [CoachCardRequest] = []
+        var jumps: [CoachJumpTarget] = []
     }
 
-    // MARK: - 解析正文中的 xt-action / xt-quick 代码块（含流式半截块屏蔽）
+    // MARK: - 解析正文中的 xt-action / xt-quick / xt-card / xt-jump 代码块（含流式半截块屏蔽）
 
     static func parse(_ text: String, allowDiet: Bool = true) -> (clean: String, actions: [CoachAction]) {
         let r = parseAll(text, allowDiet: allowDiet)
         return (r.clean, r.actions)
     }
 
-    static func parseAll(_ text: String, allowDiet: Bool = true) -> ParseResult {
+    static func parseAll(
+        _ text: String,
+        allowDiet: Bool = true,
+        allowHealthLab: Bool = true
+    ) -> ParseResult {
         var actions: [CoachAction] = []
         var quickReplies: [String] = []
+        var cards: [CoachCardRequest] = []
+        var jumps: [CoachJumpTarget] = []
         var out = ""
         var idx = text.startIndex
 
         while idx < text.endIndex {
-            // 寻找下一个 ``` 围栏开头
             guard let fenceStart = text[idx...].range(of: "```") else {
-                // 流式保护：若末尾刚好是未闭合的 ` 或 ``，不误删正常文本，只在遇到 ```xt- 前缀时截断
                 out += text[idx...]
                 break
             }
 
-            // 把围栏前的普通文本拼进结果
             out += text[idx..<fenceStart.lowerBound]
 
             let afterFence = fenceStart.upperBound
             let rest = text[afterFence...]
 
-            // 识别标签行
             let tagLineEnd = rest.firstIndex(of: "\n") ?? text.endIndex
             let rawTag = String(rest[..<tagLineEnd]).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
             let isActionBlock = rawTag == "xt-action"
             let isQuickBlock = rawTag == "xt-quick"
+            let isCardBlock = rawTag == "xt-card"
+            let isJumpBlock = rawTag == "xt-jump"
+            let isSpecialBlock = isActionBlock || isQuickBlock || isCardBlock || isJumpBlock
             let isPartialSpecialTag: Bool = {
                 guard tagLineEnd == text.endIndex, !rawTag.isEmpty else { return false }
-                return "xt-action".hasPrefix(rawTag) || "xt-quick".hasPrefix(rawTag)
+                return ["xt-action", "xt-quick", "xt-card", "xt-jump"].contains { $0.hasPrefix(rawTag) }
             }()
 
             if isPartialSpecialTag {
-                // 流式刚吐出 ```xt-act 之类的半截标签，隐藏后续内容
                 break
             }
 
-            if !isActionBlock && !isQuickBlock {
-                // 不是我们的特殊块，原样保留 ``` 并继续向后扫描
+            if !isSpecialBlock {
                 out += "```"
                 idx = afterFence
                 continue
             }
 
-            // 是 xt-action / xt-quick 块：找闭合的 ```
             if tagLineEnd == text.endIndex {
-                // 标签行还没换行结束（流式半截块），直接隐藏
                 break
             }
 
             let bodyStart = text.index(after: tagLineEnd)
             guard let closeRange = text[bodyStart...].range(of: "```") else {
-                // 未闭合的半截块（流式生成中）：隐藏从 ```xt-action 开始的全部内容
                 break
             }
 
@@ -128,10 +201,19 @@ enum CoachAction: Equatable {
                         quickReplies.append(r)
                     }
                 }
+            } else if isCardBlock {
+                if let card = decodeCard(payload, allowDiet: allowDiet), !cards.contains(card) {
+                    cards.append(card)
+                }
+            } else if isJumpBlock {
+                if let parsedJumps = decodeJumps(payload, allowDiet: allowDiet, allowHealthLab: allowHealthLab) {
+                    for j in parsedJumps where !jumps.contains(j) {
+                        jumps.append(j)
+                    }
+                }
             }
 
             idx = closeRange.upperBound
-            // 吞掉紧跟闭合围栏后的单个换行，避免正文底部多出空行
             if idx < text.endIndex && text[idx] == "\r" {
                 idx = text.index(after: idx)
             }
@@ -140,12 +222,11 @@ enum CoachAction: Equatable {
             }
         }
 
-        // 清理多余尾部空白与连续 3+ 换行
         let cleaned = out
             .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        return ParseResult(clean: cleaned, actions: actions, quickReplies: quickReplies)
+        return ParseResult(clean: cleaned, actions: actions, quickReplies: quickReplies, cards: cards, jumps: jumps)
     }
 
     // MARK: - JSON 解析（容错：坏 JSON 返回 nil，不崩不报错）
@@ -225,6 +306,181 @@ enum CoachAction: Equatable {
         }
         let cleaned = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         return cleaned.isEmpty ? nil : Array(cleaned.prefix(4))
+    }
+
+    private static func decodeCard(_ jsonText: String, allowDiet: Bool) -> CoachCardRequest? {
+        guard let data = jsonText.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawType = (obj["type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
+            return nil
+        }
+        switch rawType {
+        case "lift_trend":
+            guard let ex = (obj["exercise"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !ex.isEmpty else { return nil }
+            return .liftTrend(exercise: ex)
+        case "volume_week":
+            return .volumeWeek
+        case "diet_today":
+            return allowDiet ? .dietToday : nil
+        default:
+            return nil
+        }
+    }
+
+    private static func decodeJumps(_ jsonText: String, allowDiet: Bool, allowHealthLab: Bool) -> [CoachJumpTarget]? {
+        guard let data = jsonText.data(using: .utf8),
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [String] else {
+            return nil
+        }
+        let valid = arr.compactMap { raw -> CoachJumpTarget? in
+            let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard let target = CoachJumpTarget(rawValue: key) else { return nil }
+            if (target == .diet || target == .dietGoal) && !allowDiet { return nil }
+            if target == .supplements && !allowHealthLab { return nil }
+            return target
+        }
+        return valid.isEmpty ? nil : Array(valid.prefix(4))
+    }
+
+    // MARK: - 用本地快照求值嵌入式 App 卡片（数字 100% 来自快照，不信任模型）
+
+    static func resolveCard(
+        _ req: CoachCardRequest,
+        snapshot: CoachSnapshot,
+        isChinese: Bool = AppLang.isChinese
+    ) -> CoachCardData? {
+        switch req {
+        case .liftTrend(let rawExercise):
+            let trimmed = rawExercise.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = trimmed.lowercased()
+            let canonical = DataVocab.englishToChineseExercise[lower] ?? trimmed
+            guard let lift = snapshot.lifts.first(where: {
+                $0.name == canonical
+                    || $0.name.lowercased() == lower
+                    || $0.displayName.lowercased() == lower
+            }) else {
+                return nil
+            }
+            let points = lift.weeklyBest.map(\.estimated1RM)
+            let latest1RM = points.last ?? lift.prKg
+            guard latest1RM > 0 else { return nil }
+
+            let statusText: String = {
+                guard points.count >= 2 else {
+                    return isChinese ? "近期纪录" : "Recent best"
+                }
+                let latest = points.last ?? 0
+                let tol = max(1.0, latest * 0.015)
+                var flatWeeks = 1
+                for v in points.dropLast().reversed() {
+                    if abs(v - latest) <= tol { flatWeeks += 1 } else { break }
+                }
+                if flatWeeks >= 3 {
+                    return isChinese ? "\(flatWeeks) 周持平" : "\(flatWeeks)w plateau"
+                }
+                let first = points.first ?? latest
+                let diff = latest - first
+                if diff > tol {
+                    return isChinese
+                        ? "12 周 +\(WU.deltaText(diff, inLb: lift.isLb))\(lift.unitSymbol)"
+                        : "12w +\(WU.deltaText(diff, inLb: lift.isLb))\(lift.unitSymbol)"
+                }
+                if diff < -tol {
+                    return isChinese
+                        ? "12 周 -\(WU.deltaText(diff, inLb: lift.isLb))\(lift.unitSymbol)"
+                        : "12w -\(WU.deltaText(diff, inLb: lift.isLb))\(lift.unitSymbol)"
+                }
+                return isChinese ? "走势平稳" : "Steady"
+            }()
+
+            return .liftTrend(
+                exercise: lift.name,
+                displayName: lift.displayName,
+                latest1RMKg: latest1RM,
+                statusText: statusText,
+                points: points.isEmpty ? [latest1RM] : points,
+                isLb: lift.isLb,
+                unitSymbol: lift.unitSymbol
+            )
+
+        case .volumeWeek:
+            guard snapshot.volume7d.totalSets > 0 else { return nil }
+            let rows = Parts.strength.compactMap { p -> CoachCardData.VolumeRow? in
+                guard let c = snapshot.volume7d.byPart[p], c > 0 else { return nil }
+                return CoachCardData.VolumeRow(part: p, displayName: Parts.display(p), sets: c)
+            }
+            guard !rows.isEmpty else { return nil }
+            return .volumeWeek(totalSets: snapshot.volume7d.totalSets, rows: rows)
+
+        case .dietToday:
+            guard let d = snapshot.diet else { return nil }
+            return .dietToday(
+                kcal: d.today.kcal,
+                targetKcal: d.target.kcal,
+                protein: d.today.protein,
+                targetProtein: d.target.protein,
+                carb: d.today.carb,
+                targetCarb: d.target.carb,
+                fat: d.today.fat,
+                targetFat: d.target.fat
+            )
+        }
+    }
+
+    // MARK: - 顶部「他正在看」数据胶囊（关闭分享开关或未同意健康数据时不显示）
+
+    static func watchingPills(
+        from snapshot: CoachSnapshot,
+        enabledGroups: Set<CoachShareGroup>? = nil,
+        healthConsented: Bool? = nil,
+        includeDiet: Bool = FeatureFlags.diet,
+        isChinese: Bool = AppLang.isChinese
+    ) -> [CoachWatchingPill] {
+        let enabled = enabledGroups ?? CoachPrivacy.enabledGroups()
+        let consented = healthConsented ?? CoachPrivacy.isHealthConsented()
+        var out: [CoachWatchingPill] = []
+
+        if enabled.contains(.today) {
+            let text: String
+            if snapshot.today.isRestDay {
+                text = isChinese ? "今天 休息日" : "Today Rest"
+            } else if snapshot.today.cycleOn,
+                      let idx = snapshot.today.cycleDayIndex,
+                      snapshot.today.cycleTotalDays > 0 {
+                let name = Cycle.name(snapshot.today.cycleStepParts)
+                text = isChinese
+                    ? "今天 \(name)日 \(idx + 1)/\(snapshot.today.cycleTotalDays)"
+                    : "Today \(name) \(idx + 1)/\(snapshot.today.cycleTotalDays)"
+            } else if !snapshot.today.plannedParts.isEmpty {
+                let p = DataVocab.partsJoined(snapshot.today.plannedParts, separator: "+")
+                text = isChinese ? "今天 \(p)" : "Today \(p)"
+            } else {
+                text = isChinese ? "今天 训练" : "Today"
+            }
+            out.append(CoachWatchingPill(id: "today", group: .today, text: text, destination: .log))
+        }
+
+        if includeDiet, enabled.contains(.diet), let d = snapshot.diet {
+            let kcalStr = Health.formatIntWithCommas(Int(d.today.kcal.rounded()))
+            let text = isChinese ? "已吃 \(kcalStr) kcal" : "Eaten \(kcalStr) kcal"
+            out.append(CoachWatchingPill(id: "diet", group: .diet, text: text, destination: .diet))
+        }
+
+        if enabled.contains(.recovery), consented, let sleepMin = snapshot.recovery?.lastSleepMin, sleepMin > 0 {
+            let total = Int(sleepMin.rounded())
+            let h = total / 60, m = total % 60
+            let sleepText = String(format: "%dh%02d", h, m)
+            let text = isChinese ? "睡眠 \(sleepText)" : "Sleep \(sleepText)"
+            out.append(CoachWatchingPill(id: "sleep", group: .recovery, text: text, destination: .sleep))
+        }
+
+        if enabled.contains(.volume), snapshot.volume7d.totalSets > 0 {
+            let text = isChinese ? "本周 \(snapshot.volume7d.totalSets) 组" : "Week \(snapshot.volume7d.totalSets) sets"
+            out.append(CoachWatchingPill(id: "volume", group: .volume, text: text, destination: .progress))
+        }
+
+        return out
     }
 
     private static func flexDouble(_ raw: Any?) -> Double? {

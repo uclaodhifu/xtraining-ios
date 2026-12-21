@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import XTraining
 
@@ -439,6 +440,122 @@ final class CoachV1Tests: XCTestCase {
         XCTAssertFalse(CoachPrivacy.isHealthConsented(defaults: ud))
         XCTAssertFalse(CoachPrivacy.isEnabled(.recovery, defaults: ud))
         XCTAssertFalse(CoachPrivacy.needsHealthConsentPrompt(hasRecoveryData: true, defaults: ud))
+    }
+
+    // MARK: - 6d. xt-card / xt-jump 解析（合法、坏 JSON、表外目标、动作名对不上；数字来自快照）
+
+    func testCardAndJumpParsingAndLocalResolution() {
+        let validMsg = """
+        你的卧推停在 92.5kg 很久了。
+        ```xt-card
+        {"type":"lift_trend","exercise":"卧推"}
+        ```
+        ```xt-card
+        {"type":"volume_week"}
+        ```
+        ```xt-card
+        {"type":"diet_today"}
+        ```
+        ```xt-jump
+        ["prep","diet","diet_goal","evil_route","unknown"]
+        ```
+        """
+        let parsed = CoachAction.parseAll(validMsg)
+        XCTAssertEqual(parsed.clean, "你的卧推停在 92.5kg 很久了。")
+        XCTAssertEqual(parsed.cards, [.liftTrend(exercise: "卧推"), .volumeWeek, .dietToday])
+        XCTAssertEqual(parsed.jumps, [.prep, .diet, .dietGoal], "表外跳转目标应被白名单过滤")
+
+        // 坏 JSON 不崩不露代码
+        let badMsg = """
+        看一下进度：
+        ```xt-card
+        {not json}
+        ```
+        ```xt-jump
+        not an array
+        ```
+        """
+        let parsedBad = CoachAction.parseAll(badMsg)
+        XCTAssertTrue(parsedBad.cards.isEmpty)
+        XCTAssertTrue(parsedBad.jumps.isEmpty)
+        XCTAssertFalse(parsedBad.clean.contains("xt-card"))
+        XCTAssertFalse(parsedBad.clean.contains("xt-jump"))
+
+        // 卡片数字来自快照；动作名对不上返回 nil
+        let snap = makeRichSnapshot()
+        if case let .liftTrend(ex, _, latest1RMKg, _, points, _, _) = CoachAction.resolveCard(.liftTrend(exercise: "卧推"), snapshot: snap, isChinese: true) {
+            XCTAssertEqual(ex, "卧推")
+            XCTAssertEqual(latest1RMKg, 85 * (1 + 8.0 / 30.0), accuracy: 0.05)
+            XCTAssertEqual(points.count, 2)
+        } else {
+            XCTFail("应从快照解析出卧推走势卡")
+        }
+        XCTAssertNil(CoachAction.resolveCard(.liftTrend(exercise: "火星不存在动作"), snapshot: snap), "动作名对不上应不显示卡片")
+        XCTAssertNotNil(CoachAction.resolveCard(.volumeWeek, snapshot: snap))
+        XCTAssertNotNil(CoachAction.resolveCard(.dietToday, snapshot: snap))
+    }
+
+    // MARK: - 6e. 顶部「他正在看」数据胶囊：关掉分享开关的组不出现胶囊
+
+    func testWatchingPillsRespectShareSwitchesAndHealthConsent() {
+        let snap = makeRichSnapshot()
+
+        let allPills = CoachAction.watchingPills(
+            from: snap,
+            enabledGroups: Set(CoachShareGroup.allCases),
+            healthConsented: true,
+            includeDiet: true,
+            isChinese: true
+        )
+        XCTAssertEqual(allPills.map(\.id), ["today", "diet", "sleep", "volume"])
+
+        var restricted = Set(CoachShareGroup.allCases)
+        restricted.remove(.diet)
+        restricted.remove(.volume)
+        let filtered = CoachAction.watchingPills(
+            from: snap,
+            enabledGroups: restricted,
+            healthConsented: false,
+            includeDiet: true,
+            isChinese: true
+        )
+        XCTAssertEqual(filtered.map(\.id), ["today"], "关闭 diet/volume 且未同意健康数据时只剩 today 胶囊")
+    }
+
+    // MARK: - 6f. 朗读文本清洗与「念出回答」三档端口判断
+
+    func testSpeechCleaningAndOutputPortRules() {
+        let raw = """
+        **卧推停滞**是因为容量不够[参考 1]。
+        ```xt-card
+        {"type":"lift_trend","exercise":"卧推"}
+        ```
+        ```xt-jump
+        ["prep"]
+        ```
+        详见 [论文链接](https://example.com/study) https://foo.bar/test
+        """
+        let cleaned = CoachVoice.cleanForSpeech(raw)
+        XCTAssertTrue(cleaned.contains("卧推停滞是因为容量不够"))
+        XCTAssertFalse(cleaned.contains("xt-card"))
+        XCTAssertFalse(cleaned.contains("lift_trend"))
+        XCTAssertFalse(cleaned.contains("xt-jump"))
+        XCTAssertFalse(cleaned.contains("https://"))
+        XCTAssertFalse(cleaned.contains("**"))
+        XCTAssertFalse(cleaned.contains("[参考 1]"))
+
+        // 三档朗读策略（假的输出端口）
+        XCTAssertFalse(CoachVoice.shouldSpeak(mode: .off, outputPortTypes: [.bluetoothA2DP]))
+        XCTAssertFalse(CoachVoice.shouldSpeak(mode: .off, outputPortTypes: [.builtInSpeaker]))
+        XCTAssertTrue(CoachVoice.shouldSpeak(mode: .always, outputPortTypes: [.builtInSpeaker]))
+        XCTAssertFalse(CoachVoice.shouldSpeak(mode: .headphonesOnly, outputPortTypes: [.builtInSpeaker]))
+        XCTAssertTrue(CoachVoice.shouldSpeak(mode: .headphonesOnly, outputPortTypes: [.bluetoothA2DP]))
+        XCTAssertTrue(CoachVoice.shouldSpeak(mode: .headphonesOnly, outputPortTypes: [.headphones]))
+
+        // 训练中语音确认指令识别
+        XCTAssertTrue(CoachVoice.isVoiceConfirm("记下"))
+        XCTAssertTrue(CoachVoice.isVoiceConfirm("好！"))
+        XCTAssertFalse(CoachVoice.isVoiceConfirm("不对，改成 85 公斤"))
     }
 
     // MARK: - 7. 送审版隔离：FeatureFlags.coachChat == false 时首页不出现大队长卡

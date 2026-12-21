@@ -4096,6 +4096,23 @@
         }
       }
     },
+    "Ask Coach About This": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Coach About This"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问大队长这个动作"
+          }
+        }
+      }
+    },
     "Ask Coach...": {
       "extractionState": "manual",
       "localizations": {
@@ -8874,6 +8891,23 @@
         }
       }
     },
+    "Ducks background music while speaking and restores it afterward without interrupting Apple Music.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ducks background music while speaking and restores it afterward without interrupting Apple Music."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "朗读时会自动压低背景音乐，念完恢复，不会打断 Apple Music。"
+          }
+        }
+      }
+    },
     "Dumbbell": {
       "extractionState": "manual",
       "localizations": {
@@ -9161,6 +9195,23 @@
         }
       }
     },
+    "Edit Template": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Template"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改训练模板"
+          }
+        }
+      }
+    },
     "Edit Workout": {
       "extractionState": "manual",
       "localizations": {
@@ -9292,6 +9343,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已扣除空杆自重（已算进空杆 %@ %@）"
+          }
+        }
+      }
+    },
+    "Enable Microphone in Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Microphone in Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去设置打开麦克风与语音识别"
           }
         }
       }
@@ -12747,6 +12815,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "手机竖起来再录"
+          }
+        }
+      }
+    },
+    "Hold to Speak": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold to Speak"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住说话"
           }
         }
       }
@@ -18511,6 +18596,23 @@
         }
       }
     },
+    "Open Supplements": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Supplements"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看补剂柜"
+          }
+        }
+      }
+    },
     "Open in Maps": {
       "extractionState": "manual",
       "localizations": {
@@ -18524,6 +18626,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "用哪个地图导航？"
+          }
+        }
+      }
+    },
+    "Open in Progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Progress"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在进步页打开"
           }
         }
       }
@@ -21189,6 +21308,23 @@
         }
       }
     },
+    "Read Replies Aloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read Replies Aloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "念出回答"
+          }
+        }
+      }
+    },
     "Reading live HR from Earbuds / Watch": {
       "extractionState": "manual",
       "localizations": {
@@ -21862,6 +21998,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "刷新今日处方"
+          }
+        }
+      }
+    },
+    "Release to cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release to cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "松开取消"
+          }
+        }
+      }
+    },
+    "Release to send, slide up to cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release to send, slide up to cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "松开发送，上滑取消"
           }
         }
       }
@@ -24314,6 +24484,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "第%lld组"
+          }
+        }
+      }
+    },
+    "Set Protein Goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Protein Goal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设蛋白目标"
           }
         }
       }
@@ -29603,6 +29790,23 @@
         }
       }
     },
+    "View Diet Log": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Diet Log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看饮食记录"
+          }
+        }
+      }
+    },
     "View Full Size": {
       "extractionState": "manual",
       "localizations": {
@@ -29654,6 +29858,23 @@
         }
       }
     },
+    "View Today's Log": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Today's Log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看今天训练"
+          }
+        }
+      }
+    },
     "View Today's Workout": {
       "extractionState": "manual",
       "localizations": {
@@ -29667,6 +29888,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看今天训练"
+          }
+        }
+      }
+    },
+    "Voice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音"
           }
         }
       }
@@ -29920,6 +30158,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "本周组数"
+          }
+        }
+      }
+    },
+    "Weekly Volume": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly Volume"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本周训练量"
           }
         }
       }

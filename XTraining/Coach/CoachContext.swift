@@ -18,15 +18,15 @@ struct CoachContext: Equatable {
 
     /// 同步构建（保持兼容现有调用方与单元测试，恢复数据使用缓存）
     @MainActor
-    static func build(store: Store, current: Workout?, budget: Int = 3500) -> CoachContext {
-        let snap = CoachSnapshot.collectSync(store: store, current: current)
+    static func build(store: Store, current: Workout?, viewingContext: String? = nil, budget: Int = 3500) -> CoachContext {
+        let snap = CoachSnapshot.collectSync(store: store, current: current, viewingContext: viewingContext)
         return from(snapshot: snap, budget: budget)
     }
 
     /// 异步构建（每次发消息调用：重新采集全部 Store + 带 300ms 超时兜底的 HealthKit 恢复数据）
     @MainActor
-    static func buildAsync(store: Store, current: Workout?, budget: Int = 3500) async -> CoachContext {
-        let snap = await CoachSnapshot.collect(store: store, current: current)
+    static func buildAsync(store: Store, current: Workout?, viewingContext: String? = nil, budget: Int = 3500) async -> CoachContext {
+        let snap = await CoachSnapshot.collect(store: store, current: current, viewingContext: viewingContext)
         return from(snapshot: snap, budget: budget)
     }
 

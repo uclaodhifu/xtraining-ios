@@ -51,6 +51,7 @@ struct EntryView: View {
     @State private var machineDemoSeed: MachineRecognizeSheet.DemoSeed? = nil
     @State private var machineViewFor: String? = nil
     @State private var showSessionMusic = false
+    @State private var showCoachSheet = false
     @Environment(\.colorScheme) private var colorScheme
 
     init(workout: Workout) {
@@ -119,6 +120,19 @@ struct EntryView: View {
                             : "\(Day.label(workout.date)) · \(dur)m · \(workout.setCount) sets · \(Int(workout.volume.rounded())) kg"
                         WorkoutMusicDetailSheet(session: sess, workoutSubtitle: sub)
                     }
+                }
+                .sheet(isPresented: $showCoachSheet) {
+                    let activeEx = workout.exercises.last(where: { !$0.name.isEmpty })
+                    let exName = activeEx.map { DataVocab.exercise($0.name) } ?? ""
+                    let setNo = max(1, (activeEx?.sets.filter { $0.isDone }.count ?? 0) + 1)
+                    let ctxText: String? = exName.isEmpty
+                        ? nil
+                        : (AppLang.isChinese ? "\(exName)，第 \(setNo) 组" : "\(exName), Set \(setNo)")
+                    CoachView(
+                        current: workout,
+                        initialPrompt: AppLang.isChinese ? "这个动作" : "About this exercise: ",
+                        viewingContext: ctxText
+                    )
                 }
         }
     }
@@ -301,6 +315,34 @@ struct EntryView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else {
             VStack(spacing: 8) {
+                if FeatureFlags.coachChat && !workout.exercises.isEmpty {
+                    HStack {
+                        Spacer()
+                        Button {
+                            Haptic.tap()
+                            showCoachSheet = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                CoachAvatarBadge(size: 24)
+                                Text(AppLang.isChinese ? "问大队长这个动作" : String(localized: "Ask Coach About This"))
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                            }
+                            .padding(.leading, 8)
+                            .padding(.trailing, 14)
+                            .frame(height: 40)
+                            .background(
+                                Capsule()
+                                    .fill(colorScheme == .dark ? Theme.darkCardBase : Color.white)
+                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 0.5))
+                                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.10), radius: 10, y: 4)
+                            )
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityIdentifier("entryAskCoachButton")
+                    }
+                    .padding(.horizontal, 16)
+                }
                 if let notice = autoRestNotice {
                     autoRestBanner(notice)
                         .transition(.move(edge: .bottom).combined(with: .opacity))

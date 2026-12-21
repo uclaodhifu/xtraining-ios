@@ -216,12 +216,40 @@ struct ProgressPage: View {
 /// 点击花瓣后进入该部位二级页（保留原有的按动作对比与渐进超负荷）
 struct PartProgressDetailView: View {
     let part: String
+    @State private var showCoach = false
 
     var body: some View {
         PartProgress(part: part)
             .background(PageBackground())
             .navigationTitle(DataVocab.part(part))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if FeatureFlags.coachChat {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Button {
+                                Haptic.tap()
+                                showCoach = true
+                            } label: {
+                                Label(
+                                    AppLang.isChinese ? "问大队长" : String(localized: "Ask Coach"),
+                                    systemImage: "sparkles"
+                                )
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showCoach) {
+                let pName = DataVocab.part(part)
+                CoachView(
+                    initialPrompt: AppLang.isChinese ? "帮我看看\(pName)最近的进步情况" : "Review my recent \(pName) progress",
+                    viewingContext: AppLang.isChinese ? "\(pName)进步页" : "\(pName) Progress"
+                )
+            }
             .fullSwipeBack()
             .trackPerfPage("部位进度")
     }

@@ -169,6 +169,7 @@ struct CoachSnapshot: Equatable {
         var plannedParts: [String] = []
         var isRestDay: Bool = false
         var isCurrentWorkout: Bool = false
+        var viewingContext: String? = nil
         var workouts: [LoggedWorkout] = []
     }
 
@@ -296,12 +297,13 @@ struct CoachSnapshot: Equatable {
     // MARK: - 采集（唯一读取 Store / Health / PrepStore / MoodStore / HabitStore 的入口）
 
     @MainActor
-    static func collect(store: Store, current: Workout? = nil) async -> CoachSnapshot {
+    static func collect(store: Store, current: Workout? = nil, viewingContext: String? = nil) async -> CoachSnapshot {
         let recovery = await collectRecoveryFast()
         return collectSync(
             store: store,
             current: current,
-            recovery: recovery
+            recovery: recovery,
+            viewingContext: viewingContext
         )
     }
 
@@ -312,6 +314,7 @@ struct CoachSnapshot: Equatable {
         current: Workout? = nil,
         recovery: Recovery? = nil,
         todayOverride: String? = nil,
+        viewingContext: String? = nil,
         includeDiet: Bool = FeatureFlags.diet,
         includeHealthLab: Bool = FeatureFlags.healthLab
     ) -> CoachSnapshot {
@@ -370,6 +373,7 @@ struct CoachSnapshot: Equatable {
             plannedParts: plannedParts,
             isRestDay: isRest,
             isCurrentWorkout: current != nil,
+            viewingContext: viewingContext?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
             workouts: loggedWorkouts
         )
 
@@ -835,6 +839,10 @@ struct CoachSnapshot: Equatable {
                 let pText = DataVocab.partsJoined(trainedParts, separator: "+")
                 let trained = isChinese ? "今天已练：\(pText)" : String(localized: "Training today: \(pText)")
                 planText += (planText.isEmpty ? "" : sep) + trained
+            }
+            if let vc = s.today.viewingContext, !vc.isEmpty {
+                let viewingLine = isChinese ? "正在看：\(vc)" : "Viewing: \(vc)"
+                planText += (planText.isEmpty ? "" : sep) + viewingLine
             }
             if !planText.isEmpty {
                 sections.append(Section(

@@ -164,6 +164,8 @@ enum CoachClient {
             actionLines.append("- 记训练组（log_sets，unit 取 kg 或 lb）：\n```xt-action\n{\"type\":\"log_sets\",\"exercise\":\"卧推\",\"sets\":[{\"w\":80,\"r\":8},{\"w\":80,\"r\":8},{\"w\":80,\"r\":8}],\"unit\":\"kg\"}\n```")
             actionLines.append("- 记体重（log_weight，单位固定 kg）：\n```xt-action\n{\"type\":\"log_weight\",\"kg\":72.4}\n```")
             actionLines.append("不要输出修改模板或分化计划的 xt-action；当你建议调整训练模板并反问用户「要我……吗？」时，只在回答末尾附加一个快捷建议块：\n```xt-quick\n[\"改模板\",\"先不用\"]\n```")
+            actionLines.append("当回答涉及动作 12 周力量走势、本周容量分布或今日饮食进度时，可按需输出一个 ```xt-card 块让 App 用本地真实数据画小卡（支持 type: lift_trend[需带 exercise]、volume_week、diet_today）：\n```xt-card\n{\"type\":\"lift_trend\",\"exercise\":\"卧推\"}\n```")
+            actionLines.append("当建议用户打开 App 内对应页面时，可附加 ```xt-jump 块（仅限 prep/diet/diet_goal/progress/supplements/log）：\n```xt-jump\n[\"prep\",\"diet\",\"diet_goal\"]\n```")
             parts.append(actionLines.joined(separator: "\n"))
         }
         let filled = profile.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

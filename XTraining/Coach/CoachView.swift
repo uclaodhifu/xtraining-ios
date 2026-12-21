@@ -10,6 +10,8 @@ struct CoachMsg: Identifiable, Equatable {
     var actions: [CoachAction] = []
     var actionStates: [CoachActionState] = []
     var quickReplies: [String] = []
+    var cards: [CoachCardRequest] = []
+    var jumps: [CoachJumpTarget] = []
     var failed = false
 }
 
@@ -42,7 +44,8 @@ final class CoachChat: ObservableObject {
         mode: CoachMode,
         store: Store,
         current: Workout?,
-        useData: Bool
+        useData: Bool,
+        viewingContext: String? = nil
     ) {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy else { return }
@@ -56,10 +59,11 @@ final class CoachChat: ObservableObject {
         PetBus.shared.set(.thinking)
         let cfg = CoachConfig.load()
         let allowDiet = FeatureFlags.diet
+        let allowHealthLab = FeatureFlags.healthLab
 
         task = Task {
             let freshCtx: CoachContext? = useData
-                ? await CoachContext.buildAsync(store: store, current: current)
+                ? await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
                 : nil
             let extra = freshCtx?.items.first(where: {
                 $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
@@ -74,19 +78,29 @@ final class CoachChat: ObservableObject {
 
             do {
                 let rawFull = try await CoachClient.stream(config: cfg, system: sys, messages: history) { full in
-                    let partial = CoachAction.parseAll(full, allowDiet: allowDiet)
+                    let partial = CoachAction.parseAll(full, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
                     if idx < self.msgs.count {
                         self.msgs[idx].content = partial.clean
                     }
                     if PetBus.shared.state != .speaking { PetBus.shared.set(.speaking) }
                 }
-                let finalParsed = CoachAction.parseAll(rawFull, allowDiet: allowDiet)
+                let finalParsed = CoachAction.parseAll(rawFull, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
                 let resolvedActions = finalParsed.actions.map { CoachAction.resolve($0, store: store) }
                 if idx < self.msgs.count {
                     self.msgs[idx].content = finalParsed.clean
                     self.msgs[idx].actions = resolvedActions
                     self.msgs[idx].actionStates = Array(repeating: .pending, count: resolvedActions.count)
                     self.msgs[idx].quickReplies = finalParsed.quickReplies
+                    self.msgs[idx].cards = finalParsed.cards
+                    self.msgs[idx].jumps = finalParsed.jumps
+                }
+                // 生成完按设置朗读（训练中出现 log_sets 动作时优先语音复述确认句）
+                if current != nil,
+                   let firstSetAction = resolvedActions.first(where: { if case .logSets = $0 { return true }; return false }),
+                   let confirmSpeech = CoachVoice.confirmPrompt(for: firstSetAction) {
+                    CoachVoiceManager.shared.speakIfNeeded(confirmSpeech)
+                } else {
+                    CoachVoiceManager.shared.speakIfNeeded(finalParsed.clean)
                 }
                 PetBus.shared.set(.idle)
             } catch {
@@ -130,9 +144,11 @@ struct CoachView: View {
 
     var current: Workout? = nil
     var initialPrompt: String? = nil
+    var viewingContext: String? = nil
 
     @ObservedObject private var chat = CoachChat.shared
     @ObservedObject private var bus = PetBus.shared
+    @ObservedObject private var voice = CoachVoiceManager.shared
     @AppStorage("xt.coach.useData") private var useData = true
     @AppStorage("xt.coach.mode") private var modeRaw = CoachMode.coach.rawValue
 
@@ -141,10 +157,18 @@ struct CoachView: View {
     @State private var showSettings = false
     @State private var showData = false
     @State private var showPrep = false
+    @State private var showDiet = false
+    @State private var showDietGoal = false
+    @State private var showSleep = false
+    @State private var showSupplements = false
+    @State private var showProgressPart: StrID? = nil
+    @State private var showProgressAll = false
+    @State private var showTodayWorkout: Workout? = nil
     @State private var hasKey = CoachConfig.hasKey
     @State private var liveCtx = CoachContext()
     @State private var showHealthConsentAlert = false
     @State private var pendingQuestion: String? = nil
+    @State private var isHoldingMic = false
     @FocusState private var focused: Bool
 
     private var mode: CoachMode { CoachMode(rawValue: modeRaw) ?? .coach }
@@ -180,33 +204,39 @@ struct CoachView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 14) {
-                        if !hasKey { keyCard }
-                        if chat.msgs.isEmpty {
-                            welcome
-                        } else {
-                            ForEach(chat.msgs) { m in
-                                messageTurn(m).id(m.id)
+            VStack(spacing: 0) {
+                if useData, let snap = liveCtx.snapshot {
+                    watchingPillsBar(snap: snap)
+                }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            if !hasKey && !DemoMode.active { keyCard }
+                            if chat.msgs.isEmpty {
+                                welcome
+                            } else {
+                                ForEach(chat.msgs) { m in
+                                    messageTurn(m).id(m.id)
+                                }
                             }
+                            Color.clear.frame(height: 1).id("end")
                         }
-                        Color.clear.frame(height: 1).id("end")
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .padding(.bottom, 16)
+                        .frame(maxWidth: 720)
+                        .frame(maxWidth: .infinity)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 16)
-                    .frame(maxWidth: 720)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: chat.msgs.last?.content) { _, _ in
-                    guard !DemoMode.active else { return }
-                    proxy.scrollTo("end", anchor: .bottom)
-                }
-                .onChange(of: chat.msgs.count) { _, _ in
-                    guard !DemoMode.active else { return }
-                    withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+                    .scrollDismissesKeyboard(.interactively)
+                    .simultaneousGesture(TapGesture().onEnded { voice.stopSpeaking() })
+                    .onChange(of: chat.msgs.last?.content) { _, _ in
+                        guard !DemoMode.active else { return }
+                        proxy.scrollTo("end", anchor: .bottom)
+                    }
+                    .onChange(of: chat.msgs.count) { _, _ in
+                        guard !DemoMode.active else { return }
+                        withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) }
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom) { inputBar }
@@ -289,6 +319,30 @@ struct CoachView: View {
             .sheet(isPresented: $showPrep) {
                 PrepView()
             }
+            .sheet(isPresented: $showDiet) {
+                NavigationStack { DietView(initialTab: 0) }
+            }
+            .sheet(isPresented: $showDietGoal) {
+                NavigationStack { DietGoalView() }
+            }
+            .sheet(isPresented: $showSleep) {
+                NavigationStack { SleepDetailView() }
+            }
+            .sheet(isPresented: $showSupplements) {
+                NavigationStack { SupplementsCabinetView() }
+            }
+            .sheet(item: $showProgressPart) { item in
+                NavigationStack { PartProgressDetailView(part: item.id) }
+            }
+            .sheet(isPresented: $showProgressAll) {
+                NavigationStack { ProgressPage() }
+            }
+            .sheet(item: $showTodayWorkout) { w in
+                EntryView(workout: w)
+            }
+            .onDisappear {
+                voice.stopSpeaking()
+            }
             .alert(
                 AppLang.isChinese ? "分享 Apple 健康数据？" : String(localized: "Share Apple Health Data?"),
                 isPresented: $showHealthConsentAlert
@@ -331,7 +385,7 @@ struct CoachView: View {
     }
 
     private func refreshContext() async {
-        liveCtx = await CoachContext.buildAsync(store: store, current: current)
+        liveCtx = await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
     }
 
     private func seedDemoConversationIfNeeded() {
@@ -359,9 +413,11 @@ struct CoachView: View {
             CoachMsg(
                 role: "assistant",
                 content: AppLang.isChinese
-                    ? "我看了你 10 月到现在：胸每周平均只有 8 组，推荐 10–20 组；蛋白质平均 1.2g/kg，偏低。先把胸加到每周 12 组、蛋白提到 1.8g/kg。要我把训练模板改了吗？"
-                    : "Looking at your logs since October: chest averaged only 8 sets/week (target 10–20) and protein averaged 1.2g/kg. Bump chest to 12 sets/week and protein to 1.8g/kg first. Want to update your template?",
-                quickReplies: AppLang.isChinese ? ["改模板", "先不用"] : ["Edit Template", "Not now"]
+                    ? "10 月中开始就停在 92.5kg 了。同一段时间胸每周只有 8 组，蛋白质平均 1.2g/kg。先把胸加到每周 12 组、蛋白提到 1.8g/kg。"
+                    : "Your bench has plateaued since mid-October with chest averaging 8 sets/week and protein at 1.2g/kg. Bump chest to 12 sets/week and protein to 1.8g/kg.",
+                quickReplies: AppLang.isChinese ? ["改模板", "先不用"] : ["Edit Template", "Not now"],
+                cards: [.liftTrend(exercise: "卧推")],
+                jumps: [.prep, .diet, .dietGoal]
             ),
         ]
     }
@@ -437,6 +493,15 @@ struct CoachView: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 10) {
+                // 嵌入式本地 App 卡片（数字 100% 来自当前快照）
+                if let snap = liveCtx.snapshot, !m.cards.isEmpty && !m.failed {
+                    ForEach(Array(m.cards.enumerated()), id: \.offset) { _, cardReq in
+                        if let resolved = CoachAction.resolveCard(cardReq, snapshot: snap) {
+                            embeddedDataCard(resolved)
+                        }
+                    }
+                }
+
                 // 动作确认卡（如饮食确认卡，先呈现清晰卡片）
                 ForEach(Array(m.actions.enumerated()), id: \.offset) { actIdx, action in
                     let st = actIdx < m.actionStates.count ? m.actionStates[actIdx] : .pending
@@ -486,6 +551,31 @@ struct CoachView: View {
                                 .fill(assistantCardFill)
                         )
                         Spacer(minLength: 40)
+                    }
+                }
+
+                // 跳转胶囊（xt-jump，白名单页面直达）
+                if !m.jumps.isEmpty && !m.failed {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(m.jumps) { target in
+                                Button {
+                                    handleJump(target, relatedExercise: relatedExercise(in: m))
+                                } label: {
+                                    HStack(spacing: 3) {
+                                        Text(target.title())
+                                            .font(.system(size: 13, weight: .semibold))
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 10, weight: .bold))
+                                    }
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 34)
+                                    .background(Capsule().fill(pinkActionFill))
+                                }
+                                .buttonStyle(PressScale())
+                            }
+                        }
                     }
                 }
 
@@ -704,9 +794,32 @@ struct CoachView: View {
         .padding(.trailing, 32)
     }
 
-    // 底部输入栏（无麦克风图标；有字发送 / 生成中停止）
+    // 底部输入栏（三态按钮：没字按住麦克风说话 / 有字发送 / 生成中停止）
     private var inputBar: some View {
         VStack(spacing: 8) {
+            if voice.permissionDenied {
+                Button {
+                    if let u = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(u)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "mic.slash.fill")
+                            .font(.system(size: 12))
+                        Text(AppLang.isChinese ? "去设置打开麦克风与语音识别" : String(localized: "Enable Microphone in Settings"))
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pinkActionFill))
+                }
+                .buttonStyle(.plain)
+            }
+
             HStack(spacing: 8) {
                 Button {
                     useData.toggle()
@@ -736,48 +849,410 @@ struct CoachView: View {
             .buttonStyle(.plain)
 
             HStack(alignment: .bottom, spacing: 10) {
-                TextField(
-                    AppLang.isChinese
-                        ? "说一句，比如「卧推 80 公斤 8 个 3 组」"
-                        : String(localized: "Say something, e.g. \"Bench 80 kg 8 reps 3 sets\""),
-                    text: $text,
-                    axis: .vertical
-                )
-                .font(.system(size: 16))
-                .lineLimit(1...5)
-                .focused($focused)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(assistantCardFill)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(dark ? 0.10 : 0.06), lineWidth: 0.5)
-                )
+                if voice.isRecording {
+                    HStack(spacing: 10) {
+                        voiceWaveformBars(level: voice.audioLevel)
+                        Text(
+                            voice.isCancelling
+                                ? (AppLang.isChinese ? "松开取消" : String(localized: "Release to cancel"))
+                                : (voice.liveTranscript.isEmpty
+                                    ? (AppLang.isChinese ? "松开发送，上滑取消" : String(localized: "Release to send, slide up to cancel"))
+                                    : voice.liveTranscript)
+                        )
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(voice.isCancelling ? Color.red : Color.primary)
+                        .lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 42)
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(voice.isCancelling ? Color.red.opacity(0.14) : pinkActionFill)
+                    )
+                } else {
+                    TextField(
+                        AppLang.isChinese
+                            ? "说一句，比如「卧推 80 公斤 8 个 3 组」"
+                            : String(localized: "Say something, e.g. \"Bench 80 kg 8 reps 3 sets\""),
+                        text: $text,
+                        axis: .vertical
+                    )
+                    .font(.system(size: 16))
+                    .lineLimit(1...5)
+                    .focused($focused)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(assistantCardFill)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(dark ? 0.10 : 0.06), lineWidth: 0.5)
+                    )
+                }
 
                 let canSend = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                Button {
-                    if chat.busy { chat.stop() } else { send(text) }
-                } label: {
+                if chat.busy || canSend {
+                    Button {
+                        if chat.busy {
+                            chat.stop()
+                            voice.stopSpeaking()
+                        } else {
+                            send(text)
+                        }
+                    } label: {
+                        ZStack {
+                            Circle().fill(Theme.accent)
+                            Image(systemName: chat.busy ? "stop.fill" : "arrow.up")
+                                .font(.system(size: chat.busy ? 13 : 16, weight: .bold))
+                                .foregroundStyle(Brand.ink)
+                        }
+                        .frame(width: 38, height: 38)
+                    }
+                    .padding(.bottom, 1)
+                } else {
+                    // 没字时：按住说话麦克风按钮（上滑取消）
                     ZStack {
                         Circle()
-                            .fill(chat.busy || canSend ? Theme.accent : Color(.tertiarySystemFill))
-                        Image(systemName: chat.busy ? "stop.fill" : "arrow.up")
-                            .font(.system(size: chat.busy ? 13 : 16, weight: .bold))
-                            .foregroundStyle(chat.busy || canSend ? Brand.ink : Color.secondary)
+                            .fill(
+                                voice.permissionDenied
+                                    ? Color(.tertiarySystemFill)
+                                    : (voice.isCancelling ? Color.red : Theme.accent)
+                            )
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(voice.permissionDenied ? Color.secondary : Brand.ink)
                     }
                     .frame(width: 38, height: 38)
+                    .scaleEffect(voice.isRecording ? 1.12 : 1.0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.7), value: voice.isRecording)
+                    .contentShape(Circle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard !voice.permissionDenied else { return }
+                                if !isHoldingMic {
+                                    isHoldingMic = true
+                                    Haptic.tap(.medium)
+                                    voice.startRecording()
+                                }
+                                voice.isCancelling = value.translation.height < -55
+                            }
+                            .onEnded { value in
+                                guard isHoldingMic else { return }
+                                isHoldingMic = false
+                                let cancelled = value.translation.height < -55
+                                voice.finishRecording(cancelled: cancelled) { spoken in
+                                    handleVoiceTranscript(spoken)
+                                }
+                            }
+                    )
+                    .accessibilityLabel(AppLang.isChinese ? "按住说话" : String(localized: "Hold to Speak"))
+                    .padding(.bottom, 1)
                 }
-                .disabled(!chat.busy && !canSend)
-                .padding(.bottom, 1)
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 8)
         .background(.bar)
+    }
+
+    // MARK: - 顶部「他正在看」数据胶囊 + 本地嵌入式卡片 + 跳转路由 + 语音处理
+
+    @ViewBuilder
+    private func watchingPillsBar(snap: CoachSnapshot) -> some View {
+        let pills = CoachAction.watchingPills(
+            from: snap,
+            healthConsented: DemoMode.active ? true : nil,
+            includeDiet: FeatureFlags.diet
+        )
+        if !pills.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(pills) { pill in
+                        Button {
+                            Haptic.tap()
+                            switch pill.destination {
+                            case .log: handleJump(.log, relatedExercise: nil)
+                            case .diet: handleJump(.diet, relatedExercise: nil)
+                            case .sleep: showSleep = true
+                            case .progress: handleJump(.progress, relatedExercise: nil)
+                            }
+                        } label: {
+                            Text(pill.text)
+                                .font(.system(size: 12, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    Capsule()
+                                        .fill(dark ? Theme.darkCardBase : Color(.tertiarySystemFill))
+                                )
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func embeddedDataCard(_ data: CoachCardData) -> some View {
+        switch data {
+        case .liftTrend(let exercise, let displayName, let latest1RMKg, let statusText, let points, let isLb, let unitSymbol):
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(
+                        AppLang.isChinese
+                            ? "\(displayName) · 估算最大重量 · 12 周"
+                            : "\(displayName) · Est. 1RM · 12w"
+                    )
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(AppLang.isChinese ? "进步页" : String(localized: "Progress"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(WU.displayText(latest1RMKg, inLb: isLb))")
+                        .font(.system(size: 24, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                    Text("\(unitSymbol) · \(statusText)")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+
+                coachMiniTrendChart(points: points)
+                    .frame(height: 52)
+
+                Button {
+                    Haptic.tap()
+                    handleJump(.progress, relatedExercise: exercise)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(AppLang.isChinese ? "在进步页打开" : String(localized: "Open in Progress"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(assistantCardFill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(dark ? 0.08 : 0.05), lineWidth: 0.5)
+                    )
+            )
+            .padding(.trailing, 32)
+
+        case .volumeWeek(let totalSets, let rows):
+            let maxSets = max(1, rows.map(\.sets).max() ?? 1)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(AppLang.isChinese ? "本周训练量" : String(localized: "Weekly Volume"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(AppLang.isChinese ? "共 \(totalSets) 组" : "\(totalSets) sets")
+                        .font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                VStack(spacing: 6) {
+                    ForEach(rows.prefix(6), id: \.part) { row in
+                        HStack(spacing: 8) {
+                            Text(row.displayName)
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 44, alignment: .leading)
+                            GeometryReader { g in
+                                Capsule()
+                                    .fill(Theme.accent.opacity(0.85))
+                                    .frame(width: max(8, g.size.width * CGFloat(row.sets) / CGFloat(maxSets)), height: 8)
+                                    .frame(maxHeight: .infinity, alignment: .center)
+                            }
+                            .frame(height: 14)
+                            Text("\(row.sets)")
+                                .font(.system(size: 12, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, alignment: .trailing)
+                        }
+                    }
+                }
+                Button {
+                    Haptic.tap()
+                    handleJump(.progress, relatedExercise: rows.first?.part)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(AppLang.isChinese ? "在进步页打开" : String(localized: "Open in Progress"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(assistantCardFill))
+            .padding(.trailing, 32)
+
+        case .dietToday(let kcal, let targetKcal, let protein, let targetProtein, let carb, let targetCarb, let fat, let targetFat):
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(AppLang.isChinese ? "今日饮食" : String(localized: "Today's Diet"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Int(kcal.rounded())) / \(Int(targetKcal.rounded())) kcal")
+                        .font(.system(size: 13, weight: .bold))
+                        .monospacedDigit()
+                }
+                HStack(spacing: 12) {
+                    Text(AppLang.isChinese ? "蛋白 \(Int(protein.rounded()))/\(Int(targetProtein.rounded()))g" : "P \(Int(protein.rounded()))/\(Int(targetProtein.rounded()))g")
+                    Text(AppLang.isChinese ? "碳水 \(Int(carb.rounded()))/\(Int(targetCarb.rounded()))g" : "C \(Int(carb.rounded()))/\(Int(targetCarb.rounded()))g")
+                    Text(AppLang.isChinese ? "脂肪 \(Int(fat.rounded()))/\(Int(targetFat.rounded()))g" : "F \(Int(fat.rounded()))/\(Int(targetFat.rounded()))g")
+                }
+                .font(.system(size: 12))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+
+                Button {
+                    Haptic.tap()
+                    handleJump(.diet, relatedExercise: nil)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(AppLang.isChinese ? "看饮食记录" : String(localized: "View Diet Log"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(assistantCardFill))
+            .padding(.trailing, 32)
+        }
+    }
+
+    @ViewBuilder
+    private func coachMiniTrendChart(points: [Double]) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let minV = (points.min() ?? 0) * 0.96
+            let maxV = max(minV + 1, (points.max() ?? 1) * 1.03)
+            let span = max(0.01, maxV - minV)
+
+            ZStack {
+                if points.count >= 3 {
+                    let markerX = w * 0.42
+                    Path { p in
+                        p.move(to: CGPoint(x: markerX, y: 2))
+                        p.addLine(to: CGPoint(x: markerX, y: h - 2))
+                    }
+                    .stroke(Color.secondary.opacity(0.28), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+
+                Path { p in
+                    for (i, val) in points.enumerated() {
+                        let x = points.count > 1 ? w * CGFloat(i) / CGFloat(points.count - 1) : w / 2
+                        let norm = (val - minV) / span
+                        let y = h - 4 - CGFloat(norm) * (h - 8)
+                        if i == 0 { p.move(to: CGPoint(x: x, y: y)) }
+                        else { p.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                }
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func voiceWaveformBars(level: CGFloat) -> some View {
+        HStack(spacing: 3) {
+            ForEach(0..<4, id: \.self) { idx in
+                let factor: CGFloat = [0.65, 1.0, 0.8, 0.55][idx]
+                Capsule()
+                    .fill(voice.isCancelling ? Color.red : Theme.accent)
+                    .frame(width: 3, height: max(6, 20 * level * factor))
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: level)
+    }
+
+    private func relatedExercise(in msg: CoachMsg) -> String? {
+        for card in msg.cards {
+            if case .liftTrend(let ex) = card { return ex }
+        }
+        return nil
+    }
+
+    private func handleJump(_ target: CoachJumpTarget, relatedExercise: String?) {
+        Haptic.tap()
+        voice.stopSpeaking()
+        switch target {
+        case .prep:
+            showPrep = true
+        case .diet:
+            if FeatureFlags.diet { showDiet = true }
+        case .dietGoal:
+            if FeatureFlags.diet { showDietGoal = true }
+        case .supplements:
+            if FeatureFlags.healthLab { showSupplements = true }
+        case .log:
+            if let cur = current {
+                showTodayWorkout = cur
+            } else if let existing = store.todays.max(by: { $0.createdAt < $1.createdAt }) {
+                showTodayWorkout = existing
+            } else {
+                var w = Workout()
+                w.date = Day.today
+                showTodayWorkout = w
+            }
+        case .progress:
+            if let ex = relatedExercise, let part = Parts.of(ex) {
+                showProgressPart = StrID(id: part)
+            } else if let ex = relatedExercise, Parts.strength.contains(ex) {
+                showProgressPart = StrID(id: ex)
+            } else {
+                showProgressAll = true
+            }
+        }
+    }
+
+    private func handleVoiceTranscript(_ spoken: String) {
+        // 训练中如果最新一条大队长消息有待确认的 log_sets 动作，说「记下/好」直接确认落库
+        if CoachVoice.isVoiceConfirm(spoken),
+           let last = chat.msgs.last,
+           last.role == "assistant" {
+            for (actIdx, action) in last.actions.enumerated() {
+                if actIdx < last.actionStates.count, last.actionStates[actIdx] == .pending {
+                    CoachAction.apply(action, store: store, current: current, allowDiet: FeatureFlags.diet)
+                    chat.markActionState(msgID: last.id, actionIndex: actIdx, state: .done)
+                    Haptic.success()
+                    Task { await refreshContext() }
+                    voice.speakIfNeeded(AppLang.isChinese ? "记好了" : "Saved")
+                    return
+                }
+            }
+        }
+        send(spoken)
     }
 
     private func handleQuickReply(_ reply: String) {
@@ -812,7 +1287,8 @@ struct CoachView: View {
 
     private func dispatchSend(_ q: String) {
         Haptic.tap()
-        chat.send(q, mode: mode, store: store, current: current, useData: useData)
+        voice.stopSpeaking()
+        chat.send(q, mode: mode, store: store, current: current, useData: useData, viewingContext: viewingContext)
         text = ""
     }
 
@@ -919,6 +1395,7 @@ struct CoachSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var cfg = CoachConfig.load()
     @AppStorage(CoachContext.injuryKey) private var injury = ""
+    @AppStorage(CoachSpeakMode.storageKey) private var speakModeRaw = CoachSpeakMode.headphonesOnly.rawValue
     @AppStorage(PetBus.enabledKey) private var petOn = true
     @AppStorage(PetBus.posKey) private var petPos = ""
     @State private var posReset = false
@@ -957,6 +1434,17 @@ struct CoachSettingsView: View {
                         .lineLimit(2...6)
                 } header: { Text("Injury / Body Notes") } footer: {
                     Text("Included when you ask Coach for more accurate troubleshooting and exercise selection.")
+                }
+                Section {
+                    Picker(AppLang.isChinese ? "念出回答" : String(localized: "Read Replies Aloud"), selection: $speakModeRaw) {
+                        ForEach(CoachSpeakMode.allCases) { m in
+                            Text(m.title()).tag(m.rawValue)
+                        }
+                    }
+                } header: {
+                    Text(AppLang.isChinese ? "语音" : String(localized: "Voice"))
+                } footer: {
+                    Text(AppLang.isChinese ? "朗读时会自动压低背景音乐，念完恢复，不会打断 Apple Music。" : String(localized: "Ducks background music while speaking and restores it afterward without interrupting Apple Music."))
                 }
                 Section {
                     Toggle("Show Pixel Coach on Workout Screen", isOn: $petOn)
