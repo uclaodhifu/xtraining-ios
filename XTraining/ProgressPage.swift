@@ -22,9 +22,8 @@ struct ProgressPage: View {
     @State private var trendSpO2: [Double] = []
     @State private var latestVO2: Double? = nil
     @State private var trendsLoadedAt: Date? = nil
-    /// 花瓣统计要遍历全部训练算 e1RM，放到后台算并缓存；只在训练数据变化（store.rev）或换月时重算
-    @State private var cachedPetal: MonthlyPetalSummary? = nil
-    @State private var cachedPetalKey: String = ""
+    /// 花瓣统计要遍历全部训练算 e1RM：放在 PetalCache 里后台算（开屏后就预热），body 里绝不现算
+    @ObservedObject private var petalCache = PetalCache.shared
 
     var body: some View {
         NavigationStack {
@@ -39,11 +38,11 @@ struct ProgressPage: View {
     private var redesignedBody: some View {
         let report = computeBodyAgeReport()
         let trends = buildHealthTrends()
-        let monthPrefix = String(Day.today.prefix(7))
-        let petalKey = "\(store.rev)-\(monthPrefix)"
+        let petalKey = PetalCache.key(rev: store.rev)
+        let petalLoading = !DemoMode.active && petalCache.summary == nil
         let petalSummary: MonthlyPetalSummary = DemoMode.active
             ? PetalProgressCalculator.demoSummary()
-            : (cachedPetal ?? PetalProgressCalculator.compute(workouts: store.workouts, monthPrefix: monthPrefix))
+            : (petalCache.summary ?? PetalProgressCalculator.placeholder)
         let monthTitle = Self.formattedMonthTitle(Day.today)
 
         return ScrollView {
@@ -57,7 +56,8 @@ struct ProgressPage: View {
                 MonthlyPetalCard(
                     summary: petalSummary,
                     monthLabel: monthTitle,
-                    onSelectPart: { p in selectedPetalPart = p }
+                    onSelectPart: { p in selectedPetalPart = p },
+                    isLoading: petalLoading
                 )
 
                 MonthlyWorkoutsSection { w in
@@ -88,13 +88,8 @@ struct ProgressPage: View {
             await loadHealthTrendsIfNeeded()
         }
         .task(id: petalKey) {
-            guard !DemoMode.active, cachedPetalKey != petalKey else { return }
-            let ws = store.workouts
-            let summary = await Task.detached(priority: .userInitiated) {
-                PetalProgressCalculator.compute(workouts: ws, monthPrefix: monthPrefix)
-            }.value
-            cachedPetalKey = petalKey
-            if cachedPetal != summary { cachedPetal = summary }
+            guard !DemoMode.active else { return }
+            await petalCache.refresh(workouts: store.workouts, rev: store.rev)
         }
         .trackPerfPage("进步")
     }
