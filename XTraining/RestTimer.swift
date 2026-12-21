@@ -32,13 +32,13 @@ final class RestTimer: ObservableObject {
     private var hrBelowSince: Date?              // 心率从什么时候开始一直在恢复线以下
 
     /// 心率提前结束休息的门槛：至少歇 20 秒；本次休息心率真的高过恢复线（+5）；并且连续 5 秒都在线下
-    static let hrMinRestSeconds: TimeInterval = 20
-    static let hrPeakMargin = 5
-    static let hrSustainSeconds: TimeInterval = 5
+    nonisolated static let hrMinRestSeconds: TimeInterval = 20
+    nonisolated static let hrPeakMargin = 5
+    nonisolated static let hrSustainSeconds: TimeInterval = 5
 
     /// 心率是否「真的降到了恢复线」。原来只要歇满 20 秒、任意一次读数 ≤ 恢复线就立刻结束，
     /// 练小肌群或热身组时心率本来就没超过线，20 秒就被掐掉；耳机偶尔一个偏低的读数也会掐掉。
-    static func heartRateRecovered(
+    nonisolated static func heartRateRecovered(
         restElapsed: TimeInterval,
         peak: Int?,
         line: Int,
