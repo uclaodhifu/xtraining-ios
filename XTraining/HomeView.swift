@@ -86,6 +86,64 @@ private struct LegacyScrollThresholdReader: View {
     }
 }
 
+/// 首页右上角 40×40 打卡地球小圆球（滚动或离屏自动停转，避免首页掉帧）
+private struct HomeGlobeBallButton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject var scroll: HomeScrollState
+    @ObservedObject private var gs = GymStore.shared
+    let onTap: () -> Void
+    @State private var isVisible = false
+    @State private var cachedDots: [(Double, Double)] = []
+
+    var body: some View {
+        Button {
+            Haptic.tap()
+            onTap()
+        } label: {
+            ZStack {
+                TimelineView(.animation(minimumInterval: 1 / 10, paused: Motion.calm || scroll.isScrolling || !isVisible)) { tl in
+                    let spin = Motion.calm ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 8
+                    GlobeBall(
+                        proj: GlobeProj(lon0: 112 - spin, lat0: 25, r: 20, c: CGPoint(x: 20, y: 20)),
+                        dots: cachedDots,
+                        small: true
+                    )
+                }
+                .frame(width: 40, height: 40)
+                .clipShape(Circle())
+
+                // 强调色小红点表示「我的健身房」
+                Circle()
+                    .fill(Theme.accent)
+                    .frame(width: 6, height: 6)
+                    .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: 1))
+                    .offset(x: 6, y: -5)
+            }
+            .frame(width: 40, height: 40)
+            .overlay(
+                Circle().strokeBorder(
+                    Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.10),
+                    lineWidth: 0.5
+                )
+            )
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityIdentifier("homeGlobeBall")
+        .accessibilityLabel(AppLang.isChinese ? "打卡地球" : "Gym Globe")
+        .onAppear {
+            isVisible = true
+            cachedDots = (gs.world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }
+        }
+        .onDisappear {
+            isVisible = false
+        }
+        .onReceive(gs.$world) { world in
+            cachedDots = (world?.gyms ?? []).prefix(30).map { ($0.lon, $0.lat) }
+        }
+    }
+}
+
 /// 顶部渐隐遮罩：独立观察 scroll，常驻视图树用 opacity 切换，内部自读安全区，不包裹首页主体。
 /// iOS 26 已去掉昂贵的 .ultraThinMaterial 材质层，仅保留极轻量的背景色渐变以防隐藏导航栏时内容与状态栏重叠；
 /// iOS 17–25 保持原有 .ultraThinMaterial + 背景色外观。
@@ -1322,7 +1380,7 @@ struct HomeView: View {
         let todays = store.todays
         let baseScroll = ScrollView {
             VStack(spacing: 20) {
-                header(todays: todays)
+                header(todays: todays, scroll: scroll)
                     .id("homeTop")
                     .background {
                         if #unavailable(iOS 18.0) {
@@ -1430,8 +1488,13 @@ struct HomeView: View {
         return f.string(from: date)
     }
 
-    // MARK: - 顶部：左 日期 + XTRAINING 字标，右 今日心情 + 天气胶囊（40pt 高，间距 8）
-    private func header(todays: [Workout]) -> some View {
+    /// 首页顶部是否显示「打卡地球」小圆球入口（homeTopWeatherMood 开启时取代原好友头像胶囊入口）
+    static func showsTopGlobeBall(homeTopWeatherMood: Bool = FeatureFlags.homeTopWeatherMood) -> Bool {
+        homeTopWeatherMood
+    }
+
+    // MARK: - 顶部：左 日期 + XTRAINING 字标，右 今日心情 + 天气胶囊 + 打卡地球小球（40pt 高，间距 8）
+    private func header(todays: [Workout], scroll: HomeScrollState) -> some View {
         let headerDate: Date = DemoMode.active ? Day.date(DemoMode.fixedToday) : todayDateTick
         let _ = todays
         return HStack(alignment: .bottom, spacing: 8) {
@@ -1476,6 +1539,9 @@ struct HomeView: View {
                                 Task { await weatherStore.refreshIfNeeded(force: true) }
                             }
                         }
+                    }
+                    HomeGlobeBallButton(scroll: scroll) {
+                        showGlobe = true
                     }
                 }
             } else {
