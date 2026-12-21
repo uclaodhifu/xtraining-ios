@@ -63,6 +63,12 @@ struct WorkoutMusicSession: Identifiable, Codable, Equatable {
     var totalPRCount: Int {
         tracks.filter(\.accompaniedPR).count
     }
+
+    /// 本次训练音乐总播放分钟数
+    var totalPlayMinutes: Int {
+        let total = tracks.reduce(0) { $0 + max(1, $1.durationMinutes) }
+        return max(1, total)
+    }
 }
 
 enum DominantColorExtractor {
@@ -144,7 +150,14 @@ final class WorkoutMusicStore: ObservableObject {
         return cachedLatest
     }
 
-    static func computeLatest(_ sessions: [String: WorkoutMusicSession]) -> WorkoutMusicSession? {
+    var sortedSessions: [WorkoutMusicSession] {
+        if DemoMode.active {
+            return Self.demoSessions()
+        }
+        return Self.sortSessions(sessionsByWorkout)
+    }
+
+    static func sortSessions(_ sessions: [String: WorkoutMusicSession]) -> [WorkoutMusicSession] {
         sessions.values
             .filter { !$0.tracks.isEmpty }
             .sorted { a, b in
@@ -154,7 +167,10 @@ final class WorkoutMusicStore: ObservableObject {
                 if aEnd != bEnd { return aEnd > bEnd }
                 return a.workoutID > b.workoutID
             }
-            .first
+    }
+
+    static func computeLatest(_ sessions: [String: WorkoutMusicSession]) -> WorkoutMusicSession? {
+        sortSessions(sessions).first
     }
 
     func save(_ session: WorkoutMusicSession) {
@@ -270,6 +286,23 @@ final class WorkoutMusicStore: ObservableObject {
                 hasHighVolumeEvent: true
             )
         )
+    }
+
+    static func demoSessions() -> [WorkoutMusicSession] {
+        let base = demoSession(workoutID: "demo-1")
+        let s2 = WorkoutMusicSession(
+            workoutID: "demo-2",
+            workoutTitle: AppLang.isChinese ? "腿" : "Legs",
+            date: Day.add(Day.today, -2),
+            tracks: Array(base.tracks.prefix(3))
+        )
+        let s3 = WorkoutMusicSession(
+            workoutID: "demo-3",
+            workoutTitle: AppLang.isChinese ? "背 + 二头" : "Back + Biceps",
+            date: Day.add(Day.today, -4),
+            tracks: Array(base.tracks.prefix(4))
+        )
+        return [base, s2, s3]
     }
 }
 

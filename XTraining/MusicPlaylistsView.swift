@@ -1,20 +1,33 @@
 import MusicKit
 import SwiftUI
 
-// MARK: - 训练音乐 · 我的 Apple Music 歌单（music-playlists.png）
-// 连上 Apple Music 账号后直接看到自己的歌单，点一下就开始放；训练里存的歌单也在这里（排在后面）
+// MARK: - 训练音乐整页（首页「最爱听」&「我」页入口：正在播放大卡 + 训练歌单横排 + 我的歌单网格 + 底部迷你播放条）
 
 struct MusicPlaylistsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var music = TrainingMusicPlayer.shared
-    @State private var showAll = false
+    @ObservedObject private var workoutMusicStore = WorkoutMusicStore.shared
+    @State private var showAllPlaylists = false
+    @State private var showAllWorkoutSessions = false
     @State private var searching = false
     @State private var query = ""
+    @State private var isVisible = false
+    @State private var selectedPlaylist: TrainingPlaylist? = nil
+    @State private var selectedWorkoutSession: WorkoutMusicSession? = nil
     @FocusState private var searchFocused: Bool
 
-    private var filtered: [TrainingPlaylist] {
+    private var isZh: Bool { AppLang.isChinese }
+
+    private var filteredPlaylists: [TrainingPlaylist] {
         TrainingPlaylistCatalog.filtered(music.playlists, query: query)
+    }
+
+    private var filteredWorkoutSessions: [WorkoutMusicSession] {
+        let all = workoutMusicStore.sortedSessions
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return all }
+        return all.filter { $0.workoutTitle.localizedCaseInsensitiveContains(q) || $0.date.localizedCaseInsensitiveContains(q) }
     }
 
     var body: some View {
@@ -28,7 +41,13 @@ struct MusicPlaylistsView: View {
                         .padding(.top, 4)
                     if searching { searchField }
                     connectionCard
-                    if let np = music.nowPlaying { nowPlayingCard(np) }
+                    if let np = music.nowPlaying {
+                        nowPlayingCard(np)
+                    }
+                    if !filteredWorkoutSessions.isEmpty {
+                        workoutSessionsSection
+                            .padding(.top, 8)
+                    }
                     playlistsSection
                         .padding(.top, 8)
                 }
@@ -39,8 +58,23 @@ struct MusicPlaylistsView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        .safeAreaInset(edge: .bottom) {
+            MusicMiniPlayerBar()
+        }
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .fullSwipeBack()
+        .navigationDestination(item: $selectedPlaylist) { pl in
+            MusicPlaylistDetailView(playlist: pl)
+        }
+        .sheet(item: $selectedWorkoutSession) { session in
+            WorkoutMusicDetailSheet(session: session)
+        }
+        .sheet(isPresented: $showAllWorkoutSessions) {
+            allWorkoutSessionsSheet
+        }
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
         .task {
             await music.requestAccess()
         }
@@ -145,67 +179,230 @@ struct MusicPlaylistsView: View {
         }
     }
 
-    // MARK: 正在播放
+    // MARK: 正在播放大卡（封面 64pt + 进度条每秒刷新 + 上一首/暂停播放/下一首）
 
     private func nowPlayingCard(_ np: TrainingNowPlaying) -> some View {
         let tint = Color(hex: np.tintHex)
-        return GlassCard(cornerRadius: 28, padding: 16,
-                         surfaceFill: scheme == .dark
-                            ? Color(hex: 0x1C1C1E).mix(tint, 0.16)
-                            : Color.white.mix(tint, 0.12)) {
-            HStack(spacing: 12) {
-                cover(image: np.artwork, tintHex: np.tintHex, size: 56, radius: 12, isXTraining: false)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(np.title)
-                        .font(.system(size: 17, weight: .semibold))
-                        .lineLimit(1)
-                    Text(nowPlayingSubtitle(np))
-                        .font(.system(size: 15))
+        return GlassCard(
+            cornerRadius: 28,
+            padding: 16,
+            surfaceFill: scheme == .dark
+                ? Color(hex: 0x1C1C1E).mix(tint, 0.16)
+                : Color.white.mix(tint, 0.10)
+        ) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    cover(image: np.artwork, tintHex: np.tintHex, size: 64, radius: 14, isXTraining: false)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(nowPlayingBadge(np))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .lineLimit(1)
+                        Text(np.title)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(np.artist)
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                // 进度条：只在页面可见且播放中时每秒刷新
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let elapsed = (isVisible && np.isPlaying)
+                        ? music.livePlaybackElapsed(at: ctx.date)
+                        : music.livePlaybackElapsed(at: np.sampledAt)
+                    let duration = max(0, np.duration)
+                    let fraction = duration > 0 ? min(1, max(0, elapsed / duration)) : 0
+                    let remaining = max(0, duration - elapsed)
+
+                    VStack(spacing: 6) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.primary.opacity(scheme == .dark ? 0.16 : 0.10))
+                                Capsule()
+                                    .fill(Theme.accent)
+                                    .frame(width: max(0, geo.size.width * fraction))
+                            }
+                        }
+                        .frame(height: 4)
+
+                        HStack {
+                            Text(TrainingMusicPlayer.formatTrackClock(elapsed))
+                            Spacer()
+                            Text("-\(TrainingMusicPlayer.formatTrackClock(remaining))")
+                        }
+                        .font(.system(size: 12))
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    }
                 }
-                Spacer(minLength: 8)
-                Button { music.togglePlay() } label: {
-                    Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(scheme == .dark ? Color.black : Color.white)
-                        .frame(width: 48, height: 48)
-                        .background(scheme == .dark ? Color.white : Color.black, in: Circle())
+
+                // 居中三键控制：上一首 / 暂停播放 / 下一首
+                HStack(spacing: 28) {
+                    Button {
+                        Haptic.tap()
+                        music.skip(-1)
+                    } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel(isZh ? "上一首" : "Previous Track")
+
+                    Button {
+                        Haptic.tap()
+                        music.togglePlay()
+                    } label: {
+                        Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(scheme == .dark ? Color.black : Color.white)
+                            .frame(width: 52, height: 52)
+                            .background(scheme == .dark ? Color.white : Color.black, in: Circle())
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityIdentifier("musicNowPlayingToggle")
+
+                    Button {
+                        Haptic.tap()
+                        music.skip(1)
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel(isZh ? "下一首" : "Next Track")
                 }
-                .buttonStyle(PressScale())
-                .accessibilityIdentifier("musicNowPlayingToggle")
-                Button { music.skip(1) } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 36, height: 48)
-                }
-                .buttonStyle(PressScale())
+                .frame(maxWidth: .infinity)
             }
         }
     }
 
-    private func nowPlayingSubtitle(_ np: TrainingNowPlaying) -> String {
-        let source = music.currentPlaylistName ?? np.artist
-        return np.isPlaying
-            ? String(localized: "Now Playing · \(source)")
-            : String(localized: "Paused · \(source)")
+    private func nowPlayingBadge(_ np: TrainingNowPlaying) -> String {
+        if let pl = music.currentPlaylistName, !pl.isEmpty {
+            if np.isPlaying {
+                return isZh ? "正在播放 · 来自「\(pl)」" : "Now Playing · From \"\(pl)\""
+            } else {
+                return isZh ? "已暂停 · 来自「\(pl)」" : "Paused · From \"\(pl)\""
+            }
+        }
+        return np.isPlaying ? (isZh ? "正在播放" : "Now Playing") : (isZh ? "已暂停" : "Paused")
     }
 
-    // MARK: 我的歌单
+    // MARK: 训练歌单横排（每次训练自动记录的歌单，最新在前）
+
+    private var workoutSessionsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeaderRow(
+                title: isZh ? "训练歌单" : "Workout Playlists",
+                actionTitle: isZh ? "全部" : "All",
+                action: {
+                    Haptic.tap()
+                    showAllWorkoutSessions = true
+                }
+            )
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(filteredWorkoutSessions.prefix(10)) { session in
+                        Button {
+                            Haptic.tap()
+                            selectedWorkoutSession = session
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                XTrainingPlaylistArtwork(
+                                    title: session.workoutTitle,
+                                    dateText: Day.shortDate(session.date).replacingOccurrences(of: "/", with: "."),
+                                    size: 140,
+                                    cornerRadius: 16
+                                )
+                                Text(session.workoutTitle)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(workoutSessionMeta(session))
+                                    .font(.system(size: 13))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 140, alignment: .leading)
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityIdentifier("workoutMusicSession_\(session.workoutID)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func workoutSessionMeta(_ session: WorkoutMusicSession) -> String {
+        let countText = isZh ? "\(session.tracks.count) 首" : "\(session.tracks.count) songs"
+        return "\(Day.label(session.date)) · \(countText)"
+    }
+
+    private var allWorkoutSessionsSheet: some View {
+        NavigationStack {
+            List(filteredWorkoutSessions) { session in
+                Button {
+                    showAllWorkoutSessions = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        selectedWorkoutSession = session
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        XTrainingPlaylistArtwork(
+                            title: session.workoutTitle,
+                            dateText: Day.shortDate(session.date).replacingOccurrences(of: "/", with: "."),
+                            size: 52,
+                            cornerRadius: 10
+                        )
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.workoutTitle)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.primary)
+                            Text(workoutSessionMeta(session))
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            .navigationTitle(isZh ? "全部训练歌单" : "All Workout Playlists")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isZh ? "完成" : "Done") { showAllWorkoutSessions = false }
+                }
+            }
+        }
+    }
+
+    // MARK: 我的歌单（点封面进歌单详情，点右下 ▶ 直接播放整张歌单）
 
     private var playlistsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeaderRow(
                 title: String(localized: "My Playlists"),
-                actionTitle: filtered.count > TrainingPlaylistCatalog.previewLimit
-                    ? (showAll ? String(localized: "Show Less") : String(localized: "All"))
+                actionTitle: filteredPlaylists.count > TrainingPlaylistCatalog.previewLimit
+                    ? (showAllPlaylists ? String(localized: "Show Less") : String(localized: "All"))
                     : nil,
                 action: {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showAll.toggle() }
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showAllPlaylists.toggle() }
                 }
             )
-            let visible = TrainingPlaylistCatalog.visible(filtered, showAll: showAll || !query.isEmpty)
+            let visible = TrainingPlaylistCatalog.visible(filteredPlaylists, showAll: showAllPlaylists || !query.isEmpty)
             if music.authStatus == .authorized && music.loaded && visible.isEmpty {
                 Text(query.isEmpty
                      ? String(localized: "No playlists in Apple Music yet")
@@ -226,31 +423,54 @@ struct MusicPlaylistsView: View {
     }
 
     private func playlistTile(_ pl: TrainingPlaylist) -> some View {
-        Button { music.play(pl) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                cover(image: music.artworks[pl.id], tintHex: pl.tintHex, size: nil, radius: 20, isXTraining: pl.isXTraining)
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(width: 36, height: 36)
-                            .background(Color.white.opacity(0.9), in: Circle())
-                            .padding(12)
-                    }
-                    .padding(.bottom, 6)
-                Text(pl.name)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Text(TrainingPlaylistCatalog.subtitle(trackCount: pl.trackCount, duration: pl.durationSeconds))
-                    .font(.system(size: 15))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 4) {
+            ZStack(alignment: .bottomTrailing) {
+                Button {
+                    Haptic.tap()
+                    selectedPlaylist = pl
+                } label: {
+                    cover(image: music.artworks[pl.id], tintHex: pl.tintHex, size: nil, radius: 20, isXTraining: pl.isXTraining)
+                        .aspectRatio(1, contentMode: .fit)
+                }
+                .buttonStyle(PressScale())
+
+                Button {
+                    music.play(pl)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 36, height: 36)
+                        .background(Color.white.opacity(0.92), in: Circle())
+                        .shadow(color: Color.black.opacity(0.18), radius: 6, y: 2)
+                }
+                .buttonStyle(PressScale())
+                .padding(12)
+                .accessibilityIdentifier("musicPlaylistPlay_\(pl.id)")
+                .accessibilityLabel(isZh ? "播放 \(pl.name)" : "Play \(pl.name)")
             }
+            .padding(.bottom, 6)
+
+            Button {
+                Haptic.tap()
+                selectedPlaylist = pl
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(pl.name)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(TrainingPlaylistCatalog.subtitle(trackCount: pl.trackCount, duration: pl.durationSeconds))
+                        .font(.system(size: 15))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(PressScale())
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("musicPlaylist_\(pl.id)")
     }
 
@@ -263,7 +483,6 @@ struct MusicPlaylistsView: View {
                     Image(uiImage: image).resizable().scaledToFill()
                 )
             } else if isXTraining {
-                // 训练里存的歌单：深色底 + X TRAINING 字标
                 LinearGradient(colors: [Color(hex: 0x2A0F1C), Color(hex: 0x120A1F)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                     .overlay(alignment: .topLeading) {

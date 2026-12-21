@@ -1020,6 +1020,7 @@ struct HomeView: View {
     @State private var showMusicEmptyGuide = false
     @State private var showCardioSetup = false
     @State private var showCardioLive = false
+    @State private var showMusicHub = false
     @State private var musicDetailSession: WorkoutMusicSession? = nil
     @State private var todayDateTick = Date()
     @State private var contentAppeared = DemoMode.active || Motion.reduce
@@ -1252,6 +1253,9 @@ struct HomeView: View {
                     onEditCycle: { showCycle = true }
                 )
             }
+            .navigationDestination(isPresented: $showMusicHub) {
+                MusicPlaylistsView()
+            }
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
             .sheet(item: $editing, onDismiss: { hasDraft = EntryDraft.hasDraft }) { w in EntryView(workout: w) }
@@ -1332,11 +1336,15 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 12) {
                         if let latestMusic = musicStore.latestSession {
                             HomeFavoriteMusicCard(session: latestMusic) {
-                                musicDetailSession = latestMusic
+                                showMusicHub = true
                             }
                         } else {
                             HomeEmptyMusicCard {
-                                showMusicEmptyGuide = true
+                                if TrainingMusicPlayer.isAuthorized || DemoMode.active {
+                                    showMusicHub = true
+                                } else {
+                                    showMusicEmptyGuide = true
+                                }
                             }
                         }
                         HomeCyclePlanChip { showCycle = true }
