@@ -1179,10 +1179,28 @@ let eventsJSON = #"""
   "divs": "男子健体、比基尼",
   "desc": "IFBB Pro League 职业赛（Argentina Pro），在阿根廷举办，设男子健体、比基尼组。各组冠军通常能拿到奥赛资格。",
   "dy": "Argentina Pro 健美",
-  "url": "https://www.ifbbpro.com/schedule/",
+  "url": "https://www.ifbbpro.com/competition/2026-argentina-sur-pro-cup/",
   "region": "world",
   "tz": -3,
-  "lt": "10:00"
+  "lt": "10:00",
+  "res": [
+   {
+    "d": "男子健体",
+    "t": [
+     "Vitor Chaves",
+     "Francisco Martinez",
+     "Rafael Oliveira"
+    ]
+   },
+   {
+    "d": "比基尼",
+    "t": [
+     "Amanda Campos",
+     "Beatriz Maiara Rocha Da Silva",
+     "Carolina Coria"
+    ]
+   }
+  ]
  },
  {
   "id": "india",
@@ -1197,10 +1215,36 @@ let eventsJSON = #"""
   "divs": "古典健体、男子健体、比基尼",
   "desc": "IFBB Pro League 职业赛（India Pro），在印度孟买举办，设古典健体、男子健体、比基尼组。年底最后几场职业赛之一。各组冠军通常能拿到奥赛资格。",
   "dy": "India Pro 健美",
-  "url": "https://www.ifbbpro.com/schedule/",
+  "url": "https://www.ifbbpro.com/competition/2026-india-pro/",
   "region": "world",
   "tz": 5.5,
-  "lt": "10:00"
+  "lt": "10:00",
+  "res": [
+   {
+    "d": "古典健体",
+    "t": [
+     "Vahid Badpei",
+     "Dylan Dawson",
+     "Mohammad Salar Ravanshad"
+    ]
+   },
+   {
+    "d": "男子健体",
+    "t": [
+     "Anik Ghosh",
+     "Vardhan Malhotra",
+     "Manoj Patil"
+    ]
+   },
+   {
+    "d": "比基尼",
+    "t": [
+     "Rania Stamatiadou",
+     "Verushqa Andrade",
+     "Alisa Nemtinova"
+    ]
+   }
+  ]
  },
  {
   "id": "bharat",
@@ -1215,10 +1259,19 @@ let eventsJSON = #"""
   "divs": "轮椅健美",
   "desc": "IFBB Pro League 职业赛（Bharat India Pro），在印度孟买举办，设轮椅健美组。轮椅健美职业赛。各组冠军通常能拿到奥赛资格。",
   "dy": "Bharat India Pro 健美",
-  "url": "https://www.ifbbpro.com/schedule/",
+  "url": "https://www.ifbbpro.com/competition/2026-india-pro/",
   "region": "world",
   "tz": 5.5,
-  "lt": "10:00"
+  "lt": "10:00",
+  "res": [
+   {
+    "d": "轮椅健美",
+    "t": [
+     "Manpreet Singh",
+     "Ravinder Singh"
+    ]
+   }
+  ]
  },
  {
   "id": "arnold-27",
