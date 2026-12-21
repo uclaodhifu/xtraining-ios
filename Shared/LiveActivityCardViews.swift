@@ -311,10 +311,11 @@ struct CardioLockScreenCardView: View {
 
 struct RestIslandCompactLeadingView: View {
     let s: RestAttributes.ContentState
+    var artworkBaseURL: URL? = nil
 
     /// 有歌时按样图显示「下一组/总组数」；没歌时保持原来的「当前组/总组数」
     private var setText: String? {
-        if s.music != nil { return s.compactSetText }
+        if s.music != nil || s.isInSet { return s.compactSetText }
         guard let idx = s.setIndex, let total = s.setTotal, total > 0 else { return nil }
         return "\(idx)/\(total)"
     }
@@ -322,8 +323,7 @@ struct RestIslandCompactLeadingView: View {
     var body: some View {
         HStack(spacing: 6) {
             if let m = s.music {
-                // 灵动岛左边是封面（实时活动放不下图片，用专辑主色渐变块）
-                MusicCoverTile(music: m, size: 22, radius: 6)
+                MusicCoverTile(music: m, size: 24, radius: 6, artworkBaseURL: artworkBaseURL)
                 if !s.exercise.isEmpty {
                     Text(s.exercise)
                         .font(.system(size: 13, weight: .semibold))
@@ -355,7 +355,11 @@ struct RestIslandCompactTrailingView: View {
             if s.music?.isPlaying == true {
                 Image(systemName: "chart.bar.fill")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(LiveActivityPalette.accent)
+                    .foregroundStyle(s.isInSet ? Color.white : LiveActivityPalette.accent)
+            } else if s.isInSet {
+                Image(systemName: "dumbbell.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
             } else if renderStaticRingForPreview {
                 let total = max(1, s.end.timeIntervalSince(s.start))
                 let rem = max(0, s.end.timeIntervalSinceNow)
@@ -380,12 +384,21 @@ struct RestIslandCompactTrailingView: View {
                 .frame(width: 16, height: 16)
             }
 
-            Text(timerInterval: s.start...s.end, countsDown: true)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(LiveActivityPalette.accent)
-                .lineLimit(1)
-                .frame(maxWidth: 42, alignment: .trailing)
+            if s.isInSet {
+                Text(timerInterval: s.setElapsedInterval, countsDown: false)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .frame(maxWidth: 46, alignment: .trailing)
+            } else {
+                Text(timerInterval: s.start...s.end, countsDown: true)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(LiveActivityPalette.accent)
+                    .lineLimit(1)
+                    .frame(maxWidth: 42, alignment: .trailing)
+            }
         }
     }
 }
@@ -396,6 +409,9 @@ struct RestIslandHeaderLeadingView: View {
     private var zh: Bool { s.isChinese ?? true }
 
     private var subtitle: String? {
+        if s.isInSet, let current = s.nextSetIndex, let total = s.setTotal, total > 0 {
+            return zh ? "第 \(current) 组进行中 · 共 \(total) 组" : "Set \(current) of \(total) in progress"
+        }
         if let idx = s.setIndex, let total = s.setTotal, total > 0 {
             return zh ? "第 \(idx) 组 · 共 \(total) 组" : "Set \(idx) of \(total)"
         }
@@ -433,7 +449,7 @@ struct RestIslandHeaderTrailingView: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Text(zh ? "组间休息" : "Rest")
+            Text(s.isInSet ? (zh ? "做组中" : "In Set") : (zh ? "组间休息" : "Rest"))
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Color.white.opacity(0.62))
 
@@ -459,19 +475,28 @@ struct RestIslandBottomView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                Text(timerInterval: s.start...s.end, countsDown: true)
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(countsDown: true))
-                    .foregroundStyle(LiveActivityPalette.accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                if s.isInSet {
+                    Text(timerInterval: s.setElapsedInterval, countsDown: false)
+                        .font(.system(size: 38, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    Text(timerInterval: s.start...s.end, countsDown: true)
+                        .font(.system(size: 38, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(countsDown: true))
+                        .foregroundStyle(LiveActivityPalette.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
 
                 Spacer(minLength: 8)
 
                 if let nextText = s.nextSetText {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(zh ? "下一组" : "Next Set")
+                        Text(s.isInSet ? (zh ? "本组目标" : "This Set") : (zh ? "下一组" : "Next Set"))
                             .font(.system(size: 12))
                             .foregroundStyle(Color.white.opacity(0.60))
                         Text(nextText)
@@ -483,36 +508,48 @@ struct RestIslandBottomView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                ProgressView(timerInterval: s.start...s.end, countsDown: true) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .progressViewStyle(.linear)
-                .tint(LiveActivityPalette.accent)
-                .frame(maxWidth: .infinity)
-
-                Button(intent: AddRestTimeIntent(seconds: 30)) {
-                    Text(zh ? "+30 秒" : "+30s")
-                        .font(.system(size: 13, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(Color.white.opacity(0.18), in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button(intent: SkipRestIntent()) {
-                    Text(zh ? "跳过" : "Skip")
+            if s.isInSet {
+                Button(intent: FinishSetIntent()) {
+                    Text(zh ? "完成这组 · 开始休息" : "Finish Set · Start Rest")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(height: 34)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
                         .background(LiveActivityPalette.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView(timerInterval: s.start...s.end, countsDown: true) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        EmptyView()
+                    }
+                    .progressViewStyle(.linear)
+                    .tint(LiveActivityPalette.accent)
+                    .frame(maxWidth: .infinity)
+
+                    Button(intent: AddRestTimeIntent(seconds: 30)) {
+                        Text(zh ? "+30 秒" : "+30s")
+                            .font(.system(size: 13, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
+                            .background(Color.white.opacity(0.18), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(intent: SkipRestIntent()) {
+                        Text(zh ? "跳过" : "Skip")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(LiveActivityPalette.accent, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }
@@ -538,29 +575,39 @@ struct RestLockPalette {
     })
 }
 
-/// 封面块：专辑主色 → 偏紫的渐变（实时活动整包 4KB 放不下图片）
+/// 封面块：优先读取 App Group 里的真实专辑封面（120×120 JPEG），读不到时退回专辑主色渐变块
 struct MusicCoverTile: View {
     let music: RestMusicState
-    var size: CGFloat = 56
-    var radius: CGFloat = 14
+    var size: CGFloat = 48
+    var radius: CGFloat = 10
+    var artworkBaseURL: URL? = nil
 
     var body: some View {
-        let c = music.tintRGB
-        let base = Color(red: c.r, green: c.g, blue: c.b)
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(LinearGradient(colors: [base, base.opacity(0.75), Color(red: 0.62, green: 0.25, blue: 0.95)],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            .frame(width: size, height: size)
-            .overlay(
-                Image(systemName: "music.note")
-                    .font(.system(size: size * 0.34, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
-            )
+        if let uiImage = RestArtworkStore.loadArtwork(fileName: music.artworkFile, baseURL: artworkBaseURL) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            let c = music.tintRGB
+            let base = Color(red: c.r, green: c.g, blue: c.b)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(LinearGradient(colors: [base, base.opacity(0.75), Color(red: 0.62, green: 0.25, blue: 0.95)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: size, height: size)
+                .overlay(
+                    Image(systemName: "music.note")
+                        .font(.system(size: size * 0.34, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                )
+        }
     }
 }
 
 struct RestLockScreenCardView: View {
     let s: RestAttributes.ContentState
+    var artworkBaseURL: URL? = nil
     @Environment(\.colorScheme) private var scheme
 
     private var zh: Bool { s.isChinese ?? true }
@@ -569,16 +616,24 @@ struct RestLockScreenCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            ProgressView(timerInterval: s.start...s.end, countsDown: true) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
+
+            if s.isInSet {
+                ProgressView(value: s.setProgressFraction)
+                    .progressViewStyle(.linear)
+                    .tint(LiveActivityPalette.accent)
+            } else {
+                ProgressView(timerInterval: s.start...s.end, countsDown: true) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.linear)
+                .tint(LiveActivityPalette.accent)
             }
-            .progressViewStyle(.linear)
-            .tint(LiveActivityPalette.accent)
 
             HStack(spacing: 6) {
-                Text(s.restTotalText)
+                Text(s.bottomLeftText())
+                    .monospacedDigit()
                 if let b = s.bpm {
                     Image(systemName: "heart.fill").font(.system(size: 10, weight: .bold))
                         .foregroundStyle(LiveActivityPalette.accent)
@@ -594,20 +649,9 @@ struct RestLockScreenCardView: View {
             .foregroundStyle(p.secondary)
             .lineLimit(1)
 
-            HStack(spacing: 10) {
-                Button(intent: AddRestTimeIntent(seconds: 15)) {
-                    Text(zh ? "+15 秒" : "+15s")
-                        .font(.system(size: 15, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(p.primary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(p.softButton, in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button(intent: SkipRestIntent()) {
-                    Text(zh ? "完成这组" : "Done Resting")
+            if s.isInSet {
+                Button(intent: FinishSetIntent()) {
+                    Text(zh ? "完成这组 · 开始休息" : "Finish Set · Start Rest")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -615,11 +659,34 @@ struct RestLockScreenCardView: View {
                         .background(LiveActivityPalette.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
+            } else {
+                HStack(spacing: 8) {
+                    Button(intent: AddRestTimeIntent(seconds: 15)) {
+                        Text(zh ? "+15 秒" : "+15s")
+                            .font(.system(size: 15, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(p.primary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(p.softButton, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(intent: SkipRestIntent()) {
+                        Text(zh ? "完成这组" : "Done Resting")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(LiveActivityPalette.accent, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
 
             if let m = s.music {
                 Rectangle().fill(p.divider).frame(height: 0.5)
-                RestLockMusicRow(music: m, zh: zh, palette: p)
+                RestLockMusicRow(music: m, zh: zh, palette: p, artworkBaseURL: artworkBaseURL)
             }
         }
         .padding(16)
@@ -642,8 +709,8 @@ struct RestLockScreenCardView: View {
                     .foregroundStyle(p.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if let next = s.nextSetText {
-                    Text(zh ? "目标 \(next)" : "Target \(next)")
+                if let sub = s.lockSubtitle {
+                    Text(sub)
                         .font(.system(size: 13))
                         .monospacedDigit()
                         .foregroundStyle(p.secondary)
@@ -651,13 +718,23 @@ struct RestLockScreenCardView: View {
                 }
             }
             Spacer(minLength: 8)
-            Text(timerInterval: s.start...s.end, countsDown: true)
-                .font(.system(size: 34, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(LiveActivityPalette.accent)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(1)
-                .frame(maxWidth: 96, alignment: .trailing)
+            if s.isInSet {
+                Text(timerInterval: s.setElapsedInterval, countsDown: false)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(p.primary)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    .frame(maxWidth: 96, alignment: .trailing)
+            } else {
+                Text(timerInterval: s.start...s.end, countsDown: true)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(LiveActivityPalette.accent)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    .frame(maxWidth: 96, alignment: .trailing)
+            }
         }
     }
 }
@@ -666,11 +743,12 @@ struct RestLockMusicRow: View {
     let music: RestMusicState
     let zh: Bool
     let palette: RestLockPalette
+    var artworkBaseURL: URL? = nil
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(alignment: .center, spacing: 12) {
-                MusicCoverTile(music: music, size: 52, radius: 12)
+                MusicCoverTile(music: music, size: 48, radius: 10, artworkBaseURL: artworkBaseURL)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(music.title)
                         .font(.system(size: 16, weight: .bold))

@@ -44,6 +44,8 @@ targets:
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
         com.apple.developer.weatherkit: true
         com.apple.developer.usernotifications.time-sensitive: true
+        com.apple.security.application-groups:
+          - group.com.kaigreen.xtraining
     info:
       path: XTraining/Info.plist
       properties:
@@ -93,6 +95,11 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         SKIP_INSTALL: YES
+    entitlements:
+      path: XTrainingWidgets/XTrainingWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.kaigreen.xtraining
     info:
       path: XTrainingWidgets/Info.plist
       properties:

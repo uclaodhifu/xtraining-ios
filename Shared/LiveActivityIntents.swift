@@ -8,6 +8,7 @@ enum LiveActivityActionRouter {
     static var onCardioEnd: (() async -> Void)?
     static var onRestAddSeconds: ((Int) async -> Void)?
     static var onRestSkip: (() async -> Void)?
+    static var onFinishSet: (() async -> Void)?
     static var onMusicTogglePlay: (() async -> Void)?
     static var onMusicSkip: ((Int) async -> Void)?   // +1 下一首，-1 上一首
 }
@@ -69,6 +70,19 @@ struct SkipRestIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         let handler = await MainActor.run { LiveActivityActionRouter.onRestSkip }
+        await handler?()
+        return .result()
+    }
+}
+
+struct FinishSetIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Finish Set and Start Rest"
+    static var openAppWhenRun: Bool = false
+
+    init() {}
+
+    func perform() async throws -> some IntentResult {
+        let handler = await MainActor.run { LiveActivityActionRouter.onFinishSet }
         await handler?()
         return .result()
     }

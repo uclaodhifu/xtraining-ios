@@ -9,6 +9,8 @@ final class RestTimer: ObservableObject {
     @Published private(set) var start: Date?
     @Published private(set) var end: Date?
     @Published private(set) var currentExercise: String = ""
+    @Published private(set) var workoutActive: Bool = false
+    @Published private(set) var phase: String = "rest"
     @AppStorage("restSec") var preset = 90
     private var activity: Activity<RestAttributes>?
     private var exercise = ""
@@ -18,12 +20,128 @@ final class RestTimer: ObservableObject {
     private(set) var nextReps: Int?
     private(set) var daySetsDone: Int?
     private(set) var daySetsTotal: Int?
+    private(set) var workoutStartedAt: Date?
+    private(set) var setStartedAt: Date?
+    private(set) var lastInteractionAt: Date?
     private var tick: Task<Void, Never>?
+    private var idleWatch: Task<Void, Never>?
     private var liveBpm: Int?
     private var lastCountdown: Int?
     @Published private(set) var hrHit: Int?      // 上一次是心率降到恢复线提醒的（显示用）
 
+    /// 锁屏「完成这组 · 开始休息」回调：在记录页里打勾当前组并开始休息；找不到当前组返回 false
+    var onFinishCurrentSet: (() -> Bool)?
+
+    /// 3 小时没有任何操作自动结束卡片，不留僵尸卡
+    static let idleTimeoutSeconds: TimeInterval = 3 * 3600
+
     var running: Bool { end.map { $0 > Date() } ?? false }
+    var hasActiveWorkoutCard: Bool { running || (workoutActive && phase == "set") }
+
+    func isIdleExpired(now: Date = Date()) -> Bool {
+        guard let last = lastInteractionAt else { return false }
+        return now.timeIntervalSince(last) >= Self.idleTimeoutSeconds
+    }
+
+    /// 打开记录页时调用：标记本次训练进行中，休息结束后卡片会切到「做组中」而不是消失
+    func beginWorkoutSession(
+        startedAt: Date = Date(),
+        exercise: String = "",
+        setIndex: Int? = nil,
+        setTotal: Int? = nil,
+        nextWeight: String? = nil,
+        nextReps: Int? = nil,
+        daySetsDone: Int? = nil,
+        daySetsTotal: Int? = nil
+    ) {
+        workoutActive = true
+        if workoutStartedAt == nil {
+            workoutStartedAt = startedAt
+        }
+        lastInteractionAt = Date()
+        if !running {
+            if !exercise.isEmpty {
+                self.exercise = exercise
+                self.currentExercise = exercise
+            }
+            if let setIndex { self.setIndex = setIndex }
+            if let setTotal { self.setTotal = setTotal }
+            if let nextWeight { self.nextWeight = nextWeight }
+            if let nextReps { self.nextReps = nextReps }
+            if let daySetsDone { self.daySetsDone = daySetsDone }
+            if let daySetsTotal { self.daySetsTotal = daySetsTotal }
+        }
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !isUnitTest {
+            TrainingMusicPlayer.shared.activate()
+            TrainingMusicPlayer.shared.startWorkoutPolling()
+            startIdleWatch()
+        }
+    }
+
+    /// 记录页离开但仍在休息中：解除打勾回调，并让本次休息结束后自动收掉卡片，不留僵尸卡
+    func detachWorkoutSessionKeepingRest() {
+        workoutActive = false
+        onFinishCurrentSet = nil
+        idleWatch?.cancel()
+        idleWatch = nil
+    }
+
+    /// 结束 / 保存训练、关掉记录页且没在休息、或 3 小时无操作时结束卡片
+    func endWorkoutActivity() {
+        workoutActive = false
+        onFinishCurrentSet = nil
+        phase = "rest"
+        setStartedAt = nil
+        workoutStartedAt = nil
+        lastInteractionAt = nil
+        tick?.cancel(); tick = nil
+        idleWatch?.cancel(); idleWatch = nil
+        if start != nil { HRLog.endRest(at: min(Date(), end ?? Date())) }
+        start = nil; end = nil
+        let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !isUnitTest {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest-end"])
+            RestAlert.shared.cancel()
+            TrainingMusicPlayer.shared.stopWorkoutPolling()
+            let a = activity; activity = nil
+            Task {
+                await a?.end(nil, dismissalPolicy: .immediate)
+                for x in Activity<RestAttributes>.activities where x.id != a?.id {
+                    await x.end(nil, dismissalPolicy: .immediate)
+                }
+            }
+        }
+    }
+
+    /// 锁屏「完成这组 · 开始休息」按钮触发：优先在记录页打勾当前组并开始休息，找不到时降级为只开始休息倒计时
+    func finishCurrentSetFromLiveActivity() {
+        lastInteractionAt = Date()
+        if let handler = onFinishCurrentSet, handler() {
+            return
+        }
+        BugLog.add("LockCard FinishSetIntent fallback: active set not found, starting rest timer only")
+        let nextIdx: Int? = {
+            guard let idx = setIndex else { return nil }
+            guard let total = setTotal, total > 0 else { return idx + 1 }
+            return min(idx + 1, total)
+        }()
+        let nextDayDone: Int? = {
+            guard let d = daySetsDone else { return nil }
+            guard let t = daySetsTotal, t > 0 else { return d + 1 }
+            return min(d + 1, t)
+        }()
+        begin(
+            preset,
+            exercise: exercise,
+            setIndex: nextIdx,
+            setTotal: setTotal,
+            nextWeight: nextWeight,
+            nextReps: nextReps,
+            daySetsDone: nextDayDone,
+            daySetsTotal: daySetsTotal
+        )
+    }
 
     func seedDemo(
         remaining: Int = 84,
@@ -67,6 +185,12 @@ final class RestTimer: ObservableObject {
         self.nextReps = nextReps
         let now = Date()
         start = now; end = now.addingTimeInterval(TimeInterval(sec))
+        phase = "rest"
+        setStartedAt = nil
+        lastInteractionAt = now
+        if workoutActive && workoutStartedAt == nil {
+            workoutStartedAt = now
+        }
         hrHit = nil
         HRLog.addRest(exercise, at: now)    // 记下这组练完的时间，练完能看每组心率
         HeartLive.shared.start(source: "RestTimer")
@@ -74,6 +198,8 @@ final class RestTimer: ObservableObject {
         if !isUnitTest {
             schedule()
             TrainingMusicPlayer.shared.activate()   // 锁屏卡下半部分：正在放的歌
+            TrainingMusicPlayer.shared.startWorkoutPolling()
+            startIdleWatch()
             Task { await live() }
             watch()
             Haptic.tap(.medium)
@@ -85,6 +211,7 @@ final class RestTimer: ObservableObject {
         guard let e = end, let s = start else { return }
         let ne = max(Date().addingTimeInterval(1), e.addingTimeInterval(TimeInterval(sec)))
         end = ne; start = min(s, ne)
+        lastInteractionAt = Date()
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if !isUnitTest {
             schedule()
@@ -99,37 +226,77 @@ final class RestTimer: ObservableObject {
         tick = nil
         let savedStart = start
         let savedEnd = end
-        if start != nil { HRLog.endRest(at: min(Date(), end ?? Date())) }
+        let now = Date()
+        if start != nil { HRLog.endRest(at: min(now, end ?? now)) }
         start = nil; end = nil
+        let stayInSet = workoutActive
+        if stayInSet {
+            phase = "set"
+            setStartedAt = now
+            lastInteractionAt = now
+        } else {
+            phase = "rest"
+            setStartedAt = nil
+        }
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if !isUnitTest {
             // 手动停才取消提醒；时间到了自然结束时让通知照常响
             if !keepAlert { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest-end"]) }
             if !alertOnEnd { RestAlert.shared.cancel() }
-            let a = activity; activity = nil
-            let finalState = makeLiveState(start: savedStart ?? Date(), end: min(Date(), savedEnd ?? Date()))
             let exTitle = DataVocab.exercise(exercise)
             let isZh = AppLang.isChinese
-            Task {
-                if alertOnEnd, let a {
-                    // 休息结束时灵动岛闪一下并震动（AlertConfiguration），然后自动收起
-                    let titleRes: LocalizedStringResource = isZh ? "组间休息结束" : "Rest Finished"
-                    let bodyRes: LocalizedStringResource = {
-                        if exTitle.isEmpty {
-                            return isZh ? "准备开始下一组" : "Time for your next set"
+            if stayInSet {
+                // 训练还在进行：卡片不消失，切到「做组中」正计时状态
+                let setState = makeLiveState(start: now, end: now.addingTimeInterval(Self.idleTimeoutSeconds))
+                let stale = now.addingTimeInterval(Self.idleTimeoutSeconds)
+                let currentActivity = activity
+                Task {
+                    let content = ActivityContent(state: setState, staleDate: stale)
+                    if let a = currentActivity {
+                        if alertOnEnd {
+                            let titleRes: LocalizedStringResource = isZh ? "组间休息结束" : "Rest Finished"
+                            let bodyRes: LocalizedStringResource = {
+                                if exTitle.isEmpty {
+                                    return isZh ? "准备开始下一组" : "Time for your next set"
+                                }
+                                return isZh ? "\(exTitle) · 准备下一组" : "\(exTitle) · Next set"
+                            }()
+                            let alert = AlertConfiguration(title: titleRes, body: bodyRes, sound: .default)
+                            await a.update(content, alertConfiguration: alert)
+                        } else {
+                            await a.update(content)
                         }
-                        return isZh ? "\(exTitle) · 准备下一组" : "\(exTitle) · Next set"
-                    }()
-                    let alert = AlertConfiguration(title: titleRes, body: bodyRes, sound: .default)
-                    let content = ActivityContent(state: finalState, staleDate: Date())
-                    await a.update(content, alertConfiguration: alert)
-                    try? await Task.sleep(for: .milliseconds(1200))
-                    await a.end(content, dismissalPolicy: .immediate)
-                } else {
-                    await a?.end(nil, dismissalPolicy: .immediate)
+                    } else if ActivityAuthorizationInfo().areActivitiesEnabled {
+                        self.activity = try? Activity.request(attributes: RestAttributes(), content: content)
+                    }
                 }
-                for x in Activity<RestAttributes>.activities where x.id != a?.id {
-                    await x.end(nil, dismissalPolicy: .immediate)
+                startIdleWatch()
+            } else {
+                TrainingMusicPlayer.shared.stopWorkoutPolling()
+                idleWatch?.cancel(); idleWatch = nil
+                let a = activity; activity = nil
+                let finalState = makeLiveState(start: savedStart ?? now, end: min(now, savedEnd ?? now))
+                Task {
+                    if alertOnEnd, let a {
+                        // 休息结束时灵动岛闪一下并震动（AlertConfiguration），然后自动收起
+                        let titleRes: LocalizedStringResource = isZh ? "组间休息结束" : "Rest Finished"
+                        let bodyRes: LocalizedStringResource = {
+                            if exTitle.isEmpty {
+                                return isZh ? "准备开始下一组" : "Time for your next set"
+                            }
+                            return isZh ? "\(exTitle) · 准备下一组" : "\(exTitle) · Next set"
+                        }()
+                        let alert = AlertConfiguration(title: titleRes, body: bodyRes, sound: .default)
+                        let content = ActivityContent(state: finalState, staleDate: now)
+                        await a.update(content, alertConfiguration: alert)
+                        try? await Task.sleep(for: .milliseconds(1200))
+                        await a.end(content, dismissalPolicy: .immediate)
+                    } else {
+                        await a?.end(nil, dismissalPolicy: .immediate)
+                    }
+                    for x in Activity<RestAttributes>.activities where x.id != a?.id {
+                        await x.end(nil, dismissalPolicy: .immediate)
+                    }
                 }
             }
         }
@@ -139,6 +306,25 @@ final class RestTimer: ObservableObject {
                 HeartLive.shared.stop(reason: "restFinishedInBackground")
             } else {
                 HeartLive.shared.stopLater(reason: "restFinished")
+            }
+        }
+    }
+
+    private func startIdleWatch() {
+        idleWatch?.cancel()
+        idleWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self else { return }
+                guard self.hasActiveWorkoutCard else { return }
+                if self.isIdleExpired() {
+                    BugLog.add("LockCard idle >3h, ending Live Activity")
+                    self.endWorkoutActivity()
+                    if !HeartLive.shared.inEntry {
+                        HeartLive.shared.stop(reason: "lockCardIdleTimeout")
+                    }
+                    return
+                }
             }
         }
     }
@@ -217,6 +403,7 @@ final class RestTimer: ObservableObject {
 
     func makeLiveState(start s: Date, end e: Date) -> RestAttributes.ContentState {
         let hr = HeartLive.shared
+        let isSet = (phase == "set")
         return RestAttributes.ContentState(
             start: s,
             end: e,
@@ -230,24 +417,38 @@ final class RestTimer: ObservableObject {
             isChinese: AppLang.isChinese,
             daySetsDone: daySetsDone,
             daySetsTotal: daySetsTotal,
-            music: TrainingMusicPlayer.shared.liveState()
+            music: TrainingMusicPlayer.shared.liveState(),
+            phase: phase,
+            setStartedAt: isSet ? (setStartedAt ?? s) : nil,
+            workoutStartedAt: workoutStartedAt
         )
     }
 
-    /// 切歌 / 暂停后把新的歌推到锁屏卡（休息没在进行就不管）
+    /// 切歌 / 暂停后把新的歌推到锁屏卡（休息中或做组中都更新）
     func refreshLiveActivity() {
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        guard running, !isUnitTest else { return }
+        guard hasActiveWorkoutCard, !isUnitTest else { return }
         Task { await live() }
     }
 
     private func live() async {
-        guard let s = start, let e = end, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let s: Date
+        let e: Date
+        if let rs = start, let re = end, re > Date() {
+            s = rs; e = re
+        } else if workoutActive, phase == "set" {
+            let begin = setStartedAt ?? Date()
+            s = begin
+            e = begin.addingTimeInterval(Self.idleTimeoutSeconds)
+        } else {
+            return
+        }
         let st = makeLiveState(start: s, end: e)
         let content = ActivityContent(state: st, staleDate: e)
         if let a = activity {
             await a.update(content)
-        } else {
+        } else if running {
             activity = try? Activity.request(attributes: RestAttributes(), content: content)
         }
     }
