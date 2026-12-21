@@ -58,6 +58,7 @@ struct PrepView: View {
     @State private var editingDay: PrepDay? = nil
     @State private var starting: Workout? = nil
     @State private var editInfo = false
+    @State private var progressCoachDay: StrID? = nil
 
     private static var presets: [(String, [PrepDay])] {
         [
@@ -182,10 +183,18 @@ struct PrepView: View {
                         .buttonStyle(.plain)
                         .disabled(d.exercises.isEmpty)
                     } header: {
-                        HStack {
+                        HStack(spacing: 10) {
                             Text("Day \(i + 1) · \(d.name)")
                             if i == ps.plan.next { Text("Next").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Brand.pink)) }
                             Spacer()
+                            if FeatureFlags.coachChat && !d.exercises.isEmpty {
+                                Button(AppLang.isChinese ? "看进步" : String(localized: "Progress")) {
+                                    Haptic.tap()
+                                    progressCoachDay = StrID(id: "day\(i + 1)")
+                                }
+                                .font(.caption.bold())
+                                .foregroundStyle(Theme.accent)
+                            }
                             Button("Edit") { editingDay = d }.font(.caption.bold())
                         }
                     }
@@ -207,6 +216,9 @@ struct PrepView: View {
             .sheet(item: $editingDay) { d in PrepDayEditor(day: d) }
             .sheet(item: $starting) { w in EntryView(workout: w) }
             .sheet(isPresented: $editInfo) { PrepInfoEditor().presentationDetents([.medium]) }
+            .sheet(item: $progressCoachDay) { dayItem in
+                CoachView(initialTemplateProgressDay: dayItem.id)
+            }
         }
     }
 
