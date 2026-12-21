@@ -1017,6 +1017,23 @@
         }
       }
     },
+    "%lld exercises · 3D demos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld exercises · 3D demos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个动作 · 每个都有 3D 演示"
+          }
+        }
+      }
+    },
     "%lld found, select to import": {
       "extractionState": "manual",
       "localizations": {
@@ -8394,6 +8411,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拖动动作名排序 · 长按动作改部位 · 长按日期设初始重量"
+          }
+        }
+      }
+    },
+    "Drag to rotate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to rotate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动转一圈"
           }
         }
       }
@@ -16525,6 +16559,23 @@
         }
       }
     },
+    "No matching exercises": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching exercises"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到这个动作"
+          }
+        }
+      }
+    },
     "No need to edit if the dot is on the plate at the farthest point": {
       "extractionState": "manual",
       "localizations": {
@@ -18117,6 +18168,23 @@
         }
       }
     },
+    "Pause": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停"
+          }
+        }
+      }
+    },
     "Pause 1s at the top": {
       "extractionState": "manual",
       "localizations": {
@@ -19114,6 +19182,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "挂片点好了，可以开始分析"
+          }
+        }
+      }
+    },
+    "Play": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放"
           }
         }
       }
