@@ -1,0 +1,151 @@
+# 大队长第一期：AI 读全部数据 + 对话界面重做（实施计划 / 交接）
+
+写给实施方（反重力）。做完后由 Claude 按文末「验收清单」逐条验收。
+
+- 仓库：`uclaodhifu/xtraining-ios`，从最新 `main` 拉新分支，建议名 `coach-v1`。一个 PR，标题「大队长第一期：读全部数据 + 对话界面重做」。
+- 效果图：[`docs/coach-v1/ai-coach-v1.png`](ai-coach-v1.png)（左两台：首页「今日处方」；右两台：对话里说一句就记）。浅色、深色都要对上。
+- 只在内部版生效：所有新东西都在 `FeatureFlags.coachChat` 为 true 时才出现（这个开关只在 `#if INTERNAL` 下为 true）。送审版行为不能变。
+- 编译和测试只靠 GitHub Actions：`gh workflow run tests.yml --ref coach-v1`（15–25 分钟）。**不要合并、不要发 TestFlight**，这两步要用户点头。
+
+## 不要碰的地方
+
+- 首页顶部右上角（心情 / 天气胶囊、好友头像胶囊）和打卡地球入口：另一个线程正在改。`HomeView.swift` 里只允许动 `case .coach:` 那一个分支，别的不动。
+- `FeatureFlags.swift` 的现有开关值不要改。
+- `CoachKB` / `coach-kb.json` 知识库检索逻辑不动，只改它被调用的地方。
+
+## 现状（main @ ebb4731）
+
+| 文件 | 现在做什么 |
+|---|---|
+| `XTraining/Coach/CoachContext.swift` | 拼一份文字档案：今天计划、正在练的组、近 7 天每部位组数、4 周频率、相关动作最近 3 次、体重、伤病备注、单位 |
+| `XTraining/Coach/CoachClient.swift` | `systemPrompt()` 把档案 + 知识库命中拼成系统提示；`stream()` 走 OpenAI 兼容 `/chat/completions` 流式 |
+| `XTraining/Coach/CoachView.swift` | `CoachChat`（消息、发送）、`CoachView`（NavigationStack + 模式切换 + 气泡）、`CoachDataSheet`、`CoachSettingsView`、`CoachHomeCard`（首页小卡）、`MeCoachRow` |
+| `XTraining/Coach/CoachPet.swift` | 桌宠动画（不动） |
+
+缺的：睡眠、HRV、静息心率、饮食（今天吃了多少、目标）、长周期训练（几个月的组数和主项力量走势）、分化计划 / 模板、补剂、体检、心情、习惯。也不能在对话里「记」东西。
+
+## 能直接用的数据接口（已核对过，都在 main 上）
+
+| 数据 | 接口 |
+|---|---|
+| 训练 | `Store.workouts: [Workout]`，`store.todays`，`store.streak`，`Workout.parts`，`Exercise.sets`，`WU.lb(for:)` / `WU.symbol(for:)` |
+| 分化计划 | `store.cycle`（`on`、`start`、`steps`、`index()`、`Cycle.name(_)`），`store.restDays` |
+| 模板 | `PrepStore.shared.plan: PrepPlan`（`PrepDay` / `PrepEx`） |
+| 体重 | `store.weights: [WeightRow]`，`store.latestWeightKg`，`store.logWeight(_:on:)` |
+| 饮食 | `store.mealLog: [MealEntry]`，`store.dietToday: Nutrition`，`store.dietTotalByDay`，`store.dietGoal.target(for:latestWeightKg:)`（Store.swift 约 634 行，练腿日会加），`store.addMealEntry(_:)` |
+| 睡眠 / 步数 | `Health.shared.cachedSleep(days:) -> [SleepNight]?`，`cachedSteps(days:)` |
+| HRV / 静息心率 / 睡眠基线 | `await Health.shared.fetchRecoveryBaseline() -> RecoveryBaselineMetrics`（最新值 + 30 天均值） |
+| 心情 | `MoodStore.shared` |
+| 习惯 | `HabitStore.shared` |
+| 补剂 / 体检 | `store.supplements`、`store.intakeLogs`、`store.labReports`、`store.improvementPlan`（只在 `FeatureFlags.healthLab` 时读） |
+| 伤病备注 | `UserDefaults` 键 `CoachContext.injuryKey` |
+
+饮食相关只在 `FeatureFlags.diet` 为 true 时读和写；健康实验室只在 `FeatureFlags.healthLab` 为 true 时读。
+
+## 要做的事（按顺序，每步一个提交）
+
+### 第 1 步：数据层改成「快照 + 渲染」两段
+
+新文件 `XTraining/Coach/CoachSnapshot.swift`：
+
+1. `struct CoachSnapshot: Equatable`：纯数据，不碰 UI、不碰 HealthKit。字段分组：
+   - `today`：日期、分化第几天、今天要练的部位、是否休息日、今天已练的动作和组
+   - `recovery`：昨晚睡眠分钟、30 天平均睡眠、最新 HRV 和 30 天均值、静息心率和均值（可选，没授权就是 nil）
+   - `volume7d`：每部位近 7 天直接组数
+   - `volumeWeekly`：近 12 周每周每部位组数（用来回答「两个月没涨」）
+   - `lifts`：练得最多的 6 个动作 + 今天在练的动作，每个给近 12 周每周最好一组（重量 × 次数）和估算 1RM（Epley：`w * (1 + r/30)`）
+   - `body`：近 30 天体重点、最新体重
+   - `diet`（diet 开关打开时）：今天已吃 kcal / 蛋白 / 碳水 / 脂肪、今天目标、近 14 天日均和日均蛋白每公斤体重
+   - `plan`：分化步骤、模板（`PrepPlan` 里每天的动作）
+   - `health`（healthLab 打开时）：在吃的补剂、最近一份体检里标了异常的指标（最多 8 条）
+   - `mood`、`habits`：近 7 天
+   - `injury`：伤病备注（截 300 字）
+2. `@MainActor static func collect(store:current:) async -> CoachSnapshot`：唯一读各个 Store / Health 的地方。HealthKit 拿不到就留 nil，不要弹授权。
+3. `static func render(_ s: CoachSnapshot, budget: Int = 3500) -> [(String, String)]`：纯函数，把快照变成现在 `systemPrompt(profile:)` 要的 `(标题, 内容)` 列表。
+   - 按优先级排：今天 > 恢复 > 伤病 > 近 7 天 > 饮食今天 > 主项走势 > 12 周组数 > 体重 > 计划 / 模板 > 补剂体检 > 心情习惯。
+   - 超过 `budget` 个字符就从低优先级往后砍，砍掉的段落写一行「（已省略：xx）」。
+   - 数字格式沿用现在 `CoachContext` 的写法（kg / lb 跟随 `WU`，体重固定 kg）。
+4. `CoachContext.build` 改为调 `collect` + `render`，保留 `summary` 那一行（输入框上方），现有调用方签名尽量不变；如果非得变成 async，就在 `CoachView` 里 `.task` 里算好存进 `@State`。
+
+### 第 2 步：让大队长能「记」东西（结构化动作）
+
+1. 在 `CoachClient.systemPrompt` 末尾加一段规则：用户说吃了什么、练了什么、称了体重时，先用一句话复述，再输出一个代码块：
+
+   ````
+   ```xt-action
+   {"type":"log_meal","meal":"lunch","items":[{"name":"牛肉面","qty":"1 碗","grams":500,"kcal":560,"protein":28,"carb":75,"fat":15}]}
+   ```
+   ````
+
+   支持三种 `type`：
+   - `log_meal`：`meal` 取 `breakfast/lunch/dinner/snack`，没说就按当前时间猜
+   - `log_sets`：`{"type":"log_sets","exercise":"卧推","sets":[{"w":80,"r":8},{"w":80,"r":8},{"w":80,"r":8}],"unit":"kg"}`
+   - `log_weight`：`{"type":"log_weight","kg":72.4}`
+
+   第一期**不做**改模板 / 改计划这类动作。大队长建议改模板时只给文字建议，按钮「改模板」先跳到模板页（`PrepView`），不自动改数据。
+2. 新文件 `XTraining/Coach/CoachAction.swift`：
+   - `enum CoachAction: Equatable { case logMeal(DietMeal, [Item]), logSets(String, [SetRow], unit), logWeight(Double) }`
+   - `static func parse(_ text: String) -> (clean: String, actions: [CoachAction])`：把 ` ```xt-action ... ``` ` 块从正文里拿掉，JSON 解析失败就当没有（正文照常显示，不报错）。流式过程中半截代码块不要露出来（遇到 ` ```xt-action ` 开头之后的内容先不显示）。
+   - `@MainActor func apply(_ a: CoachAction, store: Store)`：
+     - `logMeal` → 每项一个 `MealEntry`（`day: Day.today`、`source: "coach"`、`unitLabel` 用 `qty`），调 `store.addMealEntry`。diet 开关关着就不出这个动作。
+     - `logSets` → 追加到今天的训练（有正在进行的就加到那次，没有就新建一次当天训练），单位按 `WU` 转换。
+     - `logWeight` → `store.logWeight(kg)`。
+3. `CoachMsg` 加字段 `actions: [CoachAction]` 和 `actionState: [pending/done/dismissed]`。确认前不写任何数据。点「记下」后写入，卡片变成「已记下」，并在下一条消息前把新的快照带给模型（这样「今天还差 68g 蛋白」才对得上）。
+
+### 第 3 步：对话界面重做（对照效果图右两台）
+
+改 `CoachView.swift`：
+
+1. 顶栏：左边「‹ 首页」返回，中间粉色圆头像「队」+「大队长」。模式切换（动作问诊 / 计划审计）和设置、清空收进右上「…」菜单，不再占顶栏。
+2. 气泡：用户消息靠右、浅粉底（深色模式深酒红底）；大队长靠左、系统灰底（深色 `#1C1C1E` 一类）。圆角 18 左右，最大宽度约屏宽 75%。颜色从现有 `newPalette` 主题色里取，不要硬编码新的一套。
+3. 动作卡（`log_meal`）：灰底卡片，顶部小字「帮你记成午餐，对吗？」，每项一行「名字 数量 ……… 约 xx kcal · 蛋白 xx g」，分隔线，最后一行粗体「合计」。下面两个等宽按钮：「记下」（浅粉底粉字）、「改一下」（灰底）。「改一下」把这次的内容回填到输入框让用户改了再发。`log_sets` / `log_weight` 同样的卡片结构。
+4. 建议按钮：大队长回复里问「要我……吗？」时，模型可以在末尾加 ` ```xt-quick ["改模板","先不用"] ``` `，渲染成两枚胶囊按钮；点了就当用户发了这句话（「改模板」额外打开 `PrepView`）。
+5. 输入栏：圆角输入框，占位「说一句，比如『卧推 80 公斤 8 个 3 组』」，右边粉色圆按钮。第一期按钮就是发送（有字时）/ 停止（生成中）；麦克风语音输入放第二期，图标先不放。
+6. 空状态：保留现有介绍和示例问题，示例问题换成能体现「读全部数据」的：「中午吃了一碗牛肉面加两个鸡蛋」「卧推为啥俩月没涨」「我今天该练多重」。
+7. 「大队长能看到的数据」（`CoachDataSheet`）：按第 1 步的分组列出来，每组一个开关（默认全开，存 `UserDefaults`，键 `xt.coach.share.<组名>`）。关掉的组 `render` 时直接跳过。这是隐私上必须有的：数据会发到用户自己填的模型服务商。
+8. 中英文：新文案全部进 `Localizable.xcstrings`，中文、英文都填。
+
+### 第 4 步：首页「今日处方」卡（效果图左两台）
+
+只改 `CoachHomeCard`（在 `CoachView.swift` 里），`HomeView` 里 `.coach` 分支不动。
+
+1. 卡片头：「队」头像 +「大队长 · 今日处方」+ 小字「读了你的训练、睡眠、饮食和体重」。
+2. 正文两三句（模型生成）+ 三个标签：恢复（好 / 一般 / 差，按睡眠和 HRV 相对 30 天均值算，规则写死在本地，不靠模型）、「腿 · 第 2/4 天」（分化）、「本周腿 6 组」。
+3. 动作列表：今天该练的动作，每行「名字 ……… 组 × 次 · 重量 增减」，增减按上次同动作对比，涨用绿、降用橙、持平灰（沿用 #78 加重 / 减重颜色）。
+4. 「按这个开始训练」：把列表变成一次新训练打开记录页（走首页「开始训练」现有入口的同一个方法，不要另写一套）。
+5. 下方「今天吃多少 · 大队长定的」三格：热量 / 蛋白质 / 碳水，数值来自 `store.dietGoal.target(for:)`，小字显示「练腿日 +200」「已吃 42g」等。diet 开关关着时这一块不显示。
+6. 生成时机：每天第一次进首页且有 API Key 时，后台用一次非流式请求，要求模型返回 JSON（`{"text":..., "exercises":[{"name","sets","reps","weight"}]}`），结果按日期缓存在 `UserDefaults`（`xt.coach.rx.<yyyy-MM-dd>`），当天不重复请求；下拉或卡片「…」里可以手动刷新。没 Key、失败、或超时 15 秒，就退回现在的一行摘要，不显示空卡。
+
+## 测试（`XTrainingTests/CoachV1Tests.swift`）
+
+至少这些，全部不依赖网络和 HealthKit：
+
+1. `render` 在数据齐全时包含今天、恢复、饮食、主项走势各段；超预算时按优先级砍，并出现「已省略」。
+2. 关掉某个分享开关后，对应段落不出现在 `render` 结果里。
+3. 主项走势：造 12 周卧推数据，检查每周最好一组和 1RM 计算。
+4. `CoachAction.parse`：正常 JSON、坏 JSON、一条消息两个块、没闭合的半截块（流式中）四种情况。
+5. `apply(.logMeal)` 后 `store.mealLog` 多了对应条目、`source == "coach"`；`apply(.logSets)` 在有 / 没有今天训练两种情况下都对；`apply(.logWeight)` 写进 `weights`。
+6. 恢复标签规则：睡眠 < 均值 80% 或 HRV < 均值 85% 为「一般」，两个都低为「差」。
+7. 送审版：`FeatureFlags.coachChat == false` 时首页不出现大队长卡（现有 `InternalBuildTests` 的写法）。
+
+现有测试（`CoachTests`、`CoachKBV6Tests`、`CoachPetTests`）要继续通过；如果改了 `CoachContext.build` 的签名，同步改这几个测试。
+
+## 交付
+
+- PR 描述附浅色 / 深色截图各 3 张：首页今日处方、对话里记一餐、问「卧推为啥俩月没涨」的回答。截图可以用 `screenshots.yml`。
+- `gh workflow run tests.yml --ref coach-v1` 通过的运行链接。
+- 不合并，不发 TestFlight。
+
+## 验收清单（Claude 验收时逐条对）
+
+- [ ] 只动了 `XTraining/Coach/`、`Localizable.xcstrings`、`XTrainingTests/`，以及（如需要）`Prep.swift` 的跳转入口；`HomeView.swift` 顶部和地球相关代码零改动
+- [ ] 送审版编译路径下大队长完全不出现
+- [ ] 系统提示里能看到睡眠、HRV、饮食、12 周组数、主项走势、模板、补剂体检（对应开关打开时）
+- [ ] 提示长度有上限，超了按优先级砍
+- [ ] 「大队长能看到的数据」每组能关，关了就不发
+- [ ] 说「中午吃了一碗牛肉面加两个鸡蛋」出确认卡，点「记下」才写入饮食，写完下一轮回答用的是新数据
+- [ ] 「卧推 80 公斤 8 个 3 组」能记进今天训练，单位正确
+- [ ] 坏 JSON 不崩、不露出代码块
+- [ ] 对话页、首页卡浅色 / 深色都和效果图一致
+- [ ] 中英文文案都有
+- [ ] 单元测试 workflow 通过
