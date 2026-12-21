@@ -82,6 +82,11 @@ struct RootView: View {
         .onChange(of: colorScheme) { _, next in
             Self.applyLegacyTabBarCapsuleStyleIfNeeded(dark: next == .dark)
         }
+        .onReceive(Health.shared.$connected) { connected in
+            // 连上 Apple 健康后首页「身体数据」自动加一次睡眠小卡（放在根视图，不在首页渲染路径里改数据）
+            guard !DemoMode.active else { return }
+            store.autoAddSleepTileIfNeeded(healthConnected: connected)
+        }
         .sensoryFeedback(.selection, trigger: tab)
         .onChange(of: tab) { _, t in logTab(t) }
         .onChange(of: phase) { _, p in

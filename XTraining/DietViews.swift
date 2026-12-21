@@ -67,38 +67,19 @@ struct DietHomeTile: View {
                 Haptic.tap()
                 onOpenDiet()
             } label: {
-                Tile(title: AppLang.isChinese ? "饮食" : String(localized: "Diet"), icon: "fork.knife", tint: TileColor.diet, surfaceKind: .diet) {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(hasToday ? DietFmt.kcalComma(today.kcal) : "0")
-                            .font(.system(size: 28, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.primary)
-                            .contentTransition(.numericText())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                        Text(verbatim: "kcal")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(TileColor.diet)
-                    }
-                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: Int(today.kcal.rounded()))
-
-                    Text(sub)
-                        .font(.system(size: 13))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-
-                    Spacer(minLength: 2)
-
-                    HStack(spacing: 4) {
-                        ForEach(0..<6, id: \.self) { idx in
-                            Capsule()
-                                .fill(idx < filledSegs ? TileColor.diet : Color.primary.opacity(0.12))
-                                .frame(height: 4)
-                        }
-                    }
-                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: filledSegs)
+                Tile(
+                    title: AppLang.isChinese ? "饮食" : String(localized: "Diet"),
+                    icon: "leaf.fill",
+                    tint: HomeChipColor.nutrition,
+                    caption: nil,
+                    // 右上角留给相机按钮
+                    trailingAccessory: AnyView(Color.clear.frame(width: 28, height: 20))
+                ) {
+                    HomeChipValue(hasToday ? DietFmt.kcalComma(today.kcal) : "0", unit: "kcal")
+                        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: Int(today.kcal.rounded()))
+                    HomeChipFooter(text: sub)
+                    HomeChipSegments(filled: filledSegs, total: 6, tint: HomeChipColor.nutrition)
+                        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: filledSegs)
                 }
             }
             .buttonStyle(PressScale())
@@ -110,14 +91,15 @@ struct DietHomeTile: View {
             } label: {
                 Image(systemName: "camera")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(HomeChipColor.nutrition)
                     .frame(width: 28, height: 28)
-                    .background(Circle().fill(Color(.tertiarySystemFill)))
+                    .background(Circle().fill(HomeChipColor.nutrition.opacity(0.14)))
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .padding(.top, 14)
-            .padding(.trailing, 14)
+            .padding(.top, 2)
+            .padding(.trailing, 2)
             .accessibilityIdentifier("dietHomeCameraButton")
             .accessibilityLabel(AppLang.isChinese ? "拍照识别配料表" : "Scan Nutrition Label")
         }

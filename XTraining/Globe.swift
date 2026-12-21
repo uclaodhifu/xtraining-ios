@@ -1069,77 +1069,26 @@ struct FriendsTodayCard: View {
     var body: some View {
         let rows = recentPeople
         if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionHeaderRow(
-                    title: String(localized: "Friends Today"),
-                    actionTitle: String(localized: "All"),
-                    action: { Haptic.tap(); show = true }
-                )
-
-                if styleRaw == FriendsCardStyle.avatars.rawValue {
-                    GlassCard(cornerRadius: 28, padding: 16) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
-                                    Button { Haptic.tap(); open(item) } label: {
-                                        VStack(spacing: 8) {
-                                            Text(verbatim: String(item.nick.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-                                                .font(.system(size: 17, weight: .bold))
-                                                .foregroundStyle(.white)
-                                                .frame(width: 48, height: 48)
-                                                .background(Circle().fill(Self.avatarPalette[idx % Self.avatarPalette.count]))
-                                            Text(item.nick)
-                                                .font(.system(size: 13))
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
-                                        .frame(width: 56)
-                                    }
-                                    .buttonStyle(PressScale())
-                                }
-                            }
-                        }
-                    }
-                } else {
-                GlassCard(cornerRadius: 28, padding: 16) {
-                    VStack(alignment: .leading, spacing: 0) {
+            HomeChipGroup(
+                title: String(localized: "Friends Today"),
+                actionTitle: String(localized: "All"),
+                action: { show = true }
+            ) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { idx, item in
-                            if idx > 0 {
-                                GlassDivider().padding(.vertical, 12)
-                            }
-                            Button {
-                                Haptic.tap()
-                                if let g = gs.gym(item.gymID) {
-                                    openGym = g.ref
+                            Button { Haptic.tap(); open(item) } label: {
+                                if styleRaw == FriendsCardStyle.avatars.rawValue {
+                                    avatarOnly(item, idx: idx)
                                 } else {
-                                    openGym = GymRef(id: item.gymID, name: "", city: "", lat: 0, lon: 0)
+                                    friendChip(item, idx: idx)
                                 }
-                            } label: {
-                                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(item.nick)
-                                            .font(.system(size: 17, weight: .medium))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Text(item.detail)
-                                            .font(.system(size: 13))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer(minLength: 8)
-                                    Text(item.timeAgo)
-                                        .font(.system(size: 13))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
                             }
                             .buttonStyle(PressScale())
                         }
                     }
                 }
-                }
+                .scrollClipDisabled()
             }
             .navigationDestination(item: $openGym) { g in
                 GymPage(gymID: g.id)
@@ -1148,7 +1097,57 @@ struct FriendsTodayCard: View {
         }
     }
 
-    static let avatarPalette: [Color] = [Color(hex: 0x6366F1), Color(hex: 0x6E6E77), Color(hex: 0x3A3A40)]
+    private func initial(_ item: FriendFeedItem) -> String {
+        String(item.nick.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()
+    }
+
+    private func avatarCircle(_ item: FriendFeedItem, idx: Int, size: CGFloat) -> some View {
+        Text(verbatim: initial(item))
+            .font(.system(size: size * 0.4, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(Self.avatarPalette[idx % Self.avatarPalette.count]))
+    }
+
+    // 训练周期小卡样式：上面「几分钟前 + 头像」，中间名字，下面「部位 · 健身房」
+    private func friendChip(_ item: FriendFeedItem, idx: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center) {
+                Text(item.timeAgo)
+                    .font(.system(size: 13))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                avatarCircle(item, idx: idx, size: 28)
+            }
+            Text(item.nick)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text(item.detail)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(14)
+        .frame(width: 168, alignment: .leading)
+        .homeChipSurface()
+    }
+
+    private func avatarOnly(_ item: FriendFeedItem, idx: Int) -> some View {
+        VStack(spacing: 8) {
+            avatarCircle(item, idx: idx, size: 48)
+            Text(item.nick)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(width: 56)
+    }
+
+    // 好友头像色：紫 / 橙 / 青（同效果图）
+    static let avatarPalette: [Color] = [Color(hex: 0x5E5CE6), Color(hex: 0xFF9F0A), Color(hex: 0x30B0C7)]
 
     private func open(_ item: FriendFeedItem) {
         if let g = gs.gym(item.gymID) {
