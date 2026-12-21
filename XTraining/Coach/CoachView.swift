@@ -378,6 +378,99 @@ enum CoachV2DemoSeeder {
             ? "正在翻你 12/15–12/15 的饮食记录…"
             : "Checking your diet logs (12/15–12/15)…"
     }
+
+    static func seedSmartDemoThread() {
+        let now = Date()
+        CoachThreadStore.shared.replaceAllForDemo([
+            .dayDivider(id: UUID(), date: now),
+            .notice(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "已经把模型换成 deepseek-flash，回答会更准"
+                    : "Switched model to deepseek-flash for more accurate replies.",
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "上周练了几次腿" : "How many times did I train legs last week?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "上周（12/14–12/20）一共练了 **2 次腿**：\n- **12/15 周二**：深蹲 115kg×6、罗马尼亚硬拉 90kg×8、腿举 180kg×10\n- **12/19 周六**：深蹲 117.5kg×6、腿弯举 45kg×12\n频率很稳，间隔 4 天恢复也够。"
+                    : "You trained legs **2 times** last week (Dec 14–20): **Tue Dec 15** (Squat 115kg×6) and **Sat Dec 19** (Squat 117.5kg×6).",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.workoutLog(from: "2026-12-14", to: "2026-12-20", exercise: nil)],
+                failed: false,
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "卧推咋还不涨" : "Why isn't my bench press going up?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "看了你 **11/16–12/20** 的卧推记录：估算 1RM 连续 **4 周卡在 102.5kg**（85kg×6 上不去），周有效组数只有 6 组偏少。下周顶组先试 **87.5kg×4**，再补 2 组 **77.5kg×8** 把总量拉起来。"
+                    : "From **Nov 16–Dec 20**, your bench e1RM held at **102.5kg for 4 weeks** with only 6 weekly sets. Try a top set of **87.5kg×4** plus two back-off sets at **77.5kg×8**.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.exerciseHistory(exercise: "卧推", from: nil, to: nil)],
+                failed: false,
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "那深蹲呢" : "What about squat?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "深蹲倒是一直在涨！同期（11/16–12/20）估算 1RM 从 **131kg 涨到 138.5kg（+7.5kg）**，照现在每周加 2.5kg 的节奏继续稳推就行。"
+                    : "Squat is climbing fast: e1RM went from **131kg to 138.5kg (+7.5kg)** over Nov 16–Dec 20. Keep progressing +2.5kg per week.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.exerciseHistory(exercise: "深蹲", from: "2026-11-16", to: "2026-12-20")],
+                failed: false,
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "今天吃得咋样" : "How's my diet today?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "今天（12/21）目前吃了 **1620 kcal**，蛋白 **92g**，离 150g 目标还差 **58g**。晚饭来一份 200g 鸡胸肉或两勺无乳糖蛋白粉就差不多齐了。"
+                    : "Today (Dec 21) you're at **1,620 kcal** and **92g protein**—**58g short** of your 150g target. Add 200g chicken breast or 2 scoops of whey at dinner.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [.diet],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.dietLog(from: "2026-12-21", to: "2026-12-21")],
+                failed: false,
+                createdAt: now
+            ),
+        ])
+        CoachThreadStore.shared.activeAssistantID = nil
+        CoachThreadStore.shared.webStatusText = nil
+        CoachThreadStore.shared.queryStatusText = nil
+    }
 }
 
 // MARK: - 主对话页：Duet 式一条主线程（晨报 + 确认卡 + 无气泡回答 + 记忆 + 后台任务）
@@ -400,7 +493,6 @@ struct CoachView: View {
     @ObservedObject private var bus = PetBus.shared
     @ObservedObject private var voice = CoachVoiceManager.shared
     @AppStorage("xt.coach.useData") private var useData = true
-    @AppStorage("xt.coach.mode") private var modeRaw = CoachMode.coach.rawValue
 
     @State private var text = ""
     @State private var didBootstrap = false
@@ -427,7 +519,6 @@ struct CoachView: View {
     @State private var scrollRequestID: UUID? = nil
     @FocusState private var focused: Bool
 
-    private var mode: CoachMode { CoachMode(rawValue: modeRaw) ?? .coach }
     private var dark: Bool { colorScheme == .dark }
     private var chatPetState: PetState { bus.state == .lying ? .idle : bus.state }
 
@@ -580,20 +671,6 @@ struct CoachView: View {
                                 systemImage: "key.fill"
                             )
                         }
-                        Divider()
-                        Section(AppLang.isChinese ? "对话模式" : String(localized: "Mode")) {
-                            ForEach(CoachMode.allCases) { m in
-                                Button {
-                                    modeRaw = m.rawValue
-                                } label: {
-                                    if mode == m {
-                                        Label(m.name, systemImage: "checkmark")
-                                    } else {
-                                        Text(m.name)
-                                    }
-                                }
-                            }
-                        }
                         if !thread.items.isEmpty {
                             Divider()
                             Button(role: .destructive) { thread.clear() } label: {
@@ -715,6 +792,8 @@ struct CoachView: View {
                 CoachV2DemoSeeder.seedV3TemplateProgressThread()
             } else if demoVariant == "v3-query" {
                 CoachV2DemoSeeder.seedV3QueryThread()
+            } else if demoVariant == "smart-chat" {
+                CoachV2DemoSeeder.seedSmartDemoThread()
             } else {
                 CoachV2DemoSeeder.seedDayChatThread()
             }
@@ -724,6 +803,7 @@ struct CoachView: View {
         if let snap = liveCtx.snapshot {
             _ = thread.ensureTodayBrief(snapshot: snap)
         }
+        _ = thread.migrateLegacyModelIfNeeded()
         thread.resumePausedTasksIfNeeded(store: store)
 
         if let tplDay = initialTemplateProgressDay {
@@ -798,6 +878,15 @@ struct CoachView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 2)
+
+        case .notice(_, let text, _):
+            Text(text)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
 
         case .user(_, let content, _):
             HStack {
@@ -2089,6 +2178,8 @@ struct CoachView: View {
             } else {
                 showProgressAll = true
             }
+        case .settings:
+            showSettings = true
         }
     }
 
@@ -2142,7 +2233,7 @@ struct CoachView: View {
     private func dispatchSend(_ q: String) {
         Haptic.tap()
         voice.stopSpeaking()
-        thread.send(q, mode: mode, store: store, current: current, useData: useData, viewingContext: viewingContext)
+        thread.send(q, mode: .coach, store: store, current: current, useData: useData, viewingContext: viewingContext)
         text = ""
     }
 }
@@ -2313,6 +2404,7 @@ struct CoachSettingsView: View {
     @State private var posReset = false
     @State private var showMemorySheet = false
     @State private var webSearchEnabled = CoachWebSettings.isEnabled(for: CoachConfig.load().provider)
+    @State private var useCustomModel = !CoachConfig.load().provider.recommendedModels.contains(where: { $0.model == CoachConfig.load().model })
 
     var body: some View {
         NavigationStack {
@@ -2340,6 +2432,7 @@ struct CoachSettingsView: View {
                     Picker("Provider", selection: Binding(get: { cfg.provider }, set: { p in
                         cfg = CoachConfig.load(p)
                         webSearchEnabled = CoachWebSettings.isEnabled(for: p)
+                        useCustomModel = !p.recommendedModels.contains(where: { $0.model == cfg.model })
                     })) {
                         ForEach(CoachProvider.allCases) { Text($0.name).tag($0) }
                     }
@@ -2378,14 +2471,64 @@ struct CoachSettingsView: View {
                 } header: { Text("API Key") } footer: {
                     Text("Stored only in this iPhone's Keychain—never synced or uploaded. Requests go directly from the app to your provider.")
                 }
+                Section(AppLang.isChinese ? "模型" : String(localized: "Model")) {
+                    let options = cfg.provider.recommendedModels
+                    ForEach(options) { opt in
+                        let selected = !useCustomModel && cfg.model == opt.model
+                        Button {
+                            Haptic.tap()
+                            useCustomModel = false
+                            cfg.model = opt.model
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(opt.model)
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                    Text(opt.note)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if selected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if !options.isEmpty {
+                        Button {
+                            Haptic.tap()
+                            useCustomModel = true
+                        } label: {
+                            HStack {
+                                Text(AppLang.isChinese ? "自定义模型名" : String(localized: "Custom Model Name"))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if useCustomModel {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if useCustomModel || options.isEmpty {
+                        TextField(cfg.provider.model.isEmpty ? "model-name" : cfg.provider.model, text: $cfg.model)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                }
                 Section("Advanced") {
                     LabeledContent("Base URL") {
                         TextField(cfg.provider.baseURL.isEmpty ? "https://…/v1" : cfg.provider.baseURL, text: $cfg.baseURL)
                             .multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    }
-                    LabeledContent("Model") {
-                        TextField(cfg.provider.model, text: $cfg.model)
-                            .multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 }
                 Section {

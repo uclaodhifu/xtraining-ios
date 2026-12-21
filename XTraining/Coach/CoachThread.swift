@@ -510,6 +510,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     case action(id: UUID, action: CoachAction, state: CoachActionState, createdAt: Date)
     case card(id: UUID, card: CoachCardRequest, createdAt: Date)
     case dayDivider(id: UUID, date: Date)
+    case notice(id: UUID, text: String, createdAt: Date)
 
     var id: UUID {
         switch self {
@@ -521,6 +522,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
         case .action(let id, _, _, _): return id
         case .card(let id, _, _): return id
         case .dayDivider(let id, _): return id
+        case .notice(let id, _, _): return id
         }
     }
 
@@ -534,6 +536,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
         case .action(_, _, _, let d): return d
         case .card(_, _, let d): return d
         case .dayDivider(_, let d): return d
+        case .notice(_, _, let d): return d
         }
     }
 
@@ -543,7 +546,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     }
 
     private enum TopKeys: String, CodingKey {
-        case user, assistant, brief, approval, task, action, card, dayDivider
+        case user, assistant, brief, approval, task, action, card, dayDivider, notice
     }
     private enum AssistantKeys: String, CodingKey {
         case id, text, usedMemory, savedMemories, hits, quickReplies, jumps
@@ -598,6 +601,9 @@ enum CoachItem: Codable, Identifiable, Equatable {
         } else if c.contains(.dayDivider) {
             let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .dayDivider)
             self = .dayDivider(id: try s.decode(UUID.self, forKey: .id), date: try s.decode(Date.self, forKey: .date))
+        } else if c.contains(.notice) {
+            let s = try c.nestedContainer(keyedBy: GenericKeys.self, forKey: .notice)
+            self = .notice(id: try s.decode(UUID.self, forKey: .id), text: try s.decode(String.self, forKey: .text), createdAt: try s.decode(Date.self, forKey: .createdAt))
         } else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown CoachItem"))
         }
@@ -639,6 +645,9 @@ enum CoachItem: Codable, Identifiable, Equatable {
         case .dayDivider(let id, let date):
             var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .dayDivider)
             try s.encode(id, forKey: .id); try s.encode(date, forKey: .date)
+        case .notice(let id, let text, let createdAt):
+            var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .notice)
+            try s.encode(id, forKey: .id); try s.encode(text, forKey: .text); try s.encode(createdAt, forKey: .createdAt)
         }
     }
 }
@@ -648,6 +657,8 @@ final class CoachThreadStore: ObservableObject {
     static let shared = CoachThreadStore()
     static let maxItems = 600
     static let maxQueryRounds = 3
+    static let maxHistoryTurns = 30
+    static let maxHistoryChars = 6000
 
     typealias StreamExecutor = @Sendable (
         _ config: CoachConfig,
@@ -661,6 +672,7 @@ final class CoachThreadStore: ObservableObject {
     @Published var activeAssistantID: UUID? = nil
     @Published var webStatusText: String? = nil
     @Published var queryStatusText: String? = nil
+    private(set) var lastIntent: CoachIntent? = nil
 
     var transportFactory: (CoachConfig) -> CoachTransport = { cfg in
         CoachTransportRunner.makeTransport(config: cfg)
@@ -768,17 +780,27 @@ final class CoachThreadStore: ObservableObject {
         items = demoItems
     }
 
-    // MARK: - 发给模型的最近 20 条历史（晨报、确认卡、任务卡、记录卡转为一行摘要）
+    // MARK: - 发给模型的历史（最近 30 条且总字数 ≤ 6000 字，从最旧的开始裁剪）
 
-    func modelMessages(limit: Int = 20) -> [(role: String, content: String)] {
-        modelTurns(limit: limit).map { ($0.role, $0.content) }
+    nonisolated static func trimTurns(_ turns: [CoachTurn], maxTurns: Int = CoachThreadStore.maxHistoryTurns, maxChars: Int = CoachThreadStore.maxHistoryChars) -> [CoachTurn] {
+        var sliced = turns.count > maxTurns ? Array(turns.suffix(maxTurns)) : turns
+        var total = sliced.reduce(0) { $0 + $1.content.count }
+        while sliced.count > 1 && total > maxChars {
+            total -= sliced[0].content.count
+            sliced.removeFirst()
+        }
+        return sliced
     }
 
-    func modelTurns(limit: Int = 20) -> [CoachTurn] {
+    func modelMessages(limit: Int = CoachThreadStore.maxHistoryTurns, maxChars: Int = CoachThreadStore.maxHistoryChars) -> [(role: String, content: String)] {
+        modelTurns(limit: limit, maxChars: maxChars).map { ($0.role, $0.content) }
+    }
+
+    func modelTurns(limit: Int = CoachThreadStore.maxHistoryTurns, maxChars: Int = CoachThreadStore.maxHistoryChars) -> [CoachTurn] {
         var out: [CoachTurn] = []
         for item in items {
             switch item {
-            case .dayDivider:
+            case .dayDivider, .notice:
                 continue
             case .user(_, let text, _):
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -799,10 +821,7 @@ final class CoachThreadStore: ObservableObject {
                 out.append(CoachTurn(role: "assistant", content: "[数据卡] \(card.oneLineSummary)"))
             }
         }
-        if out.count > limit {
-            return Array(out.suffix(limit))
-        }
-        return out
+        return Self.trimTurns(out, maxTurns: limit, maxChars: maxChars)
     }
 
     // MARK: - 每天第一次打开生成当天晨报（当天只一条，插在当天最上面）
@@ -884,6 +903,22 @@ final class CoachThreadStore: ObservableObject {
     // MARK: - 发送消息（按服务商走传输层 + 联网搜索 + 400 离线降级 + 最多 3 轮 xt-query 本地查询循环 + 解析全部块）
 
     @discardableResult
+    func migrateLegacyModelIfNeeded(
+        for provider: CoachProvider? = nil,
+        defaults: UserDefaults = .standard,
+        isChinese: Bool = AppLang.isChinese
+    ) -> Bool {
+        guard let migrated = CoachConfig.migrateLegacyModelIfNeeded(for: provider, defaults: defaults) else {
+            return false
+        }
+        let msg = isChinese
+            ? "已经把模型换成 \(migrated.newModel)，回答会更准"
+            : "Switched model to \(migrated.newModel) for more accurate replies."
+        _ = append(.notice(id: UUID(), text: msg, createdAt: Date()))
+        return true
+    }
+
+    @discardableResult
     func insertTemplateProgressCard(day: String?) -> UUID {
         let item = CoachItem.card(id: UUID(), card: .templateProgress(day: day), createdAt: Date())
         _ = append(item)
@@ -926,7 +961,7 @@ final class CoachThreadStore: ObservableObject {
 
         let now = Date()
         _ = append(.user(id: UUID(), text: q, createdAt: now))
-        var loopTurns = modelTurns(limit: 20)
+        var loopTurns = modelTurns(limit: Self.maxHistoryTurns, maxChars: Self.maxHistoryChars)
 
         let assistantID = UUID()
         _ = append(.assistant(
@@ -968,6 +1003,35 @@ final class CoachThreadStore: ObservableObject {
         let freshCtx: CoachContext? = useData
             ? await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
             : nil
+        let intent = CoachIntent.detect(
+            q,
+            today: Day.today,
+            store: store,
+            previous: self.lastIntent,
+            enabledGroups: enabledGroupsOverride,
+            allowDiet: allowDiet
+        )
+        self.lastIntent = intent
+
+        var executedQueries: [CoachQuery] = []
+        if useData && !intent.queries.isEmpty {
+            let pre = CoachIntent.runPreQueries(
+                for: intent,
+                store: store,
+                today: Day.today,
+                enabledGroups: enabledGroupsOverride,
+                allowDiet: allowDiet
+            ) { status in
+                self.queryStatusText = status
+            }
+            executedQueries.append(contentsOf: pre.executed)
+            if let hiddenMsg = pre.hiddenMessage {
+                let insertIdx = max(0, loopTurns.count - 1)
+                loopTurns.insert(CoachTurn(role: "user", content: hiddenMsg), at: insertIdx)
+            }
+            self.queryStatusText = nil
+        }
+
         let extra = freshCtx?.items.first(where: {
             $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
                 || $0.0 == String(localized: "Current Workout")
@@ -976,12 +1040,11 @@ final class CoachThreadStore: ObservableObject {
         let hits = await Task.detached {
             CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5)
         }.value
-        let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits, webEnabled: webOn)
+        let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits, webEnabled: webOn, intent: intent)
         let hitRefs = hits.map { CoachHitRef(id: $0.id, title: $0.title) }
         self.updateAssistant(id: assistantID) { $0.hits = hitRefs }
 
         do {
-            var executedQueries: [CoachQuery] = []
             var allSources: [CoachWebSource] = []
             var seenSourceURLs: Set<String> = []
             var latestSuggestionsHTML: String? = nil
@@ -992,6 +1055,11 @@ final class CoachThreadStore: ObservableObject {
             var hitQueryCap = false
 
             while true {
+                let reqOptions = CoachRequestOptions(
+                    web: webOn,
+                    thinking: intent.isComplex,
+                    temperature: intent.recommendedTemperature(afterQuery: queryRound > 0 || !executedQueries.isEmpty)
+                )
                 let reply: CoachReply
                 if let customExecutor {
                     let rawFull = try await customExecutor(cfg, sys, loopTurns.map { ($0.role, $0.content) }) { full in
@@ -1006,9 +1074,11 @@ final class CoachThreadStore: ObservableObject {
                         transport: activeTransport,
                         system: sys,
                         history: loopTurns,
-                        web: webOn
+                        options: reqOptions
                     ) { event in
                         switch event {
+                        case .thinking:
+                            self.webStatusText = AppLang.isChinese ? "正在想…" : "Thinking…"
                         case .searching(let queries):
                             let joined = queries.joined(separator: "、")
                             self.webStatusText = AppLang.isChinese ? "正在搜索：\(joined)" : "Searching: \(joined)"
@@ -1162,9 +1232,13 @@ final class CoachThreadStore: ObservableObject {
                 return
             }
             let errMsg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            let isModelGone = (error as? CoachHTTPError)?.isModelUnavailable == true
             self.updateAssistant(id: assistantID) { state in
                 state.text = errMsg
                 state.failed = true
+                if isModelGone {
+                    state.jumps = [.settings]
+                }
             }
             self.save()
             PetBus.shared.set(.idle)
@@ -1490,6 +1564,7 @@ final class CoachThreadStore: ObservableObject {
         }
         backgroundTasks.removeAll()
         items = []
+        lastIntent = nil
         save()
     }
 }

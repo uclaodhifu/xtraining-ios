@@ -65,6 +65,7 @@ enum CoachJumpTarget: String, CaseIterable, Codable, Equatable, Identifiable {
     case progress
     case supplements
     case log
+    case settings
 
     var id: String { rawValue }
 
@@ -76,6 +77,7 @@ enum CoachJumpTarget: String, CaseIterable, Codable, Equatable, Identifiable {
         case .progress: return isChinese ? "在进步页打开" : String(localized: "Open in Progress")
         case .supplements: return isChinese ? "看补剂柜" : String(localized: "Open Supplements")
         case .log: return isChinese ? "看今天训练" : String(localized: "View Today's Log")
+        case .settings: return isChinese ? "去设置换一个" : String(localized: "Change in Settings")
         }
     }
 }

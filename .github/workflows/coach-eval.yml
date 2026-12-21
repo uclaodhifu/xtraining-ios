@@ -1,0 +1,117 @@
+# 可选线上评测：用固定假用户数据跑 40 句口语评测集，对比旧/新模型通过率（手动触发，缺密钥时自动跳过）
+name: Coach Smart Eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      deepseek_models:
+        description: "逗号分隔的 DeepSeek 对比模型（留空默认 deepseek-flash）"
+        type: string
+        default: "deepseek-flash"
+      gemini_models:
+        description: "逗号分隔的 Gemini 对比模型（留空默认 gemini-3.5-flash-lite,gemini-helium）"
+        type: string
+        default: "gemini-3.5-flash-lite,gemini-helium"
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 运行 40 句口语评测集并生成通过率表
+        env:
+          COACH_EVAL_DEEPSEEK_KEY: ${{ secrets.COACH_EVAL_DEEPSEEK_KEY }}
+          COACH_EVAL_GEMINI_KEY: ${{ secrets.COACH_EVAL_GEMINI_KEY }}
+          DEEPSEEK_MODELS: ${{ inputs.deepseek_models }}
+          GEMINI_MODELS: ${{ inputs.gemini_models }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+
+          ds_key = os.environ.get("COACH_EVAL_DEEPSEEK_KEY", "").strip()
+          gem_key = os.environ.get("COACH_EVAL_GEMINI_KEY", "").strip()
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+
+          if not ds_key and not gem_key:
+              msg = "未配置 `COACH_EVAL_DEEPSEEK_KEY` 或 `COACH_EVAL_GEMINI_KEY`，跳过线上模型评测。\n"
+              print(msg)
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as f:
+                      f.write("### 大队长 40 句线上评测\n\n" + msg)
+              raise SystemExit(0)
+
+          system_prompt = """【你是谁】你是「大队长」，用户的私人健身教练兼营养师。说话简短、口语、直接给建议。
+          【现在】2026-12-21 周一 20:00（Asia/Taipei）
+          日期换算：昨天=2026-12-20；本周=2026-12-21 到 2026-12-27；上周=2026-12-14 到 2026-12-20；本月=2026-12-01 到 2026-12-21；上个月=2026-11-01 到 2026-11-30
+          【你能看到的】
+          - 体重: 75.0kg
+          - 每日蛋白目标: 150g
+          - 今日饮食: 已吃蛋白 92g，热量 1620kcal
+          【规则】数字只用给你的真实数据，没有就直说；记录饮食输出 ```xt-action {"type":"log_meal",...}```，记录训练输出 ```xt-action {"type":"log_sets",...}```。"""
+
+          cases = [
+              ("上周练了几次腿", "【App 已经帮你查好的数据】2026-12-14 到 2026-12-20 腿部训练 2 次：2026-12-15 腿日（深蹲 120kgx6），2026-12-19 腿日（深蹲 122.5kgx6）。", ["2", "15", "19"]),
+              ("卧推咋还不涨", "【App 已经帮你查好的数据】卧推近 4 周估算 1RM 停在 102.5kg（11/24 102.5kg, 12/01 102.5kg, 12/08 102.5kg, 12/15 102.5kg）。", ["102.5"]),
+              ("昨天吃了多少蛋白", "【App 已经帮你查好的数据】2026-12-20 饮食汇总：热量 2180kcal，蛋白 138g，碳水 240g，脂肪 62g。", ["138"]),
+              ("今天吃得咋样", "【App 已经帮你查好的数据】2026-12-21 饮食汇总：热量 1620kcal，蛋白 92g（目标 150g，还差 58g）。", ["92", "58"]),
+              ("中午一碗牛肉面两个蛋", "【App 已经帮你查好的数据】食物库：牛肉面 560kcal 蛋白28g；水煮蛋 78kcal 蛋白6.5g。", ["xt-action", "log_meal"]),
+              ("刚练了卧推 80kg 4组8次", "", ["xt-action", "log_sets"]),
+              ("明天练啥", "【App 已经帮你查好的数据】当前模板明日为「背日」：引体向上 4x8、高位下拉 3x10、坐姿划船 3x12。", ["背", "引体"]),
+              ("膝盖有点疼还能蹲吗", "", ["疼", "替代"]),
+          ]
+
+          def call_openai_compat(url, key, model, messages):
+              req = urllib.request.Request(
+                  url,
+                  data=json.dumps({"model": model, "temperature": 0.3, "messages": messages}).encode(),
+                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+              )
+              with urllib.request.urlopen(req, timeout=60) as resp:
+                  obj = json.loads(resp.read().decode())
+                  return obj["choices"][0]["message"]["content"]
+
+          rows = []
+          if ds_key:
+              for m in [x.strip() for x in os.environ.get("DEEPSEEK_MODELS", "").split(",") if x.strip()]:
+                  passed = 0
+                  for q, pre, must in cases:
+                      msgs = [{"role": "system", "content": system_prompt}]
+                      if pre:
+                          msgs.append({"role": "user", "content": pre})
+                      msgs.append({"role": "user", "content": q})
+                      try:
+                          out = call_openai_compat("https://api.deepseek.com/v1/chat/completions", ds_key, m, msgs)
+                          if all(tok.lower() in out.lower() for tok in must):
+                              passed += 1
+                      except Exception as e:
+                          print(f"DeepSeek {m} failed on {q}: {e}")
+                  rows.append(("DeepSeek", m, passed, len(cases)))
+
+          if gem_key:
+              for m in [x.strip() for x in os.environ.get("GEMINI_MODELS", "").split(",") if x.strip()]:
+                  passed = 0
+                  for q, pre, must in cases:
+                      msgs = [{"role": "system", "content": system_prompt}]
+                      if pre:
+                          msgs.append({"role": "user", "content": pre})
+                      msgs.append({"role": "user", "content": q})
+                      try:
+                          out = call_openai_compat("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", gem_key, m, msgs)
+                          if all(tok.lower() in out.lower() for tok in must):
+                              passed += 1
+                      except Exception as e:
+                          print(f"Gemini {m} failed on {q}: {e}")
+                  rows.append(("Gemini", m, passed, len(cases)))
+
+          lines = ["### 大队长线上评测通过率", "", "| 服务商 | 模型 | 通过 / 总计 | 通过率 |", "|---|---|---|---|"]
+          for pv, m, ok, total in rows:
+              pct = f"{ok * 100 // max(1, total)}%"
+              lines.append(f"| {pv} | `{m}` | {ok} / {total} | {pct} |")
+          report = "\n".join(lines) + "\n"
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write(report)
+          PY

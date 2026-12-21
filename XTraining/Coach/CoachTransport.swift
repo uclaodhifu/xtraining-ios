@@ -34,8 +34,15 @@ struct CoachTurn: Codable, Equatable {
 
 enum CoachStreamEvent: Equatable {
     case text(String)           // 到目前为止的完整正文
+    case thinking               // 正在思考（DeepSeek reasoning_content，不展示思考原文）
     case searching([String])    // 正在搜的关键词
     case reading(String)        // 正在读的网址
+}
+
+struct CoachRequestOptions: Equatable {
+    var web: Bool = false
+    var thinking: Bool = false
+    var temperature: Double = 0.5
 }
 
 struct CoachWebSource: Hashable, Codable, Identifiable {
@@ -67,6 +74,10 @@ struct CoachHTTPError: LocalizedError, Equatable {
     let body: String
     let friendlyMessage: String
 
+    var isModelUnavailable: Bool {
+        CoachTransportRunner.isModelUnavailable(statusCode: statusCode, body: body)
+    }
+
     var errorDescription: String? { friendlyMessage }
 }
 
@@ -77,9 +88,27 @@ protocol CoachTransport {
         web: Bool,
         onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
     ) async throws -> CoachReply
+
+    func stream(
+        system: String,
+        history: [CoachTurn],
+        options: CoachRequestOptions,
+        onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
+    ) async throws -> CoachReply
 }
 
-// MARK: - 400 自动降级重试（带工具请求返回 400 时，自动去掉工具重试一次并标「离线回答」）
+extension CoachTransport {
+    func stream(
+        system: String,
+        history: [CoachTurn],
+        options: CoachRequestOptions,
+        onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
+    ) async throws -> CoachReply {
+        try await stream(system: system, history: history, web: options.web, onEvent: onEvent)
+    }
+}
+
+// MARK: - 400 自动降级重试（带工具请求返回 400 且非模型停用错误时，自动去掉工具重试一次并标「离线回答」）
 
 enum CoachTransportRunner {
     static func streamWithFallback(
@@ -89,10 +118,28 @@ enum CoachTransportRunner {
         web: Bool,
         onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
     ) async throws -> CoachReply {
+        try await streamWithFallback(
+            transport: transport,
+            system: system,
+            history: history,
+            options: CoachRequestOptions(web: web),
+            onEvent: onEvent
+        )
+    }
+
+    static func streamWithFallback(
+        transport: CoachTransport,
+        system: String,
+        history: [CoachTurn],
+        options: CoachRequestOptions,
+        onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
+    ) async throws -> CoachReply {
         do {
-            return try await transport.stream(system: system, history: history, web: web, onEvent: onEvent)
-        } catch let httpErr as CoachHTTPError where web && httpErr.statusCode == 400 {
-            var fallback = try await transport.stream(system: system, history: history, web: false, onEvent: onEvent)
+            return try await transport.stream(system: system, history: history, options: options, onEvent: onEvent)
+        } catch let httpErr as CoachHTTPError where options.web && httpErr.statusCode == 400 && !httpErr.isModelUnavailable {
+            var offlineOpts = options
+            offlineOpts.web = false
+            var fallback = try await transport.stream(system: system, history: history, options: offlineOpts, onEvent: onEvent)
             fallback.fellBackOffline = true
             return fallback
         }
@@ -109,7 +156,16 @@ enum CoachTransportRunner {
         }
     }
 
-    static func friendlyHTTPMessage(_ code: Int, _ text: String) -> String {
+    static func isModelUnavailable(statusCode: Int, body: String) -> Bool {
+        (statusCode == 400 || statusCode == 404) && body.lowercased().contains("model")
+    }
+
+    static func friendlyHTTPMessage(_ code: Int, _ text: String, isChinese: Bool = AppLang.isChinese) -> String {
+        if isModelUnavailable(statusCode: code, body: text) {
+            return isChinese
+                ? "这个模型已经停用了，去设置换一个"
+                : String(localized: "This model is no longer available. Choose another model in Settings.")
+        }
         switch code {
         case 401, 403: return String(localized: "Invalid API Key or unauthorized (\(code)). Check your key in settings.")
         case 402: return String(localized: "Insufficient API Key balance (402).")
@@ -135,7 +191,8 @@ struct OpenAICompatTransport: CoachTransport {
     static func buildRequest(
         config cfg: CoachConfig,
         system: String,
-        history: [CoachTurn]
+        history: [CoachTurn],
+        temperature: Double = 0.5
     ) throws -> (URLRequest, [String: Any]) {
         guard cfg.ready,
               let url = URL(string: cfg.baseURL.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + "/chat/completions") else {
@@ -146,10 +203,10 @@ struct OpenAICompatTransport: CoachTransport {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if !cfg.apiKey.isEmpty { req.setValue("Bearer " + cfg.apiKey, forHTTPHeaderField: "Authorization") }
-        let msgs: [[String: String]] = [["role": "system", "content": system]] + history.suffix(20).map {
+        let msgs: [[String: String]] = [["role": "system", "content": system]] + history.suffix(30).map {
             ["role": $0.role, "content": $0.content]
         }
-        let body: [String: Any] = ["model": cfg.model, "temperature": 0.78, "stream": true, "messages": msgs]
+        let body: [String: Any] = ["model": cfg.model, "temperature": temperature, "stream": true, "messages": msgs]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         return (req, body)
     }
@@ -160,8 +217,16 @@ struct OpenAICompatTransport: CoachTransport {
         web: Bool,
         onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
     ) async throws -> CoachReply {
-        let _ = web
-        let (req, _) = try Self.buildRequest(config: config, system: system, history: history)
+        try await stream(system: system, history: history, options: CoachRequestOptions(web: web), onEvent: onEvent)
+    }
+
+    func stream(
+        system: String,
+        history: [CoachTurn],
+        options: CoachRequestOptions,
+        onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
+    ) async throws -> CoachReply {
+        let (req, _) = try Self.buildRequest(config: config, system: system, history: history, temperature: options.temperature)
         let (bytes, resp) = try await URLSession.shared.bytes(for: req)
         guard let http = resp as? HTTPURLResponse else {
             throw CoachError(message: String(localized: "No response received from provider."))
@@ -207,7 +272,9 @@ struct DeepSeekTransport: CoachTransport {
         config cfg: CoachConfig,
         system: String,
         history: [CoachTurn],
-        web: Bool
+        web: Bool,
+        thinking: Bool = false,
+        temperature: Double = 0.5
     ) throws -> (URLRequest, [String: Any]) {
         let cleanBase = cfg.baseURL.trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
@@ -223,7 +290,7 @@ struct DeepSeekTransport: CoachTransport {
         }
 
         var msgs: [[String: Any]] = [["role": "system", "content": system]]
-        for turn in history.suffix(20) {
+        for turn in history.suffix(30) {
             var item: [String: Any] = ["role": turn.role, "content": turn.content]
             if turn.role == "assistant",
                let raw = turn.raw,
@@ -235,7 +302,7 @@ struct DeepSeekTransport: CoachTransport {
 
         var body: [String: Any] = [
             "model": web ? Self.webModel : cfg.model,
-            "temperature": 0.78,
+            "temperature": temperature,
             "stream": true,
             "messages": msgs,
         ]
@@ -244,8 +311,11 @@ struct DeepSeekTransport: CoachTransport {
                 ["type": "deepseek_web_search"],
                 ["type": "deepseek_read_url"],
             ]
-            body["thinking"] = ["type": "disabled"]
             // 严禁同时传 web_search_options（会导致 DeepSeek 400）
+        }
+        // deepseek-flash 默认开启思考；仅简单/闲聊关闭思考以加速响应，复杂问题无论是否联网均保留思考
+        if !thinking {
+            body["thinking"] = ["type": "disabled"]
         }
 
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -258,7 +328,23 @@ struct DeepSeekTransport: CoachTransport {
         web: Bool,
         onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
     ) async throws -> CoachReply {
-        let (req, _) = try Self.buildRequest(config: config, system: system, history: history, web: web)
+        try await stream(system: system, history: history, options: CoachRequestOptions(web: web), onEvent: onEvent)
+    }
+
+    func stream(
+        system: String,
+        history: [CoachTurn],
+        options: CoachRequestOptions,
+        onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
+    ) async throws -> CoachReply {
+        let (req, _) = try Self.buildRequest(
+            config: config,
+            system: system,
+            history: history,
+            web: options.web,
+            thinking: options.thinking,
+            temperature: options.temperature
+        )
         let (bytes, resp) = try await URLSession.shared.bytes(for: req)
         guard let http = resp as? HTTPURLResponse else {
             throw CoachError(message: String(localized: "No response received from provider."))
@@ -303,6 +389,7 @@ struct DeepSeekSSEParser {
     private(set) var citations: [CitationSpan] = []
     private(set) var rawServerToolCalls: Data? = nil
     private var seenURLs = Set<String>()
+    private var emittedThinking = false
 
     mutating func feedLine(_ rawLine: String) -> [CoachStreamEvent] {
         let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -334,8 +421,12 @@ struct DeepSeekSSEParser {
             }
         }
 
-        // 2) delta.content + annotations + server_tool_calls
+        // 2) delta.reasoning_content（仅触发「正在想…」，不展示思考原文）+ delta.content + annotations + server_tool_calls
         if let delta = first["delta"] as? [String: Any] {
+            if let reasoning = delta["reasoning_content"] as? String, !reasoning.isEmpty, fullText.isEmpty, !emittedThinking {
+                emittedThinking = true
+                events.append(.thinking)
+            }
             if let tok = delta["content"] as? String, !tok.isEmpty {
                 fullText += tok
                 events.append(.text(fullText))
@@ -439,7 +530,8 @@ struct GeminiTransport: CoachTransport {
         config cfg: CoachConfig,
         system: String,
         history: [CoachTurn],
-        web: Bool
+        web: Bool,
+        temperature: Double = 0.5
     ) throws -> (URLRequest, [String: Any]) {
         guard cfg.ready else {
             throw CoachError(message: String(localized: "Tap the key icon to add your own API Key (Gemini, DeepSeek, SiliconFlow, or OpenAI)."))
@@ -452,7 +544,7 @@ struct GeminiTransport: CoachTransport {
         req.setValue(Self.apiRevision, forHTTPHeaderField: "Api-Revision")
 
         // 因为 store: false，每次请求携带完整多轮历史
-        let inputTurns: [[String: Any]] = history.suffix(20).map { turn in
+        let inputTurns: [[String: Any]] = history.suffix(30).map { turn in
             let geminiRole = turn.role == "assistant" ? "model" : "user"
             return [
                 "role": geminiRole,
@@ -464,6 +556,7 @@ struct GeminiTransport: CoachTransport {
             "model": cfg.model,
             "system_instruction": system,
             "input": inputTurns,
+            "generation_config": ["temperature": temperature],
             "store": false,
             "stream": true,
         ]
@@ -481,7 +574,16 @@ struct GeminiTransport: CoachTransport {
         web: Bool,
         onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
     ) async throws -> CoachReply {
-        let (req, _) = try Self.buildRequest(config: config, system: system, history: history, web: web)
+        try await stream(system: system, history: history, options: CoachRequestOptions(web: web), onEvent: onEvent)
+    }
+
+    func stream(
+        system: String,
+        history: [CoachTurn],
+        options: CoachRequestOptions,
+        onEvent: @MainActor @escaping (CoachStreamEvent) -> Void
+    ) async throws -> CoachReply {
+        let (req, _) = try Self.buildRequest(config: config, system: system, history: history, web: options.web, temperature: options.temperature)
         let (bytes, resp) = try await URLSession.shared.bytes(for: req)
         guard let http = resp as? HTTPURLResponse else {
             throw CoachError(message: String(localized: "No response received from provider."))

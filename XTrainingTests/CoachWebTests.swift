@@ -39,16 +39,26 @@ final class CoachWebTests: XCTestCase {
         let dsMsgs = dsWebBody["messages"] as? [[String: Any]] ?? []
         XCTAssertNotNil(dsMsgs.first(where: { ($0["role"] as? String) == "assistant" })?["server_tool_calls"], "多轮应原样回传 server_tool_calls")
 
-        // DeepSeek 关联网：原模型名，无 tools
+        // DeepSeek 关联网：原模型名，无 tools；简单问题关闭思考，复杂问题打开思考
         let (_, dsOffBody) = try DeepSeekTransport.buildRequest(
             config: dsCfg,
             system: "你是大队长",
             history: history,
-            web: false
+            web: false,
+            thinking: false
         )
         XCTAssertEqual(dsOffBody["model"] as? String, "deepseek-chat")
         XCTAssertNil(dsOffBody["tools"])
-        XCTAssertNil(dsOffBody["thinking"])
+        XCTAssertEqual((dsOffBody["thinking"] as? [String: String])?["type"], "disabled")
+
+        let (_, dsComplexOffBody) = try DeepSeekTransport.buildRequest(
+            config: dsCfg,
+            system: "你是大队长",
+            history: history,
+            web: false,
+            thinking: true
+        )
+        XCTAssertNil(dsComplexOffBody["thinking"])
 
         // Gemini 开联网：原生 /v1beta/interactions + x-goog-api-key + Api-Revision + store:false + google_search
         let gemCfg = CoachConfig(

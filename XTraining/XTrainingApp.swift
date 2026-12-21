@@ -159,7 +159,8 @@ struct XTrainingApp: App {
                     } else if FeatureFlags.coachChat, let scr = DemoMode.screen,
                               scr == "coach-v2-morning" || scr == "coach-v2-chat" || scr == "coach-v2-memory"
                                 || scr == "coach-web-chat" || scr == "coach-web-settings"
-                                || scr == "coach-v3-data-progress" || scr == "coach-v3-data-query" {
+                                || scr == "coach-v3-data-progress" || scr == "coach-v3-data-query"
+                                || scr == "coach-smart-chat" || scr == "coach-smart-settings" {
                         if scr == "coach-v2-memory" {
                             CoachV2DemoSeeder.seedMemoryItems()
                         }
@@ -209,6 +210,12 @@ struct XTrainingApp: App {
                             .environmentObject(store)
                     } else if demoCoachV2Screen == "coach-v3-data-query" {
                         CoachView(demoVariant: "v3-query")
+                            .environmentObject(store)
+                    } else if demoCoachV2Screen == "coach-smart-chat" {
+                        CoachView(demoVariant: "smart-chat")
+                            .environmentObject(store)
+                    } else if demoCoachV2Screen == "coach-smart-settings" {
+                        CoachSettingsView()
                             .environmentObject(store)
                     }
                 }

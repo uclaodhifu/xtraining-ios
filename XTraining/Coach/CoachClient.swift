@@ -3,6 +3,15 @@ import Security
 
 // MARK: - 大队长：BYOK（自己填 API Key），App 直接连你选的服务商，不经过任何服务器
 
+struct CoachModelOption: Identifiable, Hashable {
+    var id: String { model }
+    let model: String
+    let zhNote: String
+    let enNote: String
+
+    var note: String { AppLang.isChinese ? zhNote : enNote }
+}
+
 enum CoachProvider: String, CaseIterable, Identifiable {
     case gemini, deepseek, siliconflow, openai, custom
     var id: String { rawValue }
@@ -35,11 +44,40 @@ enum CoachProvider: String, CaseIterable, Identifiable {
     }
     var model: String {
         switch self {
-        case .gemini: return "gemini-3.5-flash-lite"
-        case .deepseek: return "deepseek-chat"
-        case .siliconflow: return "Qwen/Qwen2.5-72B-Instruct"
-        case .openai: return "gpt-4o-mini"
+        case .gemini: return "gemini-helium"
+        case .deepseek: return "deepseek-flash"
+        case .siliconflow: return "deepseek-ai/DeepSeek-V3"
+        case .openai: return "gpt-6.2-sol"
         case .custom: return ""
+        }
+    }
+    var recommendedModels: [CoachModelOption] {
+        switch self {
+        case .gemini:
+            return [
+                CoachModelOption(model: "gemini-helium", zhNote: "推荐：又快又聪明", enNote: "Recommended: fast and smart"),
+                CoachModelOption(model: "gemini-4-neon", zhNote: "更强，回答慢一些", enNote: "Stronger, slightly slower"),
+                CoachModelOption(model: "gemini-3.5-flash-lite", zhNote: "最省钱，理解力弱", enNote: "Cheapest, weaker reasoning"),
+            ]
+        case .deepseek:
+            return [
+                CoachModelOption(model: "deepseek-flash", zhNote: "推荐：又快又聪明", enNote: "Recommended: fast and smart"),
+                CoachModelOption(model: "deepseek-v4-pro", zhNote: "更强，不支持看图", enNote: "Stronger, no image input"),
+            ]
+        case .openai:
+            return [
+                CoachModelOption(model: "gpt-6.2-sol", zhNote: "推荐：又快又聪明", enNote: "Recommended: fast and smart"),
+                CoachModelOption(model: "gpt-6.3-astra", zhNote: "更强，回答慢一些", enNote: "Stronger, slightly slower"),
+                CoachModelOption(model: "gpt-6-luna", zhNote: "最省钱，理解力弱", enNote: "Cheapest, weaker reasoning"),
+            ]
+        case .siliconflow:
+            return [
+                CoachModelOption(model: "deepseek-ai/DeepSeek-V3", zhNote: "推荐：又快又聪明", enNote: "Recommended: fast and smart"),
+                CoachModelOption(model: "deepseek-ai/DeepSeek-R1", zhNote: "更强，回答慢一些", enNote: "Stronger reasoning, slower"),
+                CoachModelOption(model: "Qwen/Qwen3.6-27B", zhNote: "均衡省钱", enNote: "Balanced and budget-friendly"),
+            ]
+        case .custom:
+            return []
         }
     }
     var helpURL: URL? {
@@ -92,19 +130,39 @@ struct CoachConfig: Equatable {
     static func baseKey(_ p: CoachProvider) -> String { "xt.coach.base." + p.rawValue }
     static func modelKey(_ p: CoachProvider) -> String { "xt.coach.model." + p.rawValue }
 
-    static func load(_ p: CoachProvider? = nil) -> CoachConfig {
-        let ud = UserDefaults.standard
-        let pv = p ?? CoachProvider(rawValue: ud.string(forKey: providerKey) ?? "") ?? .deepseek
-        let base = ud.string(forKey: baseKey(pv)).flatMap { $0.isEmpty ? nil : $0 } ?? pv.baseURL
-        let model = ud.string(forKey: modelKey(pv)).flatMap { $0.isEmpty ? nil : $0 } ?? pv.model
+    /// 历史旧版默认模型名，自动升级为新版主力默认模型（用户自行填写的其他模型名不动）
+    static let deprecatedDefaultModels: [CoachProvider: Set<String>] = [
+        .deepseek: ["deepseek-chat", "deepseek-reasoner"],
+        .gemini: ["gemini-3.5-flash-lite"],
+    ]
+
+    static func load(_ p: CoachProvider? = nil, defaults: UserDefaults = .standard) -> CoachConfig {
+        let pv = p ?? CoachProvider(rawValue: defaults.string(forKey: providerKey) ?? "") ?? .deepseek
+        let base = defaults.string(forKey: baseKey(pv)).flatMap { $0.isEmpty ? nil : $0 } ?? pv.baseURL
+        let model = defaults.string(forKey: modelKey(pv)).flatMap { $0.isEmpty ? nil : $0 } ?? pv.model
         return CoachConfig(provider: pv, baseURL: base, model: model, apiKey: Keychain.get("key." + pv.rawValue) ?? "")
     }
-    func save() {
-        let ud = UserDefaults.standard
-        ud.set(provider.rawValue, forKey: CoachConfig.providerKey)
-        ud.set(baseURL == provider.baseURL ? "" : baseURL, forKey: CoachConfig.baseKey(provider))
-        ud.set(model == provider.model ? "" : model, forKey: CoachConfig.modelKey(provider))
+    func save(defaults: UserDefaults = .standard) {
+        defaults.set(provider.rawValue, forKey: CoachConfig.providerKey)
+        defaults.set(baseURL == provider.baseURL ? "" : baseURL, forKey: CoachConfig.baseKey(provider))
+        defaults.set(model == provider.model ? "" : model, forKey: CoachConfig.modelKey(provider))
         Keychain.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), "key." + provider.rawValue)
+    }
+
+    @discardableResult
+    static func migrateLegacyModelIfNeeded(
+        for provider: CoachProvider? = nil,
+        defaults: UserDefaults = .standard
+    ) -> (provider: CoachProvider, oldModel: String, newModel: String)? {
+        let pv = provider ?? CoachProvider(rawValue: defaults.string(forKey: providerKey) ?? "") ?? .deepseek
+        guard let deprecated = deprecatedDefaultModels[pv],
+              let stored = defaults.string(forKey: modelKey(pv))?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !stored.isEmpty,
+              deprecated.contains(stored) else {
+            return nil
+        }
+        defaults.set("", forKey: modelKey(pv))
+        return (pv, stored, pv.model)
     }
     var ready: Bool {
         let local = baseURL.contains("127.0.0.1") || baseURL.contains("localhost")
@@ -130,6 +188,118 @@ struct CoachError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+struct CoachDateContext: Equatable {
+    let today: String
+    let weekdayIndex: Int      // 周一=0 ... 周日=6（与 Cycle.weekdayIndex 一致）
+    let weekdayZh: String
+    let timeHHmm: String
+    let timeZoneID: String
+    let yesterday: String
+    let tomorrow: String
+    let thisWeekStart: String
+    let thisWeekEnd: String
+    let lastWeekStart: String
+    let lastWeekEnd: String
+    let thisMonthStart: String
+    let lastMonthStart: String
+    let lastMonthEnd: String
+    let last30Start: String
+
+    static func make(now: Date = Date(), timeZone: TimeZone = .current) -> CoachDateContext {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .weekday], from: now)
+        let y = comps.year ?? 2026
+        let m = comps.month ?? 1
+        let d = comps.day ?? 1
+        let hh = comps.hour ?? 0
+        let mm = comps.minute ?? 0
+        let today = String(format: "%04d-%02d-%02d", y, m, d)
+        let timeHHmm = String(format: "%02d:%02d", hh, mm)
+        let rawWeekday = comps.weekday ?? 2 // Sun=1, Mon=2 ... Sat=7
+        let wdIdx = (rawWeekday + 5) % 7
+        return makeFromDay(today, weekdayIndex: wdIdx, timeHHmm: timeHHmm, timeZoneID: timeZone.identifier)
+    }
+
+    static func makeFromDay(
+        _ today: String,
+        weekdayIndex: Int? = nil,
+        timeHHmm: String = "12:00",
+        timeZoneID: String = TimeZone.current.identifier
+    ) -> CoachDateContext {
+        let wdIdx = weekdayIndex ?? Self.weekdayIndex(of: today)
+        let wdZh = Cycle.weekdayName(wdIdx, isChinese: true)
+        let yesterday = Self.addDays(today, -1)
+        let tomorrow = Self.addDays(today, 1)
+        let thisWeekStart = Self.addDays(today, -wdIdx)
+        let thisWeekEnd = Self.addDays(thisWeekStart, 6)
+        let lastWeekStart = Self.addDays(thisWeekStart, -7)
+        let lastWeekEnd = Self.addDays(thisWeekStart, -1)
+
+        let parts = today.split(separator: "-").compactMap { Int($0) }
+        let y = parts.count >= 1 ? parts[0] : 2026
+        let m = parts.count >= 2 ? parts[1] : 1
+        let thisMonthStart = String(format: "%04d-%02d-01", y, m)
+        let prevY = (m == 1) ? (y - 1) : y
+        let prevM = (m == 1) ? 12 : (m - 1)
+        let lastMonthStart = String(format: "%04d-%02d-01", prevY, prevM)
+        let lastMonthEnd = Self.addDays(thisMonthStart, -1)
+        let last30Start = Self.addDays(today, -29)
+
+        return CoachDateContext(
+            today: today,
+            weekdayIndex: wdIdx,
+            weekdayZh: wdZh,
+            timeHHmm: timeHHmm,
+            timeZoneID: timeZoneID,
+            yesterday: yesterday,
+            tomorrow: tomorrow,
+            thisWeekStart: thisWeekStart,
+            thisWeekEnd: thisWeekEnd,
+            lastWeekStart: lastWeekStart,
+            lastWeekEnd: lastWeekEnd,
+            thisMonthStart: thisMonthStart,
+            lastMonthStart: lastMonthStart,
+            lastMonthEnd: lastMonthEnd,
+            last30Start: last30Start
+        )
+    }
+
+    static func weekdayIndex(of ymd: String) -> Int {
+        let parts = ymd.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return Cycle.weekdayIndex(ymd) }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        var dc = DateComponents()
+        dc.year = parts[0]; dc.month = parts[1]; dc.day = parts[2]; dc.hour = 12
+        guard let dt = cal.date(from: dc) else { return Cycle.weekdayIndex(ymd) }
+        let w = cal.component(.weekday, from: dt) // Sun=1 ... Sat=7
+        return (w + 5) % 7
+    }
+
+    static func addDays(_ ymd: String, _ delta: Int) -> String {
+        let parts = ymd.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return Day.add(ymd, delta) }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        var dc = DateComponents()
+        dc.year = parts[0]; dc.month = parts[1]; dc.day = parts[2]; dc.hour = 12
+        guard let base = cal.date(from: dc),
+              let shifted = cal.date(byAdding: .day, value: delta, to: base) else {
+            return Day.add(ymd, delta)
+        }
+        let out = cal.dateComponents([.year, .month, .day], from: shifted)
+        return String(format: "%04d-%02d-%02d", out.year ?? parts[0], out.month ?? parts[1], out.day ?? parts[2])
+    }
+
+    var promptBlock: String {
+        """
+        【现在】\(today) \(weekdayZh) \(timeHHmm)（用户所在时区 \(timeZoneID)）
+        日期换算：昨天=\(yesterday)；本周=\(thisWeekStart) 到 \(thisWeekEnd)；上周=\(lastWeekStart) 到 \(lastWeekEnd)；本月=\(thisMonthStart) 到 \(today)；上个月=\(lastMonthStart) 到 \(lastMonthEnd)；最近 30 天=\(last30Start) 到 \(today)
+        """
+    }
+}
+
 enum CoachClient {
     private static func sourceSuffix(for hit: CoachHit) -> String {
         guard let src = hit.source else { return "" }
@@ -143,75 +313,113 @@ enum CoachClient {
     }
 
     static func systemPrompt(
-        mode: CoachMode,
+        mode: CoachMode = .coach,
         profile: [(String, String)],
         hits: [CoachHit],
-        webEnabled: Bool? = nil
+        webEnabled: Bool? = nil,
+        intent: CoachIntent? = nil,
+        allowDiet: Bool = FeatureFlags.diet,
+        includeCoachChat: Bool = FeatureFlags.coachChat,
+        now: Date = Date(),
+        timeZone: TimeZone = .current
     ) -> String {
-        let kb = CoachKB.shared
-        kb.load()
-        var parts: [String] = [
-            FeatureFlags.isInternal
-                ? "在 X Training App 里，用户叫你「大队长」，你也以「大队长」自称（对外称呼自己是大队长，不主动提英文名）。你同时负责用户的饮食与补剂营养建议，回答营养、饮食与补剂问题时请结合档案里的饮食、目标、补剂与体检异常数据。"
-                : "在 X Training App 里，你是原创虚拟 AI 运动科学教练「大队长」（不是真人）。你同时负责饮食与补剂营养建议，回答营养问题时请结合档案里的饮食与健康数据。",
-            kb.corePrompt,
-            "\n" + mode.prompt,
-            "\n【回答格式】这是手机聊天界面：先给结论，再分点讲，整体控制在 400 字内；可以用 **加粗**，不要用表格和多级标题。引用论文只能用参考里给出的出处，不得自己编造论文名或数据。",
-        ]
-        if FeatureFlags.coachChat {
-            var actionLines: [String] = [
-                "\n【结构化记录与快捷建议规则】",
-                "当用户说自己吃了什么、练了什么动作组数、或称了体重时，先用一句话简洁复述确认，再在回答末尾输出一个 ```xt-action 代码块（严格合法 JSON，不要注释）：",
-            ]
-            if FeatureFlags.diet {
-                actionLines.append("- 记饮食（log_meal，meal 取 breakfast/lunch/dinner/snack，未说则按当前时段猜）：\n```xt-action\n{\"type\":\"log_meal\",\"meal\":\"lunch\",\"items\":[{\"name\":\"牛肉面\",\"qty\":\"1 碗\",\"grams\":500,\"kcal\":560,\"protein\":28,\"carb\":75,\"fat\":15}]}\n```")
-            }
-            actionLines.append("- 记训练组（log_sets，unit 取 kg 或 lb）：\n```xt-action\n{\"type\":\"log_sets\",\"exercise\":\"卧推\",\"sets\":[{\"w\":80,\"r\":8},{\"w\":80,\"r\":8},{\"w\":80,\"r\":8}],\"unit\":\"kg\"}\n```")
-            actionLines.append("- 记体重（log_weight，单位固定 kg）：\n```xt-action\n{\"type\":\"log_weight\",\"kg\":72.4}\n```")
-            actionLines.append("- 改训练模板（edit_template，所有改动都必须通过确认卡，不能直接修改）：\n```xt-action\n{\"type\":\"edit_template\",\"day\":\"thu\",\"summary\":\"胸每周只有 8 组，周四加一节胸：\",\"exercises\":[{\"name\":\"上斜卧推\",\"sets\":4,\"reps\":\"8-10\"},{\"name\":\"蝴蝶机夹胸\",\"sets\":3,\"reps\":\"12-15\"}]}\n```")
-            if FeatureFlags.diet {
-                actionLines.append("- 改饮食目标（set_diet_goal，支持 protein 和/或 kcal，必须走确认卡）：\n```xt-action\n{\"type\":\"set_diet_goal\",\"protein\":150,\"summary\":\"把每日蛋白目标调到 150g\"}\n```")
-            }
-            actionLines.append("- 后台排下周训练计划（当用户说「帮我排下周计划」之类时输出 xt-task）：\n```xt-task\n{\"type\":\"plan_week\",\"days\":4,\"avoid\":[\"wed\"]}\n```")
-            actionLines.append("- 长期记忆（xt-memory，支持 op: add/update/remove，kind 取 goal/body/diet/schedule/preference）：只记对训练和饮食有长期用处的事实和偏好，不记一次性的话，不记体检数值等敏感细节（已在快照里）：\n```xt-memory\n{\"op\":\"add\",\"kind\":\"diet\",\"text\":\"喝牛奶胀气，用无乳糖蛋白粉\"}\n```")
-            actionLines.append("- 当你回答用到了档案「大队长记得」里的记忆时，在末尾输出 xt-used 列出用到的记忆短名：\n```xt-used\n[\"喝牛奶胀气\"]\n```")
-            actionLines.append("当你反问用户并给出 2 个快捷回复选项时，可附加：\n```xt-quick\n[\"好，就这么办\",\"先不用\"]\n```")
-            actionLines.append("当回答涉及动作 12 周力量走势、本周容量分布、今日饮食进度或某天训练模板全部动作的进步图时，可按需输出一个 ```xt-card 块让 App 用本地真实数据画小卡（支持 type: lift_trend[需带 exercise]、volume_week、diet_today、template_progress[可选 day 如 day2]）：\n```xt-card\n{\"type\":\"template_progress\",\"day\":\"day2\"}\n```")
-            actionLines.append("当建议用户打开 App 内对应页面时，可附加 ```xt-jump 块（仅限 prep/diet/diet_goal/progress/supplements/log）：\n```xt-jump\n[\"prep\",\"diet\",\"diet_goal\"]\n```")
-            actionLines.append("""
-            【按需本机查询协议 xt-query】
-            快照只有今天和近 14 天平均，装不下几个月明细与完整食物库。当你遇到以下问题时，必须先输出 ```xt-query 块（一次最多 3 个，App 会在本机查完把结果交给你再回答），不要凭快照猜也不要编造：
-            - 问超过近 14 天的饮食、某天具体吃了什么、这个月蛋白平均够不够 → `{"type":"diet_log","from":"2026-12-01","to":"2026-12-20"}`（≤31 天）或 `{"type":"diet_stats","from":"2026-12-01","to":"2026-12-20"}`（≤90 天）
-            - 查食物营养、记饮食或排餐前核对食物库 → `{"type":"food_search","q":"牛肉面","limit":8}` 或 `{"type":"food_frequent","days":30}`（库里有的用库值，没有才估算并标「估算」）
-            - 查某段时间的训练明细、查某动作几个月/一年前的全部历史、读当前训练模板 → `{"type":"workout_log","from":"2026-11-01","to":"2026-11-30","exercise":"卧推"}`、`{"type":"exercise_history","exercise":"卧推"}`、`{"type":"template"}`、`{"type":"diet_plan","day":"2026-12-22"}`
-            引用查到的数字时，务必在回答里写明对应日期范围。
-            """)
-            let isWebOn = webEnabled ?? CoachWebSettings.isEnabled(for: CoachConfig.load().provider)
-            if isWebOn {
-                actionLines.append("""
-                【联网搜索规则】
-                - 只有问到新研究、补剂或产品信息、比赛规则、最新新闻这类会变化的信息时才联网搜索；问用户自己的训练、饮食、体重或恢复数据时不要去搜。
-                - 搜索关键词里严禁携带用户的体重、伤病、体检数值等任何个人隐私数据。
-                - 引用了网上查到的内容时，要在句子里自然说明出处。
-                """)
-            }
-            parts.append(actionLines.joined(separator: "\n"))
-        }
+        let _ = mode // 保留签名兼容旧单测；不再由用户手动切模式，改按意图自动附指引
+        let dc = CoachDateContext.make(now: now, timeZone: timeZone)
+        let isWebOn = webEnabled ?? CoachWebSettings.isEnabled(for: CoachConfig.load().provider)
+
+        var sections: [String] = []
+
+        // 1 + 2. 【你是谁】与【现在】（放在最前面一段，让模型第一眼就知道身份与今天几号）
+        let identity = FeatureFlags.isInternal
+            ? "【你是谁】你是用户的私人健身教练兼营养师，你也以「大队长」自称。说话像熟人教练，简短、口语、直接给建议。用户说得含糊时先按最可能的意思回答，只在真的猜不出时才反问一句。"
+            : "【你是谁】你是原创虚拟 AI 运动科学教练「大队长」（不是真人），兼顾训练与营养建议。说话像熟人教练，简短、口语、直接给建议。用户说得含糊时先按最可能的意思回答，只在真的猜不出时才反问一句。"
+        sections.append(identity + "\n" + dc.promptBlock)
+
+        // 3. 【你能看到的】快照 + 记忆（预查结果会放在用户消息前的隐藏消息里）
         let filled = profile.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if !filled.isEmpty {
-            parts.append("\n【当前用户训练档案（来自 X Training 真实记录，请结合这些数据回答，数据不够就直说）】\n" + filled.map { "- \($0.0): \($0.1)" }.joined(separator: "\n"))
+            let lines = filled.map { "- \($0.0): \($0.1)" }.joined(separator: "\n")
+            sections.append("【你能看到的】来自 X Training 的真实快照与记忆（如有 App 预查数据会附在消息前）：\n" + lines)
         }
+
+        // 4. 【你能做的】压缩协议表 + 6 组口语少样本（仅列当前开关打开的能力）
+        if includeCoachChat {
+            var rows: [String] = [
+                "【你能做的】需要记录、查库、出卡片或改计划时，在回复末尾输出对应代码块（合法 JSON）：",
+            ]
+            if allowDiet {
+                rows.append("- xt-action(记饮食): 说了吃了啥 → {\"type\":\"log_meal\",\"meal\":\"lunch\",\"items\":[{\"name\":\"牛肉面\",\"qty\":\"1碗\",\"grams\":500,\"kcal\":560,\"protein\":28,\"carb\":75,\"fat\":15}]}")
+            }
+            rows.append("- xt-action(记训练): 说了动作组数 → {\"type\":\"log_sets\",\"exercise\":\"卧推\",\"sets\":[{\"w\":80,\"r\":8}],\"unit\":\"kg\"}")
+            rows.append("- xt-action(记体重): 称了体重 → {\"type\":\"log_weight\",\"kg\":72.4}")
+            rows.append("- xt-action(改模板/确认卡): 改训练日 → {\"type\":\"edit_template\",\"day\":\"thu\",\"summary\":\"周四加胸\",\"exercises\":[{\"name\":\"上斜卧推\",\"sets\":4,\"reps\":\"8-10\"}]}")
+            if allowDiet {
+                rows.append("- xt-action(改饮食目标/确认卡): 调目标 → {\"type\":\"set_diet_goal\",\"protein\":150,\"summary\":\"蛋白调到150g\"}")
+            }
+            rows.append("- xt-task(排周计划): 排下周 → {\"type\":\"plan_week\",\"days\":4,\"avoid\":[\"wed\"]}")
+            rows.append("- xt-memory(长期记忆): 记长期偏好/伤病 → {\"op\":\"add\",\"kind\":\"diet\",\"text\":\"喝牛奶胀气\"}; 用到记忆附 xt-used: [\"喝牛奶胀气\"]")
+            let cardTypes = allowDiet ? "lift_trend/volume_week/diet_today/template_progress" : "lift_trend/volume_week/template_progress"
+            rows.append("- xt-card(本地图卡): \(cardTypes) → {\"type\":\"template_progress\",\"day\":\"day1\"}")
+            let jumpTypes = allowDiet ? "prep/diet/diet_goal/progress/supplements/log" : "prep/progress/supplements/log"
+            rows.append("- xt-jump(跳转) / xt-quick(2个快捷回复): \(jumpTypes) → [\"prep\"] / [\"好，就这么办\",\"先不用\"]")
+            if allowDiet {
+                rows.append("- xt-query(按需查库，最多3个): diet_log/diet_stats(from:\"\(dc.thisMonthStart)\",to:\"\(dc.today)\")、food_search(q)、food_frequent、workout_log(from:\"\(dc.lastMonthStart)\",to:\"\(dc.lastMonthEnd)\")、exercise_history(exercise)、template、diet_plan(day:\"\(dc.tomorrow)\")")
+            } else {
+                rows.append("- xt-query(按需查库，最多3个): workout_log(from:\"\(dc.lastMonthStart)\",to:\"\(dc.lastMonthEnd)\")、exercise_history(exercise)、template")
+            }
+
+            var examples: [String] = [
+                "【口语示例】",
+                "问「上周练了几次腿」→ 直接用预查数答次数和日期，如：上周（\(dc.lastWeekStart)–\(dc.lastWeekEnd)）练了 2 次腿，分别是周二和周六。",
+                "问「卧推咋还不涨」→ 用历史数说停了几周、可能原因和一个具体动作/组数建议。",
+            ]
+            if allowDiet {
+                examples.append("问「今天吃得咋样」→ 按今日饮食答已吃蛋白和缺口，给一个好凑的食物建议。")
+                examples.append("说「中午一碗面两个蛋」→ 简短复述确认 + 输出 log_meal 块。")
+            }
+            examples.append("问「明天练啥」→ 按模板与今日处方直接报部位和重点动作。")
+            examples.append("问「膝盖有点疼还能蹲吗」→ 先问一句具体疼的位置和程度（疼痛时先问清），同时给一个无痛替代如臀推或轻重量箱式蹲。")
+
+            sections.append(rows.joined(separator: "\n") + "\n" + examples.joined(separator: "\n"))
+        }
+
+        // 5. 【规则】最多 6 条 + 按意图自动附短指引
+        var rules: [String] = [
+            "【规则】",
+            "1. 手机聊天短平快：普通问题 150 字以内；问「为什么 / 怎么安排」才展开，上限 400 字；可用 **加粗**，不用表格和多级标题。",
+            "2. 数字只用给你的真实数据，没有记录就直说没有；引用论文只用参考里给出的出处，不得自己编造论文名或数据。",
+            "3. 问到超出快照的时间先查（如预查已有就直接用），引用数字必须写明日期范围。",
+            "4. 改模板或目标都要走确认卡，绝不口头当改完；不确定的建议说明理由。",
+        ]
+        if isWebOn && includeCoachChat {
+            rules.append("5. 联网规则：只有问新研究、补剂产品、比赛规则或最新新闻才搜，问用户自己的训练、饮食、体重或恢复数据时不要去搜；搜索关键词里严禁携带用户的体重、伤病、体检数值等隐私；引用网查内容自然说明出处。")
+        }
+        if let kinds = intent?.kinds {
+            if kinds.contains(.advice) {
+                rules.append("6. 动作/痛感指引：关节无痛排第一，先给直观物理类比和可落地的无痛调整方案。")
+            } else if kinds.contains(.plan) {
+                rules.append("6. 计划指引：检查每周有效组数（协同肌按 0.5 组折算）与恢复余量，砍掉垃圾容量，给清晰的进阶安排。")
+            }
+        }
+        sections.append(rules.joined(separator: "\n"))
+
+        // 6. 【参考资料】按需检索结果
         if !hits.isEmpty {
-            parts.append("\n【按需检索到的循证核心卡、研究与权威指南】\n" + hits.enumerated().map { "[参考 \($0.offset + 1)] \($0.element.title)\(sourceSuffix(for: $0.element))：\n\($0.element.text)" }.joined(separator: "\n\n"))
+            let refs = hits.enumerated().map {
+                "[参考 \($0.offset + 1)] \($0.element.title)\(sourceSuffix(for: $0.element))：\n\($0.element.text)"
+            }.joined(separator: "\n\n")
+            sections.append("【参考资料】\n" + refs)
         }
+
         if !AppLang.isChinese {
-            parts.append("\nReply in English.")
+            sections.append("Reply in English.")
         }
-        return parts.joined(separator: "\n")
+        return sections.joined(separator: "\n\n")
     }
 
     // 流式对话：一边收一边回调；返回完整回答
     static func stream(config cfg: CoachConfig, system: String, messages: [(role: String, content: String)],
+                       temperature: Double = 0.5,
                        onDelta: @MainActor (String) -> Void) async throws -> String {
         guard cfg.ready, let url = URL(string: cfg.baseURL.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + "/chat/completions") else {
             throw CoachError(message: String(localized: "Tap the key icon to add your own API Key (Gemini, DeepSeek, SiliconFlow, or OpenAI)."))
@@ -221,8 +429,8 @@ enum CoachClient {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if !cfg.apiKey.isEmpty { req.setValue("Bearer " + cfg.apiKey, forHTTPHeaderField: "Authorization") }
-        let msgs: [[String: String]] = [["role": "system", "content": system]] + messages.suffix(20).map { ["role": $0.role, "content": $0.content] }
-        let body: [String: Any] = ["model": cfg.model, "temperature": 0.78, "stream": true, "messages": msgs]
+        let msgs: [[String: String]] = [["role": "system", "content": system]] + messages.suffix(30).map { ["role": $0.role, "content": $0.content] }
+        let body: [String: Any] = ["model": cfg.model, "temperature": temperature, "stream": true, "messages": msgs]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (bytes, resp) = try await URLSession.shared.bytes(for: req)
@@ -230,7 +438,11 @@ enum CoachClient {
         if http.statusCode != 200 {
             var text = ""
             for try await line in bytes.lines { text += line; if text.count > 300 { break } }
-            throw CoachError(message: friendly(http.statusCode, text))
+            throw CoachHTTPError(
+                statusCode: http.statusCode,
+                body: text,
+                friendlyMessage: CoachTransportRunner.friendlyHTTPMessage(http.statusCode, text)
+            )
         }
         var full = ""
         for try await raw in bytes.lines {
@@ -286,12 +498,6 @@ enum CoachClient {
     }
 
     private static func friendly(_ code: Int, _ text: String) -> String {
-        switch code {
-        case 401, 403: return String(localized: "Invalid API Key or unauthorized (\(code)). Check your key in settings.")
-        case 402: return String(localized: "Insufficient API Key balance (402).")
-        case 404: return String(localized: "Model or endpoint not found (404). Check your model name and base URL.")
-        case 429: return String(localized: "Rate limit reached or quota exceeded (429). Try again shortly.")
-        default: return String(localized: "Provider error \(code): \(String(text.prefix(160)))")
-        }
+        CoachTransportRunner.friendlyHTTPMessage(code, text)
     }
 }
