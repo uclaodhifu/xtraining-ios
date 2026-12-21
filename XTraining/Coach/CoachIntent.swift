@@ -332,20 +332,24 @@ struct CoachIntent: Equatable {
             let from = CoachDateContext.addDays(today, -364)
             return (CoachDateRange(from: from, to: today, label: "近一年"), false)
         }
-        if let nMatch = firstMatch(text, pattern: #"(?:最近|近|过去|这|前)?([0-9]+|[一二两俩三四五六七八九十]+)\s*(?:个)?(天|日|周|星期|礼拜|月)"#),
+        if let nMatch = firstMatch(text, pattern: #"(?:最近|近|过去|这|前)?([0-9]+|[一二两俩三四五六七八九十]+)\s*(?:个)?(天|日|周|星期|礼拜|月)(?!计划|分化|训练)"#),
            nMatch.count == 3,
            let n = parseChineseOrArabicInt(nMatch[1]), n > 0 {
+            let full = nMatch[0]
             let unit = nMatch[2]
+            let hasPastPrefix = full.hasPrefix("最近") || full.hasPrefix("近")
+                || full.hasPrefix("过去") || full.hasPrefix("这") || full.hasPrefix("前")
+            let hasFutureCue = lower.contains("下周") || lower.contains("明天") || lower.contains("后天")
             let daysBack: Int
-            if unit == "天" || unit == "日" {
+            if hasFutureCue && !hasPastPrefix {
+                daysBack = -1
+            } else if unit == "天" || unit == "日" {
                 daysBack = min(365, n) - 1
             } else if unit == "周" || unit == "星期" || unit == "礼拜" {
                 daysBack = min(52, n) * 7 - 1
             } else {
-                // 避免把「12月」误当成「12个月」：只有带前缀（最近/近/过去/这/前）或带「个」或口语「俩/两/三」才按月跨度算
-                let full = nMatch[0]
-                let hasRangeHint = full.contains("个") || full.hasPrefix("最近") || full.hasPrefix("近")
-                    || full.hasPrefix("过去") || full.hasPrefix("这") || full.hasPrefix("前")
+                // 避免把「12月」误当成「12个月」：只有带前缀或带「个」或口语「俩/两」才按月跨度算
+                let hasRangeHint = full.contains("个") || hasPastPrefix
                     || nMatch[1] == "俩" || nMatch[1] == "两"
                 if !hasRangeHint {
                     daysBack = -1
@@ -486,7 +490,7 @@ struct CoachIntent: Equatable {
     }
 
     private static func parseWeekdayMention(_ text: String, dc: CoachDateContext) -> (CoachDateRange, Bool)? {
-        guard let m = firstMatch(text, pattern: #"(上|这|本|下)?(?:周|星期|礼拜)([一二三四五六日天1-7])"#),
+        guard let m = firstMatch(text, pattern: #"(上|这|本|下)?(?:周|星期|礼拜)([一二三四五六日天1-7])(?!天|次|个|组)"#),
               m.count == 3 else { return nil }
         let prefix = m[1]
         let dayChar = m[2]
@@ -774,8 +778,8 @@ struct CoachIntent: Equatable {
             }
         }
 
-        // 有具体动作 + 问「怎么样/啥情况」→ 归入 progress
-        if !exercises.isEmpty && kinds.isEmpty && containsAny(lower, ["怎么样", "咋样", "行不行", "表现", "水平", "情况"]) {
+        // 有具体动作/部位 + 问「怎么样/咋样/表现」→ 归入 progress
+        if (!exercises.isEmpty || !bodyParts.isEmpty) && containsAny(lower, ["怎么样", "咋样", "行不行", "表现", "水平", "情况"]) {
             kinds.insert(.progress)
         }
 

@@ -298,14 +298,14 @@ final class CoachSmartTests: XCTestCase {
         XCTAssertEqual(trimmedCount.first?.content, "消息11")
         XCTAssertEqual(trimmedCount.last?.content, "消息40")
 
-        // (b) 15 条每条 600 字（共 9000 字）→ 从最旧的开始砍到总字数 ≤ 6000（最多保留最新 10 条）
-        let longChunk = String(repeating: "练", count: 600)
-        let longTurns = (1...15).map { CoachTurn(role: "user", content: "\($0)-" + String(longChunk.dropFirst(2))) }
+        // (b) 15 条每条精确 600 字（共 9000 字）→ 从最旧的开始砍到总字数 ≤ 6000（恰好保留最新 10 条）
+        let pad597 = String(repeating: "练", count: 597)
+        let longTurns = (1...15).map { CoachTurn(role: "user", content: String(format: "%02d-", $0) + pad597) }
         let trimmedChars = CoachThreadStore.trimTurns(longTurns)
         let totalChars = trimmedChars.reduce(0) { $0 + $1.content.count }
         XCTAssertLessThanOrEqual(totalChars, 6000)
         XCTAssertEqual(trimmedChars.count, 10)
-        XCTAssertTrue(trimmedChars.first!.content.hasPrefix("6-"), "应从最旧的开始裁剪")
+        XCTAssertTrue(trimmedChars.first!.content.hasPrefix("06-"), "应从最旧的开始裁剪")
         XCTAssertTrue(trimmedChars.last!.content.hasPrefix("15-"))
     }
 }
