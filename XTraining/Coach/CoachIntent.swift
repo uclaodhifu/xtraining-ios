@@ -835,20 +835,22 @@ struct CoachIntent: Equatable {
             }
         }
 
-        let canWorkout = enabledGroups.contains(.workouts)
+        let canWorkoutLog = enabledGroups.contains(.today)
+        let canExerciseHistory = enabledGroups.contains(.today) || enabledGroups.contains(.lifts)
+        let canPlan = enabledGroups.contains(.plan)
         let canDiet = allowDiet && enabledGroups.contains(.diet)
         let dc = CoachDateContext.makeFromDay(today)
 
         // 1) 「明天」「下周」+ 计划 → template + 明天的 diet_plan
         if isTomorrowOrNextWeek && kinds.contains(.plan) {
-            if canWorkout { add(.template) }
+            if canPlan { add(.template) }
             if canDiet { add(.dietPlan(day: dc.tomorrow)) }
         } else if kinds.contains(.plan) {
-            if canWorkout { add(.template) }
+            if canPlan { add(.template) }
         }
 
         // 2) 动作 +（进步 / 时间 / 多重 / 回顾）→ exercise_history
-        if canWorkout && !exercises.isEmpty && (kinds.contains(.progress) || kinds.contains(.recall) || dateRange != nil) {
+        if canExerciseHistory && !exercises.isEmpty && (kinds.contains(.progress) || kinds.contains(.recall) || dateRange != nil) {
             let fromArg: String? = (dateRange?.isLastSession == true) ? nil : dateRange?.from
             let toArg: String? = (dateRange?.isLastSession == true) ? nil : dateRange?.to
             for ex in exercises {
@@ -857,7 +859,7 @@ struct CoachIntent: Equatable {
         }
 
         // 3) 部位 + 进步（没有具体动作名）→ 模板里这个部位那天的动作 → 每个动作 exercise_history
-        if canWorkout && exercises.isEmpty && !bodyParts.isEmpty && kinds.contains(.progress) {
+        if canExerciseHistory && exercises.isEmpty && !bodyParts.isEmpty && kinds.contains(.progress) {
             let matchedExercises = templateExercises(for: bodyParts, in: prepPlan)
             if !matchedExercises.isEmpty {
                 let fromArg: String? = (dateRange?.isLastSession == true) ? nil : dateRange?.from
@@ -865,14 +867,14 @@ struct CoachIntent: Equatable {
                 for ex in matchedExercises {
                     add(.exerciseHistory(exercise: ex, from: fromArg, to: toArg))
                 }
-            } else {
+            } else if canPlan {
                 add(.template)
             }
         }
 
         // 4) 时间 + 训练相关 → workout_log（例如「上周练了几次腿」「昨天练了啥」「上周卧推做了几组」）
-        let workoutRelated = !exercises.isEmpty || !bodyParts.isEmpty || kinds.contains(.recall) && !kinds.contains(.diet)
-        if canWorkout, let range = dateRange, !isTomorrowOrNextWeek, workoutRelated {
+        let workoutRelated = !exercises.isEmpty || !bodyParts.isEmpty || (kinds.contains(.recall) && !kinds.contains(.diet))
+        if canWorkoutLog, let range = dateRange, !isTomorrowOrNextWeek, workoutRelated {
             let needsLog = kinds.contains(.recall) || !bodyParts.isEmpty || range.isLastSession
             if needsLog {
                 add(.workoutLog(from: range.from, to: range.to, exercise: exercises.first))
