@@ -65,7 +65,8 @@
    - 按优先级排：今天 > 恢复 > 伤病 > 近 7 天 > 饮食今天 > 主项走势 > 12 周组数 > 体重 > 计划 / 模板 > 补剂体检 > 心情习惯。
    - 超过 `budget` 个字符就从低优先级往后砍，砍掉的段落写一行「（已省略：xx）」。
    - 数字格式沿用现在 `CoachContext` 的写法（kg / lb 跟随 `WU`，体重固定 kg）。
-4. `CoachContext.build` 改为调 `collect` + `render`，保留 `summary` 那一行（输入框上方），现有调用方签名尽量不变；如果非得变成 async，就在 `CoachView` 里 `.task` 里算好存进 `@State`。
+4. **每发一条消息都重新 `collect` 一次**（不要缓存整段对话的快照），这样用户在饮食页、训练页刚记的东西，下一句话大队长就能看到；`collect` 要快（目标 < 100ms，HealthKit 部分用 `Health.shared` 的缓存，超过 300ms 就先用上一次的恢复数据）。
+5. `CoachContext.build` 改为调 `collect` + `render`，保留 `summary` 那一行（输入框上方），现有调用方签名尽量不变；如果非得变成 async，就在 `CoachView` 里 `.task` 里算好存进 `@State`。
 
 ### 第 2 步：让大队长能「记」东西（结构化动作）
 
@@ -182,6 +183,7 @@ DeepSeek <https://api-docs.deepseek.com/guides/web_tools>；Gemini <https://ai.g
 
 - [ ] 只动了 `XTraining/Coach/`（含新的 `CoachTransport.swift`）、`Localizable.xcstrings`、`XTrainingTests/`，以及（如需要）`Prep.swift` 的跳转入口；`HomeView.swift` 顶部和地球相关代码零改动
 - [ ] 送审版编译路径下大队长完全不出现
+- [ ] 在饮食页 / 训练页记一笔，回到对话马上问，大队长的回答用的是刚记的数据
 - [ ] 系统提示里能看到睡眠、HRV、饮食、12 周组数、主项走势、模板、补剂体检（对应开关打开时）
 - [ ] 提示长度有上限，超了按优先级砍
 - [ ] 「大队长能看到的数据」每组能关，关了就不发
