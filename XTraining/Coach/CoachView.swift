@@ -378,6 +378,99 @@ enum CoachV2DemoSeeder {
             ? "正在翻你 12/15–12/15 的饮食记录…"
             : "Checking your diet logs (12/15–12/15)…"
     }
+
+    static func seedSmartDemoThread() {
+        let now = Date()
+        CoachThreadStore.shared.replaceAllForDemo([
+            .dayDivider(id: UUID(), date: now),
+            .notice(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "已经把模型换成 deepseek-flash，回答会更准"
+                    : "Switched model to deepseek-flash for more accurate replies.",
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "上周练了几次腿" : "How many times did I train legs last week?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "上周（12/14–12/20）一共练了 **2 次腿**：\n- **12/15 周二**：深蹲 115kg×6、罗马尼亚硬拉 90kg×8、腿举 180kg×10\n- **12/19 周六**：深蹲 117.5kg×6、腿弯举 45kg×12\n频率很稳，间隔 4 天恢复也够。"
+                    : "You trained legs **2 times** last week (Dec 14–20): **Tue Dec 15** (Squat 115kg×6) and **Sat Dec 19** (Squat 117.5kg×6).",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.workoutLog(from: "2026-12-14", to: "2026-12-20", exercise: nil)],
+                failed: false,
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "卧推咋还不涨" : "Why isn't my bench press going up?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "看了你 **11/16–12/20** 的卧推记录：估算 1RM 连续 **4 周卡在 102.5kg**（85kg×6 上不去），周有效组数只有 6 组偏少。下周顶组先试 **87.5kg×4**，再补 2 组 **77.5kg×8** 把总量拉起来。"
+                    : "From **Nov 16–Dec 20**, your bench e1RM held at **102.5kg for 4 weeks** with only 6 weekly sets. Try a top set of **87.5kg×4** plus two back-off sets at **77.5kg×8**.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.exerciseHistory(exercise: "卧推", from: nil, to: nil)],
+                failed: false,
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "那深蹲呢" : "What about squat?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "深蹲倒是一直在涨！同期（11/16–12/20）估算 1RM 从 **131kg 涨到 138.5kg（+7.5kg）**，照现在每周加 2.5kg 的节奏继续稳推就行。"
+                    : "Squat is climbing fast: e1RM went from **131kg to 138.5kg (+7.5kg)** over Nov 16–Dec 20. Keep progressing +2.5kg per week.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.exerciseHistory(exercise: "深蹲", from: "2026-11-16", to: "2026-12-20")],
+                failed: false,
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "今天吃得咋样" : "How's my diet today?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "今天（12/21）目前吃了 **1620 kcal**，蛋白 **92g**，离 150g 目标还差 **58g**。晚饭来一份 200g 鸡胸肉或两勺无乳糖蛋白粉就差不多齐了。"
+                    : "Today (Dec 21) you're at **1,620 kcal** and **92g protein**—**58g short** of your 150g target. Add 200g chicken breast or 2 scoops of whey at dinner.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [.diet],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.dietLog(from: "2026-12-21", to: "2026-12-21")],
+                failed: false,
+                createdAt: now
+            ),
+        ])
+        CoachThreadStore.shared.activeAssistantID = nil
+        CoachThreadStore.shared.webStatusText = nil
+        CoachThreadStore.shared.queryStatusText = nil
+    }
 }
 
 // MARK: - 主对话页：Duet 式一条主线程（晨报 + 确认卡 + 无气泡回答 + 记忆 + 后台任务）
@@ -699,6 +792,8 @@ struct CoachView: View {
                 CoachV2DemoSeeder.seedV3TemplateProgressThread()
             } else if demoVariant == "v3-query" {
                 CoachV2DemoSeeder.seedV3QueryThread()
+            } else if demoVariant == "smart-chat" {
+                CoachV2DemoSeeder.seedSmartDemoThread()
             } else {
                 CoachV2DemoSeeder.seedDayChatThread()
             }
