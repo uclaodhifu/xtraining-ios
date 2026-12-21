@@ -16,6 +16,8 @@ struct RootView: View {
     @State private var demoStepsDetail = false
     @State private var demoBodyAge = false
     @State private var demoMusicLog = false
+    @State private var demoMusicHub = false
+    @State private var demoMusicPlaylistDetail = false
     @State private var demoCardioSetup = false
     @State private var demoCardioCountdown = false
     @State private var demoCardioLive = false
@@ -146,6 +148,24 @@ struct RootView: View {
                 session: WorkoutMusicStore.demoSession(workoutID: "demo-music-log"),
                 workoutSubtitle: AppLang.isChinese ? "今天 · 71 分钟 · 8 组 · 3,240 kg" : "Today · 71m · 8 sets · 3,240 kg"
             )
+        }
+        .fullScreenCover(isPresented: $demoMusicHub) {
+            NavigationStack {
+                MusicPlaylistsView()
+            }
+        }
+        .fullScreenCover(isPresented: $demoMusicPlaylistDetail) {
+            NavigationStack {
+                MusicPlaylistDetailView(
+                    playlist: TrainingMusicPlayer.shared.playlists.first
+                        ?? TrainingPlaylist(
+                            id: 101,
+                            name: AppLang.isChinese ? "冲 PR" : "PR Boost",
+                            trackCount: 18,
+                            durationSeconds: 58 * 60
+                        )
+                )
+            }
         }
         .fullScreenCover(isPresented: $demoCardioSetup) {
             CardioWorkoutListView()
@@ -287,7 +307,14 @@ struct RootView: View {
         case "body-age":
             demoBodyAge = true
         case "music-log":
+            TrainingMusicPlayer.shared.seedDemoIfNeeded()
             demoMusicLog = true
+        case "music-hub":
+            TrainingMusicPlayer.shared.seedDemoIfNeeded()
+            demoMusicHub = true
+        case "music-playlist-detail":
+            TrainingMusicPlayer.shared.seedDemoIfNeeded()
+            demoMusicPlaylistDetail = true
         case "cardio-setup":
             CardioController.shared.isWatchConnected = true
             CardioController.shared.setCardioMode(.goal)

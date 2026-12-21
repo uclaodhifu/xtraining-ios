@@ -529,114 +529,351 @@ struct WorkoutMusicEmptyGuideSheet: View {
     }
 }
 
-// MARK: - 本次音乐详情页（PR3 入口，PR6 补齐完整 Apple Music 歌单保存）
+// MARK: - PR-4：本次训练音乐记录页（Apple Music 歌单样式，与歌单详情复用同一套版式）
 
 struct WorkoutMusicDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var music = TrainingMusicPlayer.shared
     let session: WorkoutMusicSession
     var workoutSubtitle: String? = nil
 
     @State private var savingPlaylist = false
-    @State private var playlistMessage: String? = nil
+    @State private var savedPlaylist = false
+    @State private var toastMessage: String? = nil
+    @State private var toastTask: Task<Void, Never>? = nil
+
+    private var isZh: Bool { AppLang.isChinese }
+
+    private var headerTintHex: UInt32 {
+        session.favoriteTrack?.artworkTintHex ?? session.tracks.first?.artworkTintHex ?? 0xD63BA8
+    }
+
+    private var formattedDotDate: String {
+        Day.shortDate(session.date).replacingOccurrences(of: "/", with: ".")
+    }
+
+    private var metaLine: String {
+        let countText = isZh ? "\(session.tracks.count) 首" : "\(session.tracks.count) songs"
+        let durationText = isZh
+            ? "训练中播放 \(session.totalPlayMinutes) 分钟"
+            : "\(session.totalPlayMinutes) min in workout"
+        return "\(Day.label(session.date)) · \(countText) · \(durationText)"
+    }
 
     var body: some View {
-        NavigationStack {
+        ZStack(alignment: .top) {
+            PageBackground(showGlow: false)
+            AppleMusicHeaderGradient(tintHex: headerTintHex)
+
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(session.workoutTitle)
-                            .font(.system(size: 32, weight: .heavy))
-                            .foregroundStyle(.primary)
-                        Text(workoutSubtitle ?? "\(Day.label(session.date)) · \(AppLang.isChinese ? "本次训练音乐记录" : "Workout Music Log")")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    topBar
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+
+                    heroSection
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+
+                    AppleMusicPlaylistActionButtons(
+                        onPlay: {
+                            music.playWorkoutTracks(session.tracks, playlistTitle: session.workoutTitle, startAt: 0, shuffled: false)
+                        },
+                        onShuffle: {
+                            music.playWorkoutTracks(session.tracks, playlistTitle: session.workoutTitle, startAt: 0, shuffled: true)
+                        }
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 20)
+
+                    if let fav = session.favoriteTrack {
+                        favoriteSummaryLine(fav)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 16)
                     }
+
+                    tracksListSection
+                        .padding(.top, 16)
 
                     if let exposure = session.headphoneExposure {
                         headphoneExposureCard(exposure)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 20)
                     }
+                }
+                .padding(.bottom, 32)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
 
-                    if let fav = session.favoriteTrack {
-                        favoriteCard(fav)
-                    }
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .glassSurface(in: Capsule())
+                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.45 : 0.12), radius: 14, y: 6)
+                    .padding(.top, 64)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            MusicMiniPlayerBar()
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .task {
+            if DemoMode.active {
+                music.seedDemoIfNeeded()
+            }
+        }
+        .onDisappear {
+            toastTask?.cancel()
+        }
+    }
 
-                    HStack {
-                        Text(AppLang.isChinese ? "本次音乐 · \(session.tracks.count) 首" : "Session Music · \(session.tracks.count)")
-                            .font(.system(size: 18, weight: .bold))
-                        Spacer()
-                        Text(AppLang.isChinese ? "全部" : "All")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.secondary)
-                    }
+    // MARK: 顶栏（右上角 ＋ 存歌单 + 完成）
 
-                    tracksListCard
-
-                    Button {
-                        guard !savingPlaylist else { return }
-                        Haptic.tap()
-                        savingPlaylist = true
-                        Task {
-                            defer { savingPlaylist = false }
-                            do {
-                                let name = try await AppleMusicPlaylistSaver.save(session: session)
-                                Haptic.success()
-                                playlistMessage = AppLang.isChinese ? "已保存歌单「\(name)」到 Apple Music" : "Saved \"\(name)\" to Apple Music"
-                            } catch {
-                                playlistMessage = error.localizedDescription
-                            }
+    private var topBar: some View {
+        HStack {
+            Spacer()
+            HStack(spacing: 8) {
+                Button {
+                    savePlaylistToAppleMusic()
+                } label: {
+                    Group {
+                        if savingPlaylist {
+                            ProgressView()
+                                .tint(Theme.accent)
+                                .scaleEffect(0.85)
+                        } else {
+                            Image(systemName: savedPlaylist ? "checkmark" : "plus")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(savedPlaylist ? Color(.systemGreen) : Theme.accent)
                         }
-                    } label: {
-                        HStack(spacing: 8) {
-                            if savingPlaylist {
-                                ProgressView()
-                                    .tint(scheme == .dark ? .black : .white)
-                            }
-                            Text(AppLang.isChinese ? "存成 Apple Music 歌单" : "Save as Apple Music Playlist")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(scheme == .dark ? Color.black : Color.white)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(
-                            Capsule()
-                                .fill(scheme == .dark ? Color.white : Color.black)
-                        )
+                    }
+                    .frame(width: 40, height: 40)
+                    .glassSurface(in: Circle())
+                    .contentShape(Circle())
+                }
+                .buttonStyle(PressScale())
+                .disabled(savingPlaylist)
+                .accessibilityIdentifier("saveAppleMusicPlaylistButton")
+                .accessibilityLabel(isZh ? "存成 Apple Music 歌单" : "Save as Apple Music Playlist")
+
+                Button {
+                    Haptic.tap()
+                    dismiss()
+                } label: {
+                    Text(isZh ? "完成" : "Done")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .glassSurface(in: Capsule())
                         .contentShape(Capsule())
-                    }
-                    .buttonStyle(PressScale())
-                    .accessibilityIdentifier("saveAppleMusicPlaylistButton")
+                }
+                .buttonStyle(PressScale())
+            }
+        }
+    }
 
-                    if let playlistMessage {
-                        Text(playlistMessage)
+    private var heroSection: some View {
+        VStack(spacing: 12) {
+            XTrainingPlaylistArtwork(
+                title: session.workoutTitle,
+                dateText: formattedDotDate,
+                size: 190,
+                cornerRadius: 12
+            )
+            .shadow(color: Color.black.opacity(scheme == .dark ? 0.50 : 0.22), radius: 22, y: 12)
+
+            VStack(spacing: 4) {
+                Text(session.workoutTitle)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+
+                Text(isZh ? "X Training 训练歌单" : "X Training Workout Playlist")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+
+                Text(metaLine)
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func favoriteSummaryLine(_ fav: WorkoutTrackPlay) -> some View {
+        let detail = isZh
+            ? "，循环 \(fav.playCount) 遍、播放 \(fav.durationMinutes) 分钟"
+            : " · \(fav.playCount) plays, \(fav.durationMinutes) min"
+        return HStack(spacing: 4) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Theme.accent)
+            (
+                Text(isZh ? "本次最爱听：" : "Top track: ")
+                    .foregroundColor(.secondary)
+                + Text(fav.title)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+                + Text(detail)
+                    .foregroundColor(.secondary)
+            )
+            .font(.system(size: 13))
+            .monospacedDigit()
+            .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var tracksListSection: some View {
+        let favoriteID = session.favoriteTrack?.id
+        return VStack(spacing: 0) {
+            ForEach(Array(session.tracks.enumerated()), id: \.element.id) { idx, track in
+                let isFavorite = (track.id == favoriteID)
+                let isCurrent = isTrackPlaying(track)
+
+                Button {
+                    music.playWorkoutTracks(session.tracks, playlistTitle: session.workoutTitle, startAt: idx, shuffled: false)
+                } label: {
+                    HStack(spacing: 12) {
+                        TrackArtworkView(artworkData: track.artworkData, tintHex: track.artworkTintHex, size: 46, radius: 8)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 5) {
+                                if isCurrent {
+                                    AppleMusicPlayingIndicator(isPlaying: music.nowPlaying?.isPlaying == true)
+                                } else if isFavorite {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                                Text(track.title)
+                                    .font(.system(size: 16, weight: isCurrent ? .semibold : .regular))
+                                    .foregroundStyle(isCurrent ? Theme.accent : .primary)
+                                    .lineLimit(1)
+                            }
+                            HStack(spacing: 6) {
+                                Text(track.artist)
+                                    .lineLimit(1)
+                                if track.accompaniedPR {
+                                    Text("·")
+                                    Text(isZh ? "破纪录" : "PR")
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Text(isZh ? "\(track.playCount) 遍" : "\(track.playCount)×")
+                            .font(.system(size: 13))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+
+                        Menu {
+                            Button {
+                                music.playWorkoutTracks(session.tracks, playlistTitle: session.workoutTitle, startAt: idx, shuffled: false)
+                            } label: {
+                                Label(isZh ? "从这首播放" : "Play from Here", systemImage: "play.fill")
+                            }
+                            Button {
+                                savePlaylistToAppleMusic()
+                            } label: {
+                                Label(isZh ? "存成 Apple Music 歌单" : "Save as Apple Music Playlist", systemImage: "plus")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 40)
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
                 }
-                .padding(16)
+                .buttonStyle(.plain)
+
+                if idx < session.tracks.count - 1 {
+                    Rectangle()
+                        .fill(Color.primary.opacity(scheme == .dark ? 0.12 : 0.08))
+                        .frame(height: 0.5)
+                        .padding(.leading, 74)
+                        .padding(.trailing, 16)
+                }
             }
-            .background(PageBackground())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLang.isChinese ? "完成" : "Done") { dismiss() }
+        }
+    }
+
+    private func isTrackPlaying(_ track: WorkoutTrackPlay) -> Bool {
+        guard let np = music.nowPlaying else { return false }
+        if !track.trackID.isEmpty && np.trackID == track.trackID { return true }
+        return np.title.caseInsensitiveCompare(track.title) == .orderedSame
+            && np.artist.caseInsensitiveCompare(track.artist) == .orderedSame
+    }
+
+    private func savePlaylistToAppleMusic() {
+        guard !savingPlaylist else { return }
+        Haptic.tap()
+        savingPlaylist = true
+        Task {
+            defer { savingPlaylist = false }
+            do {
+                _ = try await AppleMusicPlaylistSaver.save(session: session)
+                Haptic.success()
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    savedPlaylist = true
                 }
+                showToast(isZh ? "已存到 Apple Music" : "Saved to Apple Music")
+            } catch {
+                showToast(error.localizedDescription)
+            }
+        }
+    }
+
+    private func showToast(_ text: String) {
+        toastTask?.cancel()
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            toastMessage = text
+        }
+        toastTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.22)) {
+                toastMessage = nil
             }
         }
     }
 
     private func headphoneExposureCard(_ exposure: HeadphoneExposureSummary) -> some View {
         let dark = (scheme == .dark)
-        let isZh = AppLang.isChinese
         let avgColor = HeadphoneExposureSummary.levelColor(for: exposure.averageDB, dark: dark)
         let maxColor = HeadphoneExposureSummary.levelColor(for: exposure.maxDB, dark: dark)
         let overColor: Color = exposure.over80MinutesInt > 0
             ? (dark ? Color(hex: 0xFFD60A) : Color(hex: 0xD97706))
             : Color(hex: 0x30D158)
 
-        return GlassCard(cornerRadius: 22, padding: 16) {
+        return GlassCard(cornerRadius: 20, padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    Image(systemName: "headphones")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(isZh ? "耳机音量" : "Headphone Audio")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(isZh ? "平均" : "Avg")
@@ -678,138 +915,13 @@ struct WorkoutMusicDetailSheet: View {
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(dark ? Color(hex: 0xFFD60A) : Color(hex: 0xD97706))
                         Text(isZh ? "这次训练耳机音量偏高，建议调低一点保护听力" : "Headphone volume was high during this workout — consider lowering it to protect your hearing")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.primary)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill((dark ? Color(hex: 0xFFD60A) : Color(hex: 0xF59E0B)).opacity(dark ? 0.16 : 0.12))
-                    )
                 }
             }
         }
         .accessibilityIdentifier("headphoneExposureCard")
-    }
-
-    private func favoriteCard(_ fav: WorkoutTrackPlay) -> some View {
-        let hex: UInt32 = fav.artworkTintHex
-        let accent = Color(hex: hex)
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
-                    Text(AppLang.isChinese ? "本次训练最爱听" : "Top Track of Workout")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.8))
-                }
-                Spacer()
-                if session.totalPRCount > 0 {
-                    Text(AppLang.isChinese ? "伴随 \(session.totalPRCount) 个 PR" : "\(session.totalPRCount) PR")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0xFFD60A))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(Color(hex: 0xFFD60A).opacity(0.18)))
-                }
-            }
-            HStack(spacing: 14) {
-                TrackArtworkView(artworkData: fav.artworkData, tintHex: hex, size: 68, radius: 14)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(fav.title)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(fav.artist)
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(1)
-                }
-            }
-            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
-            HStack(spacing: 20) {
-                metricBlock(
-                    value: AppLang.isChinese ? "\(fav.playCount) 遍" : "\(fav.playCount)×",
-                    label: AppLang.isChinese ? "循环次数" : "Loops"
-                )
-                metricBlock(
-                    value: AppLang.isChinese ? "\(fav.durationMinutes) 分钟" : "\(fav.durationMinutes) min",
-                    label: AppLang.isChinese ? "播放时长" : "Duration"
-                )
-                if let firstSet = fav.matchedSets.first {
-                    metricBlock(
-                        value: firstSet,
-                        label: AppLang.isChinese ? "陪你练的组" : "Matched Sets"
-                    )
-                }
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                shape.fill(Color(hex: 0x16121C))
-                shape.fill(
-                    LinearGradient(
-                        colors: [accent.opacity(0.32), .clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            }
-        }
-    }
-
-    private func metricBlock(value: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value)
-                .font(.system(size: 17, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-            Text(label)
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.6))
-        }
-    }
-
-    private var tracksListCard: some View {
-        GlassCard(cornerRadius: 24, padding: 14) {
-            VStack(spacing: 0) {
-                ForEach(Array(session.tracks.enumerated()), id: \.element.id) { idx, track in
-                    if idx > 0 { GlassDivider().padding(.vertical, 10) }
-                    HStack(spacing: 12) {
-                        TrackArtworkView(artworkData: track.artworkData, tintHex: track.artworkTintHex, size: 42, radius: 10)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(track.title)
-                                .font(.system(size: 15, weight: .semibold))
-                                .lineLimit(1)
-                            Text(track.artist)
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            if let s = track.matchedSets.first {
-                                Text(s)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            if track.accompaniedPR {
-                                Text(AppLang.isChinese ? "破纪录" : "PR")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(Theme.accent)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

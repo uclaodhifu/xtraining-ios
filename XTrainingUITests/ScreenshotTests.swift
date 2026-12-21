@@ -89,6 +89,8 @@ final class ScreenshotTests: XCTestCase {
             "progress": "03-progress",
             "body-age": "03b-body-age",
             "music-log": "03c-music-log",
+            "music-hub": "02-music-hub",
+            "music-playlist-detail": "03-music-playlist-detail",
             "cardio-setup": "02c-cardio-setup",
             "cardio-countdown": "02e-cardio-countdown",
             "cardio-live": "02d-cardio-live",

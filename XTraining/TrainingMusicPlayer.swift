@@ -318,7 +318,7 @@ final class TrainingMusicPlayer: ObservableObject {
         let items = tracks(of: playlist)
         return items.enumerated().map { idx, item in
             let title = item.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let safeTitle = (title?.isEmpty == false ? title! : String(localized: "Track \(idx + 1)"))
+            let safeTitle = (title?.isEmpty == false ? title! : (AppLang.isChinese ? "第 \(idx + 1) 首" : "Track \(idx + 1)"))
             let artist = item.artist ?? "Apple Music"
             let id = item.playbackStoreID.isEmpty ? "\(item.persistentID)-\(idx)" : item.playbackStoreID
             let data = item.artwork?.image(at: CGSize(width: 120, height: 120))?.jpegData(compressionQuality: 0.7)
