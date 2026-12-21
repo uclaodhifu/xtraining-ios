@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ · %lld Exercises": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld Exercises"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld 个动作的进步"
+          }
+        }
+      }
+    },
+    "12W": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12W"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12 周"
+          }
+        }
+      }
+    },
+    "6M": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6M"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "半年"
+          }
+        }
+      }
+    },
+    "That took several lookups—try narrowing your question a bit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That took several lookups—try narrowing your question a bit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查得有点多，你可以说具体点。"
+          }
+        }
+      }
+    },
     "This model doesn't support web search—answered offline.": {
       "extractionState": "manual",
       "localizations": {
@@ -31,6 +99,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这家服务商不支持联网"
+          }
+        }
+      }
+    },
+    "Today's meals and 14-day average; earlier logs and your food library are queried on demand.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's meals and 14-day average; earlier logs and your food library are queried on demand."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天的饮食、近 14 天平均；需要时会查更早的记录和你的食物库"
           }
         }
       }

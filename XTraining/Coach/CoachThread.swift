@@ -500,6 +500,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
         searchSuggestionsHTML: String? = nil,
         rawTransportData: Data? = nil,
         fellBackOffline: Bool = false,
+        queries: [CoachQuery] = [],
         failed: Bool,
         createdAt: Date
     )
@@ -513,7 +514,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     var id: UUID {
         switch self {
         case .user(let id, _, _): return id
-        case .assistant(let id, _, _, _, _, _, _, _, _, _, _, _, _): return id
+        case .assistant(let id, _, _, _, _, _, _, _, _, _, _, _, _, _): return id
         case .brief(let id, _, _): return id
         case .approval(let id, _, _): return id
         case .task(let id, _, _): return id
@@ -526,7 +527,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     var timestamp: Date {
         switch self {
         case .user(_, _, let d): return d
-        case .assistant(_, _, _, _, _, _, _, _, _, _, _, _, let d): return d
+        case .assistant(_, _, _, _, _, _, _, _, _, _, _, _, _, let d): return d
         case .brief(_, _, let d): return d
         case .approval(_, _, let d): return d
         case .task(_, _, let d): return d
@@ -546,7 +547,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
     }
     private enum AssistantKeys: String, CodingKey {
         case id, text, usedMemory, savedMemories, hits, quickReplies, jumps
-        case sources, searchSuggestionsHTML, rawTransportData, fellBackOffline, failed, createdAt
+        case sources, searchSuggestionsHTML, rawTransportData, fellBackOffline, queries, failed, createdAt
     }
     private enum GenericKeys: String, CodingKey {
         case id, text, createdAt, brief, approval, task, action, state, card, date
@@ -575,6 +576,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
                 searchSuggestionsHTML: try s.decodeIfPresent(String.self, forKey: .searchSuggestionsHTML),
                 rawTransportData: try s.decodeIfPresent(Data.self, forKey: .rawTransportData),
                 fellBackOffline: try s.decodeIfPresent(Bool.self, forKey: .fellBackOffline) ?? false,
+                queries: try s.decodeIfPresent([CoachQuery].self, forKey: .queries) ?? [],
                 failed: try s.decodeIfPresent(Bool.self, forKey: .failed) ?? false,
                 createdAt: try s.decode(Date.self, forKey: .createdAt)
             )
@@ -607,7 +609,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
         case .user(let id, let text, let createdAt):
             var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .user)
             try s.encode(id, forKey: .id); try s.encode(text, forKey: .text); try s.encode(createdAt, forKey: .createdAt)
-        case .assistant(let id, let text, let used, let saved, let hits, let quicks, let jumps, let sources, let sugHTML, let rawData, let offline, let failed, let createdAt):
+        case .assistant(let id, let text, let used, let saved, let hits, let quicks, let jumps, let sources, let sugHTML, let rawData, let offline, let queries, let failed, let createdAt):
             var s = c.nestedContainer(keyedBy: AssistantKeys.self, forKey: .assistant)
             try s.encode(id, forKey: .id); try s.encode(text, forKey: .text)
             try s.encode(used, forKey: .usedMemory); try s.encode(saved, forKey: .savedMemories)
@@ -616,6 +618,7 @@ enum CoachItem: Codable, Identifiable, Equatable {
             try s.encodeIfPresent(sugHTML, forKey: .searchSuggestionsHTML)
             try s.encodeIfPresent(rawData, forKey: .rawTransportData)
             try s.encode(offline, forKey: .fellBackOffline)
+            try s.encode(queries, forKey: .queries)
             try s.encode(failed, forKey: .failed); try s.encode(createdAt, forKey: .createdAt)
         case .brief(let id, let brief, let createdAt):
             var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .brief)
@@ -628,7 +631,8 @@ enum CoachItem: Codable, Identifiable, Equatable {
             try s.encode(id, forKey: .id); try s.encode(task, forKey: .task); try s.encode(createdAt, forKey: .createdAt)
         case .action(let id, let action, let state, let createdAt):
             var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .action)
-            try s.encode(id, forKey: .id); try s.encode(action, forKey: .action); try s.encode(state, forKey: .state); try s.encode(createdAt, forKey: .createdAt)
+            try s.encode(id, forKey: .id); try s.encode(action, forKey: .action)
+            try s.encode(state, forKey: .state); try s.encode(createdAt, forKey: .createdAt)
         case .card(let id, let card, let createdAt):
             var s = c.nestedContainer(keyedBy: GenericKeys.self, forKey: .card)
             try s.encode(id, forKey: .id); try s.encode(card, forKey: .card); try s.encode(createdAt, forKey: .createdAt)
@@ -643,15 +647,25 @@ enum CoachItem: Codable, Identifiable, Equatable {
 final class CoachThreadStore: ObservableObject {
     static let shared = CoachThreadStore()
     static let maxItems = 600
+    static let maxQueryRounds = 3
+
+    typealias StreamExecutor = @Sendable (
+        _ config: CoachConfig,
+        _ system: String,
+        _ messages: [(role: String, content: String)],
+        _ onDelta: @MainActor @escaping (String) -> Void
+    ) async throws -> String
 
     @Published private(set) var items: [CoachItem] = []
     @Published var busy = false
     @Published var activeAssistantID: UUID? = nil
     @Published var webStatusText: String? = nil
+    @Published var queryStatusText: String? = nil
 
     var transportFactory: (CoachConfig) -> CoachTransport = { cfg in
         CoachTransportRunner.makeTransport(config: cfg)
     }
+    var streamExecutor: StreamExecutor? = nil
 
     private let fileURL: URL
     private let memoryStore: CoachMemoryStore
@@ -769,7 +783,7 @@ final class CoachThreadStore: ObservableObject {
             case .user(_, let text, _):
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty { out.append(CoachTurn(role: "user", content: t)) }
-            case .assistant(_, let text, _, _, _, _, _, _, _, let rawData, _, let failed, _):
+            case .assistant(_, let text, _, _, _, _, _, _, _, let rawData, _, _, let failed, _):
                 guard !failed else { continue }
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty { out.append(CoachTurn(role: "assistant", content: t, raw: rawData)) }
@@ -867,7 +881,14 @@ final class CoachThreadStore: ObservableObject {
         }
     }
 
-    // MARK: - 发送消息（按服务商走传输层 + 联网搜索事件 + 400 离线降级 + 解析所有 v1/v2 块）
+    // MARK: - 发送消息（按服务商走传输层 + 联网搜索 + 400 离线降级 + 最多 3 轮 xt-query 本地查询循环 + 解析全部块）
+
+    @discardableResult
+    func insertTemplateProgressCard(day: String?) -> UUID {
+        let item = CoachItem.card(id: UUID(), card: .templateProgress(day: day), createdAt: Date())
+        _ = append(item)
+        return item.id
+    }
 
     func send(
         _ text: String,
@@ -877,12 +898,35 @@ final class CoachThreadStore: ObservableObject {
         useData: Bool,
         viewingContext: String? = nil
     ) {
+        streamTask = Task { [weak self] in
+            guard let self else { return }
+            await self.sendAndAwait(
+                text,
+                mode: mode,
+                store: store,
+                current: current,
+                useData: useData,
+                viewingContext: viewingContext
+            )
+        }
+    }
+
+    func sendAndAwait(
+        _ text: String,
+        mode: CoachMode,
+        store: Store,
+        current: Workout?,
+        useData: Bool,
+        viewingContext: String? = nil,
+        allowDietOverride: Bool? = nil,
+        enabledGroupsOverride: Set<CoachShareGroup>? = nil
+    ) async {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy else { return }
 
         let now = Date()
         _ = append(.user(id: UUID(), text: q, createdAt: now))
-        let historyTurns = modelTurns(limit: 20)
+        var loopTurns = modelTurns(limit: 20)
 
         let assistantID = UUID()
         _ = append(.assistant(
@@ -897,6 +941,7 @@ final class CoachThreadStore: ObservableObject {
             searchSuggestionsHTML: nil,
             rawTransportData: nil,
             fellBackOffline: false,
+            queries: [],
             failed: false,
             createdAt: now
         ))
@@ -904,181 +949,283 @@ final class CoachThreadStore: ObservableObject {
         busy = true
         activeAssistantID = assistantID
         webStatusText = nil
+        queryStatusText = nil
         PetBus.shared.set(.thinking)
         let cfg = CoachConfig.load()
         let webOn = CoachWebSettings.isEnabled(for: cfg.provider)
-        let allowDiet = FeatureFlags.diet
+        let allowDiet = allowDietOverride ?? FeatureFlags.diet
         let allowHealthLab = FeatureFlags.healthLab
-        let transport = transportFactory(cfg)
+        let customExecutor = self.streamExecutor
+        let transport = customExecutor == nil ? transportFactory(cfg) : nil
 
-        streamTask = Task { [weak self] in
-            guard let self else { return }
-            defer {
-                self.busy = false
-                self.activeAssistantID = nil
-                self.webStatusText = nil
-            }
-            let freshCtx: CoachContext? = useData
-                ? await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
-                : nil
-            let extra = freshCtx?.items.first(where: {
-                $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
-                    || $0.0 == String(localized: "Current Workout")
-                    || $0.0 == String(localized: "Today's Workout")
-            })?.1 ?? ""
-            let hits = await Task.detached {
-                CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5)
-            }.value
-            let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits, webEnabled: webOn)
-            let hitRefs = hits.map { CoachHitRef(id: $0.id, title: $0.title) }
-            self.updateAssistant(id: assistantID) { _, _, _, _, h, _, _, _, _, _, _, _ in h = hitRefs }
+        defer {
+            self.busy = false
+            self.activeAssistantID = nil
+            self.webStatusText = nil
+            self.queryStatusText = nil
+        }
 
-            do {
-                let reply = try await CoachTransportRunner.streamWithFallback(
-                    transport: transport,
-                    system: sys,
-                    history: historyTurns,
-                    web: webOn
-                ) { event in
-                    switch event {
-                    case .searching(let queries):
-                        let joined = queries.joined(separator: "、")
-                        self.webStatusText = AppLang.isChinese ? "正在搜索：\(joined)" : "Searching: \(joined)"
-                    case .reading(let urlStr):
-                        let host = CoachTransportRunner.hostDisplay(from: urlStr)
-                        self.webStatusText = AppLang.isChinese ? "正在读：\(host)" : "Reading: \(host)"
-                    case .text(let full):
-                        if !full.isEmpty {
-                            self.webStatusText = nil
-                        }
+        let freshCtx: CoachContext? = useData
+            ? await CoachContext.buildAsync(store: store, current: current, viewingContext: viewingContext)
+            : nil
+        let extra = freshCtx?.items.first(where: {
+            $0.0.hasPrefix("这次训练") || $0.0 == "今天已练"
+                || $0.0 == String(localized: "Current Workout")
+                || $0.0 == String(localized: "Today's Workout")
+        })?.1 ?? ""
+        let hits = await Task.detached {
+            CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5)
+        }.value
+        let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits, webEnabled: webOn)
+        let hitRefs = hits.map { CoachHitRef(id: $0.id, title: $0.title) }
+        self.updateAssistant(id: assistantID) { $0.hits = hitRefs }
+
+        do {
+            var executedQueries: [CoachQuery] = []
+            var allSources: [CoachWebSource] = []
+            var seenSourceURLs: Set<String> = []
+            var latestSuggestionsHTML: String? = nil
+            var latestRaw: Data? = nil
+            var anyFellBackOffline = false
+            var finalParsed = CoachAction.ParseResult(clean: "", actions: [], quickReplies: [])
+            var queryRound = 0
+            var hitQueryCap = false
+
+            while true {
+                let reply: CoachReply
+                if let customExecutor {
+                    let rawFull = try await customExecutor(cfg, sys, loopTurns.map { ($0.role, $0.content) }) { full in
                         let partial = CoachAction.parseAll(full, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
-                        self.updateAssistant(id: assistantID) { content, _, _, _, _, _, _, _, _, _, _, _ in
-                            content = partial.clean
-                        }
+                        self.updateAssistant(id: assistantID) { $0.text = partial.clean }
                         if PetBus.shared.state != .speaking { PetBus.shared.set(.speaking) }
                     }
-                }
-
-                let finalParsed = CoachAction.parseAll(reply.text, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
-                let resolvedActions = finalParsed.actions.map { CoachAction.resolve($0, store: store) }
-
-                // 1) 写入记忆（xt-memory）+ 更新用到记忆（xt-used）
-                let memChanges = self.memoryStore.apply(ops: finalParsed.memoryOps)
-                if !finalParsed.usedMemories.isEmpty {
-                    _ = self.memoryStore.markUsed(names: finalParsed.usedMemories)
-                }
-
-                // 2) 更新回答文本、来源胶囊、Gemini 搜索建议 HTML、回传 raw、离线降级标记与标签
-                self.updateAssistant(id: assistantID) { content, usedMem, savedMem, _, _, quicks, jumps, sources, sugHTML, rawData, offline, _ in
-                    content = finalParsed.clean
-                    usedMem = finalParsed.usedMemories
-                    savedMem = memChanges
-                    quicks = finalParsed.quickReplies
-                    jumps = finalParsed.jumps
-                    sources = reply.sources
-                    sugHTML = reply.searchSuggestionsHTML
-                    rawData = reply.raw
-                    offline = reply.fellBackOffline
-                }
-
-                // 3) 嵌入式本地卡片（xt-card）与记录确认卡（xt-action: log_meal / log_sets / log_weight）
-                let cardNow = Date()
-                for cardReq in finalParsed.cards {
-                    _ = self.append(.card(id: UUID(), card: cardReq, createdAt: cardNow))
-                }
-                for act in resolvedActions {
-                    _ = self.append(.action(id: UUID(), action: act, state: .pending, createdAt: cardNow))
-                }
-
-                // 4) 需要你确认卡（edit_template / set_diet_goal，绝不直接写库）
-                let currentPlan = PrepStore.shared.plan
-                let currentDiet = store.dietGoal
-                for draft in finalParsed.approvalDrafts {
-                    let approval = CoachApprovalEngine.buildApproval(
-                        from: draft,
-                        currentPlan: currentPlan,
-                        currentDietGoal: currentDiet
-                    )
-                    _ = self.append(.approval(id: UUID(), approval: approval, createdAt: cardNow))
-                    if UIApplication.shared.applicationState != .active {
-                        CoachNotifier.sendImmediateIfInBackground(
-                            category: .approval,
-                            title: AppLang.isChinese ? "大队长有件事等你确认" : String(localized: "Coach Needs Your Confirmation"),
-                            body: approval.summary,
-                            route: "approval",
-                            approvalID: approval.id
-                        )
+                    reply = CoachReply(text: rawFull)
+                } else {
+                    let activeTransport = transport ?? CoachTransportRunner.makeTransport(config: cfg)
+                    reply = try await CoachTransportRunner.streamWithFallback(
+                        transport: activeTransport,
+                        system: sys,
+                        history: loopTurns,
+                        web: webOn
+                    ) { event in
+                        switch event {
+                        case .searching(let queries):
+                            let joined = queries.joined(separator: "、")
+                            self.webStatusText = AppLang.isChinese ? "正在搜索：\(joined)" : "Searching: \(joined)"
+                        case .reading(let urlStr):
+                            let host = CoachTransportRunner.hostDisplay(from: urlStr)
+                            self.webStatusText = AppLang.isChinese ? "正在读：\(host)" : "Reading: \(host)"
+                        case .text(let full):
+                            if !full.isEmpty {
+                                self.webStatusText = nil
+                            }
+                            let partial = CoachAction.parseAll(full, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
+                            self.updateAssistant(id: assistantID) { $0.text = partial.clean }
+                            if PetBus.shared.state != .speaking { PetBus.shared.set(.speaking) }
+                        }
                     }
                 }
 
-                // 5) 交给他的后台任务（xt-task: plan_week）
-                for taskSpec in finalParsed.tasks {
-                    self.startPlanWeekTask(spec: taskSpec, store: store)
+                for src in reply.sources where seenSourceURLs.insert(src.url).inserted {
+                    allSources.append(src)
+                }
+                if let html = reply.searchSuggestionsHTML {
+                    latestSuggestionsHTML = html
+                }
+                if let raw = reply.raw {
+                    latestRaw = raw
+                }
+                if reply.fellBackOffline {
+                    anyFellBackOffline = true
                 }
 
-                // 6) 朗读
-                if current != nil,
-                   let firstSetAction = resolvedActions.first(where: { if case .logSets = $0 { return true }; return false }),
-                   let confirmSpeech = CoachVoice.confirmPrompt(for: firstSetAction) {
-                    CoachVoiceManager.shared.speakIfNeeded(confirmSpeech)
-                } else {
-                    CoachVoiceManager.shared.speakIfNeeded(finalParsed.clean)
-                }
+                finalParsed = CoachAction.parseAll(reply.text, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
 
-                self.save()
-                PetBus.shared.set(.idle)
-            } catch {
-                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
-                    PetBus.shared.set(.idle)
-                    return
+                if !finalParsed.queries.isEmpty {
+                    let batch = Array(finalParsed.queries.prefix(CoachQuery.maxQueriesPerTurn))
+                    executedQueries.append(contentsOf: batch)
+                    queryRound += 1
+
+                    if queryRound >= Self.maxQueryRounds {
+                        hitQueryCap = true
+                        break
+                    }
+
+                    // 在回答位置展示灰字查询提示，本地跑完结果交给下一轮模型
+                    self.webStatusText = nil
+                    self.queryStatusText = batch.first?.statusText()
+                    var resultSections: [String] = []
+                    for query in batch {
+                        self.queryStatusText = query.statusText()
+                        let res = CoachQuery.run(
+                            query,
+                            store: store,
+                            today: Day.today,
+                            enabledGroups: enabledGroupsOverride,
+                            allowDiet: allowDiet
+                        )
+                        resultSections.append(res)
+                    }
+
+                    // 把本轮带查询块的消息和本地结果拼进临时历史，不写入可见线程
+                    loopTurns.append(CoachTurn(role: "assistant", content: reply.text, raw: reply.raw))
+                    let hiddenResult = "【App 查询结果，用户看不到】\n" + resultSections.joined(separator: "\n\n")
+                    loopTurns.append(CoachTurn(role: "user", content: hiddenResult))
+                    self.queryStatusText = nil
+                    continue
                 }
-                let errMsg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                self.updateAssistant(id: assistantID) { content, _, _, _, _, _, _, _, _, _, _, failed in
-                    content = errMsg
-                    failed = true
-                }
-                self.save()
-                PetBus.shared.set(.idle)
+                break
             }
+
+            if hitQueryCap {
+                let capNote = AppLang.isChinese
+                    ? "查得有点多，你可以说具体点。"
+                    : String(localized: "That took several lookups—try narrowing your question a bit.")
+                if finalParsed.clean.isEmpty {
+                    finalParsed.clean = capNote
+                } else {
+                    finalParsed.clean += "\n\n" + capNote
+                }
+            }
+
+            let resolvedActions = finalParsed.actions.map { CoachAction.resolve($0, store: store) }
+
+            // 1) 写入记忆（xt-memory）+ 更新用到记忆（xt-used）
+            let memChanges = self.memoryStore.apply(ops: finalParsed.memoryOps)
+            if !finalParsed.usedMemories.isEmpty {
+                _ = self.memoryStore.markUsed(names: finalParsed.usedMemories)
+            }
+
+            // 2) 更新回答文本、来源胶囊、Gemini 搜索建议 HTML、回传 raw、离线降级标记、查询记录与标签
+            self.updateAssistant(id: assistantID) { state in
+                state.text = finalParsed.clean
+                state.used = finalParsed.usedMemories
+                state.saved = memChanges
+                state.quicks = finalParsed.quickReplies
+                state.jumps = finalParsed.jumps
+                state.sources = allSources
+                state.sugHTML = latestSuggestionsHTML
+                state.rawData = latestRaw
+                state.offline = anyFellBackOffline
+                state.queries = executedQueries
+            }
+
+            // 3) 嵌入式本地卡片（xt-card）与记录确认卡（xt-action: log_meal / log_sets / log_weight）
+            let cardNow = Date()
+            for cardReq in finalParsed.cards {
+                _ = self.append(.card(id: UUID(), card: cardReq, createdAt: cardNow))
+            }
+            for act in resolvedActions {
+                _ = self.append(.action(id: UUID(), action: act, state: .pending, createdAt: cardNow))
+            }
+
+            // 4) 需要你确认卡（edit_template / set_diet_goal，绝不直接写库）
+            let currentPlan = PrepStore.shared.plan
+            let currentDiet = store.dietGoal
+            for draft in finalParsed.approvalDrafts {
+                let approval = CoachApprovalEngine.buildApproval(
+                    from: draft,
+                    currentPlan: currentPlan,
+                    currentDietGoal: currentDiet
+                )
+                _ = self.append(.approval(id: UUID(), approval: approval, createdAt: cardNow))
+                if UIApplication.shared.applicationState != .active {
+                    CoachNotifier.sendImmediateIfInBackground(
+                        category: .approval,
+                        title: AppLang.isChinese ? "大队长有件事等你确认" : String(localized: "Coach Needs Your Confirmation"),
+                        body: approval.summary,
+                        route: "approval",
+                        approvalID: approval.id
+                    )
+                }
+            }
+
+            // 5) 交给他的后台任务（xt-task: plan_week）
+            for taskSpec in finalParsed.tasks {
+                self.startPlanWeekTask(spec: taskSpec, store: store)
+            }
+
+            // 6) 朗读
+            if current != nil,
+               let firstSetAction = resolvedActions.first(where: { if case .logSets = $0 { return true }; return false }),
+               let confirmSpeech = CoachVoice.confirmPrompt(for: firstSetAction) {
+                CoachVoiceManager.shared.speakIfNeeded(confirmSpeech)
+            } else {
+                CoachVoiceManager.shared.speakIfNeeded(finalParsed.clean)
+            }
+
+            self.save()
+            PetBus.shared.set(.idle)
+        } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                PetBus.shared.set(.idle)
+                return
+            }
+            let errMsg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            self.updateAssistant(id: assistantID) { state in
+                state.text = errMsg
+                state.failed = true
+            }
+            self.save()
+            PetBus.shared.set(.idle)
         }
+    }
+
+    private struct AssistantFields {
+        var text: String
+        var used: [String]
+        var saved: [CoachMemoryChange]
+        var createdAt: Date
+        var hits: [CoachHitRef]
+        var quicks: [String]
+        var jumps: [CoachJumpTarget]
+        var sources: [CoachWebSource]
+        var sugHTML: String?
+        var rawData: Data?
+        var offline: Bool
+        var queries: [CoachQuery]
+        var failed: Bool
     }
 
     private func updateAssistant(
         id: UUID,
-        mutate: (
-            inout String,
-            inout [String],
-            inout [CoachMemoryChange],
-            inout Date,
-            inout [CoachHitRef],
-            inout [String],
-            inout [CoachJumpTarget],
-            inout [CoachWebSource],
-            inout String?,
-            inout Data?,
-            inout Bool,
-            inout Bool
-        ) -> Void
+        mutate: (inout AssistantFields) -> Void
     ) {
         guard let idx = items.firstIndex(where: { $0.id == id }),
-              case .assistant(let aid, var text, var used, var saved, var hits, var quicks, var jumps, var sources, var sugHTML, var rawData, var offline, var failed, var createdAt) = items[idx] else {
+              case .assistant(let aid, let text, let used, let saved, let hits, let quicks, let jumps, let sources, let sugHTML, let rawData, let offline, let queries, let failed, let createdAt) = items[idx] else {
             return
         }
-        mutate(&text, &used, &saved, &createdAt, &hits, &quicks, &jumps, &sources, &sugHTML, &rawData, &offline, &failed)
-        items[idx] = .assistant(
-            id: aid,
+        var fields = AssistantFields(
             text: text,
-            usedMemory: used,
-            savedMemories: saved,
+            used: used,
+            saved: saved,
+            createdAt: createdAt,
             hits: hits,
-            quickReplies: quicks,
+            quicks: quicks,
             jumps: jumps,
             sources: sources,
-            searchSuggestionsHTML: sugHTML,
-            rawTransportData: rawData,
-            fellBackOffline: offline,
-            failed: failed,
-            createdAt: createdAt
+            sugHTML: sugHTML,
+            rawData: rawData,
+            offline: offline,
+            queries: queries,
+            failed: failed
+        )
+        mutate(&fields)
+        items[idx] = .assistant(
+            id: aid,
+            text: fields.text,
+            usedMemory: fields.used,
+            savedMemories: fields.saved,
+            hits: fields.hits,
+            quickReplies: fields.quicks,
+            jumps: fields.jumps,
+            sources: fields.sources,
+            searchSuggestionsHTML: fields.sugHTML,
+            rawTransportData: fields.rawData,
+            fellBackOffline: fields.offline,
+            queries: fields.queries,
+            failed: fields.failed,
+            createdAt: fields.createdAt
         )
     }
 
@@ -1131,7 +1278,7 @@ final class CoachThreadStore: ObservableObject {
 
     func undoMemoryChange(assistantItemID: UUID, changeID: UUID) {
         guard let idx = items.firstIndex(where: { $0.id == assistantItemID }),
-              case .assistant(let id, let text, let used, var saved, let hits, let quicks, let jumps, let sources, let sugHTML, let rawData, let offline, let failed, let createdAt) = items[idx],
+              case .assistant(let id, let text, let used, var saved, let hits, let quicks, let jumps, let sources, let sugHTML, let rawData, let offline, let queries, let failed, let createdAt) = items[idx],
               let cIdx = saved.firstIndex(where: { $0.id == changeID }) else { return }
         if memoryStore.undo(saved[cIdx]) {
             saved[cIdx].undone = true
@@ -1147,6 +1294,7 @@ final class CoachThreadStore: ObservableObject {
                 searchSuggestionsHTML: sugHTML,
                 rawTransportData: rawData,
                 fellBackOffline: offline,
+                queries: queries,
                 failed: failed,
                 createdAt: createdAt
             )

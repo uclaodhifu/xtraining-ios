@@ -207,6 +207,7 @@ enum CoachV2DemoSeeder {
                 searchSuggestionsHTML: nil,
                 rawTransportData: nil,
                 fellBackOffline: false,
+                queries: [],
                 failed: false,
                 createdAt: noonDate
             ),
@@ -240,6 +241,7 @@ enum CoachV2DemoSeeder {
                 searchSuggestionsHTML: nil,
                 rawTransportData: nil,
                 fellBackOffline: false,
+                queries: [],
                 failed: false,
                 createdAt: now
             ),
@@ -256,14 +258,125 @@ enum CoachV2DemoSeeder {
                 searchSuggestionsHTML: nil,
                 rawTransportData: nil,
                 fellBackOffline: false,
+                queries: [],
                 failed: false,
                 createdAt: now
             ),
         ])
         CoachThreadStore.shared.activeAssistantID = searchingID
+        CoachThreadStore.shared.queryStatusText = nil
         CoachThreadStore.shared.webStatusText = AppLang.isChinese
             ? "正在搜索：2026 IFBB Classic Physique weight limits"
             : "Searching: 2026 IFBB Classic Physique weight limits"
+    }
+
+    static func demoPrepPlan() -> PrepPlan {
+        PrepPlan(days: [
+            PrepDay(name: AppLang.isChinese ? "腿日" : "Leg Day", exercises: [
+                PrepEx(name: "深蹲", sets: 4, reps: "6-8"),
+                PrepEx(name: "罗马尼亚硬拉", sets: 3, reps: "8-10"),
+                PrepEx(name: "腿举", sets: 3, reps: "10-12"),
+                PrepEx(name: "腿弯举", sets: 3, reps: "12-15"),
+                PrepEx(name: "快走", sets: 1, reps: "25 min"),
+            ])
+        ], next: 0)
+    }
+
+    static func demoProgressWorkouts(today: String = Day.today) -> [Workout] {
+        var list: [Workout] = []
+        for wk in 0..<26 {
+            let d = Day.add(today, -(25 - wk) * 7)
+            var w = Workout()
+            w.date = d
+            w.parts = ["腿"]
+            let squatW = 90.0 + Double(wk) * 0.75
+            let rdlW = 75.0 + (wk >= 18 ? 0.0 : Double(wk) * 0.4)
+            let lpW = 150.0 - (wk >= 22 ? 5.0 : 0.0) + Double(min(wk, 21)) * 0.5
+            w.exercises = [
+                Exercise(name: "深蹲", sets: [SetRow(w: WU.storeKgString(squatW), r: "6")]),
+                Exercise(name: "罗马尼亚硬拉", sets: [SetRow(w: WU.storeKgString(rdlW), r: "8")]),
+                Exercise(name: "腿举", sets: [SetRow(w: WU.storeKgString(lpW), r: "10")]),
+                Exercise(name: "快走", sets: [SetRow(min: "\(20 + (wk % 4) * 5)")]),
+            ]
+            list.append(w)
+        }
+        return list
+    }
+
+    static func seedV3TemplateProgressThread() {
+        let now = Date()
+        CoachThreadStore.shared.replaceAllForDemo([
+            .dayDivider(id: UUID(), date: now),
+            .user(id: UUID(), text: AppLang.isChinese ? "看看我腿日各个动作的进步" : "Show me my progress for every exercise on leg day", createdAt: now),
+            .card(id: UUID(), card: .templateProgress(day: "day1"), createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "过去半年里**深蹲**稳步上涨，近 4 周估算 1RM 涨了 **3.6 kg**；**罗马尼亚硬拉**最近持平，下周可以试着把顶组加 2.5 kg。**腿弯举**目前还没有记录。"
+                    : "Over the past 6 months your **Squat** climbed steadily (**+3.6 kg** e1RM in 4w). **Romanian Deadlift** held steady and is ready for +2.5 kg next session. **Leg Curl** hasn't been logged yet.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.template, .exerciseHistory(exercise: "深蹲", from: nil, to: nil)],
+                failed: false,
+                createdAt: now
+            ),
+        ])
+    }
+
+    static func seedV3QueryThread() {
+        let now = Date()
+        let activeID = UUID()
+        CoachThreadStore.shared.replaceAllForDemo([
+            .dayDivider(id: UUID(), date: now),
+            .user(id: UUID(), text: AppLang.isChinese ? "我这个月蛋白平均吃够了吗？" : "Did I hit my average protein target this month?", createdAt: now),
+            .assistant(
+                id: UUID(),
+                text: AppLang.isChinese
+                    ? "翻了你 **12 月 1 日 – 12 月 20 日** 的记录（共记了 17 天）：\n- 日均蛋白 **132.4g**（约 **1.76 g/kg**），目标 150g，平均每天差 17.6g\n- 达到目标 90%（135g）以上的有 **9 天**，其余 8 天集中在晚饭偏少\n- 你最常吃的是鸡胸肉、水煮蛋和牛肉面，晚饭加一勺无乳糖蛋白粉就能拉满。"
+                    : "Checked your logs from **Dec 1 – Dec 20** (17 logged days):\n- Daily avg protein **132.4g** (**1.76 g/kg**) vs 150g target (-17.6g/day)\n- Hit ≥90% target on **9 days**; the other 8 days fell short at dinner\n- Adding one scoop of lactose-free whey after dinner closes the gap.",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [.diet, .dietGoal],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [.dietStats(from: "2026-12-01", to: "2026-12-20")],
+                failed: false,
+                createdAt: now
+            ),
+            .user(id: UUID(), text: AppLang.isChinese ? "那我上周二具体吃了啥？" : "What exactly did I eat last Tuesday?", createdAt: now),
+            .assistant(
+                id: activeID,
+                text: "",
+                usedMemory: [],
+                savedMemories: [],
+                hits: [],
+                quickReplies: [],
+                jumps: [],
+                sources: [],
+                searchSuggestionsHTML: nil,
+                rawTransportData: nil,
+                fellBackOffline: false,
+                queries: [],
+                failed: false,
+                createdAt: now
+            ),
+        ])
+        CoachThreadStore.shared.activeAssistantID = activeID
+        CoachThreadStore.shared.webStatusText = nil
+        CoachThreadStore.shared.queryStatusText = AppLang.isChinese
+            ? "正在翻你 12/15–12/15 的饮食记录…"
+            : "Checking your diet logs (12/15–12/15)…"
     }
 }
 
@@ -279,6 +392,7 @@ struct CoachView: View {
     var viewingContext: String? = nil
     var scrollToApprovalID: UUID? = nil
     var autoWeeklyReview: Bool = false
+    var initialTemplateProgressDay: String? = nil
     var demoVariant: String? = nil
 
     @ObservedObject private var thread = CoachThreadStore.shared
@@ -597,6 +711,10 @@ struct CoachView: View {
                 CoachV2DemoSeeder.seedMorningThread()
             } else if demoVariant == "web-chat" {
                 CoachV2DemoSeeder.seedWebSearchThread()
+            } else if demoVariant == "v3-progress" {
+                CoachV2DemoSeeder.seedV3TemplateProgressThread()
+            } else if demoVariant == "v3-query" {
+                CoachV2DemoSeeder.seedV3QueryThread()
             } else {
                 CoachV2DemoSeeder.seedDayChatThread()
             }
@@ -607,6 +725,13 @@ struct CoachView: View {
             _ = thread.ensureTodayBrief(snapshot: snap)
         }
         thread.resumePausedTasksIfNeeded(store: store)
+
+        if let tplDay = initialTemplateProgressDay {
+            let cardID = thread.insertTemplateProgressCard(day: tplDay)
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            withAnimation(.snappy) { proxy.scrollTo(cardID, anchor: .center) }
+            return
+        }
 
         // 自动滚动：指定待确认卡优先，否则滚到最新一条
         try? await Task.sleep(nanoseconds: 60_000_000)
@@ -688,7 +813,7 @@ struct CoachView: View {
                     )
             }
 
-        case .assistant(let itemID, let content, let usedMemory, let savedMemories, let hits, let quickReplies, let jumps, let sources, let sugHTML, _, let fellBackOffline, let failed, _):
+        case .assistant(let itemID, let content, let usedMemory, let savedMemories, let hits, let quickReplies, let jumps, let sources, let sugHTML, _, let fellBackOffline, _, let failed, _):
             assistantBlock(
                 itemID: itemID,
                 content: content,
@@ -716,7 +841,18 @@ struct CoachView: View {
             actionCard(action, state: state, itemID: itemID)
 
         case .card(_, let cardReq, _):
-            if let snap = liveCtx.snapshot, let resolved = CoachAction.resolveCard(cardReq, snapshot: snap) {
+            if case .templateProgress(let dayHint) = cardReq {
+                let plan = demoVariant == "v3-progress" ? CoachV2DemoSeeder.demoPrepPlan() : PrepStore.shared.plan
+                let allWorkouts = demoVariant == "v3-progress" ? CoachV2DemoSeeder.demoProgressWorkouts() : store.workouts
+                if let resolved = CoachAction.resolveTemplateProgress(
+                    dayHint: dayHint,
+                    prepPlan: plan,
+                    workouts: allWorkouts,
+                    today: Day.today
+                ) {
+                    embeddedDataCard(resolved)
+                }
+            } else if let snap = liveCtx.snapshot, let resolved = CoachAction.resolveCard(cardReq, snapshot: snap) {
                 embeddedDataCard(resolved)
             }
         }
@@ -1004,12 +1140,22 @@ struct CoachView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // 生成中联网搜索状态提示（正文出来后自动消失）
-            if thread.activeAssistantID == itemID, let status = thread.webStatusText, !status.isEmpty, content.isEmpty {
+            // 查询期间或生成中联网搜索状态提示
+            if thread.activeAssistantID == itemID, let qStatus = thread.queryStatusText, !qStatus.isEmpty {
                 HStack(spacing: 7) {
                     ProgressView()
                         .controlSize(.mini)
-                    Text(status)
+                    Text(qStatus)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                .padding(.vertical, 2)
+            } else if thread.activeAssistantID == itemID, let wStatus = thread.webStatusText, !wStatus.isEmpty, content.isEmpty {
+                HStack(spacing: 7) {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text(wStatus)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -1837,6 +1983,16 @@ struct CoachView: View {
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardFill))
+
+        case .templateProgress(let dayTitle, let rows):
+            CoachTemplateProgressCard(
+                dayTitle: dayTitle,
+                rows: rows,
+                cardFill: cardFill,
+                dark: dark
+            ) { exercise in
+                handleJump(.progress, relatedExercise: exercise)
+            }
         }
     }
 
@@ -2057,26 +2213,37 @@ struct CoachDataSheet: View {
             List {
                 Section {
                     ForEach(CoachShareGroup.availableCases) { group in
-                        Toggle(
-                            group.title(),
-                            isOn: Binding(
-                                get: {
-                                    if group == .recovery {
-                                        return enabledGroups.contains(.recovery) && healthConsented
+                        VStack(alignment: .leading, spacing: 3) {
+                            Toggle(
+                                group.title(),
+                                isOn: Binding(
+                                    get: {
+                                        if group == .recovery {
+                                            return enabledGroups.contains(.recovery) && healthConsented
+                                        }
+                                        return enabledGroups.contains(group)
+                                    },
+                                    set: { next in
+                                        if group == .recovery && next && !healthConsented {
+                                            showHealthConsentAlert = true
+                                            return
+                                        }
+                                        CoachPrivacy.setEnabled(group, next)
+                                        if next { enabledGroups.insert(group) }
+                                        else { enabledGroups.remove(group) }
                                     }
-                                    return enabledGroups.contains(group)
-                                },
-                                set: { next in
-                                    if group == .recovery && next && !healthConsented {
-                                        showHealthConsentAlert = true
-                                        return
-                                    }
-                                    CoachPrivacy.setEnabled(group, next)
-                                    if next { enabledGroups.insert(group) }
-                                    else { enabledGroups.remove(group) }
-                                }
+                                )
                             )
-                        )
+                            if group == .diet {
+                                Text(
+                                    AppLang.isChinese
+                                        ? "今天的饮食、近 14 天平均；需要时会查更早的记录和你的食物库"
+                                        : String(localized: "Today's meals and 14-day average; earlier logs and your food library are queried on demand.")
+                                )
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 } header: {
                     Text(AppLang.isChinese ? "发送给大队长的数据分组" : String(localized: "Data Groups Shared with Coach"))
@@ -2873,6 +3040,208 @@ private struct CoachSuggestionsWKRepresentable: UIViewRepresentable {
                 return
             }
             decisionHandler(.allow)
+        }
+    }
+}
+
+// MARK: - 模板全部动作进步图卡（支持 12 周 / 半年 / 全部 切换，点击行跳转进步页对应动作）
+
+private enum CoachProgressRange: String, CaseIterable, Identifiable {
+    case weeks12
+    case months6
+    case all
+
+    var id: String { rawValue }
+
+    var maxWeeks: Int? {
+        switch self {
+        case .weeks12: return 12
+        case .months6: return 26
+        case .all: return nil
+        }
+    }
+
+    func title(isChinese: Bool = AppLang.isChinese) -> String {
+        switch self {
+        case .weeks12: return isChinese ? "12 周" : String(localized: "12W")
+        case .months6: return isChinese ? "半年" : String(localized: "6M")
+        case .all: return isChinese ? "全部" : String(localized: "All")
+        }
+    }
+}
+
+struct CoachTemplateProgressCard: View {
+    let dayTitle: String
+    let rows: [CoachCardData.TemplateProgressRow]
+    let cardFill: Color
+    let dark: Bool
+    let onTapExercise: (String) -> Void
+
+    @State private var range: CoachProgressRange = .weeks12
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(
+                    AppLang.isChinese
+                        ? "\(dayTitle) · \(rows.count) 个动作的进步"
+                        : String(localized: "\(dayTitle) · \(rows.count) Exercises")
+                )
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    ForEach(CoachProgressRange.allCases) { opt in
+                        let selected = (opt == range)
+                        Button {
+                            Haptic.tap()
+                            range = opt
+                        } label: {
+                            Text(opt.title())
+                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? Theme.accent : .secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule()
+                                        .fill(selected ? Theme.accent.opacity(dark ? 0.24 : 0.14) : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
+                    Button {
+                        Haptic.tap()
+                        onTapExercise(row.exercise)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text(row.displayName)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .frame(minWidth: 72, alignment: .leading)
+
+                            Spacer(minLength: 4)
+
+                            let sliced = slicedValues(for: row)
+                            miniSparkline(values: sliced, delta: row.delta4Weeks)
+                                .frame(width: 72, height: 24)
+
+                            VStack(alignment: .trailing, spacing: 2) {
+                                if let latest = row.latestValue {
+                                    Text(formatValue(latest, row: row))
+                                        .font(.system(size: 13, weight: .bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                    deltaBadge(row: row)
+                                } else {
+                                    Text(AppLang.isChinese ? "还没练过" : String(localized: "Not logged yet"))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(minWidth: 74, alignment: .trailing)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if idx < rows.count - 1 {
+                        Divider().opacity(0.6)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(cardFill)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coachTemplateProgressCard")
+    }
+
+    private func slicedValues(for row: CoachCardData.TemplateProgressRow) -> [Double] {
+        let all = row.weeklyPoints.map(\.value)
+        guard let maxW = range.maxWeeks, all.count > maxW else { return all }
+        return Array(all.suffix(maxW))
+    }
+
+    private func formatValue(_ val: Double, row: CoachCardData.TemplateProgressRow) -> String {
+        if row.isCardio {
+            return "\(fmtNum(val)) \(row.unitSymbol)"
+        }
+        return "\(WU.displayText(val, inLb: row.isLb))\(row.unitSymbol)"
+    }
+
+    @ViewBuilder
+    private func deltaBadge(row: CoachCardData.TemplateProgressRow) -> some View {
+        if let d = row.delta4Weeks {
+            let tol = row.isCardio ? 1.0 : 0.5
+            if d > tol {
+                let txt = row.isCardio ? "+\(fmtNum(d))\(row.unitSymbol)" : "+\(WU.deltaText(d, inLb: row.isLb))\(row.unitSymbol)"
+                Text(txt)
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ProgressColor.up)
+            } else if d < -tol {
+                let txt = row.isCardio ? "-\(fmtNum(abs(d)))\(row.unitSymbol)" : "-\(WU.deltaText(d, inLb: row.isLb))\(row.unitSymbol)"
+                Text(txt)
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(.systemOrange))
+            } else {
+                Text(AppLang.isChinese ? "持平" : String(localized: "Same"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(ProgressColor.same)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func miniSparkline(values: [Double], delta: Double?) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            if values.isEmpty {
+                Path { p in
+                    p.move(to: CGPoint(x: 2, y: h / 2))
+                    p.addLine(to: CGPoint(x: w - 2, y: h / 2))
+                }
+                .stroke(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+            } else {
+                let minV = (values.min() ?? 0) * 0.97
+                let maxV = max(minV + 0.5, (values.max() ?? 1) * 1.02)
+                let span = max(0.01, maxV - minV)
+                let strokeColor: Color = {
+                    guard let d = delta else { return Theme.accent }
+                    if d > 0.5 { return ProgressColor.up }
+                    if d < -0.5 { return Color(.systemOrange) }
+                    return ProgressColor.same
+                }()
+                Path { p in
+                    for (i, v) in values.enumerated() {
+                        let x = values.count > 1 ? w * CGFloat(i) / CGFloat(values.count - 1) : w / 2
+                        let norm = (v - minV) / span
+                        let y = h - 3 - CGFloat(norm) * (h - 6)
+                        if i == 0 { p.move(to: CGPoint(x: x, y: y)) }
+                        else { p.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                }
+                .stroke(strokeColor, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+            }
         }
     }
 }
