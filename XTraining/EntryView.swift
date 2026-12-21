@@ -141,6 +141,13 @@ struct EntryView: View {
         entryScrollHost
             .background(PageBackground())
             .onChange(of: workout) { _, w in handleWorkoutChange(w) }
+            // 心率降到恢复线提前结束休息：告诉用户为什么停了，不然看起来像倒计时自己停了
+            .onReceive(RestTimer.shared.$hrHit.dropFirst().compactMap { $0 }) { b in
+                showAutoRestNotice(
+                    AppLang.isChinese ? "心率已降到 \(b)，休息提前结束" : "HR down to \(b) · Rest ended early",
+                    seconds: 3
+                )
+            }
             .onChange(of: workout.exercises.map(\.name)) { _, _ in refreshHistory() }
             .onChange(of: workout.date) { _, _ in refreshHistory() }
             .onChange(of: phase) { _, p in
@@ -1707,13 +1714,13 @@ struct EntryView: View {
         return true
     }
 
-    private func showAutoRestNotice(_ message: String) {
+    private func showAutoRestNotice(_ message: String, seconds: Double = 1.6) {
         autoRestNoticeTask?.cancel()
         withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
             autoRestNotice = message
         }
         autoRestNoticeTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.25)) {
                 autoRestNotice = nil
