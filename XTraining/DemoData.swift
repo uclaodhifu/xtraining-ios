@@ -334,13 +334,13 @@ enum DemoData {
             WU.setUnit("lb", for: "蝴蝶机夹胸")
         }
         var workouts = buildWorkouts(today: today)
-        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-pr3-before" || DemoMode.screen == "home-pr3-during" || DemoMode.screen == "home-pr3-habits" {
+        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-pr3-before" || DemoMode.screen == "home-pr3-during" || DemoMode.screen == "home-pr3-habits" || DemoMode.screen == "home-pr3-rest" {
             workouts.removeAll { $0.date == today }
         }
         store.workouts = workouts
         store.weights = buildWeights(today: today)
-        store.restDays = []
-        store.doneDays = DemoMode.screen == "home-pr3-after" ? [today] : []
+        store.restDays = DemoMode.screen == "home-pr3-rest" ? [today] : []
+        store.doneDays = (DemoMode.screen == "home-pr3-after" || DemoMode.screen == "home-pr3-after-scroll") ? [today] : []
         EntryDraft.clear()
         if DemoMode.screen == "home-pr3-during" {
             var draft = Workout()

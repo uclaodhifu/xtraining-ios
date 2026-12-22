@@ -170,6 +170,13 @@ final class HabitStore: ObservableObject {
         return justCompleted
     }
 
+    /// 带撤销语义的连续喝水：先把上一杯未撤销的待写入水量落盘到 Apple 健康，再记入新的一杯（延迟写入）
+    @discardableResult
+    func logWaterWithPendingFlush(ml: Int, day: String = Day.today) -> Bool {
+        flushPendingWaterToHealth()
+        return addWater(ml: ml, day: day, deferHealthWrite: true)
+    }
+
     func removeWater(ml: Int, day: String = Day.today) {
         guard ml > 0 else { return }
         let prev = todayWaterML(day: day)
