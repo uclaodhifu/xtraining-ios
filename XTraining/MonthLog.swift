@@ -274,7 +274,7 @@ struct MonthLogTable: View {
             let exLb = WU.lb(for: name)
             VStack(spacing: 0) {
                 ForEach(x.sets) { s in
-                    SetInkLabel(s: s, h: lineH - 2, font: .system(size: 12, weight: .semibold, design: .rounded), num: true, inLb: exLb)   // 手写的组显示原样笔迹 + 小字数字
+                    SetInkLabel(s: s, h: lineH - 2, font: .system(size: 12, weight: .semibold, design: .rounded), num: true, inLb: exLb, timed: x.isTimed)   // 手写的组显示原样笔迹 + 小字数字
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                         .frame(height: lineH)
                 }

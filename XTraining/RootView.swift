@@ -333,6 +333,12 @@ struct RootView: View {
                 nextTotal: 2
             )
             demoLog = DemoData.pr1PlateWorkout()
+        case "log-pr2-timed":
+            RestTimer.shared.stop()
+            demoLog = DemoData.pr2TimedWorkout()
+        case "log-pr2-summary":
+            RestTimer.shared.stop()
+            demoLog = DemoData.pr2SummaryWorkout()
         case "log-machine-recognize", "log-machine-saved":
             RestTimer.shared.stop()
             demoLog = DemoData.activeLogWorkout(from: store.workouts)

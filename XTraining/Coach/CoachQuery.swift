@@ -480,6 +480,11 @@ enum CoachQuery: Codable, Equatable {
                 let sym = WU.symbol(for: ex.name)
                 let setsStr = ex.sets.filter { !$0.r.isEmpty || !$0.w.isEmpty }.map { s in
                     let wd = WU.displayString(fromStoredKg: s.w, inLb: inLb)
+                    if ex.isTimed {
+                        let sec = Int(TimedExercise.seconds(of: s).rounded())
+                        let dur = isChinese ? "\(sec)秒" : "\(sec)s"
+                        return wd.isEmpty ? dur : "\(wd)\(sym) · \(dur)"
+                    }
                     return wd.isEmpty ? "BW×\(s.r)" : "\(wd)\(sym)×\(s.r)"
                 }.joined(separator: ", ")
                 return "\(isChinese ? ex.name : ex.displayName): \(setsStr)"

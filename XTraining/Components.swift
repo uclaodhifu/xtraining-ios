@@ -221,6 +221,14 @@ func setsText(_ x: Exercise) -> String {
         return m > 0 ? String(localized: "\(fmtNum(m)) min") : DataVocab.part("有氧")
     }
     let exLb = WU.lb(for: x.name)
+    if x.isTimed {
+        var groups: [(String, Int)] = []
+        for s in x.sets {
+            let t = TimedExercise.setLabel(s, inLb: exLb)
+            if let last = groups.last, last.0 == t { groups[groups.count - 1].1 += 1 } else { groups.append((t, 1)) }
+        }
+        return groups.map { $0.1 > 1 ? String(localized: "\($0.0) ×\($0.1) sets") : $0.0 }.joined(separator: " · ")
+    }
     let exUnit = WU.symbol(for: x.name)
     var groups: [(String, Int)] = []
     for s in x.sets {

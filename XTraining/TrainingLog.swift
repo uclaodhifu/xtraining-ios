@@ -2,15 +2,25 @@ import SwiftUI
 
 enum Trend { case up, same, down, none }
 
-// 和上一次同一动作比：统一调用 ProgressJudge（最好一组正式组的力量分，±0.5% 内持平；同重量多做次数算进步）
+// 和上一次同一动作比：计时动作比最长秒数；其他动作统一调用 ProgressJudge
 func trend(_ a: Exercise, _ b: Exercise?) -> Trend {
-    ProgressJudge.verdict(a, b).trend
+    if a.isTimed {
+        guard let b else { return .none }
+        let ca = TimedExercise.bestSeconds(in: a.sets)
+        let cb = TimedExercise.bestSeconds(in: b.sets)
+        guard ca > 0, cb > 0 else { return .none }
+        if ca > cb + 0.5 { return .up }
+        if ca < cb - 0.5 { return .down }
+        return .same
+    }
+    return ProgressJudge.verdict(a, b).trend
 }
 // 整格数字的颜色：涨绿跌红，持平不变色
 func trendColor(_ t: Trend) -> Color {
     t == .same ? .primary : ProgressColor.trend(t)
 }
-func setLabel(_ s: SetRow, inLb: Bool = WU.lb) -> String {
+func setLabel(_ s: SetRow, inLb: Bool = WU.lb, timed: Bool = false) -> String {
+    if timed { return TimedExercise.setLabel(s, inLb: inLb) }
     if let pt = s.platesText { return s.r.isEmpty ? String(localized: "\(pt) pl") : "\(pt)×\(s.r)" }
     let w = WU.displayString(fromStoredKg: s.w, inLb: inLb)
     return w.isEmpty ? (s.r.isEmpty ? "—" : String(localized: "\(s.r) reps")) : (s.r.isEmpty ? w : "\(w)×\(s.r)")
@@ -84,9 +94,13 @@ struct TrainingLogTable: View {
         }
         return out
     }
-    // 一个动作那天最重的一组（一样重取次数多的）
+    // 一个动作那天最重的一组（计时动作取秒数最长的一组）
     private func top(_ x: Exercise) -> SetRow? {
-        x.sets.filter { $0.weight > 0 || $0.reps > 0 || $0.p != nil }
+        if x.isTimed {
+            return x.sets.filter { TimedExercise.seconds(of: $0) > 0 || $0.weight > 0 }
+                .max { (TimedExercise.seconds(of: $0), $0.weight) < (TimedExercise.seconds(of: $1), $1.weight) } ?? x.sets.last
+        }
+        return x.sets.filter { $0.weight > 0 || $0.reps > 0 || $0.p != nil }
             .max { ($0.weight, $0.reps) < ($1.weight, $1.reps) } ?? x.sets.last
     }
     private func original(_ w: Workout) -> Workout {
@@ -199,11 +213,11 @@ struct TrainingLogTable: View {
             let inked = InkStore.has(s.inkW) != nil || InkStore.has(s.inkR) != nil
             let exLb = WU.lb(for: name)
             VStack(spacing: 1) {
-                SetInkLabel(s: s, h: 26, font: .system(size: 15, weight: .semibold, design: .rounded), inLb: exLb)
+                SetInkLabel(s: s, h: 26, font: .system(size: 15, weight: .semibold, design: .rounded), inLb: exLb, timed: x.isTimed)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     .foregroundStyle(inked ? Color.primary : (t == .up || t == .down ? c : .primary))
                 if inked {
-                    Text(setLabel(s, inLb: exLb)).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(setLabel(s, inLb: exLb, timed: x.isTimed)).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 // 器械设置跟上一次不一样（或第一次写）就显示一行小黄字

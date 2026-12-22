@@ -648,7 +648,8 @@ struct PrepDayEditor: View {
     }
 }
 
-private func prepSetLabel(_ s: SetRow, inLb: Bool = WU.lb) -> String {
+private func prepSetLabel(_ s: SetRow, inLb: Bool = WU.lb, timed: Bool = false) -> String {
+    if timed { return TimedExercise.setLabel(s, inLb: inLb) }
     if let pt = s.platesText {
         return s.r.isEmpty ? String(localized: "\(pt) plates") : "\(pt)×\(s.r)"
     }
@@ -764,7 +765,7 @@ struct PrepLogView: View {
             let t = trend(x, prev)
             VStack(spacing: 0) {
                 ForEach(x.sets) { s in
-                    Text(x.isCardio ? (s.min.isEmpty ? "—" : String(localized: "\(s.min) min")) : prepSetLabel(s, inLb: WU.lb(for: x.name)))
+                    Text(x.isCardio ? (s.min.isEmpty ? "—" : String(localized: "\(s.min) min")) : prepSetLabel(s, inLb: WU.lb(for: x.name), timed: x.isTimed))
                         .font(.system(size: 12, weight: t == .up || t == .down ? .semibold : .regular, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(height: lineH)
                 }

@@ -261,7 +261,12 @@ struct Workout: Codable, Identifiable, Hashable {
     var setCount: Int { exercises.filter { !$0.isCardio }.reduce(0) { $0 + $1.sets.count } }
     var cardioMin: Double { exercises.filter(\.isCardio).flatMap(\.sets).reduce(0) { $0 + (Double($1.min) ?? 0) } }
     var displayTitle: String { !title.isEmpty ? title : parts.isEmpty ? String(localized: "Strength Workout") : DataVocab.partsJoined(parts) }
-    var volume: Double { exercises.flatMap(\.sets).reduce(0) { $0 + $1.weight * $1.reps } }
+    var volume: Double {
+        exercises
+            .filter { !$0.isCardio && !$0.isTimed }
+            .flatMap(\.sets)
+            .reduce(0) { $0 + $1.weight * $1.reps }
+    }
     // 某个部位的动作（动作名认不出部位时算到这次训练的第一个部位）
     func exercises(of part: String) -> [Exercise] {
         exercises.filter { (Parts.of($0.name) ?? parts.first ?? "") == part }

@@ -681,7 +681,9 @@ struct HeartReplay: View {
                 let exUnit = WU.symbol(for: r.ex)
                 let wDisp = WU.displayString(fromStoredKg: s.w, inLb: exLb)
                 if !wDisp.isEmpty || !s.r.isEmpty {
-                    if !wDisp.isEmpty && !s.r.isEmpty { label = "\(exDisp) \(wDisp)\(exUnit) × \(s.r)" }
+                    if e.isTimed {
+                        label = "\(exDisp) \(TimedExercise.setLabel(s, inLb: exLb))"
+                    } else if !wDisp.isEmpty && !s.r.isEmpty { label = "\(exDisp) \(wDisp)\(exUnit) × \(s.r)" }
                     else if !wDisp.isEmpty { label = "\(exDisp) \(wDisp)\(exUnit)" }
                     else { label = String(localized: "\(exDisp) \(s.r) reps") }
                 }

@@ -425,9 +425,10 @@ struct SetInkLabel: View {
     var font: Font = .caption
     var num = false        // 笔迹下面用小字写上认出来的数字（改过「认成」就显示改后的）
     var inLb: Bool = WU.lb
+    var timed: Bool = false
     var body: some View {
         if InkStore.has(s.inkW) == nil && InkStore.has(s.inkR) == nil {
-            Text(setLabel(s, inLb: inLb)).font(font)
+            Text(setLabel(s, inLb: inLb, timed: timed)).font(font)
         } else if num {
             VStack(spacing: 0) {
                 ink(h - 10)

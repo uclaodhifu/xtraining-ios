@@ -492,6 +492,8 @@ final class GymStore: NSObject, ObservableObject, CLLocationManagerDelegate {
                 if x.isCardio {
                     let m = done.reduce(0) { $0 + (Double($1.min) ?? 0) }
                     if m > 0 { let ms = "\(Int(m))"; top = String(localized: "\(ms) min") }
+                } else if x.isTimed, let b = done.max(by: { TimedExercise.seconds(of: $0) < TimedExercise.seconds(of: $1) }) {
+                    top = TimedExercise.setLabel(b, inLb: WU.lb(for: x.name))
                 } else if let b = done.max(by: { $0.weight < $1.weight }) {
                     let exLb = WU.lb(for: x.name)
                     let exUnit = WU.symbol(for: x.name)

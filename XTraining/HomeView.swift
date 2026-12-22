@@ -1815,6 +1815,10 @@ struct HomeView: View {
         return names.map { n in
             let lastText: String? = store.lastSet(n).map { s in
                 let exLb = WU.lb(for: n)
+                if TimedExercise.isTimed(n) {
+                    let t = TimedExercise.setLabel(s, inLb: exLb)
+                    return AppLang.isChinese ? "上次 \(t)" : "Last \(t)"
+                }
                 let exUnit = WU.symbol(for: n)
                 let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: exLb)
                 let r = s.r.isEmpty ? "0" : s.r
@@ -1893,9 +1897,14 @@ struct HomeView: View {
             var detail = Cycle.planDetail(x)
             if !x.cardio, let s = store.lastSet(x.name), !s.w.isEmpty || !s.r.isEmpty {
                 let exLb = WU.lb(for: x.name)
-                let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: exLb)
-                let r = s.r.isEmpty ? "0" : s.r
-                detail += AppLang.isChinese ? " · 上次 \(w)\(WU.symbol(for: x.name)) × \(r)" : " · Last \(w)\(WU.symbol(for: x.name)) × \(r)"
+                if TimedExercise.isTimed(x.name) {
+                    let t = TimedExercise.setLabel(s, inLb: exLb)
+                    detail += AppLang.isChinese ? " · 上次 \(t)" : " · Last \(t)"
+                } else {
+                    let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: exLb)
+                    let r = s.r.isEmpty ? "0" : s.r
+                    detail += AppLang.isChinese ? " · 上次 \(w)\(WU.symbol(for: x.name)) × \(r)" : " · Last \(w)\(WU.symbol(for: x.name)) × \(r)"
+                }
             }
             return IdeaRowItem(id: "\(i)-\(x.id.uuidString)", displayName: DataVocab.exercise(x.name), lastText: detail)
         }

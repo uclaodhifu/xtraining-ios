@@ -892,7 +892,8 @@ struct CoachSnapshot: Equatable {
                             : (isChinese ? "还没记" : String(localized: "not logged yet"))
                         exLines.append("\(x.displayName) \(cStr)")
                     } else {
-                        let setStr = x.sets.map { formatSet($0, unit: x.unitSymbol, inLb: x.isLb, isChinese: isChinese) }
+                        let isTimed = TimedExercise.isTimed(x.name)
+                        let setStr = x.sets.map { formatSet($0, unit: x.unitSymbol, inLb: x.isLb, isChinese: isChinese, timed: isTimed) }
                             .joined(separator: isChinese ? "，" : ", ")
                         let sPart = setStr.isEmpty ? (isChinese ? "未开始" : String(localized: "not started")) : setStr
                         let setupPart = x.setup.map { isChinese ? "（设置：\($0)）" : " (Setup: \($0))" } ?? ""
@@ -1080,7 +1081,7 @@ struct CoachSnapshot: Equatable {
                     liftLines.append("\(lift.displayName) (PR \(prStr)): \(wkStr)")
                 } else if !lift.recentSessions.isEmpty {
                     let recStr = lift.recentSessions.map { rec in
-                        let top = rec.topSet.map { formatSet($0, unit: lift.unitSymbol, inLb: lift.isLb, isChinese: isChinese) } ?? ""
+                        let top = rec.topSet.map { formatSet($0, unit: lift.unitSymbol, inLb: lift.isLb, isChinese: isChinese, timed: TimedExercise.isTimed(lift.name)) } ?? ""
                         return "\(Day.label(rec.date)) \(rec.setCount)组 \(top)"
                     }.joined(separator: sep)
                     liftLines.append("\(lift.displayName) (PR \(prStr)): \(recStr)")
@@ -1331,9 +1332,15 @@ struct CoachSnapshot: Equatable {
         return m == 0 ? "\(h)h" : "\(h)h \(m)m"
     }
 
-    private static func formatSet(_ s: SetRow, unit: String, inLb: Bool, isChinese: Bool) -> String {
+    private static func formatSet(_ s: SetRow, unit: String, inLb: Bool, isChinese: Bool, timed: Bool = false) -> String {
         let wDisp = WU.displayString(fromStoredKg: s.w, inLb: inLb)
         let w = wDisp.isEmpty ? "" : wDisp + unit
+        if timed {
+            let sec = Int(TimedExercise.seconds(of: s).rounded())
+            let dur = sec > 0 ? (isChinese ? "\(sec)秒" : "\(sec)s") : ""
+            if w.isEmpty { return dur.isEmpty ? "—" : dur }
+            return dur.isEmpty ? w : "\(w) · \(dur)"
+        }
         let r = s.r.isEmpty ? "" : (isChinese ? "\(s.r)次" : "\(s.r) reps")
         if w.isEmpty { return r.isEmpty ? "—" : (isChinese ? "自重 × \(r)" : "BW × \(r)") }
         return r.isEmpty ? w : "\(w) × \(s.r)"

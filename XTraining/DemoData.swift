@@ -984,6 +984,60 @@ enum DemoData {
         return w
     }
 
+    static func pr2TimedWorkout() -> Workout {
+        var w = Workout()
+        w.id = "demo-pr2-timed"
+        w.date = DemoMode.fixedToday
+        w.parts = ["腹"]
+        w.title = AppLang.isChinese ? "核心 · 计时" : "Core · Timed"
+        w.createdAt = Date().addingTimeInterval(-25 * 60).timeIntervalSince1970 * 1000
+        w.exercises = [
+            Exercise(name: "平板支撑", sets: [
+                SetRow(w: "", r: "60", done: true),
+                SetRow(w: "", r: "", done: false),
+                SetRow(w: "", r: "", done: false),
+            ]),
+            Exercise(name: "侧平板", sets: [
+                SetRow(w: "", r: "", done: false),
+                SetRow(w: "", r: "", done: false),
+            ]),
+        ]
+        return w
+    }
+
+    static func pr2SummaryWorkout() -> Workout {
+        var w = Workout()
+        w.id = "demo-pr2-summary"
+        w.date = DemoMode.fixedToday
+        w.parts = ["胸", "肩"]
+        w.title = AppLang.isChinese ? "周一 · 胸" : "Mon · Chest"
+        w.mood = 0
+        w.createdAt = Date().addingTimeInterval(-55 * 60).timeIntervalSince1970 * 1000
+        w.exercises = [
+            Exercise(name: "卧推", sets: [
+                SetRow(w: "97.5", r: "8", done: true),
+                SetRow(w: "97.5", r: "7", done: true),
+                SetRow(w: "95", r: "8", done: true),
+                SetRow(w: "90", r: "9", done: true),
+            ]),
+            Exercise(name: "上斜哑铃卧推", sets: [
+                SetRow(w: "35", r: "10", done: true),
+                SetRow(w: "35", r: "9", done: true),
+                SetRow(w: "32.5", r: "10", done: true),
+            ]),
+            Exercise(name: "蝴蝶机夹胸", sets: [
+                SetRow(w: "65", r: "12", done: true),
+                SetRow(w: "62.5", r: "12", done: true),
+                SetRow(w: "60", r: "12", done: true),
+            ]),
+            Exercise(name: "平板支撑", sets: [
+                SetRow(w: "", r: "65", done: true),
+                SetRow(w: "", r: "60", done: true),
+            ]),
+        ]
+        return w
+    }
+
     private static func fmt(_ v: Double) -> String {
         v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
     }
