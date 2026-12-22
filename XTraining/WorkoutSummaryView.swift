@@ -259,34 +259,32 @@ struct WorkoutSummaryView: View {
         let dark = (colorScheme == .dark)
         let isZh = AppLang.isChinese
 
-        ZStack {
-            PageBackground().ignoresSafeArea()
+        VStack(spacing: 0) {
+            topBar(dark: dark)
 
-            VStack(spacing: 0) {
-                topBar(dark: dark)
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        headerSection(isZh: isZh)
-                        metricsCard(isZh: isZh)
-                        if !summary.rows.isEmpty {
-                            compareCard(isZh: isZh)
-                        }
-                        if !readOnly || mood != nil || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            feelingCard(dark: dark, isZh: isZh)
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerSection(isZh: isZh)
+                    metricsCard(isZh: isZh)
+                    if !summary.rows.isEmpty {
+                        compareCard(isZh: isZh)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 24)
-                    .frame(maxWidth: 720)
-                    .frame(maxWidth: .infinity)
+                    if !readOnly || mood != nil || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        feelingCard(dark: dark, isZh: isZh)
+                    }
                 }
-                .scrollDismissesKeyboard(.interactively)
-
-                bottomActionButton
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
+
+            bottomActionButton
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(PageBackground())
         .onAppear {
             if !readOnly && summary.prCount > 0 {
                 Haptic.success()

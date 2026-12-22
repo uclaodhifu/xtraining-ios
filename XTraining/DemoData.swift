@@ -1011,7 +1011,7 @@ enum DemoData {
         w.date = DemoMode.fixedToday
         w.parts = ["胸", "肩"]
         w.title = AppLang.isChinese ? "周一 · 胸" : "Mon · Chest"
-        w.mood = 0
+        w.mood = 3
         w.createdAt = Date().addingTimeInterval(-55 * 60).timeIntervalSince1970 * 1000
         w.exercises = [
             Exercise(name: "卧推", sets: [
