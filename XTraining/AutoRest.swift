@@ -38,3 +38,31 @@ enum AutoRest {
         return (done, total)
     }
 }
+
+struct NextUp: Equatable {
+    let exerciseID: UUID
+    let setID: UUID
+    let exerciseIndex: Int
+    let setIndex: Int
+}
+
+extension AutoRest {
+    /// 下一组：先找 anchor 这个动作里没打勾的，再往后找，最后回到前面漏掉的
+    static func nextUp(in exercises: [Exercise], anchor: UUID?) -> NextUp? {
+        nextUp(in: exercises, anchor: anchor, excludingSetID: nil)
+    }
+
+    /// 同 `nextUp(in:anchor:)`，但允许临时把刚填完（尚未打勾）的那一组视为已完成，避免指回自己
+    static func nextUp(in exercises: [Exercise], anchor: UUID?, excludingSetID: UUID?) -> NextUp? {
+        guard !exercises.isEmpty else { return nil }
+        let start = anchor.flatMap { id in exercises.firstIndex { $0.id == id } } ?? 0
+        for k in 0..<exercises.count {
+            let xi = (start + k) % exercises.count
+            let ex = exercises[xi]
+            guard !ex.isCardio,
+                  let si = ex.sets.firstIndex(where: { !$0.isDone && $0.id != excludingSetID }) else { continue }
+            return NextUp(exerciseID: ex.id, setID: ex.sets[si].id, exerciseIndex: xi, setIndex: si)
+        }
+        return nil
+    }
+}

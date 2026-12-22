@@ -20,6 +20,10 @@ on:
         description: "可选：自定义仅在 iphone-6.9 截取的批次串（留空跑完整 52 张 App Store 矩阵）"
         required: false
         default: ""
+      device_targets:
+        description: "可选：自定义模拟器型号优先列表（竖线分隔，例如 iPhone SE (3rd generation)|iPhone 13 mini，仅配合 custom_batches 使用）"
+        required: false
+        default: ""
 
 jobs:
   capture:
@@ -100,7 +104,7 @@ jobs:
         if: ${{ (github.event.inputs.custom_batches == '' && github.event.inputs.theme != 'internal-pr') || matrix.label == 'iphone-6.9' }}
         env:
           LABEL: ${{ matrix.label }}
-          TARGETS: ${{ matrix.targets }}
+          TARGETS: ${{ github.event.inputs.device_targets || matrix.targets }}
           THEME: ${{ github.event.inputs.theme || 'light' }}
           INCLUDE_PR: ${{ github.event.inputs.include_pr_screens || 'true' }}
           INTERNAL: ${{ github.event.inputs.internal || 'false' }}

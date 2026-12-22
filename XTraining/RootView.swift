@@ -256,15 +256,83 @@ struct RootView: View {
                 setIndex: 3,
                 setTotal: 4,
                 nextWeight: "130 kg",
-                nextReps: 6
+                nextReps: 6,
+                nextSetLabel: "3",
+                nextIndex: 3,
+                nextTotal: 4
             )
             demoLog = DemoData.tableLogWorkout()
         case "ex-unit-log":
             RestTimer.shared.seedDemo(remaining: 84, preset: 120)
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
         case "log-autorest":
-            RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: "卧推")
+            RestTimer.shared.seedDemo(
+                remaining: 88,
+                preset: 90,
+                exercise: "卧推",
+                setIndex: 2,
+                setTotal: 4,
+                nextWeight: "97.5 kg",
+                nextReps: 8,
+                nextSetLabel: "3",
+                nextIndex: 3,
+                nextTotal: 4
+            )
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
+        case "log-pr1-switch":
+            RestTimer.shared.seedDemo(
+                remaining: 65,
+                preset: 90,
+                exercise: "深蹲",
+                setIndex: 4,
+                setTotal: 4,
+                nextWeight: "97.5 kg",
+                nextReps: 8,
+                nextExercise: "罗马尼亚硬拉",
+                nextSetLabel: "1",
+                nextIndex: 1,
+                nextTotal: 3
+            )
+            demoLog = DemoData.pr1SwitchExerciseWorkout()
+        case "log-pr1-alldone":
+            RestTimer.shared.seedDemo(
+                remaining: 54,
+                preset: 90,
+                exercise: "上斜卧推",
+                setIndex: 2,
+                setTotal: 2,
+                allSetsDone: true
+            )
+            demoLog = DemoData.pr1AllDoneWorkout()
+        case "log-pr1-swipe-undo":
+            RestTimer.shared.seedDemo(
+                remaining: 65,
+                preset: 90,
+                exercise: "深蹲",
+                setIndex: 2,
+                setTotal: 4,
+                nextWeight: "130 kg",
+                nextReps: 6,
+                nextSetLabel: "3",
+                nextIndex: 3,
+                nextTotal: 4
+            )
+            demoLog = DemoData.pr1SwipeUndoWorkout()
+        case "log-pr1-plate":
+            store.plateCfg["坐姿推胸"] = PlateCfg(pegs: 2, kg: 20, base: 10)
+            RestTimer.shared.seedDemo(
+                remaining: 75,
+                preset: 90,
+                exercise: "坐姿推胸",
+                setIndex: 1,
+                setTotal: 2,
+                nextWeight: "70 kg",
+                nextReps: 8,
+                nextSetLabel: "2",
+                nextIndex: 2,
+                nextTotal: 2
+            )
+            demoLog = DemoData.pr1PlateWorkout()
         case "log-machine-recognize", "log-machine-saved":
             RestTimer.shared.stop()
             demoLog = DemoData.activeLogWorkout(from: store.workouts)

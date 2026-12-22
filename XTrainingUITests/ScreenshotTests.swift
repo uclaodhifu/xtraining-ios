@@ -86,6 +86,10 @@ final class ScreenshotTests: XCTestCase {
             "home-untrained": "01c-home-untrained",
             "log": "02-log",
             "log-empty": "02b-log-empty",
+            "log-pr1-switch": "02c-log-switch",
+            "log-pr1-alldone": "02d-log-alldone",
+            "log-pr1-swipe-undo": "02e-log-swipe-undo",
+            "log-pr1-plate": "02f-log-plate",
             "progress": "03-progress",
             "body-age": "03b-body-age",
             "music-log": "03c-music-log",
@@ -431,10 +435,10 @@ final class ScreenshotTests: XCTestCase {
                         return app
                     }
 
-                    // ① 记录页：完成一组自动开始休息 + 上方提示条
+                    // ① 记录页：完成一组自动开始休息 + 下一组提示行
                     let app1 = launch("log-autorest")
                     Thread.sleep(forTimeInterval: 1.8)
-                    XCTAssertTrue(app1.otherElements["autoRestNoticeBanner"].exists || app1.staticTexts["第 3 组完成 · 已自动开始休息"].exists || app1.staticTexts["Set 3 done · Rest started"].exists, "Auto-rest notice banner should be visible")
+                    XCTAssertTrue(app1.otherElements["restNextUpLine"].exists || app1.staticTexts["restNextUpLine"].exists || app1.staticTexts["下一组"].exists || app1.staticTexts["Next"].exists, "Rest next-up header should be visible")
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "01-log-autorest")
 
                     // ② 「我」页：组间休息开关 + 默认时长
