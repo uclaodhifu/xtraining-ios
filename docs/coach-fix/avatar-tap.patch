@@ -1,0 +1,187 @@
+diff --git a/XTraining/Coach/CoachView.swift b/XTraining/Coach/CoachView.swift
+index 94e74e8..a5242c0 100644
+--- a/XTraining/Coach/CoachView.swift
++++ b/XTraining/Coach/CoachView.swift
+@@ -1864,6 +1864,7 @@ struct CoachView: View {
+                     .font(.system(size: 15))
+                     .lineLimit(1...5)
+                     .focused($focused)
++                    .accessibilityIdentifier("coachChatInput")
+                     .padding(.horizontal, 16)
+                     .padding(.vertical, 10)
+                     .background(
+@@ -2593,7 +2594,9 @@ struct CoachHomeCard: View {
+     @ObservedObject private var thread = CoachThreadStore.shared
+ 
+     @State private var openChat = false
++    @State private var openChatInRx = false          // 「今日处方」弹层开着时，对话叠在它上面
+     @State private var showPrescriptionSheet = false
++    @State private var pendingStart: Workout? = nil  // 等处方弹层收起后再打开训练页
+     @State private var chatScrollToApprovalID: UUID? = nil
+     @State private var startingWorkout: Workout? = nil
+     @State private var snapshot: CoachSnapshot? = nil
+@@ -2613,7 +2616,12 @@ struct CoachHomeCard: View {
+         Group {
+             if let text = effectiveRxText, let snap = snapshot {
+                 compactPrescriptionRow(text: text, snap: snap)
+-                    .sheet(isPresented: $showPrescriptionSheet) {
++                    .sheet(isPresented: $showPrescriptionSheet, onDismiss: {
++                        if let w = pendingStart {
++                            pendingStart = nil
++                            startingWorkout = w
++                        }
++                    }) {
+                         NavigationStack {
+                             ScrollView {
+                                 prescriptionCard(text: text, snap: snap)
+@@ -2631,6 +2639,9 @@ struct CoachHomeCard: View {
+                                 }
+                             }
+                         }
++                        .sheet(isPresented: $openChatInRx, onDismiss: { chatScrollToApprovalID = nil }) {
++                            CoachView(scrollToApprovalID: chatScrollToApprovalID)
++                        }
+                     }
+             } else {
+                 compactFallbackCard
+@@ -2683,12 +2694,23 @@ struct CoachHomeCard: View {
+ 
+         return GlassCard(cornerRadius: 28, padding: 14) {
+             HStack(spacing: 12) {
++                Button {
++                    openCoachToPendingOrLatest()
++                } label: {
++                    CoachAvatarBadge(size: 38)
++                        .frame(width: 44, height: 44)
++                        .contentShape(Rectangle())
++                }
++                .buttonStyle(PressScale())
++                .padding(-3)   // 点击区 44，布局仍按 38 算，外观不变
++                .accessibilityLabel(AppLang.isChinese ? "问大队长" : String(localized: "Ask Coach"))
++                .accessibilityIdentifier("coachHomeAvatar")
++
+                 Button {
+                     Haptic.tap()
+                     showPrescriptionSheet = true
+                 } label: {
+                     HStack(spacing: 12) {
+-                        CoachAvatarBadge(size: 38)
+                         VStack(alignment: .leading, spacing: 3) {
+                             Text(headline)
+                                 .font(.system(size: 15, weight: .semibold))
+@@ -2708,6 +2730,7 @@ struct CoachHomeCard: View {
+                     .contentShape(Rectangle())
+                 }
+                 .buttonStyle(.plain)
++                .accessibilityIdentifier("coachHomeRxOpen")
+ 
+                 if !pendingApprovals.isEmpty {
+                     Button {
+@@ -2745,13 +2768,19 @@ struct CoachHomeCard: View {
+                 }
+             }
+         }
++        .accessibilityElement(children: .contain)
+         .accessibilityIdentifier("coachHomeCompactRow")
+     }
+ 
+     private func openCoachToPendingOrLatest() {
+         Haptic.tap()
+         chatScrollToApprovalID = pendingApprovals.first?.id
+-        openChat = true
++        // 同一个视图同时只能弹一个 sheet：处方弹层开着时，从弹层里面弹对话
++        if showPrescriptionSheet {
++            openChatInRx = true
++        } else {
++            openChat = true
++        }
+     }
+ 
+     private var effectiveRxText: String? {
+@@ -2863,8 +2892,10 @@ struct CoachHomeCard: View {
+                                     .lineLimit(1)
+                             }
+                         }
++                        .contentShape(Rectangle())
+                     }
+                     .buttonStyle(.plain)
++                    .accessibilityIdentifier("coachRxHeader")
+ 
+                     Spacer(minLength: 4)
+ 
+@@ -2967,7 +2998,8 @@ struct CoachHomeCard: View {
+                         let parts = snap.today.plannedParts.isEmpty
+                             ? (primaryPart.map { [$0] } ?? [])
+                             : snap.today.plannedParts
+-                        startingWorkout = CoachRx.buildWorkout(from: lines, parts: parts)
++                        pendingStart = CoachRx.buildWorkout(from: lines, parts: parts)
++                        showPrescriptionSheet = false
+                     } label: {
+                         Text(AppLang.isChinese ? "按这个开始训练" : String(localized: "Start This Workout"))
+                             .font(.system(size: 16, weight: .bold))
+diff --git a/XTrainingUITests/ScreenshotTests.swift b/XTrainingUITests/ScreenshotTests.swift
+index b894f00..d0d4019 100644
+--- a/XTrainingUITests/ScreenshotTests.swift
++++ b/XTrainingUITests/ScreenshotTests.swift
+@@ -558,27 +558,43 @@ final class ScreenshotTests: XCTestCase {
+                         return app
+                     }
+ 
+-                    // 1. 首页滚动至「大队长 · 今日处方」卡完整露出
+-                    let homeApp = launchScreen("home")
+-                    Thread.sleep(forTimeInterval: 2.0)
+-                    let rxCard = homeApp.descendants(matching: .any)["coachHomeRxCard"].firstMatch
+-                    let screenH = homeApp.frame.height
+-                    for _ in 0..<8 {
+-                        if rxCard.exists && rxCard.frame.minY >= 60 && rxCard.frame.maxY <= screenH - 90 {
+-                            break
+-                        }
+-                        if rxCard.exists && rxCard.frame.minY < 60 {
+-                            let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+-                            let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60))
+-                            s.press(forDuration: 0.02, thenDragTo: e)
+-                        } else {
+-                            let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+-                            let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44))
++                    // 1. 首页大队长卡：点头像进对话；点文字进今日处方，再点里面的头像也进对话
++                    func launchHomeAtCoachCard() -> XCUIApplication {
++                        let app = launchScreen("home")
++                        let avatar = app.buttons["coachHomeAvatar"].firstMatch
++                        XCTAssertTrue(avatar.waitForExistence(timeout: 10), "Missing coachHomeAvatar")
++                        for _ in 0..<8 {
++                            if avatar.frame.minY >= 60 && avatar.frame.maxY <= app.frame.height - 110 { break }
++                            let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
++                            let e = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44))
+                             s.press(forDuration: 0.02, thenDragTo: e)
++                            Thread.sleep(forTimeInterval: 0.7)
+                         }
+-                        Thread.sleep(forTimeInterval: 0.7)
++                        return app
+                     }
+-                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-coach-home-rx")
++
++                    let homeApp = launchHomeAtCoachCard()
++                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-coach-home-card")
++                    homeApp.buttons["coachHomeAvatar"].firstMatch.tap()
++                    XCTAssertTrue(
++                        homeApp.descendants(matching: .any)["coachChatInput"].firstMatch.waitForExistence(timeout: 5),
++                        "Home avatar did not open chat"
++                    )
++                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01b-coach-avatar-chat")
++
++                    let rxApp = launchHomeAtCoachCard()
++                    rxApp.buttons["coachHomeRxOpen"].firstMatch.tap()
++                    XCTAssertTrue(
++                        rxApp.descendants(matching: .any)["coachHomeRxCard"].firstMatch.waitForExistence(timeout: 5),
++                        "Missing coachHomeRxCard"
++                    )
++                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01c-coach-rx")
++                    rxApp.buttons["coachRxHeader"].firstMatch.tap()
++                    XCTAssertTrue(
++                        rxApp.descendants(matching: .any)["coachChatInput"].firstMatch.waitForExistence(timeout: 5),
++                        "Rx header did not open chat"
++                    )
++                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01d-coach-rx-chat")
+ 
+                     // 2. 大队长对话：记一餐确认卡（顶部区域）
+                     let coachApp = launchScreen("coach")
