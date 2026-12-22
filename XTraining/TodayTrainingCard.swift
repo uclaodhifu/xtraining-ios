@@ -54,14 +54,15 @@ enum TodayTraining {
         return (1...300).contains(m) ? m : nil
     }
 
-    static func chip(_ s: SetRow, cardio: Bool, inLb: Bool = WU.lb) -> String {
+    static func chip(_ s: SetRow, cardio: Bool, timed: Bool = false, inLb: Bool = WU.lb) -> String {
         if cardio { return String(localized: "\(s.min.isEmpty ? "0" : s.min) min") }
+        if timed { return TimedExercise.setLabel(s, inLb: inLb) }
         if s.w.isEmpty && s.r.isEmpty && (s.inkW != nil || s.inkR != nil) { return "—" }
         let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: inLb)
         return "\(w)×\(s.r.isEmpty ? "0" : s.r)"
     }
 
-    /// 灰色组摘要行：「80 × 10 · 75 × 9」
+    /// 灰色组摘要行：「80 × 10 · 75 × 9」，计时动作显示「1:00 · 0:55」
     static func setsLine(_ ex: Exercise) -> String {
         if ex.isCardio {
             let m = ex.sets.reduce(0.0) { $0 + (Double($1.min) ?? 0) }
@@ -70,6 +71,13 @@ enum TodayTraining {
         let exLb = WU.lb(for: ex.name)
         let filled = ex.sets.filter { !$0.w.isEmpty || !$0.r.isEmpty || $0.inkW != nil || $0.inkR != nil }
         let source = filled.isEmpty ? ex.sets : filled
+        if ex.isTimed {
+            let parts = source.prefix(5).map { TimedExercise.setLabel($0, inLb: exLb) }
+            if source.count > 5 {
+                return parts.joined(separator: " · ") + " · …"
+            }
+            return parts.joined(separator: " · ")
+        }
         let parts = source.prefix(5).map { s -> String in
             let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: exLb)
             let r = s.r.isEmpty ? "0" : s.r
@@ -132,6 +140,15 @@ struct TodayTrainingCard: View {
             .max()
     }
 
+    private func historicalBestSeconds(_ name: String) -> Double? {
+        store.workouts
+            .filter { $0.date < Day.today }
+            .compactMap { $0.exercises.first { $0.name == name } }
+            .map { TimedExercise.bestSeconds(in: $0.sets) }
+            .filter { $0 > 0 }
+            .max()
+    }
+
     private var items: [Item] {
         ws.flatMap { w in
             w.exercises.filter { !$0.name.isEmpty || !$0.sets.isEmpty }.map { x in
@@ -139,6 +156,17 @@ struct TodayTrainingCard: View {
                     return Item(id: x.id, ex: x, workout: w, delta: nil)
                 }
                 let prev = store.previousSets(x.name)
+                if x.isTimed {
+                    let td = TimedExercise.deltaDisplay(
+                        today: x.sets,
+                        previous: prev,
+                        allTimeBestSecondsBeforeToday: historicalBestSeconds(x.name)
+                    )
+                    let mapped: (text: String, color: Color)? = td.map {
+                        ($0.text, $0.trend == .up ? ProgressColor.up : ($0.trend == .down ? ProgressColor.down : ProgressColor.same))
+                    }
+                    return Item(id: x.id, ex: x, workout: w, delta: mapped)
+                }
                 let delta = TodayTraining.deltaDisplay(
                     today: x.sets,
                     previous: prev,

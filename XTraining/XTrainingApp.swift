@@ -223,9 +223,20 @@ struct XTrainingApp: App {
                     Button("OK") { gymStore.keyAuthError = nil }
                 }
                 .preferredColorScheme(colorScheme)
+                .modifier(DemoDynamicTypeModifier())
                 .tint(Brand.pink)
                 .fontDesign(.rounded)
                 .id(skin)
+        }
+    }
+}
+
+private struct DemoDynamicTypeModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if let dt = DemoMode.dynamicTypeSizeOverride {
+            content.dynamicTypeSize(dt)
+        } else {
+            content
         }
     }
 }

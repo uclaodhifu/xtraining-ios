@@ -60,6 +60,10 @@ struct EntryView: View {
     @State private var machineViewFor: String? = nil
     @State private var showSessionMusic = false
     @State private var coachTargetID: UUID? = nil
+    @State private var timedRun: TimedRun? = nil
+    @State private var typedTimedSets: Set<UUID> = []
+    @State private var timedVersion = 0
+    @State private var activeSummary: WorkoutSummary? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     init(workout: Workout) {
@@ -86,10 +90,31 @@ struct EntryView: View {
 
     var body: some View {
         NavigationStack {
-            entryWithLifecycle
-                .interactiveDismissDisabled(isNewAtOpen && !workout.exercises.isEmpty)
+            ZStack {
+                entryWithLifecycle
+                if let summary = activeSummary {
+                    WorkoutSummaryView(
+                        summary: summary,
+                        mood: $workout.mood,
+                        note: $workout.note,
+                        readOnly: false,
+                        onBack: {
+                            withAnimation(Motion.reduce ? .easeOut(duration: 0.18) : .spring(response: 0.36, dampingFraction: 0.86)) {
+                                activeSummary = nil
+                            }
+                        },
+                        onConfirm: {
+                            finishFromSummary()
+                        }
+                    )
+                    .transition(Motion.reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(10)
+                }
+            }
+                .interactiveDismissDisabled(activeSummary != nil || (isNewAtOpen && !workout.exercises.isEmpty))
                 .navigationTitle(navTitleText)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbar(activeSummary == nil ? .visible : .hidden, for: .navigationBar)
                 .toolbar { entryToolbar }
                 .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
                 .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
@@ -205,6 +230,11 @@ struct EntryView: View {
                 if c != nil, openSwipeID != nil { openSwipeID = nil }
                 if let c { withAnimation(.snappy) { proxy.scrollTo(c.set, anchor: .center) } }
             }
+            .onChange(of: wide) { _, isWide in
+                if isWide && timedRun != nil {
+                    commitRunningTimedSetIfNeeded(triggerRest: false)
+                }
+            }
             .onChange(of: scrollTarget) { _, id in
                 guard let id else { return }
                 if Motion.reduce {
@@ -288,7 +318,9 @@ struct EntryView: View {
         let totalSets = strengthExercises.reduce(0) { $0 + $1.sets.count }
         let checkedSets = strengthExercises.reduce(0) { $0 + $1.sets.filter(\.isDone).count }
         let progress: Double = totalSets > 0 ? min(1, Double(checkedSets) / Double(totalSets)) : 0
-        let totalVolKg = strengthExercises.flatMap(\.sets)
+        let totalVolKg = strengthExercises
+            .filter { !$0.isTimed }
+            .flatMap(\.sets)
             .filter { $0.isDone || checkedSets == 0 }
             .reduce(0.0) { $0 + $1.weight * $1.reps }
         let volDisp = Int(WU.display(totalVolKg).rounded())
@@ -335,7 +367,8 @@ struct EntryView: View {
                     onClose: { withAnimation(.snappy) { addingByHand = false } })
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if let c = writing {
-            HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight,
+            let isTimedCell = workout.exercises.first(where: { $0.id == c.ex })?.isTimed ?? false
+            HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight && !isTimedCell,
                     onInk: { saveInk(c, $0) },
                     onNext: {
                         if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
@@ -516,6 +549,19 @@ struct EntryView: View {
                 openSwipeID = lastSet.id
             }
             undo = UndoItem(message: EntryFlowLogic.deleteSetMessage(label: "3")) {}
+        } else if DemoMode.screen == "log-pr2-timed" {
+            RestTimer.shared.stop()
+            if let ex = workout.exercises.first, ex.sets.count > 1 {
+                timedRun = TimedRun(
+                    exID: ex.id,
+                    setID: ex.sets[1].id,
+                    startedAt: Date().addingTimeInterval(-42),
+                    target: 60
+                )
+            }
+        } else if DemoMode.screen == "log-pr2-summary" {
+            RestTimer.shared.stop()
+            activeSummary = WorkoutSummary.build(workout: workout, history: store.workouts)
         } else if DemoMode.screen == "log-machine-recognize" {
             let exName = workout.exercises.first?.name ?? "坐姿推胸"
             let sample = MachineDemoSupport.makeSamplePhoto()
@@ -538,6 +584,8 @@ struct EntryView: View {
 
     private func handleDisappear() {
         BugLog.add("关掉 训练页")
+        commitRunningTimedSetIfNeeded(triggerRest: false)
+        UIApplication.shared.isIdleTimerDisabled = false
         draftSaveTask?.cancel()
         draftSaveTask = nil
         scrollTargetTask?.cancel()
@@ -568,6 +616,11 @@ struct EntryView: View {
             Text("Resumed unsaved draft").font(.subheadline.bold())
             Spacer()
             Button("Clear Draft") {
+                if timedRun != nil {
+                    timedRun = nil
+                    UIApplication.shared.isIdleTimerDisabled = false
+                }
+                typedTimedSets.removeAll()
                 EntryDraft.clear()
                 var w = Workout(); w.parts = workout.parts
                 withAnimation(.snappy) { workout = w; restored = false }
@@ -794,8 +847,10 @@ struct EntryView: View {
     @ViewBuilder
     private func exerciseBlock(_ i: Int, _ x: Binding<Exercise>, currentSetID: UUID? = nil) -> some View {
         let _ = i
+        let _ = timedVersion
         let exVal = x.wrappedValue
         let name = exVal.name
+        let isTimed = exVal.isTimed
         let exLb = WU.lb(for: name)
         let exUnit = WU.symbol(for: name)
         let differsFromGlobal = WU.isCustomUnit(for: name)
@@ -805,12 +860,12 @@ struct EntryView: View {
         let bestBefore = exHist?.allBest
         let cfg = store.plateCfg[name]
         let isZh = AppLang.isChinese
-        // 统一判定（ProgressJudge）：结论胶囊 + 今天目标（双进阶）
+        // 统一判定（ProgressJudge）：结论胶囊 + 今天目标（双进阶）；计时动作不走负重估算
         let recent = exHist?.recentSets ?? []
         let repRange = ProgressJudge.repRange(for: name, template: ProgressJudge.templateReps(for: name, cycle: store.cycle))
-        let verdict: ProgressVerdict = exVal.isCardio ? .none
+        let verdict: ProgressVerdict = (exVal.isCardio || isTimed) ? .none
             : ProgressJudge.verdict(exVal.sets, prev?.sets, deloadPlanned: ProgressJudge.deloadDue(recent.map { ProgressJudge.best($0) }))
-        let target: ProgressJudge.Target? = (exVal.isCardio || name.isEmpty) ? nil
+        let target: ProgressJudge.Target? = (exVal.isCardio || isTimed || name.isEmpty) ? nil
             : ProgressJudge.nextTarget(history: recent, range: repRange, name: name, inLb: exLb)
 
         VStack(alignment: .leading, spacing: 12) {
@@ -833,8 +888,8 @@ struct EntryView: View {
 
                     let partTag: String? = Parts.of(name).map { Parts.display($0) }
                     let workingCount = ProgressJudge.workingSets(exVal.sets).count
-                    let setsSummary: String? = exVal.isCardio ? nil : "\(workingCount) × \(repRange.text)"
-                    let unitNote: String? = (!exVal.isCardio && differsFromGlobal)
+                    let setsSummary: String? = exVal.isCardio ? nil : (isTimed ? String(localized: "Timed") : "\(workingCount) × \(repRange.text)")
+                    let unitNote: String? = (!exVal.isCardio && !isTimed && differsFromGlobal)
                         ? (isZh ? (exLb ? "按磅记录" : "按公斤记录") : (exLb ? "in lb" : "in kg"))
                         : nil
                     let metaLine = [partTag, setsSummary, unitNote].compactMap { $0 }.joined(separator: " · ")
@@ -858,7 +913,7 @@ struct EntryView: View {
                                 .lineLimit(1)
                         }
 
-                        if !exVal.isCardio && WU.perExerciseEnabled {
+                        if !exVal.isCardio && !isTimed && WU.perExerciseEnabled {
                             Picker("", selection: Binding<String>(
                                 get: { WU.unitString(for: name) },
                                 set: { v in
@@ -917,8 +972,20 @@ struct EntryView: View {
                                         Label("Delete Machine Photo", systemImage: "trash")
                                     }
                                 }
-                                Button { plateFor = name } label: {
-                                    Label("Plates", systemImage: "circle.grid.2x1")
+                                if !isTimed {
+                                    Button { plateFor = name } label: {
+                                        Label("Plates", systemImage: "circle.grid.2x1")
+                                    }
+                                }
+                                Button {
+                                    if isTimed && timedRun?.exID == exVal.id {
+                                        commitRunningTimedSetIfNeeded(triggerRest: false)
+                                    }
+                                    TimedExercise.setCustom(name, !isTimed)
+                                    timedVersion += 1
+                                    Haptic.tap()
+                                } label: {
+                                    Label(String(localized: "Track by Time"), systemImage: isTimed ? "checkmark" : "timer")
                                 }
                                 Menu {
                                     ForEach(Parts.all, id: \.self) { p in
@@ -1002,6 +1069,76 @@ struct EntryView: View {
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
                 }
+            } else if isTimed {
+                let exID = exVal.id
+                let swipeEnabled = (writing == nil && !addingByHand && !keyboardVisible && dragging == nil)
+                TimedSetsView(
+                    exercise: exVal,
+                    prevExercise: prev,
+                    exLb: exLb,
+                    exUnit: exUnit,
+                    inputMode: inputMode,
+                    currentSetID: currentSetID,
+                    activeTimedRun: timedRun,
+                    typedTimedSets: typedTimedSets,
+                    writingCell: writing,
+                    swipeEnabled: swipeEnabled,
+                    openSwipeID: $openSwipeID,
+                    onStartTimer: { s, targetSec in
+                        openSwipeID = nil
+                        startTimedSet(exID: exID, setID: s.id, target: targetSec)
+                    },
+                    onStopTimer: {
+                        commitRunningTimedSetIfNeeded(triggerRest: true)
+                    },
+                    onResetTimer: {
+                        resetTimedSet()
+                    },
+                    onToggleDone: { s, secHint in
+                        openSwipeID = nil
+                        toggleSetDone(exID: exID, setID: s.id, weightHint: "", repsHint: secHint, exLb: exLb)
+                    },
+                    onCycleTag: { s in
+                        openSwipeID = nil
+                        cycleSetTag(exID: exID, setID: s.id)
+                    },
+                    onDurationChange: { s, v in
+                        setBinding(x, s.id, \.r).wrappedValue = v
+                        if (SetRow.total(v) ?? 0) > 0 {
+                            typedTimedSets.insert(s.id)
+                        } else {
+                            typedTimedSets.remove(s.id)
+                        }
+                    },
+                    onTapDurationCell: { s in
+                        let cell = WriteCell(ex: exID, set: s.id, weight: false)
+                        hideKeyboard(); Haptic.tap()
+                        openSwipeID = nil
+                        withAnimation(.snappy) { addingByHand = false; writing = cell }
+                    },
+                    onDoneDurationCell: { s in
+                        finishedEditing(exID: exID, setID: s.id)
+                    },
+                    onDeleteSet: { s in
+                        if timedRun?.setID == s.id {
+                            timedRun = nil
+                            UIApplication.shared.isIdleTimerDisabled = false
+                        }
+                        deleteSet(exID: exID, setID: s.id)
+                    }
+                )
+
+                Button {
+                    addSet(x)
+                } label: {
+                    Text("+ " + String(localized: "Add Set"))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             } else {
                 let lastSets = prev?.sets
                 let exID = exVal.id
@@ -1242,7 +1379,7 @@ struct EntryView: View {
         return a > b ? .up : a < b ? .down : .same
     }
 
-    private func cellField(_ hint: String, _ text: Binding<String>, _ cell: WriteCell, ink: String?, tint: Color? = nil, unitSuffix: String? = nil) -> some View {
+    private func cellField(_ hint: String, _ text: Binding<String>, _ cell: WriteCell, ink: String?, tint: Color? = nil, unitSuffix: String? = nil, allowPlus: Bool? = nil) -> some View {
         let _ = tint
         let on = writing == cell
         return GlassInputBox(active: on, height: 44) {
@@ -1254,7 +1391,7 @@ struct EntryView: View {
                         label: cellTitle(cell),
                         font: .monospacedDigitSystemFont(ofSize: 24, weight: .semibold),
                         color: .label,
-                        allowPlus: !cell.weight,
+                        allowPlus: allowPlus ?? !cell.weight,
                         onDone: { finishedEditing(exID: cell.ex, setID: cell.set) }
                     )
                     .overlay {
@@ -1362,6 +1499,13 @@ struct EntryView: View {
                 workout.exercises[i].sets[k].w = WU.storedKgString(fromInput: cleaned, fromLb: exLb)
             } else {
                 workout.exercises[i].sets[k].r = cleaned
+                if workout.exercises[i].isTimed {
+                    if (SetRow.total(cleaned) ?? 0) > 0 {
+                        typedTimedSets.insert(c.set)
+                    } else {
+                        typedTimedSets.remove(c.set)
+                    }
+                }
             }
             if cleaned.isEmpty && !PadFix.editing { if c.weight { workout.exercises[i].sets[k].inkW = nil } else { workout.exercises[i].sets[k].inkR = nil } }
         })
@@ -1417,11 +1561,13 @@ struct EntryView: View {
         }
     }
 
-    // 加一组：照着上一组抄一行，输入直接跳到新这组的重量（挂片的动作跳到次数）
+    // 加一组：照着上一组抄一行；计时动作只抄重量不抄秒数、也不自动弹键盘
     private func addSet(_ x: Binding<Exercise>) {
-        let new = x.wrappedValue.sets.last.map { SetRow(w: $0.w, r: $0.r, p: $0.p) } ?? SetRow()
+        let isTimed = x.wrappedValue.isTimed
+        let new = EntryFlowLogic.makeAddedSet(for: x.wrappedValue)
         withAnimation(.snappy) { x.wrappedValue.sets.append(new) }
         Haptic.tap()
+        guard !isTimed else { return }
         let c = WriteCell(ex: x.wrappedValue.id, set: new.id, weight: store.plateCfg[x.wrappedValue.name] == nil)
         BugLog.add("加一组，跳到 \(cellTitle(c))")
         if inputMode == 2 { NumField.focus(cellTitle(c)) }
@@ -1430,21 +1576,23 @@ struct EntryView: View {
     private func cellTitle(_ c: WriteCell) -> String {
         guard let x = workout.exercises.first(where: { $0.id == c.ex }) else { return "" }
         let n = (x.sets.firstIndex { $0.id == c.set } ?? 0) + 1
-        let field = c.weight ? String(localized: "Weight (\(WU.symbol(for: x.name)))") : String(localized: "Reps")
+        let field = c.weight
+            ? String(localized: "Weight (\(WU.symbol(for: x.name)))")
+            : (x.isTimed ? String(localized: "Seconds") : String(localized: "Reps"))
         return String(localized: "\(x.displayName) · Set \(n) · \(field)")
     }
-    // 重量写完跳到次数；次数写完跳到下一组的重量（挂片的动作跳过重量）；最后一格写完收起
+    // 重量写完跳到次数；次数写完跳到下一组的重量（挂片/计时动作跳过重量）；最后一格写完收起
     private func nextCell(_ c: WriteCell) {
         guard let xi = workout.exercises.firstIndex(where: { $0.id == c.ex }),
               let si = workout.exercises[xi].sets.firstIndex(where: { $0.id == c.set }) else { writing = nil; return }
         let x = workout.exercises[xi]
-        let plate = store.plateCfg[x.name] != nil
+        let skipWeight = x.isTimed || store.plateCfg[x.name] != nil
         var next: WriteCell? = nil
         if c.weight { next = WriteCell(ex: c.ex, set: c.set, weight: false) }
-        else if si + 1 < x.sets.count { next = WriteCell(ex: c.ex, set: x.sets[si + 1].id, weight: !plate) }
+        else if si + 1 < x.sets.count { next = WriteCell(ex: c.ex, set: x.sets[si + 1].id, weight: !skipWeight) }
         else {
             for y in workout.exercises[(xi + 1)...] where !y.isCardio {
-                if let s = y.sets.first { next = WriteCell(ex: y.id, set: s.id, weight: store.plateCfg[y.name] == nil); break }
+                if let s = y.sets.first { next = WriteCell(ex: y.id, set: s.id, weight: !y.isTimed && store.plateCfg[y.name] == nil); break }
             }
         }
         withAnimation(.snappy) { writing = next }
@@ -1454,10 +1602,10 @@ struct EntryView: View {
     private static func filledSets(_ w: Workout) -> Int {
         w.exercises.filter { !$0.isCardio }.reduce(0) { $0 + $1.sets.filter { !$0.r.isEmpty }.count }
     }
-    // 这次里已经超过以前最重的动作（重量和次数都写了才算）
+    // 这次里已经超过以前最重的动作（重量和次数都写了才算；计时动作跳过）
     private func currentPRs(_ w: Workout) -> Set<String> {
         var out = Set<String>()
-        for x in w.exercises where !x.isCardio {
+        for x in w.exercises where !x.isCardio && !x.isTimed {
             let top = x.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
             if top > 0, let b = history[x.name]?.allBest, top > b { out.insert(x.name) }
         }
@@ -1583,9 +1731,76 @@ struct EntryView: View {
     }
 
     private func save() {
+        hideKeyboard()
+        commitRunningTimedSetIfNeeded(triggerRest: false)
+        if WorkoutSummary.shouldPresent(workout: workout, doneDays: store.doneDays) {
+            EntryDraft.save(workout)
+            let summary = WorkoutSummary.build(workout: workout, history: store.workouts)
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.18) : .spring(response: 0.36, dampingFraction: 0.86)) {
+                activeSummary = summary
+            }
+            return
+        }
         commit()
         Haptic.success()
         dismiss()
+    }
+
+    private func finishFromSummary() {
+        commit()
+        store.setDone(true)
+        Haptic.success()
+        dismiss()
+    }
+
+    // MARK: 计时动作计时器控制
+    private func startTimedSet(exID: UUID, setID: UUID, target: Int) {
+        hideKeyboard()
+        writing = nil
+        if timedRun != nil {
+            commitRunningTimedSetIfNeeded(triggerRest: false)
+        }
+        if RestTimer.shared.running {
+            RestTimer.shared.stop()
+        }
+        UIApplication.shared.isIdleTimerDisabled = true
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.18) : .spring(response: 0.34, dampingFraction: 0.84)) {
+            timedRun = TimedRun(exID: exID, setID: setID, startedAt: Date(), target: max(1, target))
+        }
+    }
+
+    private func resetTimedSet() {
+        guard let run = timedRun else { return }
+        timedRun = TimedRun(exID: run.exID, setID: run.setID, startedAt: Date(), target: run.target)
+    }
+
+    @discardableResult
+    private func commitRunningTimedSetIfNeeded(triggerRest: Bool) -> Bool {
+        guard let run = timedRun else { return false }
+        let elapsed = max(1, Int(Date().timeIntervalSince(run.startedAt).rounded()))
+        timedRun = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        guard let xi = workout.exercises.firstIndex(where: { $0.id == run.exID }),
+              let si = workout.exercises[xi].sets.firstIndex(where: { $0.id == run.setID }) else { return false }
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .spring(response: 0.3, dampingFraction: 0.8)) {
+            workout.exercises[xi].sets[si].r = "\(elapsed)"
+            workout.exercises[xi].sets[si].done = true
+            lastDoneExerciseID = run.exID
+        }
+        if triggerRest {
+            triggerRestAfterCheck(exID: run.exID, setID: run.setID)
+            if writing == nil,
+               let next = AutoRest.nextUp(in: workout.exercises, anchor: run.exID),
+               next.exerciseID != run.exID {
+                scrollTargetTask?.cancel()
+                scrollTargetTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard !Task.isCancelled, self.writing == nil else { return }
+                    self.scrollTarget = next.setID
+                }
+            }
+        }
+        return true
     }
     // 修改以前的训练：关掉（下滑、点关闭）也自动保存，手写改的数字和笔迹不会丢
     private func autoSave() {
@@ -1672,6 +1887,7 @@ struct EntryView: View {
     private func deleteSet(exID: UUID, setID: UUID) {
         if writing?.set == setID { writing = nil }
         if openSwipeID == setID { openSwipeID = nil }
+        typedTimedSets.remove(setID)
         var removedResult: EntryFlowLogic.DeletedSetUndo?
         withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
             removedResult = EntryFlowLogic.deleteSet(
@@ -1691,6 +1907,13 @@ struct EntryView: View {
     }
 
     private func deleteExercise(_ exID: UUID) {
+        if timedRun?.exID == exID {
+            timedRun = nil
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        if let ex = workout.exercises.first(where: { $0.id == exID }) {
+            for s in ex.sets { typedTimedSets.remove(s.id) }
+        }
         if writing?.ex == exID { writing = nil }
         if editingSetupID == exID { editingSetupID = nil }
         if let ex = workout.exercises.first(where: { $0.id == exID }),
@@ -1838,8 +2061,13 @@ struct EntryView: View {
         }
     }
 
-    /// 锁屏点「完成这组 · 开始休息」：用 nextUp 找当前动作的下一未完成组，按统一顺序填空打勾并开始休息
+    /// 锁屏点「完成这组 · 开始休息」：若正在计时则先停表记下实际秒数；否则用 nextUp 找当前动作下一未完成组
     private func finishCurrentSetFromLiveActivity() -> Bool {
+        if timedRun != nil {
+            let ok = commitRunningTimedSetIfNeeded(triggerRest: true)
+            if ok { EntryDraft.save(workout) }
+            return ok
+        }
         let preferredName = (RestTimer.shared.nextExercise?.isEmpty == false ? RestTimer.shared.nextExercise! : RestTimer.shared.currentExercise)
         let anchorID: UUID? = {
             if !preferredName.isEmpty,
@@ -2004,6 +2232,15 @@ struct UUIDIdent: Identifiable { let id: UUID }
 
 /// 记录页的纯逻辑（下一组休息信息、删除组/动作与定点撤销），便于单元测试覆盖
 enum EntryFlowLogic {
+    /// 加一组时的初始行：计时动作只抄重量和挂片，不抄秒数；普通力量动作照旧抄上一组
+    static func makeAddedSet(for exercise: Exercise) -> SetRow {
+        guard let last = exercise.sets.last else { return SetRow() }
+        if exercise.isTimed {
+            return SetRow(w: last.w, r: "", p: last.p)
+        }
+        return SetRow(w: last.w, r: last.r, p: last.p)
+    }
+
     struct RestTrigger: Equatable {
         let exID: UUID
         let setID: UUID
@@ -2178,15 +2415,16 @@ enum EntryFlowLogic {
         }
         let xi = target.exerciseIndex
         let si = target.setIndex
+        let isTimed = exercises[xi].isTimed
         let histEx = historyPrevExercise(exercises[xi].name)
         let resolved = resolveTargetValues(
             for: exercises[xi],
             setIndex: si,
             historyPrevExercise: histEx,
-            fallbackWeight: fallbackWeight,
-            fallbackReps: fallbackReps
+            fallbackWeight: isTimed ? nil : fallbackWeight,
+            fallbackReps: isTimed ? nil : fallbackReps
         )
-        if exercises[xi].sets[si].w.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !resolved.weightKg.isEmpty {
+        if !isTimed, exercises[xi].sets[si].w.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !resolved.weightKg.isEmpty {
             exercises[xi].sets[si].w = resolved.weightKg
         }
         if exercises[xi].sets[si].r.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !resolved.repsString.isEmpty {
@@ -2221,6 +2459,22 @@ enum EntryFlowLogic {
             setIndex: next.setIndex,
             historyPrevExercise: prevEx
         )
+
+        if nextEx.isTimed {
+            let sec = resolved.repsInt ?? Int(TimedExercise.seconds(of: nextEx.sets[next.setIndex]).rounded())
+            let timedDisp: String? = sec > 0
+                ? TimedExercise.restDisplay(seconds: sec, weightDisplay: resolved.weightDisplay)
+                : resolved.weightDisplay
+            return NextRestInfo(
+                nextExercise: isOtherExercise ? nextEx.name : nil,
+                nextSetLabel: SetRow.displayLabel(at: next.setIndex, in: nextEx.sets),
+                nextIndex: next.setIndex + 1,
+                nextTotal: nextEx.sets.count,
+                nextWeight: timedDisp,
+                nextReps: nil,
+                allSetsDone: false
+            )
+        }
 
         return NextRestInfo(
             nextExercise: isOtherExercise ? nextEx.name : nil,
@@ -2501,6 +2755,9 @@ extension EntryView {
     private var wide: Bool { land && vClass == .compact }
 
     private func setLand(_ on: Bool) {
+        if on && timedRun != nil {
+            commitRunningTimedSetIfNeeded(triggerRest: false)
+        }
         BugLog.add(on ? "切到横屏记录" : "切回竖屏记录")
         withAnimation(.snappy) { land = on }
         Orientation.set(on ? .landscape : prevLock)
@@ -2528,7 +2785,8 @@ extension EntryView {
             if inputMode != 2 {
                 Group {
                     if let c = writing {
-                        HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight, padHeight: 150,
+                        let isTimedCell = workout.exercises.first(where: { $0.id == c.ex })?.isTimed ?? false
+                        HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight && !isTimedCell, padHeight: 150,
                                 onInk: { saveInk(c, $0) },
                                 onNext: {
                                     if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
@@ -2628,23 +2886,65 @@ extension EntryView {
         let exUnit = WU.symbol(for: name)
         let ps: SetRow? = ProgressJudge.alignedPrevious(at: si, in: x.wrappedValue.sets, previous: prev?.sets)
         let exID = x.wrappedValue.id
+        let isTimed = x.wrappedValue.isTimed
         return VStack(spacing: 0) {
-            HStack(spacing: 1) {
-                if store.plateCfg[name] != nil {
-                    // 挂片的动作：重量按挂片算，点一下去调挂片
-                    Text(s.w.isEmpty ? String(localized: "Plates") : WU.displayString(fromStoredKg: s.w, inLb: exLb)).font(Paper.hand(20)).foregroundStyle(Paper.ink)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .onTapGesture { plateFor = name }
-                } else {
-                    cellField(prevHint(prev, si, in: x.wrappedValue.sets, \.w, exUnit, inLb: exLb), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
+            if isTimed {
+                let secBinding = Binding<String>(
+                    get: { setBinding(x, s.id, \.r).wrappedValue },
+                    set: { v in
+                        setBinding(x, s.id, \.r).wrappedValue = v
+                        if (SetRow.total(v) ?? 0) > 0 {
+                            typedTimedSets.insert(s.id)
+                        } else {
+                            typedTimedSets.remove(s.id)
+                        }
+                    }
+                )
+                let secHint: String = {
+                    if let ps {
+                        let pv = Int(TimedExercise.seconds(of: ps).rounded())
+                        if pv > 0 { return "\(pv)" }
+                    }
+                    return String(localized: "Seconds")
+                }()
+                let prevTimedText: String = {
+                    if let ps {
+                        let pv = TimedExercise.seconds(of: ps)
+                        if pv > 0 {
+                            return String(localized: "Last \(TimedExercise.text(pv))")
+                        }
+                    }
+                    return String(localized: "Set \(si + 1)")
+                }()
+                cellField(
+                    secHint,
+                    secBinding,
+                    WriteCell(ex: exID, set: s.id, weight: false),
+                    ink: InkStore.has(s.inkR),
+                    unitSuffix: AppLang.isChinese ? "秒" : "s",
+                    allowPlus: false
+                )
+                Text(prevTimedText)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(Paper.pencil).lineLimit(1).minimumScaleFactor(0.85)
+            } else {
+                HStack(spacing: 1) {
+                    if store.plateCfg[name] != nil {
+                        // 挂片的动作：重量按挂片算，点一下去调挂片
+                        Text(s.w.isEmpty ? String(localized: "Plates") : WU.displayString(fromStoredKg: s.w, inLb: exLb)).font(Paper.hand(20)).foregroundStyle(Paper.ink)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .onTapGesture { plateFor = name }
+                    } else {
+                        cellField(prevHint(prev, si, in: x.wrappedValue.sets, \.w, exUnit, inLb: exLb), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
+                    }
+                    Text("×").font(Paper.hand(16)).foregroundStyle(Paper.ink.opacity(0.6))
+                    cellField(prevHint(prev, si, in: x.wrappedValue.sets, \.r, String(localized: "Reps"), inLb: exLb), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
                 }
-                Text("×").font(Paper.hand(16)).foregroundStyle(Paper.ink.opacity(0.6))
-                cellField(prevHint(prev, si, in: x.wrappedValue.sets, \.r, String(localized: "Reps"), inLb: exLb), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
+                Text(ps.map { String(localized: "Last \($0.w.isEmpty ? "—" : WU.displayString(fromStoredKg: $0.w, inLb: exLb))×\($0.r.isEmpty ? "—" : $0.r)") } ?? String(localized: "Set \(si + 1)"))
+                    .font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(Paper.pencil).lineLimit(1)
             }
-            Text(ps.map { String(localized: "Last \($0.w.isEmpty ? "—" : WU.displayString(fromStoredKg: $0.w, inLb: exLb))×\($0.r.isEmpty ? "—" : $0.r)") } ?? String(localized: "Set \(si + 1)"))
-                .font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
-                .foregroundStyle(Paper.pencil).lineLimit(1)
         }
         .frame(width: 112)
         .padding(.horizontal, 4).padding(.bottom, 3)
@@ -2676,7 +2976,7 @@ extension EntryView {
     // 加了新动作，手写板直接跳到它的第一格
     private func focusFirstEmpty() {
         guard wide, inputMode != 2, let x = workout.exercises.last, !x.isCardio, let s = x.sets.first else { return }
-        withAnimation(.snappy) { writing = WriteCell(ex: x.id, set: s.id, weight: store.plateCfg[x.name] == nil) }
+        withAnimation(.snappy) { writing = WriteCell(ex: x.id, set: s.id, weight: !x.isTimed && store.plateCfg[x.name] == nil) }
     }
 }
 

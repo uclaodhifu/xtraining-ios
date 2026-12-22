@@ -37,6 +37,47 @@ enum AutoRest {
         }
         return (done, total)
     }
+
+    /// 整次训练是否进入「打勾口径」：只要任意一组力量或计时动作打过勾，就只算打勾的组；
+    /// 一组都没打勾时（兼容未打勾的手填记录），才按「填了次数」算。
+    static func usesCheckedMode(in exercises: [Exercise]) -> Bool {
+        exercises.contains { !$0.isCardio && $0.sets.contains(where: \.isDone) }
+    }
+
+    /// 按统一口径返回某个动作的已完成组（排除有氧）
+    static func completedSets(of exercise: Exercise, in workoutExercises: [Exercise]) -> [SetRow] {
+        guard !exercise.isCardio else { return [] }
+        let checkedOnly = usesCheckedMode(in: workoutExercises)
+        return exercise.sets.filter { checkedOnly ? $0.isDone : isComplete($0) }
+    }
+
+    /// 按统一口径计算本次训练的力量/计时完成组数与总组数（供小结、首页草稿进度与练完大卡共用）
+    static func effectiveProgress(in exercises: [Exercise]) -> (done: Int, total: Int) {
+        let checkedOnly = usesCheckedMode(in: exercises)
+        var done = 0
+        var total = 0
+        for ex in exercises where !ex.isCardio {
+            for s in ex.sets {
+                total += 1
+                if checkedOnly ? s.isDone : isComplete(s) {
+                    done += 1
+                }
+            }
+        }
+        return (done, total)
+    }
+
+    /// 按统一口径计算本次训练的总重量（kg），自动跳过有氧和计时动作
+    static func effectiveVolumeKg(in exercises: [Exercise]) -> Double {
+        let checkedOnly = usesCheckedMode(in: exercises)
+        var vol = 0.0
+        for ex in exercises where !ex.isCardio && !ex.isTimed {
+            for s in ex.sets where (checkedOnly ? s.isDone : isComplete(s)) {
+                vol += s.weight * s.reps
+            }
+        }
+        return vol
+    }
 }
 
 struct NextUp: Equatable {

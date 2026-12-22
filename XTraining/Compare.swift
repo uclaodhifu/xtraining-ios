@@ -67,7 +67,8 @@ func diffText(_ a: Double, _ b: Double, _ unit: String = "") -> String {
     return (d > 0 ? "+" : "") + fmtNum((d * 10).rounded() / 10) + unit
 }
 
-private func compareSetLabel(_ s: SetRow, inLb: Bool = WU.lb) -> String {
+private func compareSetLabel(_ s: SetRow, inLb: Bool = WU.lb, timed: Bool = false) -> String {
+    if timed { return TimedExercise.setLabel(s, inLb: inLb) }
     if let pt = s.platesText {
         return s.r.isEmpty ? String(localized: "\(pt) plates") : "\(pt)×\(s.r)"
     }
@@ -196,9 +197,10 @@ struct MonthCompare: View {
                             Text(DataVocab.exercise(n)).font(.subheadline.bold()).lineLimit(1)
                             Spacer()
                             let exLb = WU.lb(for: n)
-                            Text(compareSetLabel(x, inLb: exLb)).foregroundStyle(.secondary).monospacedDigit()
+                            let timed = TimedExercise.isTimed(n)
+                            Text(compareSetLabel(x, inLb: exLb, timed: timed)).foregroundStyle(.secondary).monospacedDigit()
                             Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
-                            Text(compareSetLabel(y, inLb: exLb)).bold().monospacedDigit()
+                            Text(compareSetLabel(y, inLb: exLb, timed: timed)).bold().monospacedDigit()
                                 .foregroundStyle(y.weight != x.weight ? diffColor(y.weight, x.weight) : diffColor(y.reps, x.reps))
                         }
                     }
@@ -254,8 +256,9 @@ struct MonthCompare: View {
                 }
                 .foregroundStyle(Color.primary)
             }
-            Text(old.map { compareSetLabel($0, inLb: exLb) } ?? "—").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            Text(new.map { compareSetLabel($0, inLb: exLb) } ?? "—").font(.system(size: 19, weight: .heavy, design: .rounded)).monospacedDigit()
+            let timed = TimedExercise.isTimed(name)
+            Text(old.map { compareSetLabel($0, inLb: exLb, timed: timed) } ?? "—").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(new.map { compareSetLabel($0, inLb: exLb, timed: timed) } ?? "—").font(.system(size: 19, weight: .heavy, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Tone.text(t)).lineLimit(1).minimumScaleFactor(0.6)
             Text(t == .same ? String(localized: "= Even") : tag)
                 .font(.system(size: 12, weight: .heavy, design: .rounded))
