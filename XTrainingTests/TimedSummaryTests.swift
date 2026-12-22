@@ -361,6 +361,16 @@ final class TimedSummaryTests: XCTestCase {
     // MARK: - 9. REVIEW-2 #2：预填次数只打勾 4 组时小结只算这 4 组；一组没打勾按填了次数算
 
     func testSummaryCountsOnlyCheckedSetsWhenAnyCheckedAndFallsBackToFilledWhenNoneChecked() {
+        let prevUnit = UserDefaults.standard.string(forKey: WU.key)
+        let prevPerEx = WU.perExerciseEnabled
+        UserDefaults.standard.set("kg", forKey: WU.key)
+        WU.perExerciseEnabled = false
+        defer {
+            if let prevUnit { UserDefaults.standard.set(prevUnit, forKey: WU.key) }
+            else { UserDefaults.standard.removeObject(forKey: WU.key) }
+            WU.perExerciseEnabled = prevPerEx
+        }
+
         let today = "2026-04-20"
         let prevDate = "2026-04-16"
         let now = Date(timeIntervalSince1970: 1_710_000_000)
