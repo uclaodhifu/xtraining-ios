@@ -45,13 +45,17 @@ struct EntryView: View {
     @State private var doneSets = 0                // 写了次数的组数：变多了 = 刚做完一组
     @State private var prNames: Set<String> = []   // 已经庆祝过新纪录的动作
     @State private var autoRestFired: Set<UUID> = []
-    @State private var autoRestNotice: String? = nil
-    @State private var autoRestNoticeTask: Task<Void, Never>? = nil
+    @State private var lastDoneExerciseID: UUID? = nil
+    @State private var scrollTarget: UUID? = nil
+    @State private var scrollTargetTask: Task<Void, Never>? = nil
+    @State private var undo: UndoItem? = nil
+    @State private var openSwipeID: UUID? = nil
+    @State private var keyboardVisible = false
     @State private var machineCaptureFor: String? = nil
     @State private var machineDemoSeed: MachineRecognizeSheet.DemoSeed? = nil
     @State private var machineViewFor: String? = nil
     @State private var showSessionMusic = false
-    @State private var showCoachSheet = false
+    @State private var coachTargetID: UUID? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     init(workout: Workout) {
@@ -121,8 +125,11 @@ struct EntryView: View {
                         WorkoutMusicDetailSheet(session: sess, workoutSubtitle: sub)
                     }
                 }
-                .sheet(isPresented: $showCoachSheet) {
-                    let activeEx = workout.exercises.last(where: { !$0.name.isEmpty })
+                .sheet(item: Binding(
+                    get: { coachTargetID.map(UUIDIdent.init) },
+                    set: { if $0 == nil { coachTargetID = nil } }
+                )) { target in
+                    let activeEx = workout.exercises.first(where: { $0.id == target.id })
                     let exName = activeEx.map { DataVocab.exercise($0.name) } ?? ""
                     let setNo = max(1, (activeEx?.sets.filter { $0.isDone }.count ?? 0) + 1)
                     let ctxText: String? = exName.isEmpty
@@ -172,14 +179,29 @@ struct EntryView: View {
                 bottomInsetBar
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardVisible = true
+                if openSwipeID != nil { openSwipeID = nil }
                 if PadFix.editing { return }
                 if writing != nil || addingByHand {
                     BugLog.add("键盘弹出，收起手写板")
                     withAnimation(.snappy) { writing = nil; addingByHand = false }
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardVisible = false
+            }
             .onChange(of: writing) { _, c in
+                if c != nil, openSwipeID != nil { openSwipeID = nil }
                 if let c { withAnimation(.snappy) { proxy.scrollTo(c.set, anchor: .center) } }
+            }
+            .onChange(of: scrollTarget) { _, id in
+                guard let id else { return }
+                if Motion.reduce {
+                    proxy.scrollTo(id, anchor: .center)
+                } else {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { proxy.scrollTo(id, anchor: .center) }
+                }
+                scrollTarget = nil
             }
         }
     }
@@ -315,38 +337,7 @@ struct EntryView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else {
             VStack(spacing: 8) {
-                if FeatureFlags.coachChat && !workout.exercises.isEmpty {
-                    HStack {
-                        Spacer()
-                        Button {
-                            Haptic.tap()
-                            showCoachSheet = true
-                        } label: {
-                            HStack(spacing: 8) {
-                                CoachAvatarBadge(size: 24)
-                                Text(AppLang.isChinese ? "问大队长这个动作" : String(localized: "Ask Coach About This"))
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                            }
-                            .padding(.leading, 8)
-                            .padding(.trailing, 14)
-                            .frame(height: 40)
-                            .background(
-                                Capsule()
-                                    .fill(colorScheme == .dark ? Theme.darkCardBase : Color.white)
-                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 0.5))
-                                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.10), radius: 10, y: 4)
-                            )
-                        }
-                        .buttonStyle(PressScale())
-                        .accessibilityIdentifier("entryAskCoachButton")
-                    }
-                    .padding(.horizontal, 16)
-                }
-                if let notice = autoRestNotice {
-                    autoRestBanner(notice)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                UndoBar(item: $undo)
                 RestBar(exercise: workout.exercises.last?.name ?? "")
             }
             .padding(.top, 6)
@@ -362,17 +353,24 @@ struct EntryView: View {
                 )
                 .ignoresSafeArea(edges: .bottom)
             )
-            .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
         }
+    }
+
+    static func leadingButtonTitle(isNew: Bool, hasExercises: Bool, note: String) -> String {
+        guard isNew else { return String(localized: "Close") }
+        let hasContent = hasExercises || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return hasContent ? String(localized: "Minimize") : String(localized: "Cancel")
     }
 
     @ToolbarContentBuilder
     private var entryToolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button(isNewAtOpen ? String(localized: "Cancel") : String(localized: "Close")) { dismiss() }
-                .foregroundStyle(Color.secondary)
-                .tint(Color.secondary)
-                .accessibilityIdentifier("entryCancelButton")
+            Button(Self.leadingButtonTitle(isNew: isNewAtOpen, hasExercises: !workout.exercises.isEmpty, note: workout.note)) {
+                dismiss()
+            }
+            .foregroundStyle(Color.secondary)
+            .tint(Color.secondary)
+            .accessibilityIdentifier("entryCancelButton")
         }
         if UIDevice.current.userInterfaceIdiom == .phone {
             ToolbarItem(placement: .topBarTrailing) {
@@ -438,10 +436,21 @@ struct EntryView: View {
         if isNewAtOpen && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
         if DemoMode.screen == "log-autorest" {
             let exName = workout.exercises.first?.name ?? "卧推"
-            RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: exName)
-            autoRestNotice = AppLang.isChinese
-                ? "第 3 组完成 · 已自动开始休息"
-                : "Set 3 done · Rest started"
+            let exLb = WU.lb(for: exName)
+            let exUnit = WU.symbol(for: exName)
+            let sampleW = exLb ? "215 \(exUnit)" : "97.5 \(exUnit)"
+            RestTimer.shared.seedDemo(
+                remaining: 88,
+                preset: 90,
+                exercise: exName,
+                setIndex: 2,
+                setTotal: 4,
+                nextWeight: sampleW,
+                nextReps: 8,
+                nextSetLabel: "3",
+                nextIndex: 3,
+                nextTotal: 4
+            )
         } else if DemoMode.screen == "log-machine-recognize" {
             let exName = workout.exercises.first?.name ?? "坐姿推胸"
             let sample = MachineDemoSupport.makeSamplePhoto()
@@ -466,6 +475,8 @@ struct EntryView: View {
         BugLog.add("关掉 训练页")
         draftSaveTask?.cancel()
         draftSaveTask = nil
+        scrollTargetTask?.cancel()
+        scrollTargetTask = nil
         HeartLive.shared.inEntry = false
         if RestTimer.shared.running {
             RestTimer.shared.detachWorkoutSessionKeepingRest()
@@ -612,14 +623,22 @@ struct EntryView: View {
         }
     }
 
-    // 全局当前待练组：第一个未打勾的力量训练组（仅该行带强调色描边）
+    // 全局当前待练组：按最近打勾的动作优先找下一未完成组（仅该行带强调色描边）
     private var currentActiveSetID: UUID? {
-        for ex in workout.exercises where !ex.isCardio {
-            if let s = ex.sets.first(where: { !$0.isDone }) {
-                return s.id
+        AutoRest.nextUp(in: workout.exercises, anchor: lastDoneExerciseID)?.setID
+    }
+
+    private var emptyCopyHintText: String {
+        let strengthParts = workout.parts.filter { $0 != "有氧" }
+        for p in strengthParts {
+            let hasPrev = store.sorted.contains {
+                $0.id != workout.id && $0.date <= workout.date && $0.parts.contains(p) && !$0.exercises(of: p).isEmpty
+            }
+            if hasPrev {
+                return String(localized: "Add exercises below or tap \"Copy Last \(DataVocab.part(p))\"")
             }
         }
-        return nil
+        return String(localized: "Add exercises below or pick a muscle group above")
     }
 
     // 动作卡片列表（每个动作一张圆角 28 实色卡片，训记式 5 列表格）
@@ -633,7 +652,7 @@ struct EntryView: View {
                         Image(systemName: "square.and.pencil")
                             .font(.system(size: 28, weight: .medium))
                             .foregroundStyle(Theme.accent)
-                        Text("Add exercises below or tap \"Copy Last Session\"")
+                        Text(emptyCopyHintText)
                             .font(.system(size: 15))
                             .foregroundStyle(Color.secondary)
                             .multilineTextAlignment(.center)
@@ -783,9 +802,17 @@ struct EntryView: View {
                         }
 
                         Menu {
+                            if FeatureFlags.coachChat {
+                                Button {
+                                    Haptic.tap()
+                                    coachTargetID = exVal.id
+                                } label: {
+                                    Label(String(localized: "Ask Coach"), systemImage: "bubble.left")
+                                }
+                            }
                             if let lib = ExerciseLib.find(DataVocab.englishToChineseExercise[name.lowercased()] ?? name) {
                                 Button { infoFor = lib } label: {
-                                    Label("Exercise Library", systemImage: "info.circle")
+                                    Label(String(localized: "Exercise Guide"), systemImage: "info.circle")
                                 }
                             }
                             if !exVal.isCardio {
@@ -839,18 +866,20 @@ struct EntryView: View {
                             }
                             Divider()
                             Button(role: .destructive) {
-                                withAnimation(.snappy) { workout.exercises.removeAll { $0.id == exVal.id } }
+                                deleteExercise(exVal.id)
                             } label: {
-                                Label("Delete", systemImage: "trash")
+                                Label(String(localized: "Delete Exercise"), systemImage: "trash")
                             }
                         } label: {
                             Image(systemName: "ellipsis")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Color.secondary)
-                                .frame(width: 24, height: 24)
+                                .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
                         .tint(Color.secondary)
+                        .padding(.vertical, -8)
+                        .padding(.trailing, -8)
                     }
                     // 还没练、但今天是建议的减载：先亮蓝色「减载」
                     VerdictPill(verdict: verdict == .none && target?.kind == .deload ? .deload : verdict)
@@ -904,24 +933,25 @@ struct EntryView: View {
                 let exID = exVal.id
                 let exDisplay = exVal.displayName
                 let perExUnit = WU.perExerciseEnabled
+                let swipeEnabled = (writing == nil && !addingByHand && !keyboardVisible && dragging == nil)
                 VStack(spacing: 6) {
                     // 训记式 5 列表头：组 / 上次 / kg / 次 / ✓
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         Text(isZh ? "组" : "Set")
                             .frame(width: 28, alignment: .center)
                         Text(isZh ? "上次" : "Last")
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Text(exUnit)
-                            .frame(width: cfg != nil ? 112 : 76, alignment: .center)
+                            .frame(width: cfg != nil ? 112 : 84, alignment: .center)
                         Text(isZh ? "次" : "Reps")
-                            .frame(width: 54, alignment: .center)
+                            .frame(width: 60, alignment: .center)
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .frame(width: 28, alignment: .center)
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 44, alignment: .center)
                     }
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.secondary)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 6)
                     .padding(.bottom, 2)
 
                     ForEach(Array(exVal.sets.enumerated()), id: \.element.id) { si, s in
@@ -960,12 +990,14 @@ struct EntryView: View {
                             onTapWeightCell: {
                                 let cell = WriteCell(ex: exID, set: s.id, weight: true)
                                 hideKeyboard(); Haptic.tap()
+                                openSwipeID = nil
                                 BugLog.add("点格子 \(cellTitle(cell))，现在是 \"\(WU.displayString(fromStoredKg: s.w, inLb: exLb))\"")
                                 withAnimation(.snappy) { addingByHand = false; writing = cell }
                             },
                             onTapRepsCell: {
                                 let cell = WriteCell(ex: exID, set: s.id, weight: false)
                                 hideKeyboard(); Haptic.tap()
+                                openSwipeID = nil
                                 BugLog.add("点格子 \(cellTitle(cell))，现在是 \"\(s.r)\"")
                                 withAnimation(.snappy) { addingByHand = false; writing = cell }
                             },
@@ -976,19 +1008,28 @@ struct EntryView: View {
                                 if let cfg { bump(x, s.id, pegIdx, delta, cfg) }
                             },
                             onDeleteSet: {
-                                autoRestFired.remove(s.id)
-                                withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } }
+                                deleteSet(exID: exID, setID: s.id)
                             },
                             setLabel: labelStr,
                             isCurrent: currentSetID == s.id,
                             onCycleTag: {
+                                openSwipeID = nil
                                 cycleSetTag(exID: exID, setID: s.id)
                             },
                             onToggleDone: {
+                                openSwipeID = nil
                                 toggleSetDone(exID: exID, setID: s.id, weightHint: wHint, repsHint: rHint, exLb: exLb)
                             }
                         )
                         .equatable()
+                        .swipeToDelete(
+                            id: s.id,
+                            openID: $openSwipeID,
+                            enabled: swipeEnabled,
+                            actionLabel: String(localized: "Delete this set")
+                        ) {
+                            deleteSet(exID: exID, setID: s.id)
+                        }
                         .id(s.id)
                     }
                 }
@@ -1408,27 +1449,29 @@ struct EntryView: View {
                     }
                 }
             }
-            ForEach(workout.parts.filter { $0 != "有氧" }, id: \.self) { p in
-                if let last = store.lastSession(p, before: workout.date, skip: workout.id) {
-                    let todo = last.exercises(of: p).filter { x in !workout.exercises.contains { $0.name == x.name } }
-                    if !todo.isEmpty {
-                        Button {
-                            for x in todo { add(x.name, sets: x.sets.count) }
-                        } label: {
-                            // 不再用整块部位色，统一成本子里的墨蓝描边，部位色只留一个小圆点
-                            HStack(spacing: 8) {
-                                Circle().fill(Parts.color(p)).frame(width: 8, height: 8)
-                                Text("Copy Last \(DataVocab.part(p))").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
-                                Text("\(Day.shortDate(last.date)) · \(todo.count) exercises").font(.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Paper.pencil)
-                                Spacer()
-                                Image(systemName: "arrow.uturn.backward").font(.footnote.bold())
+            if !workout.exercises.isEmpty {
+                ForEach(workout.parts.filter { $0 != "有氧" }, id: \.self) { p in
+                    if let last = store.lastSession(p, before: workout.date, skip: workout.id) {
+                        let todo = last.exercises(of: p).filter { x in !workout.exercises.contains { $0.name == x.name } }
+                        if !todo.isEmpty {
+                            Button {
+                                for x in todo { add(x.name, sets: x.sets.count) }
+                            } label: {
+                                // 不再用整块部位色，统一成本子里的墨蓝描边，部位色只留一个小圆点
+                                HStack(spacing: 8) {
+                                    Circle().fill(Parts.color(p)).frame(width: 8, height: 8)
+                                    Text("Copy Last \(DataVocab.part(p))").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                                    Text("\(Day.shortDate(last.date)) · \(todo.count) exercises").font(.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Paper.pencil)
+                                    Spacer()
+                                    Image(systemName: "arrow.uturn.backward").font(.footnote.bold())
+                                }
+                                .foregroundStyle(Paper.ink)
+                                .padding(.horizontal, 14).padding(.vertical, 12)
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Paper.ink.opacity(0.06)))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Paper.ink.opacity(0.18)))
                             }
-                            .foregroundStyle(Paper.ink)
-                            .padding(.horizontal, 14).padding(.vertical, 12)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Paper.ink.opacity(0.06)))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Paper.ink.opacity(0.18)))
+                            .buttonStyle(PressScale())
                         }
-                        .buttonStyle(PressScale())
                     }
                 }
             }
@@ -1552,6 +1595,52 @@ struct EntryView: View {
         }
     }
 
+    private func deleteSet(exID: UUID, setID: UUID) {
+        if writing?.set == setID { writing = nil }
+        if openSwipeID == setID { openSwipeID = nil }
+        var removedResult: EntryFlowLogic.DeletedSetUndo?
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+            removedResult = EntryFlowLogic.deleteSet(
+                in: &workout.exercises,
+                autoRestFired: &autoRestFired,
+                exID: exID,
+                setID: setID
+            )
+        }
+        guard let result = removedResult else { return }
+        Haptic.tap()
+        undo = UndoItem(message: result.message) {
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+                EntryFlowLogic.restoreSet(result.token, into: &workout.exercises, autoRestFired: &autoRestFired)
+            }
+        }
+    }
+
+    private func deleteExercise(_ exID: UUID) {
+        if writing?.ex == exID { writing = nil }
+        if editingSetupID == exID { editingSetupID = nil }
+        if let ex = workout.exercises.first(where: { $0.id == exID }),
+           let open = openSwipeID,
+           ex.sets.contains(where: { $0.id == open }) {
+            openSwipeID = nil
+        }
+        var removedResult: EntryFlowLogic.DeletedExerciseUndo?
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+            removedResult = EntryFlowLogic.deleteExercise(
+                in: &workout.exercises,
+                autoRestFired: &autoRestFired,
+                exID: exID
+            )
+        }
+        guard let result = removedResult else { return }
+        Haptic.tap()
+        undo = UndoItem(message: result.message) {
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+                EntryFlowLogic.restoreExercise(result.token, into: &workout.exercises, autoRestFired: &autoRestFired)
+            }
+        }
+    }
+
     // 点每组右侧 ✓：打勾变绿并自动开始组间休息（如果重量/次数为空，自动带入上次参考值）
     private func toggleSetDone(exID: UUID, setID: UUID, weightHint: String, repsHint: String, exLb: Bool) {
         guard let xi = workout.exercises.firstIndex(where: { $0.id == exID }),
@@ -1571,14 +1660,27 @@ struct EntryView: View {
         } else {
             Haptic.tap()
         }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .spring(response: 0.3, dampingFraction: 0.8)) {
             workout.exercises[xi].sets[si].done = nextDone
+            if nextDone {
+                lastDoneExerciseID = exID
+            }
             if nextDone && writing?.set == setID {
                 writing = nil
             }
         }
         if nextDone {
             triggerRestAfterCheck(exID: exID, setID: setID)
+            if writing == nil,
+               let next = AutoRest.nextUp(in: workout.exercises, anchor: exID),
+               next.exerciseID != exID {
+                scrollTargetTask?.cancel()
+                scrollTargetTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard !Task.isCancelled, self.writing == nil else { return }
+                    self.scrollTarget = next.setID
+                }
+            }
         }
     }
 
@@ -1609,35 +1711,29 @@ struct EntryView: View {
     private func startRestTimer(for ex: Exercise, setIndex si: Int) {
         let set = ex.sets[si]
         autoRestFired.insert(set.id)
-        let nextSet: SetRow? = (si + 1 < ex.sets.count) ? ex.sets[si + 1] : ex.sets[si]
-        let exLb = WU.lb(for: ex.name)
-        let exUnit = WU.symbol(for: ex.name)
-        let nextWeightStr: String? = {
-            let raw = (nextSet?.w.isEmpty == false ? nextSet?.w : set.w) ?? ""
-            guard !raw.isEmpty else { return nil }
-            let disp = WU.displayString(fromStoredKg: raw, inLb: exLb)
-            return disp.isEmpty ? nil : "\(disp) \(exUnit)"
-        }()
-        let nextRepsInt: Int? = {
-            let raw = (nextSet?.r.isEmpty == false ? nextSet?.r : set.r) ?? ""
-            guard let total = SetRow.total(raw), total > 0 else { return nil }
-            return Int(total.rounded())
-        }()
+        let nextInfo = EntryFlowLogic.nextRestInfo(
+            in: workout.exercises,
+            justDoneExID: ex.id,
+            justDoneSet: set
+        ) { name in
+            lookupHistory(for: name).prevExercise
+        }
         let dayProgress = AutoRest.dayProgress(workout.exercises)
         RestTimer.shared.begin(
             RestTimer.shared.preset,
             exercise: ex.name,
             setIndex: si + 1,
             setTotal: ex.sets.count,
-            nextWeight: nextWeightStr,
-            nextReps: nextRepsInt,
+            nextWeight: nextInfo.nextWeight,
+            nextReps: nextInfo.nextReps,
             daySetsDone: dayProgress.done,
-            daySetsTotal: dayProgress.total
+            daySetsTotal: dayProgress.total,
+            nextExercise: nextInfo.nextExercise,
+            nextSetLabel: nextInfo.nextSetLabel,
+            nextIndex: nextInfo.nextIndex,
+            nextTotal: nextInfo.nextTotal,
+            allSetsDone: nextInfo.allSetsDone
         )
-        let msg = AppLang.isChinese
-            ? "第 \(si + 1) 组完成 · 已自动开始休息"
-            : "Set \(si + 1) done · Rest started"
-        showAutoRestNotice(msg)
     }
 
     private func registerWorkoutLiveSession() {
@@ -1658,90 +1754,53 @@ struct EntryView: View {
         }
     }
 
-    /// 锁屏点「完成这组 · 开始休息」：把当前动作的下一未完成组打勾并按自动休息设置开始休息
+    /// 锁屏点「完成这组 · 开始休息」：用 nextUp 找当前动作的下一未完成组打勾并开始休息
     private func finishCurrentSetFromLiveActivity() -> Bool {
         let preferredName = RestTimer.shared.currentExercise
-        let targetExerciseIndex: Int? = {
+        let anchorID: UUID? = {
             if !preferredName.isEmpty,
-               let idx = workout.exercises.firstIndex(where: {
+               let ex = workout.exercises.first(where: {
                    !$0.isCardio && ($0.name == preferredName || DataVocab.exercise($0.name) == preferredName)
-                       && $0.sets.contains(where: { !$0.isDone })
                }) {
-                return idx
+                return ex.id
             }
-            return workout.exercises.firstIndex(where: { !$0.isCardio && $0.sets.contains(where: { !$0.isDone }) })
+            return lastDoneExerciseID
         }()
-        guard let xi = targetExerciseIndex,
-              let si = workout.exercises[xi].sets.firstIndex(where: { !$0.isDone }) else {
+        guard let target = AutoRest.nextUp(in: workout.exercises, anchor: anchorID) else {
             return false
         }
+        let xi = target.exerciseIndex
+        let si = target.setIndex
         let exName = workout.exercises[xi].name
         let exLb = WU.lb(for: exName)
         let prevSet: SetRow? = si > 0 ? workout.exercises[xi].sets[si - 1] : nil
-        let histSet: SetRow? = {
-            let h = history[exName] ?? lookupHistory(for: exName)
-            let prevSets = h.prevExercise?.sets ?? []
-            guard si < prevSets.count else { return prevSets.last }
-            return prevSets[si]
-        }()
+        let histEx = history[exName]?.prevExercise ?? lookupHistory(for: exName).prevExercise
+        let hintW = prevHint(histEx, si, in: workout.exercises[xi].sets, \.w, "", inLb: exLb)
+        let hintR = prevHint(histEx, si, in: workout.exercises[xi].sets, \.r, "", inLb: exLb)
         if workout.exercises[xi].sets[si].w.trimmingCharacters(in: .whitespaces).isEmpty {
-            let fallbackW = (prevSet?.w.isEmpty == false ? prevSet?.w : histSet?.w) ?? ""
-            if !fallbackW.isEmpty {
-                workout.exercises[xi].sets[si].w = fallbackW
+            if let pw = prevSet?.w, !pw.isEmpty {
+                workout.exercises[xi].sets[si].w = pw
+            } else if !hintW.isEmpty, hintW != "0" {
+                workout.exercises[xi].sets[si].w = WU.storedKgString(fromInput: hintW, fromLb: exLb)
             } else if let refW = RestTimer.shared.nextWeight, !refW.isEmpty {
                 let numeric = refW.replacingOccurrences(of: " kg", with: "").replacingOccurrences(of: " lb", with: "")
                 workout.exercises[xi].sets[si].w = WU.storedKgString(fromInput: numeric, fromLb: exLb)
             }
         }
         if workout.exercises[xi].sets[si].r.trimmingCharacters(in: .whitespaces).isEmpty {
-            let fallbackR = (prevSet?.r.isEmpty == false ? prevSet?.r : histSet?.r) ?? ""
-            if !fallbackR.isEmpty {
-                workout.exercises[xi].sets[si].r = fallbackR
+            if let pr = prevSet?.r, !pr.isEmpty {
+                workout.exercises[xi].sets[si].r = pr
+            } else if !hintR.isEmpty, hintR != "0" {
+                workout.exercises[xi].sets[si].r = hintR
             } else if let refR = RestTimer.shared.nextReps, refR > 0 {
                 workout.exercises[xi].sets[si].r = "\(refR)"
             }
         }
         workout.exercises[xi].sets[si].done = true
+        lastDoneExerciseID = target.exerciseID
         EntryDraft.save(workout)
         startRestTimer(for: workout.exercises[xi], setIndex: si)
         return true
-    }
-
-    private func showAutoRestNotice(_ message: String) {
-        autoRestNoticeTask?.cancel()
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-            autoRestNotice = message
-        }
-        autoRestNoticeTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.6))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.25)) {
-                autoRestNotice = nil
-            }
-        }
-    }
-
-    private func autoRestBanner(_ text: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "checkmark")
-                .font(.system(size: 12, weight: .bold))
-            Text(text)
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1)
-        }
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(
-            Capsule()
-                .fill(colorScheme == .dark ? Color(.secondarySystemBackground) : Color.white)
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 10, y: 3)
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 0.5)
-        )
-        .accessibilityIdentifier("autoRestNoticeBanner")
     }
 
     private func deleteMachineInfo(for exerciseName: String) {
@@ -1835,6 +1894,196 @@ struct PlateSettings: View {
 }
 
 struct StrID: Identifiable { let id: String }
+struct UUIDIdent: Identifiable { let id: UUID }
+
+/// 记录页的纯逻辑（下一组休息信息、删除组/动作与定点撤销），便于单元测试覆盖
+enum EntryFlowLogic {
+    struct NextRestInfo: Equatable {
+        let nextExercise: String?
+        let nextSetLabel: String?
+        let nextIndex: Int?
+        let nextTotal: Int?
+        let nextWeight: String?
+        let nextReps: Int?
+        let allSetsDone: Bool
+    }
+
+    struct DeletedSetToken {
+        let exID: UUID
+        let index: Int
+        let removed: SetRow
+        let wasFired: Bool
+    }
+
+    struct DeletedSetUndo {
+        let message: String
+        let token: DeletedSetToken
+    }
+
+    struct DeletedExerciseToken {
+        let index: Int
+        let removed: Exercise
+        let firedIDs: Set<UUID>
+    }
+
+    struct DeletedExerciseUndo {
+        let message: String
+        let token: DeletedExerciseToken
+    }
+
+    static func prevHint(_ prev: Exercise?, _ i: Int, in cur: [SetRow], _ k: KeyPath<SetRow, String>, _ fallback: String, inLb: Bool = WU.lb) -> String {
+        guard let p = prev, !p.sets.isEmpty else { return fallback }
+        let tag = i < cur.count ? cur[i].normalizedTag : nil
+        let ps = ProgressJudge.alignedPrevious(at: i, in: cur, previous: p.sets)
+            ?? p.sets.last(where: { $0.normalizedTag == tag })
+            ?? p.sets[min(i, p.sets.count - 1)]
+        let v = ps[keyPath: k]
+        if v.isEmpty { return fallback }
+        return k == \.w ? WU.displayString(fromStoredKg: v, inLb: inLb) : v
+    }
+
+    static func nextRestInfo(
+        in exercises: [Exercise],
+        justDoneExID: UUID,
+        justDoneSet: SetRow,
+        historyPrevExercise: (String) -> Exercise?
+    ) -> NextRestInfo {
+        guard let next = AutoRest.nextUp(in: exercises, anchor: justDoneExID, excludingSetID: justDoneSet.id) else {
+            return NextRestInfo(
+                nextExercise: nil,
+                nextSetLabel: nil,
+                nextIndex: nil,
+                nextTotal: nil,
+                nextWeight: nil,
+                nextReps: nil,
+                allSetsDone: true
+            )
+        }
+        let nextEx = exercises[next.exerciseIndex]
+        let nextSet = nextEx.sets[next.setIndex]
+        let isOtherExercise = (nextEx.id != justDoneExID)
+        let nextLb = WU.lb(for: nextEx.name)
+        let nextUnit = WU.symbol(for: nextEx.name)
+        let prevEx = historyPrevExercise(nextEx.name)
+
+        let nextWeightStr: String? = {
+            let trimmedW = nextSet.w.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedW.isEmpty {
+                let disp = WU.displayString(fromStoredKg: trimmedW, inLb: nextLb)
+                return disp.isEmpty ? nil : "\(disp) \(nextUnit)"
+            }
+            let hint = prevHint(prevEx, next.setIndex, in: nextEx.sets, \.w, "", inLb: nextLb)
+            if !hint.isEmpty, hint != "0" {
+                return "\(hint) \(nextUnit)"
+            }
+            if !isOtherExercise {
+                let curW = justDoneSet.w.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !curW.isEmpty {
+                    let disp = WU.displayString(fromStoredKg: curW, inLb: nextLb)
+                    return disp.isEmpty ? nil : "\(disp) \(nextUnit)"
+                }
+            }
+            return nil
+        }()
+
+        let nextRepsInt: Int? = {
+            let trimmedR = nextSet.r.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedR.isEmpty, let total = SetRow.total(trimmedR), total > 0 {
+                return Int(total.rounded())
+            }
+            let hint = prevHint(prevEx, next.setIndex, in: nextEx.sets, \.r, "", inLb: nextLb)
+            if !hint.isEmpty, let total = SetRow.total(hint), total > 0 {
+                return Int(total.rounded())
+            }
+            if !isOtherExercise {
+                let curR = justDoneSet.r.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !curR.isEmpty, let total = SetRow.total(curR), total > 0 {
+                    return Int(total.rounded())
+                }
+            }
+            return nil
+        }()
+
+        return NextRestInfo(
+            nextExercise: isOtherExercise ? nextEx.name : nil,
+            nextSetLabel: SetRow.displayLabel(at: next.setIndex, in: nextEx.sets),
+            nextIndex: next.setIndex + 1,
+            nextTotal: nextEx.sets.count,
+            nextWeight: nextWeightStr,
+            nextReps: nextRepsInt,
+            allSetsDone: false
+        )
+    }
+
+    static func deleteSetMessage(label: String, isChinese: Bool = AppLang.isChinese) -> String {
+        if label == "W" {
+            return isChinese ? "已删除热身组" : "Warm-up set deleted"
+        }
+        if label == "D" {
+            return isChinese ? "已删除递减组" : "Drop set deleted"
+        }
+        return isChinese ? "已删除第 \(label) 组" : "Set \(label) deleted"
+    }
+
+    static func deleteSet(
+        in exercises: inout [Exercise],
+        autoRestFired: inout Set<UUID>,
+        exID: UUID,
+        setID: UUID,
+        isChinese: Bool = AppLang.isChinese
+    ) -> DeletedSetUndo? {
+        guard let xi = exercises.firstIndex(where: { $0.id == exID }),
+              let si = exercises[xi].sets.firstIndex(where: { $0.id == setID }) else { return nil }
+        let removed = exercises[xi].sets[si]
+        let wasFired = autoRestFired.contains(setID)
+        let label = SetRow.displayLabel(at: si, in: exercises[xi].sets)
+        exercises[xi].sets.remove(at: si)
+        autoRestFired.remove(setID)
+        let token = DeletedSetToken(exID: exID, index: si, removed: removed, wasFired: wasFired)
+        return DeletedSetUndo(message: deleteSetMessage(label: label, isChinese: isChinese), token: token)
+    }
+
+    static func restoreSet(
+        _ token: DeletedSetToken,
+        into exercises: inout [Exercise],
+        autoRestFired: inout Set<UUID>
+    ) {
+        guard let xi = exercises.firstIndex(where: { $0.id == token.exID }) else { return }
+        let at = min(token.index, exercises[xi].sets.count)
+        exercises[xi].sets.insert(token.removed, at: at)
+        if token.wasFired {
+            autoRestFired.insert(token.removed.id)
+        }
+    }
+
+    static func deleteExercise(
+        in exercises: inout [Exercise],
+        autoRestFired: inout Set<UUID>,
+        exID: UUID,
+        isChinese: Bool = AppLang.isChinese
+    ) -> DeletedExerciseUndo? {
+        guard let xi = exercises.firstIndex(where: { $0.id == exID }) else { return nil }
+        let removed = exercises[xi]
+        let setIDs = Set(removed.sets.map(\.id))
+        let firedIDs = autoRestFired.intersection(setIDs)
+        exercises.remove(at: xi)
+        autoRestFired.subtract(firedIDs)
+        let display = removed.displayName
+        let msg = isChinese ? "已删除\(display)" : "Deleted \(display)"
+        let token = DeletedExerciseToken(index: xi, removed: removed, firedIDs: firedIDs)
+        return DeletedExerciseUndo(message: msg, token: token)
+    }
+
+    static func restoreExercise(
+        _ token: DeletedExerciseToken,
+        into exercises: inout [Exercise],
+        autoRestFired: inout Set<UUID>
+    ) {
+        let at = min(token.index, exercises.count)
+        exercises.insert(token.removed, at: at)
+        autoRestFired.formUnion(token.firedIDs)
+    }
+}
 
 
 // 键盘输入格：自己存一份文字，打字时不被外面的数据刷新打断（iOS 27.3 打 120 会吞 0）
@@ -2084,13 +2333,9 @@ extension EntryView {
             }
         }
         .overlay(alignment: .bottom) {
-            if let notice = autoRestNotice {
-                autoRestBanner(notice)
-                    .padding(.bottom, 12)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            UndoBar(item: $undo)
+                .padding(.bottom, 12)
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
     }
 
     private var landHeader: some View {
@@ -2182,8 +2427,7 @@ extension EntryView {
         .id(s.id)
         .contextMenu {
             Button("Delete Set", role: .destructive) {
-                autoRestFired.remove(s.id)
-                withAnimation { x.wrappedValue.sets.removeAll { $0.id == s.id } }
+                deleteSet(exID: exID, setID: s.id)
             }
         }
     }
@@ -2313,8 +2557,8 @@ struct SetLineView: View, Equatable {
             return "\(pw.isEmpty ? "0" : pw) × \(prevSet.r.isEmpty ? "0" : prevSet.r)"
         }()
 
-        HStack(spacing: 8) {
-            // 1. 组号列（点击切换 W / D / 普通序号）
+        HStack(spacing: 6) {
+            // 1. 组号列（点击切换 W / D / 普通序号；点击区域高 44）
             Button {
                 onCycleTag?()
             } label: {
@@ -2336,6 +2580,7 @@ struct SetLineView: View, Equatable {
                                 .fill(Theme.accent.opacity(dark ? 0.18 : 0.12))
                         }
                     }
+                    .frame(width: 28, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2370,7 +2615,7 @@ struct SetLineView: View, Equatable {
                         onChange: onWeightChange,
                         onTap: onTapWeightCell
                     )
-                    .frame(width: 76)
+                    .frame(width: 84)
                 }
             }
 
@@ -2389,9 +2634,9 @@ struct SetLineView: View, Equatable {
                 onChange: onRepsChange,
                 onTap: onTapRepsCell
             )
-            .frame(width: 54)
+            .frame(width: 60)
 
-            // 5. ✓ 勾选列
+            // 5. ✓ 勾选列（看得见的圆 30，点击区域 44×44）
             Button {
                 onToggleDone?()
             } label: {
@@ -2400,27 +2645,33 @@ struct SetLineView: View, Equatable {
                         Circle()
                             .fill(Color(.systemGreen))
                         Image(systemName: "checkmark")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(Color.white)
                     } else {
                         Circle()
-                            .fill(Color.primary.opacity(dark ? 0.12 : 0.08))
+                            .fill(isCurrent ? Color.clear : Color.primary.opacity(dark ? 0.12 : 0.08))
                             .overlay(
                                 Circle().strokeBorder(
-                                    isCurrent ? Theme.accent.opacity(0.45) : Color.clear,
-                                    lineWidth: 1
+                                    isCurrent ? Theme.accent : Color.clear,
+                                    lineWidth: 1.5
                                 )
                             )
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isCurrent ? Theme.accent : Color.secondary.opacity(0.65))
                     }
                 }
-                .frame(width: 28, height: 28)
-                .contentShape(Circle())
+                .frame(width: 30, height: 30)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressScale())
             .accessibilityLabel(isDone ? (isZh ? "取消本组完成" : "Uncheck set") : (isZh ? "标记本组完成" : "Complete set"))
         }
-        .padding(.horizontal, 8)
+        .frame(minHeight: 44)
+        .padding(.horizontal, 6)
         .padding(.vertical, 6)
+        .frame(minHeight: 56)
         .background {
             if isDone && normalizedTag == nil {
                 rowShape.fill(ProgressColor.up.opacity(dark ? 0.22 : 0.14))
@@ -2437,8 +2688,8 @@ struct SetLineView: View, Equatable {
             }
         }
         .clipShape(rowShape)
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isDone)
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isCurrent)
+        .animation(Motion.reduce ? .easeOut(duration: 0.16) : .spring(response: 0.28, dampingFraction: 0.82), value: isDone)
+        .animation(Motion.reduce ? .easeOut(duration: 0.16) : .spring(response: 0.28, dampingFraction: 0.82), value: isCurrent)
         .contextMenu {
             Button {
                 onCycleTag?()
@@ -2494,7 +2745,7 @@ struct SetLineView: View, Equatable {
         if showPlainDone && inputMode != 2 {
             Button(action: onTap) {
                 doneValueLabel(text: text, delta: delta)
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2504,7 +2755,7 @@ struct SetLineView: View, Equatable {
                 NumField.focus(label)
             } label: {
                 doneValueLabel(text: text, delta: delta)
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2557,6 +2808,7 @@ struct SetLineView: View, Equatable {
                                 Text(text)
                                     .font(.system(size: 16, weight: .semibold))
                                     .monospacedDigit()
+                                    .contentTransition(.numericText())
                                     .foregroundStyle(Color.primary)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
@@ -2579,17 +2831,18 @@ struct SetLineView: View, Equatable {
     }
 
     private func doneValueLabel(text: String, delta: (text: String, trend: Trend)?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 2) {
+        VStack(spacing: 1) {
             Text(text)
                 .font(.system(size: 17, weight: .bold))
                 .monospacedDigit()
+                .contentTransition(.numericText())
                 .foregroundStyle(set.normalizedTag == nil ? Color.primary : ProgressColor.muted)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.8)
             if let delta {
                 // 多了绿 +2.5，少了红 −5，一样灰 =
                 Text(verbatim: delta.text)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(ProgressColor.trend(delta.trend))
                     .lineLimit(1)

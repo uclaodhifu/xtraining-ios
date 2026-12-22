@@ -16,8 +16,13 @@ final class RestTimer: ObservableObject {
     private var exercise = ""
     private(set) var setIndex: Int?
     private(set) var setTotal: Int?
-    private(set) var nextWeight: String?
-    private(set) var nextReps: Int?
+    @Published private(set) var nextWeight: String?
+    @Published private(set) var nextReps: Int?
+    @Published private(set) var nextExercise: String?
+    @Published private(set) var nextSetLabel: String?
+    @Published private(set) var nextIndex: Int?
+    @Published private(set) var nextTotal: Int?
+    @Published private(set) var allSetsDone: Bool = false
     private(set) var daySetsDone: Int?
     private(set) var daySetsTotal: Int?
     private(set) var workoutStartedAt: Date?
@@ -95,6 +100,13 @@ final class RestTimer: ObservableObject {
         setStartedAt = nil
         workoutStartedAt = nil
         lastInteractionAt = nil
+        nextExercise = nil
+        nextSetLabel = nil
+        nextIndex = nil
+        nextTotal = nil
+        nextWeight = nil
+        nextReps = nil
+        allSetsDone = false
         tick?.cancel(); tick = nil
         idleWatch?.cancel(); idleWatch = nil
         if start != nil { HRLog.endRest(at: min(Date(), end ?? Date())) }
@@ -133,9 +145,9 @@ final class RestTimer: ObservableObject {
         }()
         begin(
             preset,
-            exercise: exercise,
+            exercise: nextExercise ?? exercise,
             setIndex: nextIdx,
-            setTotal: setTotal,
+            setTotal: nextTotal ?? setTotal,
             nextWeight: nextWeight,
             nextReps: nextReps,
             daySetsDone: nextDayDone,
@@ -150,7 +162,12 @@ final class RestTimer: ObservableObject {
         setIndex: Int? = nil,
         setTotal: Int? = nil,
         nextWeight: String? = nil,
-        nextReps: Int? = nil
+        nextReps: Int? = nil,
+        nextExercise: String? = nil,
+        nextSetLabel: String? = nil,
+        nextIndex: Int? = nil,
+        nextTotal: Int? = nil,
+        allSetsDone: Bool = false
     ) {
         self.preset = preset
         self.exercise = exercise
@@ -159,6 +176,11 @@ final class RestTimer: ObservableObject {
         self.setTotal = setTotal
         self.nextWeight = nextWeight
         self.nextReps = nextReps
+        self.nextExercise = nextExercise
+        self.nextSetLabel = nextSetLabel
+        self.nextIndex = nextIndex
+        self.nextTotal = nextTotal
+        self.allSetsDone = allSetsDone
         let now = Date()
         self.start = now.addingTimeInterval(-TimeInterval(max(0, preset - remaining)))
         self.end = now.addingTimeInterval(TimeInterval(remaining))
@@ -172,7 +194,12 @@ final class RestTimer: ObservableObject {
         nextWeight: String? = nil,
         nextReps: Int? = nil,
         daySetsDone: Int? = nil,
-        daySetsTotal: Int? = nil
+        daySetsTotal: Int? = nil,
+        nextExercise: String? = nil,
+        nextSetLabel: String? = nil,
+        nextIndex: Int? = nil,
+        nextTotal: Int? = nil,
+        allSetsDone: Bool = false
     ) {
         preset = sec
         self.daySetsDone = daySetsDone
@@ -183,6 +210,11 @@ final class RestTimer: ObservableObject {
         self.setTotal = setTotal
         self.nextWeight = nextWeight
         self.nextReps = nextReps
+        self.nextExercise = nextExercise
+        self.nextSetLabel = nextSetLabel
+        self.nextIndex = nextIndex
+        self.nextTotal = nextTotal
+        self.allSetsDone = allSetsDone
         let now = Date()
         start = now; end = now.addingTimeInterval(TimeInterval(sec))
         phase = "rest"
@@ -243,7 +275,7 @@ final class RestTimer: ObservableObject {
             // 手动停才取消提醒；时间到了自然结束时让通知照常响
             if !keepAlert { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest-end"]) }
             if !alertOnEnd { RestAlert.shared.cancel() }
-            let exTitle = DataVocab.exercise(exercise)
+            let exTitle = DataVocab.exercise(nextExercise ?? exercise)
             let isZh = AppLang.isChinese
             if stayInSet {
                 // 训练还在进行：卡片不消失，切到「做组中」正计时状态
@@ -338,7 +370,7 @@ final class RestTimer: ObservableObject {
                 if Date() >= e {
                     // App 被挂起很久后才回前台：通知早已响过，不再补播
                     if Date().timeIntervalSince(e) < 3 {
-                        RestAlert.shared.restFinished(exercise: DataVocab.exercise(self.exercise), nextWeight: self.nextWeight, nextReps: self.nextReps)
+                        RestAlert.shared.restFinished(exercise: DataVocab.exercise(self.nextExercise ?? self.exercise), nextWeight: self.nextWeight, nextReps: self.nextReps)
                     } else {
                         RestAlert.shared.cancel()
                     }
@@ -370,11 +402,12 @@ final class RestTimer: ObservableObject {
     }
 
     private func heartReady(_ b: Int) {
-        RestAlert.shared.restFinished(exercise: DataVocab.exercise(exercise), nextWeight: nextWeight, nextReps: nextReps)
+        let targetEx = nextExercise ?? exercise
+        RestAlert.shared.restFinished(exercise: DataVocab.exercise(targetEx), nextWeight: nextWeight, nextReps: nextReps)
         let c = UNUserNotificationCenter.current()
         c.removePendingNotificationRequests(withIdentifiers: ["rest-end"])
         if UIApplication.shared.applicationState != .active {
-            let exDisp = DataVocab.exercise(exercise)
+            let exDisp = DataVocab.exercise(targetEx)
             let n = UNMutableNotificationContent()
             n.title = String(localized: "HR Recovered to \(b) bpm")
             n.body = exDisp.isEmpty ? String(localized: "Time for your next set 💪") : String(localized: "Time for your next set: \(exDisp) 💪")
@@ -391,7 +424,7 @@ final class RestTimer: ObservableObject {
         let c = UNUserNotificationCenter.current()
         c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         c.removePendingNotificationRequests(withIdentifiers: ["rest-end"])
-        let exDisp = DataVocab.exercise(exercise)
+        let exDisp = DataVocab.exercise(nextExercise ?? exercise)
         let n = UNMutableNotificationContent()
         n.title = String(localized: "Rest Finished")
         n.body = exDisp.isEmpty ? String(localized: "Time for your next set 💪") : String(localized: "Time for your next set: \(exDisp) 💪")
@@ -404,6 +437,7 @@ final class RestTimer: ObservableObject {
     func makeLiveState(start s: Date, end e: Date) -> RestAttributes.ContentState {
         let hr = HeartLive.shared
         let isSet = (phase == "set")
+        let nextExDisp = nextExercise.flatMap { $0.isEmpty ? nil : DataVocab.exercise($0) }
         return RestAttributes.ContentState(
             start: s,
             end: e,
@@ -420,7 +454,10 @@ final class RestTimer: ObservableObject {
             music: TrainingMusicPlayer.shared.liveState(),
             phase: phase,
             setStartedAt: isSet ? (setStartedAt ?? s) : nil,
-            workoutStartedAt: workoutStartedAt
+            workoutStartedAt: workoutStartedAt,
+            nextExercise: nextExDisp,
+            nextIndex: nextIndex,
+            nextTotal: nextTotal
         )
     }
 
@@ -484,65 +521,103 @@ struct RestBar: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
     }
 
+    private var hasNextUpTopLine: Bool {
+        t.allSetsDone
+            || t.nextSetLabel != nil
+            || t.nextExercise != nil
+            || t.nextWeight != nil
+            || t.nextReps != nil
+    }
+
+    private func nextRepsSummary(isZh: Bool) -> String? {
+        let w = t.nextWeight?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !w.isEmpty, let r = t.nextReps, r > 0 {
+            return "\(w) × \(r)"
+        }
+        if !w.isEmpty {
+            return w
+        }
+        if let r = t.nextReps, r > 0 {
+            return isZh ? "\(r) 次" : "\(r) reps"
+        }
+        return nil
+    }
+
+    private func nextSetLabelText() -> String? {
+        guard let lbl = t.nextSetLabel, !lbl.isEmpty else { return nil }
+        if lbl == "W" { return String(localized: "Warm-up set") }
+        if lbl == "D" { return String(localized: "Drop set") }
+        return String(localized: "Set \(lbl)")
+    }
+
     private var bar: some View {
         let dark = (colorScheme == .dark)
         let isZh = AppLang.isChinese
+        let twoLine = hasNextUpTopLine
         return Group {
             if let _ = t.start, let e = t.end, t.running {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     let left = max(0, e.timeIntervalSince(ctx.date))
                     let urgent = left <= 10
-                    HStack(spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(urgent ? (isZh ? "准备" : "Ready") : (isZh ? "休息" : "Rest"))
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(urgent ? Theme.accent : Color.secondary)
-                            Text(Self.formatRemaining(left))
-                                .font(.system(size: 26, weight: .bold))
-                                .monospacedDigit()
-                                .contentTransition(.numericText(countsDown: true))
-                                .foregroundStyle(urgent ? Theme.accent : Color.primary)
-                                .animation(.snappy(duration: 0.22), value: Int(ceil(left)))
-                            if let b = hr.fresh {
-                                Button { heartSheet = true } label: {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: "heart.fill")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(Theme.accent)
-                                        Text("\(b)")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .monospacedDigit()
-                                            .foregroundStyle(Color.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if twoLine {
+                            nextUpHeaderRow(isZh: isZh)
+                        }
+
+                        HStack(spacing: 8) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(urgent ? (isZh ? "准备" : "Ready") : (isZh ? "休息" : "Rest"))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(urgent ? Theme.accent : Color.secondary)
+                                Text(Self.formatRemaining(left))
+                                    .font(.system(size: 26, weight: .bold))
+                                    .monospacedDigit()
+                                    .contentTransition(.numericText(countsDown: true))
+                                    .foregroundStyle(urgent ? Theme.accent : Color.primary)
+                                    .animation(Motion.reduce ? nil : .snappy(duration: 0.22), value: Int(ceil(left)))
+                                if let b = hr.fresh {
+                                    Button { heartSheet = true } label: {
+                                        HStack(spacing: 3) {
+                                            Image(systemName: "heart.fill")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(Theme.accent)
+                                            Text("\(b)")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .monospacedDigit()
+                                                .foregroundStyle(Color.secondary)
+                                        }
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                     }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
+
+                            Spacer(minLength: 4)
+
+                            stepPill("−15s", dark: dark) { t.add(-15) }
+                            stepPill("+15s", dark: dark) { t.add(15) }
+
+                            Button {
+                                Haptic.tap()
+                                t.stop()
+                            } label: {
+                                Text(isZh ? "跳过" : "Skip")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 44)
+                                    .background(Capsule().fill(Theme.accent))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(PressScale())
+                            .accessibilityLabel("Stop Rest Timer")
                         }
-
-                        Spacer(minLength: 4)
-
-                        stepPill("−15s", dark: dark) { t.add(-15) }
-                        stepPill("+15s", dark: dark) { t.add(15) }
-
-                        Button {
-                            Haptic.tap()
-                            t.stop()
-                        } label: {
-                            Text(isZh ? "跳过" : "Skip")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(Capsule().fill(Theme.accent))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(PressScale())
-                        .accessibilityLabel("Stop Rest Timer")
                     }
                     .padding(.leading, 18)
                     .padding(.trailing, 10)
-                    .padding(.vertical, 8)
-                    .background(barSurface(dark: dark))
+                    .padding(.vertical, twoLine ? 10 : 8)
+                    .background(barSurface(dark: dark, twoLine: twoLine))
                 }
             } else {
                 HStack(spacing: 8) {
@@ -653,16 +728,87 @@ struct RestBar: View {
     }
 
     @ViewBuilder
-    private func barSurface(dark: Bool) -> some View {
-        Capsule()
-            .fill(dark ? Theme.darkCardBase : Color.white)
-            .overlay(
-                Capsule().strokeBorder(
-                    Color.primary.opacity(dark ? 0.12 : 0.07),
-                    lineWidth: 0.5
+    private func nextUpHeaderRow(isZh: Bool) -> some View {
+        Group {
+            if t.allSetsDone {
+                Text(String(localized: "All sets done, tap Save above"))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                let targetRawName = t.nextExercise ?? t.currentExercise
+                let exDisplay = targetRawName.isEmpty ? "" : DataVocab.exercise(targetRawName)
+                let metric = nextRepsSummary(isZh: isZh)
+                let label = nextSetLabelText()
+                HStack(spacing: 6) {
+                    Text(String(localized: "Next Up"))
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(Color.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                    HStack(spacing: 5) {
+                        if !exDisplay.isEmpty {
+                            Text(exDisplay)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.primary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .layoutPriority(0)
+                        }
+                        if let metric {
+                            Text(metric)
+                                .font(.system(size: 15, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.primary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .layoutPriority(1)
+                        }
+                    }
+
+                    Spacer(minLength: 6)
+
+                    if let label {
+                        Text(label)
+                            .font(.system(size: 15, weight: .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.secondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+            }
+        }
+        .padding(.trailing, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("restNextUpLine")
+    }
+
+    @ViewBuilder
+    private func barSurface(dark: Bool, twoLine: Bool = false) -> some View {
+        if twoLine {
+            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            shape
+                .fill(dark ? Theme.darkCardBase : Color.white)
+                .overlay(
+                    shape.strokeBorder(
+                        Color.primary.opacity(dark ? 0.12 : 0.07),
+                        lineWidth: 0.5
+                    )
                 )
-            )
-            .shadow(color: Color.black.opacity(dark ? 0.35 : 0.08), radius: 14, y: 4)
+                .shadow(color: Color.black.opacity(dark ? 0.35 : 0.08), radius: 14, y: 4)
+        } else {
+            Capsule()
+                .fill(dark ? Theme.darkCardBase : Color.white)
+                .overlay(
+                    Capsule().strokeBorder(
+                        Color.primary.opacity(dark ? 0.12 : 0.07),
+                        lineWidth: 0.5
+                    )
+                )
+                .shadow(color: Color.black.opacity(dark ? 0.35 : 0.08), radius: 14, y: 4)
+        }
     }
 
     private func stepPill(_ s: String, dark: Bool, _ a: @escaping () -> Void) -> some View {
@@ -672,7 +818,7 @@ struct RestBar: View {
                 .monospacedDigit()
                 .foregroundStyle(Color.primary)
                 .padding(.horizontal, 10)
-                .frame(height: 36)
+                .frame(height: 44)
                 .background(
                     Capsule()
                         .fill(Color.primary.opacity(dark ? 0.09 : 0.05))

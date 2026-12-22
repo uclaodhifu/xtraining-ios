@@ -256,14 +256,28 @@ struct RootView: View {
                 setIndex: 3,
                 setTotal: 4,
                 nextWeight: "130 kg",
-                nextReps: 6
+                nextReps: 6,
+                nextSetLabel: "3",
+                nextIndex: 3,
+                nextTotal: 4
             )
             demoLog = DemoData.tableLogWorkout()
         case "ex-unit-log":
             RestTimer.shared.seedDemo(remaining: 84, preset: 120)
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
         case "log-autorest":
-            RestTimer.shared.seedDemo(remaining: 88, preset: 90, exercise: "卧推")
+            RestTimer.shared.seedDemo(
+                remaining: 88,
+                preset: 90,
+                exercise: "卧推",
+                setIndex: 2,
+                setTotal: 4,
+                nextWeight: "97.5 kg",
+                nextReps: 8,
+                nextSetLabel: "3",
+                nextIndex: 3,
+                nextTotal: 4
+            )
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
         case "log-machine-recognize", "log-machine-saved":
             RestTimer.shared.stop()

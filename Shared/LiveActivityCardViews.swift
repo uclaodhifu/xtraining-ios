@@ -324,8 +324,9 @@ struct RestIslandCompactLeadingView: View {
         HStack(spacing: 6) {
             if let m = s.music {
                 MusicCoverTile(music: m, size: 24, radius: 6, artworkBaseURL: artworkBaseURL)
-                if !s.exercise.isEmpty {
-                    Text(s.exercise)
+                let exTitle = s.displayExerciseName
+                if !exTitle.isEmpty {
+                    Text(exTitle)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -409,7 +410,7 @@ struct RestIslandHeaderLeadingView: View {
     private var zh: Bool { s.isChinese ?? true }
 
     private var subtitle: String? {
-        if s.isInSet, let current = s.nextSetIndex, let total = s.setTotal, total > 0 {
+        if s.isInSet, let current = s.nextSetIndex, let total = s.effectiveSetTotal, total > 0 {
             return zh ? "第 \(current) 组进行中 · 共 \(total) 组" : "Set \(current) of \(total) in progress"
         }
         if let idx = s.setIndex, let total = s.setTotal, total > 0 {
@@ -427,7 +428,8 @@ struct RestIslandHeaderLeadingView: View {
                 .background(LiveActivityPalette.accent.opacity(0.20), in: Circle())
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(s.exercise.isEmpty ? (zh ? "力量训练" : "Strength") : s.exercise)
+                let exTitle = s.displayExerciseName
+                Text(exTitle.isEmpty ? (zh ? "力量训练" : "Strength") : exTitle)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -494,7 +496,7 @@ struct RestIslandBottomView: View {
 
                 Spacer(minLength: 8)
 
-                if let nextText = s.nextSetText {
+                if let nextText = s.nextSetWithExerciseText {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(s.isInSet ? (zh ? "本组目标" : "This Set") : (zh ? "下一组" : "Next Set"))
                             .font(.system(size: 12))
@@ -504,6 +506,7 @@ struct RestIslandBottomView: View {
                             .monospacedDigit()
                             .foregroundStyle(.white)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                 }
             }

@@ -21,10 +21,26 @@ struct RestAttributes: ActivityAttributes {
         var phase: String? = nil      // nil 或 "rest" = 休息中，"set" = 做组中（可选，兼容旧数据解码）
         var setStartedAt: Date? = nil // 做组中：本组开始时间（用于正计时）
         var workoutStartedAt: Date? = nil // 本次训练开始时间（用于「训练 N 分钟」）
+        var nextExercise: String? = nil   // 下一组属于另一个动作时的动作名（可选，兼容旧数据解码）
+        var nextIndex: Int? = nil         // 下一组组号（1-based，可选，换动作或跳组时优先用它）
+        var nextTotal: Int? = nil         // 下一组所在动作的总组数（可选，换动作时优先用它）
 
         /// 是否处于「做组中」（旧数据缺 phase 字段时默认休息中）
         var isInSet: Bool {
             phase == "set"
+        }
+
+        private var trimmedNextExercise: String? {
+            let t = nextExercise?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return t.isEmpty ? nil : t
+        }
+
+        /// 当前正在显示的动作名：做组中切到下一动作时直接显示新动作名
+        var displayExerciseName: String {
+            if isInSet, let nextEx = trimmedNextExercise {
+                return nextEx
+            }
+            return exercise
         }
 
         var nextSetText: String? {
@@ -41,23 +57,40 @@ struct RestAttributes: ActivityAttributes {
             return nil
         }
 
-        /// 下一组 / 当前进行中的组号（刚做完第 setIndex 组；最后一组做完时停在总组数）
+        /// 灵动岛展开态 / 锁屏的下一组文案：休息中换动作时前面加新动作名
+        var nextSetWithExerciseText: String? {
+            let base = nextSetText
+            if !isInSet, let nextEx = trimmedNextExercise {
+                if let base { return "\(nextEx) \(base)" }
+                return nextEx
+            }
+            return base
+        }
+
+        /// 下一组 / 当前进行中的组号（优先用 nextIndex；否则刚做完第 setIndex 组 + 1，不超过总组数）
         var nextSetIndex: Int? {
+            if let nextIndex { return nextIndex }
             guard let idx = setIndex else { return nil }
-            guard let total = setTotal, total > 0 else { return idx + 1 }
+            guard let total = nextTotal ?? setTotal, total > 0 else { return idx + 1 }
             return min(idx + 1, total)
+        }
+
+        /// 下一组所在动作的总组数（优先用 nextTotal）
+        var effectiveSetTotal: Int? {
+            nextTotal ?? setTotal
         }
 
         /// 灵动岛收起态左边：「深蹲 3/4」
         var compactSetText: String? {
-            guard let next = nextSetIndex, let total = setTotal, total > 0 else { return nil }
+            guard let next = nextSetIndex, let total = effectiveSetTotal, total > 0 else { return nil }
             return "\(next)/\(total)"
         }
 
-        /// 锁屏卡标题：休息中「深蹲 · 下一组第 3 组」/ 做组中「深蹲 · 第 3 组进行中」
+        /// 锁屏卡标题：休息中「深蹲 · 下一组第 3 组」/ 做组中「深蹲 · 第 3 组进行中」（换动作时做组中直接显示新动作名）
         var lockTitle: String {
             let zh = isChinese ?? true
-            let name = exercise.isEmpty ? (zh ? "力量训练" : "Strength") : exercise
+            let rawName = displayExerciseName
+            let name = rawName.isEmpty ? (zh ? "力量训练" : "Strength") : rawName
             if isInSet {
                 guard let current = nextSetIndex else {
                     return zh ? "\(name) · 进行中" : "\(name) · In progress"
@@ -68,10 +101,10 @@ struct RestAttributes: ActivityAttributes {
             return zh ? "\(name) · 下一组第 \(next) 组" : "\(name) · Next: Set \(next)"
         }
 
-        /// 锁屏卡副标题：休息中「目标 102.5 kg × 8」/ 做组中「102.5 kg × 8」
+        /// 锁屏卡副标题：休息中「目标 102.5 kg × 8」（换动作时「目标 上斜卧推 70 kg × 10」）/ 做组中「102.5 kg × 8」
         var lockSubtitle: String? {
-            guard let next = nextSetText else { return nil }
-            if isInSet { return next }
+            if isInSet { return nextSetText }
+            guard let next = nextSetWithExerciseText else { return nil }
             let zh = isChinese ?? true
             return zh ? "目标 \(next)" : "Target \(next)"
         }
@@ -102,6 +135,9 @@ struct RestAttributes: ActivityAttributes {
 
         /// 做组中进度条：本动作已做组数 / 总组数（兜底用当日进度）
         var setProgressFraction: Double {
+            if isInSet, trimmedNextExercise != nil, let nextIdx = nextIndex, let total = nextTotal, total > 0 {
+                return min(1, max(0, Double(max(0, nextIdx - 1)) / Double(total)))
+            }
             if let done = setIndex, let total = setTotal, total > 0 {
                 return min(1, max(0, Double(done) / Double(total)))
             }
