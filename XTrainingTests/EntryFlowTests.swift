@@ -439,6 +439,103 @@ final class EntryFlowTests: XCTestCase {
         )
     }
 
+    func testRepsTriggeredUncheckedSetKeepsHighlightRestBarAndLiveActivityAligned() throws {
+        // 1. 填次数触发休息（byCheck: false），第 1 组未打勾：高亮、休息条、锁屏完成全部指向第 2 组，且锁屏完成时自动给第 1 组补勾（数字不动）
+        let s1 = SetRow(w: "90", r: "8", done: false)
+        let s2 = SetRow(w: "95", r: "6", done: false)
+        var exercises = [Exercise(name: "卧推", sets: [s1, s2])]
+        let exID = exercises[0].id
+        let fired: Set<UUID> = [s1.id]
+        let triggerByReps = EntryFlowLogic.RestTrigger(exID: exID, setID: s1.id, byCheck: false)
+
+        let pending = EntryFlowLogic.pendingUncheckedSetID(trigger: triggerByReps, in: exercises, autoRestFired: fired)
+        XCTAssertEqual(pending, s1.id)
+
+        // 高亮 = 第 2 组
+        let highlightID = EntryFlowLogic.currentActiveSetID(
+            in: exercises,
+            lastDoneExerciseID: exID,
+            trigger: triggerByReps,
+            autoRestFired: fired
+        )
+        XCTAssertEqual(highlightID, s2.id)
+
+        // 休息条 / 锁屏 = 第 2 组
+        let restInfo = EntryFlowLogic.nextRestInfo(
+            in: exercises,
+            justDoneExID: exID,
+            excludingSetID: pending,
+            historyPrevExercise: { _ in nil }
+        )
+        XCTAssertEqual(restInfo.nextSetLabel, "2")
+        XCTAssertEqual(restInfo.nextIndex, 2)
+        XCTAssertEqual(restInfo.nextReps, 6)
+
+        // 锁屏点「完成这组」：先给第 1 组补勾（90 / 8 数字不变），再完成第 2 组
+        let completed = try XCTUnwrap(
+            EntryFlowLogic.completeSetFromLiveActivity(
+                in: &exercises,
+                anchorID: exID,
+                pendingSetID: pending,
+                fallbackWeight: restInfo.nextWeight,
+                fallbackReps: restInfo.nextReps,
+                historyPrevExercise: { _ in nil }
+            )
+        )
+        XCTAssertEqual(completed.setID, s2.id)
+        XCTAssertTrue(exercises[0].sets[0].isDone)
+        XCTAssertEqual(exercises[0].sets[0].w, "90")
+        XCTAssertEqual(exercises[0].sets[0].r, "8")
+        XCTAssertTrue(exercises[0].sets[1].isDone)
+
+        // 2. 打勾触发休息（byCheck: true），之后用户取消了第 1 组的勾：三处全部回到第 1 组
+        let a1 = SetRow(w: "90", r: "8", done: false)   // 原本打勾后又取消
+        let a2 = SetRow(w: "95", r: "6", done: false)
+        var exCancel = [Exercise(name: "卧推", sets: [a1, a2])]
+        let exCancelID = exCancel[0].id
+        let triggerByCheck = EntryFlowLogic.RestTrigger(exID: exCancelID, setID: a1.id, byCheck: true)
+        let firedCancel: Set<UUID> = [a1.id]
+
+        let pendingAfterUncheck = EntryFlowLogic.pendingUncheckedSetID(
+            trigger: triggerByCheck,
+            in: exCancel,
+            autoRestFired: firedCancel
+        )
+        XCTAssertNil(pendingAfterUncheck)
+
+        XCTAssertEqual(
+            EntryFlowLogic.currentActiveSetID(
+                in: exCancel,
+                lastDoneExerciseID: exCancelID,
+                trigger: triggerByCheck,
+                autoRestFired: firedCancel
+            ),
+            a1.id
+        )
+        let restAfterUncheck = EntryFlowLogic.nextRestInfo(
+            in: exCancel,
+            justDoneExID: exCancelID,
+            excludingSetID: pendingAfterUncheck,
+            historyPrevExercise: { _ in nil }
+        )
+        XCTAssertEqual(restAfterUncheck.nextSetLabel, "1")
+        XCTAssertEqual(restAfterUncheck.nextIndex, 1)
+
+        let completedAfterUncheck = try XCTUnwrap(
+            EntryFlowLogic.completeSetFromLiveActivity(
+                in: &exCancel,
+                anchorID: exCancelID,
+                pendingSetID: pendingAfterUncheck,
+                fallbackWeight: restAfterUncheck.nextWeight,
+                fallbackReps: restAfterUncheck.nextReps,
+                historyPrevExercise: { _ in nil }
+            )
+        )
+        XCTAssertEqual(completedAfterUncheck.setID, a1.id)
+        XCTAssertTrue(exCancel[0].sets[0].isDone)
+        XCTAssertFalse(exCancel[0].sets[1].isDone)
+    }
+
     // MARK: - 4. 删组 / 删动作再撤销
 
     func testDeleteSetAndUndoPreservesAttributesAndConcurrentEdits() throws {
