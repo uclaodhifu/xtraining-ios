@@ -108,6 +108,31 @@ enum TimedExercise {
         }
         return nil
     }
+
+    /// 计时动作目标秒数顺序：本组已填 → 上次同一组 → 这次的上一组 → 60 秒
+    static func resolvedTargetSeconds(at index: Int, in sets: [SetRow], prevSet: SetRow?) -> Int {
+        if sets.indices.contains(index) {
+            let cur = Int(seconds(of: sets[index]).rounded())
+            if cur > 0 { return cur }
+        }
+        if let prevSet {
+            let pv = Int(seconds(of: prevSet).rounded())
+            if pv > 0 { return pv }
+        }
+        if index > 0 {
+            let upper = min(index, sets.count)
+            for i in stride(from: upper - 1, through: 0, by: -1) {
+                let prevCur = Int(seconds(of: sets[i]).rounded())
+                if prevCur > 0 { return prevCur }
+            }
+        }
+        return 60
+    }
+
+    /// 未打勾的计时组：只有用户在本次记录中亲手输入过有效秒数才显示打勾按钮，其余（含预填秒数）一律显示播放按钮
+    static func showsCheckInsteadOfPlay(set: SetRow, isRunning: Bool, typedTimedSets: Set<UUID>) -> Bool {
+        !set.isDone && !isRunning && typedTimedSets.contains(set.id) && seconds(of: set) > 0
+    }
 }
 
 extension Exercise {
@@ -132,6 +157,7 @@ struct TimedSetsView: View {
     let inputMode: Int
     let currentSetID: UUID?
     let activeTimedRun: TimedRun?
+    let typedTimedSets: Set<UUID>
     let writingCell: WriteCell?
     let swipeEnabled: Bool
     @Binding var openSwipeID: UUID?
@@ -183,11 +209,8 @@ struct TimedSetsView: View {
                     let ps = ProgressJudge.alignedPrevious(at: si, in: exercise.sets, previous: lastSets)
                     let labelStr = SetRow.displayLabel(at: si, in: exercise.sets)
                     let isRunningThis = (activeTimedRun?.exID == exercise.id && activeTimedRun?.setID == s.id)
-                    let targetSec = resolvedTargetSeconds(for: s, prevSet: ps)
-                    let secHint = ps.flatMap {
-                        let v = Int(TimedExercise.seconds(of: $0).rounded())
-                        return v > 0 ? "\(v)" : nil
-                    } ?? "\(targetSec)"
+                    let targetSec = TimedExercise.resolvedTargetSeconds(at: si, in: exercise.sets, prevSet: ps)
+                    let secHint = "\(targetSec)"
 
                     timedRow(
                         index: si,
@@ -217,16 +240,6 @@ struct TimedSetsView: View {
         .onChange(of: activeTimedRun?.startedAt) { _, _ in
             targetHitSetID = nil
         }
-    }
-
-    private func resolvedTargetSeconds(for s: SetRow, prevSet: SetRow?) -> Int {
-        let cur = Int(TimedExercise.seconds(of: s).rounded())
-        if cur > 0 { return cur }
-        if let prevSet {
-            let pv = Int(TimedExercise.seconds(of: prevSet).rounded())
-            if pv > 0 { return pv }
-        }
-        return 60
     }
 
     @ViewBuilder
@@ -386,7 +399,11 @@ struct TimedSetsView: View {
             )
             .frame(width: 96)
 
-            let manualFilled = !isDone && !isRunning && TimedExercise.seconds(of: set) > 0
+            let manualFilled = TimedExercise.showsCheckInsteadOfPlay(
+                set: set,
+                isRunning: isRunning,
+                typedTimedSets: typedTimedSets
+            )
             Button {
                 if isRunning {
                     Haptic.tap(.medium)

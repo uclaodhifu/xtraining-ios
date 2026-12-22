@@ -18,11 +18,14 @@ enum ExercisePickerLogic {
         query: String,
         isChinese: Bool = AppLang.isChinese
     ) -> [PickerExerciseItem] {
-        var seen = Set<String>()
+        var seenExact = Set<String>()
         var all: [PickerExerciseItem] = []
 
         for ex in library {
-            guard seen.insert(ex.name).inserted else { continue }
+            let zhKey = ex.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let enKey = ex.enName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard seenExact.insert(zhKey).inserted else { continue }
+            if !enKey.isEmpty { seenExact.insert(enKey) }
             all.append(PickerExerciseItem(
                 name: ex.name,
                 displayName: isChinese ? ex.name : ex.enName,
@@ -34,16 +37,16 @@ enum ExercisePickerLogic {
 
         for raw in customNames {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
-            if let lib = ExerciseLib.find(trimmed), seen.contains(lib.name) {
-                continue
-            }
+            let exactKey = trimmed.lowercased()
+            // 只有中文名或英文名与动作库完全相同时才算重复；缩略图照旧复用 ExerciseLib.find 的匹配结果
+            guard !trimmed.isEmpty, seenExact.insert(exactKey).inserted else { continue }
+            let matchedThumbLib = ExerciseLib.find(trimmed)
             all.append(PickerExerciseItem(
                 name: trimmed,
                 displayName: DataVocab.exercise(trimmed),
-                part: Parts.of(trimmed),
+                part: Parts.of(trimmed) ?? matchedThumbLib?.part,
                 equipText: nil,
-                libEx: nil
+                libEx: matchedThumbLib
             ))
         }
 
@@ -93,6 +96,7 @@ struct ExercisePickerSheet: View {
 
     let existingNames: Set<String>
     var initialPart: String? = nil
+    var initialPicked: [String] = []
     let onAddExercises: ([String]) -> Void
 
     @State private var query: String = ""
@@ -191,6 +195,9 @@ struct ExercisePickerSheet: View {
             .onAppear {
                 if selectedPart == nil, let initialPart, Parts.all.contains(initialPart) {
                     selectedPart = initialPart
+                }
+                if pickedOrder.isEmpty && !initialPicked.isEmpty {
+                    pickedOrder = initialPicked.filter { !existingNames.contains($0) }
                 }
             }
         }

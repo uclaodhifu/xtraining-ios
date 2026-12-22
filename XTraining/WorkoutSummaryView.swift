@@ -32,12 +32,10 @@ struct WorkoutSummary: Equatable {
 
     var prCount: Int { rows.filter(\.isPR).count }
 
-    /// 判断点保存时是否弹出小结：今天 + 今天未标记练完 + 至少一组力量或计时动作打了勾或填了次数
+    /// 判断点保存时是否弹出小结：今天 + 今天未标记练完 + 至少一组力量或计时动作按统一口径已完成
     static func shouldPresent(workout: Workout, doneDays: [String], today: String = Day.today) -> Bool {
         guard workout.date == today, !doneDays.contains(today) else { return false }
-        return workout.exercises.contains { ex in
-            !ex.isCardio && ex.sets.contains { $0.isDone || AutoRest.isComplete($0) }
-        }
+        return AutoRest.effectiveProgress(in: workout.exercises).done > 0
     }
 
     static func build(
@@ -55,7 +53,7 @@ struct WorkoutSummary: Equatable {
 
         for ex in strengthExercises {
             totalSets += ex.sets.count
-            let completed = ex.sets.filter { $0.isDone || AutoRest.isComplete($0) }
+            let completed = AutoRest.completedSets(of: ex, in: workout.exercises)
             doneSets += completed.count
             if !ex.isTimed {
                 for s in completed {
@@ -102,34 +100,34 @@ struct WorkoutSummary: Equatable {
         }()
 
         let prevSummary: Prev? = prevSession.map { pw in
-            let pStrength = pw.exercises.filter { !$0.isCardio }
-            let pSets = pStrength.reduce(0) { acc, ex in
-                acc + ex.sets.filter { $0.isDone || AutoRest.isComplete($0) }.count
-            }
-            let pVol = pStrength.filter { !$0.isTimed }.reduce(0.0) { acc, ex in
-                acc + ex.sets.filter { $0.isDone || AutoRest.isComplete($0) }.reduce(0.0) { $0 + $1.weight * $1.reps }
-            }
+            let pSets = AutoRest.effectiveProgress(in: pw.exercises).done
+            let pVol = AutoRest.effectiveVolumeKg(in: pw.exercises)
             let pMins = TodayTraining.minutes(startMs: pw.createdAt, endSec: pw.editedAt)
             return Prev(date: pw.date, sets: pSets, volumeKg: pVol, minutes: pMins)
         }
 
         var rows: [Row] = []
         for ex in strengthExercises {
-            let completed = ex.sets.filter { $0.isDone || AutoRest.isComplete($0) }
+            let completed = AutoRest.completedSets(of: ex, in: workout.exercises)
             guard !completed.isEmpty else { continue }
             let exLb = WU.lb(for: ex.name)
             let exUnit = WU.symbol(for: ex.name)
-            let prevExSets = olderSorted
-                .compactMap { $0.exercises.first(where: { $0.name == ex.name })?.sets }
-                .first
+            let prevExSets: [SetRow]? = olderSorted.compactMap { oldW in
+                guard let pe = oldW.exercises.first(where: { $0.name == ex.name }) else { return nil }
+                let done = AutoRest.completedSets(of: pe, in: oldW.exercises)
+                return done.isEmpty ? nil : done
+            }.first
 
             if ex.isTimed {
                 let bestSet = completed.max(by: { TimedExercise.seconds(of: $0) < TimedExercise.seconds(of: $1) }) ?? completed[0]
                 let bestText = TimedExercise.setLabel(bestSet, inLb: exLb)
                 let histBestSec = olderSorted
-                    .compactMap { $0.exercises.first(where: { $0.name == ex.name }) }
-                    .map { TimedExercise.bestSeconds(in: $0.sets) }
-                    .filter { $0 > 0 }
+                    .compactMap { oldW -> Double? in
+                        guard let pe = oldW.exercises.first(where: { $0.name == ex.name }) else { return nil }
+                        let done = AutoRest.completedSets(of: pe, in: oldW.exercises)
+                        let best = TimedExercise.bestSeconds(in: done)
+                        return best > 0 ? best : nil
+                    }
                     .max()
                 if prevExSets == nil {
                     rows.append(Row(
@@ -184,8 +182,12 @@ struct WorkoutSummary: Equatable {
                     return isChinese ? "\(bestSet.r) 次" : "\(bestSet.r) reps"
                 }()
                 let histBestKg = olderSorted
-                    .compactMap { $0.exercises.first(where: { $0.name == ex.name })?.best }
-                    .filter { $0 > 0 }
+                    .compactMap { oldW -> Double? in
+                        guard let pe = oldW.exercises.first(where: { $0.name == ex.name }) else { return nil }
+                        let done = AutoRest.completedSets(of: pe, in: oldW.exercises)
+                        let best = Exercise(name: pe.name, sets: done).best
+                        return best > 0 ? best : nil
+                    }
                     .max()
                 if prevExSets == nil {
                     rows.append(Row(

@@ -181,4 +181,73 @@ final class StartAddUndoTests: XCTestCase {
         mem.restore(removed!.item, at: removed!.index)
         XCTAssertEqual(mem.items, before)
     }
+
+    // MARK: - 4. REVIEW-2 #8：自定义动作「史密斯卧推」不被「卧推」误判重复，可在动作库搜到
+
+    func testCustomSmithBenchPressSearchableAndExactNameDeduped() {
+        let custom = ["史密斯卧推", "卧推", "Bench Press"]
+        let searched = ExercisePickerLogic.candidates(
+            customNames: custom,
+            partFilter: nil,
+            query: "史密斯卧推",
+            isChinese: true
+        )
+        XCTAssertTrue(searched.contains { $0.name == "史密斯卧推" })
+        // 缩略图仍可复用 ExerciseLib.find 的匹配结果
+        let smith = searched.first { $0.name == "史密斯卧推" }
+        XCTAssertNotNil(smith?.libEx)
+
+        // 与内置动作中英文完全重名的不重复出现
+        let benchAll = ExercisePickerLogic.candidates(
+            customNames: custom,
+            partFilter: nil,
+            query: "",
+            isChinese: true
+        )
+        XCTAssertEqual(benchAll.filter { $0.name == "卧推" }.count, 1)
+        XCTAssertEqual(benchAll.filter { $0.name.lowercased() == "bench press" }.count, 0)
+    }
+
+    // MARK: - 5. REVIEW-2 #9：开始训练页计时动作目标显示时长，没练过显示「还没练过」
+
+    func testStartTrainingRightCopyForTimedAndUntrainedExercises() {
+        let timedUntrained = IdeaRowItem(
+            id: "timed-1",
+            displayName: "平板支撑",
+            lastText: "3 × 60",
+            rawName: "平板支撑",
+            setCount: 3,
+            targetReps: "60",
+            lastOnlyText: nil
+        )
+        let timedCopy = StartTrainingView.exerciseRightCopy(for: timedUntrained, isChinese: true)
+        XCTAssertEqual(timedCopy.target, "1:00")
+        XCTAssertEqual(timedCopy.last, "还没练过")
+
+        let strengthUntrained = IdeaRowItem(
+            id: "str-1",
+            displayName: "上斜卧推",
+            lastText: "4 × 10",
+            rawName: "上斜卧推",
+            setCount: 4,
+            targetReps: "10",
+            lastOnlyText: nil
+        )
+        let strCopy = StartTrainingView.exerciseRightCopy(for: strengthUntrained, isChinese: true)
+        XCTAssertEqual(strCopy.target, "10 次")
+        XCTAssertEqual(strCopy.last, "还没练过")
+
+        let strengthTrained = IdeaRowItem(
+            id: "str-2",
+            displayName: "卧推",
+            lastText: "4 × 8 · 上次 97.5kg × 8",
+            rawName: "卧推",
+            setCount: 4,
+            targetReps: "8",
+            lastOnlyText: "上次 97.5kg × 8"
+        )
+        let trainedCopy = StartTrainingView.exerciseRightCopy(for: strengthTrained, isChinese: true)
+        XCTAssertEqual(trainedCopy.target, "8 次")
+        XCTAssertEqual(trainedCopy.last, "上次 97.5kg × 8")
+    }
 }

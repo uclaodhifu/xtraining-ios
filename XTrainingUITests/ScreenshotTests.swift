@@ -12,6 +12,7 @@ final class ScreenshotTests: XCTestCase {
         let theme: String?
         let screens: [String]
         let doubleLength: Bool
+        let dynamicType: String?
     }
 
     private struct ShotConfigFile: Decodable {
@@ -54,7 +55,8 @@ final class ScreenshotTests: XCTestCase {
                     locale: cols[2].isEmpty ? nil : cols[2],
                     theme: cols[3].isEmpty ? nil : cols[3],
                     screens: screens,
-                    doubleLength: cols[5].uppercased() == "YES"
+                    doubleLength: cols[5].uppercased() == "YES",
+                    dynamicType: cols.count >= 7 && !cols[6].isEmpty ? cols[6] : nil
                 )
             }
         } else {
@@ -70,7 +72,8 @@ final class ScreenshotTests: XCTestCase {
                     locale: env["DEMO_LOCALE"],
                     theme: env["DEMO_THEME"],
                     screens: screens,
-                    doubleLength: env["DEMO_DOUBLE_LENGTH"] == "YES"
+                    doubleLength: env["DEMO_DOUBLE_LENGTH"] == "YES",
+                    dynamicType: env["DEMO_DYNAMIC_TYPE"]
                 )
             ]
         }
@@ -591,6 +594,37 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
+                if screen == "home-pr3-after-scroll" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "home-pr3-after-scroll"]
+                    if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
+                    if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
+                    if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
+                    if let dt = batch.dynamicType, !dt.isEmpty {
+                        args += ["-demoDynamicType", dt]
+                        if dt.lowercased() == "ax5" || dt.lowercased() == "max" || dt.lowercased() == "xxxl" {
+                            args += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"]
+                        }
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+
+                    let tomorrowCard = app.descendants(matching: .any)["homeTomorrowCard"].firstMatch
+                    let screenH = app.frame.height
+                    for _ in 0..<8 {
+                        if tomorrowCard.exists && tomorrowCard.frame.maxY > 0 && tomorrowCard.frame.maxY <= screenH - 70 {
+                            break
+                        }
+                        let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.76))
+                        let e = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+                        s.press(forDuration: 0.02, thenDragTo: e)
+                        Thread.sleep(forTimeInterval: 0.65)
+                    }
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-after-todo-tomorrow")
+                    continue
+                }
+
                 if screen == "me-unit" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "me"]
@@ -625,6 +659,12 @@ final class ScreenshotTests: XCTestCase {
                 }
                 if batch.doubleLength {
                     args += ["-NSDoubleLocalizedStrings", "YES"]
+                }
+                if let dt = batch.dynamicType, !dt.isEmpty {
+                    args += ["-demoDynamicType", dt]
+                    if dt.lowercased() == "ax5" || dt.lowercased() == "max" || dt.lowercased() == "xxxl" {
+                        args += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"]
+                    }
                 }
                 app.launchArguments = args
                 app.launch()

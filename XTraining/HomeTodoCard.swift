@@ -200,7 +200,7 @@ struct HomeTodoCard: View {
     let phase: HomePhase
     let onOpenDiet: () -> Void
     let onScrollToHabits: () -> Void
-    let onShowUndo: (UndoItem) -> Void
+    let onShowUndo: (UndoItem, Bool) -> Void
 
     @State private var completingIDs: Set<String> = []
     @State private var showWaterPicker = false
@@ -426,14 +426,15 @@ struct HomeTodoCard: View {
 
     private func logWaterWithUndo(ml: Int) {
         let day = Day.today
-        let hit = habits.addWater(ml: ml, day: day, deferHealthWrite: true)
+        // 先把上一杯未撤销的水量写进 Apple 健康，再记新的一杯（延迟写入），避免连续点两杯再撤销时把第二杯也写进健康
+        let hit = habits.logWaterWithPendingFlush(ml: ml, day: day)
         if hit { Haptic.success() } else { Haptic.tap(.medium) }
         let msg = AppLang.isChinese ? "已记录喝水 \(ml) ml" : "Logged \(ml) ml water"
         onShowUndo(UndoItem(message: msg) {
             withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
                 habits.removeWater(ml: ml, day: day)
             }
-        })
+        }, true)
     }
 
     private func takeSupplementWithUndo(item: HomeTodoItem, supplementID: UUID) {
@@ -452,7 +453,7 @@ struct HomeTodoCard: View {
                 withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
                     _ = store.setIntake(for: supplementID, status: nil, on: day)
                 }
-            })
+            }, false)
         }
     }
 }

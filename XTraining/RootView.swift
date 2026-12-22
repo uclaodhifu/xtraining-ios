@@ -342,13 +342,13 @@ struct RootView: View {
         case "log-machine-recognize", "log-machine-saved":
             RestTimer.shared.stop()
             demoLog = DemoData.activeLogWorkout(from: store.workouts)
-        case "log-empty", "log-pr4-picker":
+        case "log-empty", "log-pr4-picker", "log-pr4-picker-selected":
             var w = Workout()
-            w.id = screen == "log-pr4-picker" ? "demo-pr4-picker" : "demo-empty-log"
+            w.id = (screen == "log-pr4-picker" || screen == "log-pr4-picker-selected") ? "demo-pr4-picker" : "demo-empty-log"
             w.date = DemoMode.fixedToday
             w.parts = ["胸"]
             w.createdAt = Day.date(DemoMode.fixedToday).timeIntervalSince1970 * 1000
-            if screen == "log-pr4-picker" {
+            if screen == "log-pr4-picker" || screen == "log-pr4-picker-selected" {
                 w.exercises = [Exercise(name: "卧推", sets: [SetRow(w: "90", r: "8")])]
             }
             demoLog = w

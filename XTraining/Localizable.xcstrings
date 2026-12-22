@@ -34797,6 +34797,23 @@
           }
         }
       }
+    },
+    "Tap above to load last workout's exercises, or add below": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap above to load last workout's exercises, or add below"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点上面带入上次的动作，或在下面自己加"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

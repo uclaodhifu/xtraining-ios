@@ -316,4 +316,126 @@ final class HomePhaseTests: XCTestCase {
         XCTAssertEqual(CoachHomeCard.recoverySubtitle(from: CoachSnapshot.Recovery(lastSleepMin: 453), isChinese: true), "睡眠 7:33")
         XCTAssertNil(CoachHomeCard.recoverySubtitle(from: CoachSnapshot.Recovery(), isChinese: true))
     }
+
+    // MARK: - 8. REVIEW-2 #4：从首页看小结，过几个小时时长不变
+
+    func testSummaryFromHomeKeepsStableMinutesHoursLater() {
+        var w = Workout()
+        w.id = "home-readonly-summary"
+        w.date = "2026-04-20"
+        w.parts = ["胸"]
+        let startSec: Double = 1_710_000_000
+        w.createdAt = startSec * 1000
+        w.editedAt = startSec + 55 * 60
+        w.exercises = [
+            Exercise(name: "卧推", sets: [SetRow(w: "90", r: "8", done: true)])
+        ]
+
+        let immediately = HomeView.summaryForWorkout(w, history: [], now: Date(timeIntervalSince1970: startSec + 55 * 60), isChinese: true)
+        let sixHoursLater = HomeView.summaryForWorkout(w, history: [], now: Date(timeIntervalSince1970: startSec + 6 * 3600), isChinese: true)
+
+        XCTAssertEqual(immediately.minutes, 55)
+        XCTAssertEqual(sixHoursLater.minutes, 55)
+    }
+
+    // MARK: - 9. REVIEW-2 #5：连加两杯后撤销，本地少一杯，写进健康的只有一杯
+
+    func testConsecutiveTwoCupsThenUndoWritesOnlyOneCupToHealth() async {
+        let suiteName = "xt.test.water.two.cups.\(UUID().uuidString)"
+        let ud = UserDefaults(suiteName: suiteName)!
+        defer { ud.removePersistentDomain(forName: suiteName) }
+
+        let habits = HabitStore(defaults: ud)
+        var writtenToHealth: [Double] = []
+        habits.onWriteWaterToHealth = { ml in
+            writtenToHealth.append(ml)
+        }
+
+        let day = "2026-04-20"
+        // 第 1 杯
+        habits.logWaterWithPendingFlush(ml: 250, day: day)
+        XCTAssertEqual(habits.todayWaterML(day: day), 250)
+        // 连续第 2 杯：先落盘第 1 杯，再延迟记录第 2 杯
+        habits.logWaterWithPendingFlush(ml: 250, day: day)
+        XCTAssertEqual(habits.todayWaterML(day: day), 500)
+        // 撤销第 2 杯
+        habits.removeWater(ml: 250, day: day)
+        // 撤销条消失时触发 flush
+        habits.flushPendingWaterToHealth()
+        try? await Task.sleep(for: .milliseconds(80))
+
+        XCTAssertEqual(habits.todayWaterML(day: day), 250)
+        XCTAssertEqual(writtenToHealth, [250])
+    }
+
+    // MARK: - 10. REVIEW-2 #6 & #7 & #2 联动：只有有氧不显示「还差」且不收起模块；不编时长；练完大卡与小结一致
+
+    func testCardioOnlyTodayNoRemainingCopyAndModulesStayVisible() {
+        var cardio = Workout()
+        cardio.id = "cardio-only"
+        cardio.date = "2026-04-20"
+        cardio.parts = ["有氧"]
+        cardio.exercises = [Exercise(name: "跑步", sets: [SetRow(min: "35")])]
+
+        XCTAssertTrue(HomeView.isCardioOnlyToday([cardio]))
+        XCTAssertFalse(HomeView.shouldCollapseHomeModules(hasDraft: false))
+        XCTAssertTrue(HomeView.shouldCollapseHomeModules(hasDraft: true))
+
+        let content = HomeView.duringHeroContent(
+            draft: nil,
+            todays: [cardio],
+            targetSetsForSaved: 16,
+            isChinese: true
+        )
+        XCTAssertEqual(content.tag, "今天练过了")
+        XCTAssertEqual(content.title, "有氧")
+        XCTAssertEqual(content.subtitle, "35 分钟")
+        XCTAssertNil(content.progress)
+        XCTAssertFalse(content.title.contains("还差"))
+        XCTAssertFalse((content.subtitle ?? "").contains("还差"))
+
+        // 没有草稿且已练力量，拿不到时长时不编数，小字用「今天练过了」
+        var strengthNoTime = Workout()
+        strengthNoTime.id = "strength-no-time"
+        strengthNoTime.date = "2026-04-20"
+        strengthNoTime.parts = ["胸"]
+        strengthNoTime.createdAt = 0
+        strengthNoTime.editedAt = 0
+        strengthNoTime.exercises = [
+            Exercise(name: "卧推", sets: [
+                SetRow(w: "90", r: "8", done: true),
+                SetRow(w: "90", r: "8", done: true),
+                SetRow(w: "90", r: "8", done: false),
+            ])
+        ]
+        let savedContent = HomeView.duringHeroContent(
+            draft: nil,
+            todays: [strengthNoTime],
+            targetSetsForSaved: 12,
+            isChinese: true
+        )
+        XCTAssertEqual(savedContent.tag, "今天练过了")
+        XCTAssertFalse(savedContent.tag.contains("分钟"))
+
+        // 有草稿但拿不到时长时，只写「正在练」，不编时长
+        let draftContent = HomeView.duringHeroContent(
+            draft: strengthNoTime,
+            todays: [],
+            targetSetsForSaved: 12,
+            isChinese: true
+        )
+        XCTAssertEqual(draftContent.tag, "正在练")
+        XCTAssertFalse(draftContent.tag.contains("分钟"))
+
+        // 练完大卡与小结走同一口径：只算打勾的 2 组（1440 kg），不算第 3 组预填未打勾
+        let prevUnit = UserDefaults.standard.string(forKey: WU.key)
+        UserDefaults.standard.set("kg", forKey: WU.key)
+        defer {
+            if let prevUnit { UserDefaults.standard.set(prevUnit, forKey: WU.key) }
+            else { UserDefaults.standard.removeObject(forKey: WU.key) }
+        }
+        let afterSub = HomeView.afterHeroSubtitle(todays: [strengthNoTime], isChinese: true)
+        XCTAssertTrue(afterSub.contains("2 组"))
+        XCTAssertTrue(afterSub.contains("1,440 kg"))
+    }
 }

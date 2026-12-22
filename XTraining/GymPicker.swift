@@ -11,43 +11,45 @@ struct GymLocationCard: View {
 
     var body: some View {
         Button { picking = true } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Workout Location").font(.system(size: 17, weight: .heavy))
-                    Spacer()
-                    if gym != nil {
-                        Label(gs.isPublic ? String(localized: "Public on Globe") : String(localized: "Only Me"), systemImage: gs.isPublic ? "globe.asia.australia.fill" : "lock.fill")
-                            .font(.caption.bold()).labelStyle(.titleAndIcon)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .foregroundStyle(gs.isPublic ? Color.green : Paper.pencil)
-                            .background(Capsule().fill((gs.isPublic ? Color.green : Color.gray).opacity(0.15)))
-                    }
-                }
-                .foregroundStyle(Paper.ink)
-                HStack(spacing: 12) {
-                    if let g = gym {
-                        GymAvatar(url: gs.gym(g.id)?.cover, seed: g.id.isEmpty ? g.name : g.id, size: 44, ring: true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(g.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
-                            Text(sub(g)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Text("Change").font(.subheadline.weight(.semibold)).foregroundStyle(Paper.ink)
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Paper.pencil)
-                    } else {
-                        Circle().strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3])).foregroundStyle(Paper.pencil)
-                            .frame(width: 44, height: 44)
-                            .overlay(Image(systemName: "plus").font(.title3).foregroundStyle(Paper.pencil))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Select Gym").font(.headline).foregroundStyle(.primary)
-                            Text("Check in on Gym Globe to see who else trains here").font(.caption).foregroundStyle(.secondary)
-                        }
+            GlassCard(cornerRadius: 28, padding: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Workout Location")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(.primary)
                         Spacer()
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Paper.pencil)
+                        if gym != nil {
+                            Label(gs.isPublic ? String(localized: "Public on Globe") : String(localized: "Only Me"), systemImage: gs.isPublic ? "globe.asia.australia.fill" : "lock.fill")
+                                .font(.caption.bold()).labelStyle(.titleAndIcon)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .foregroundStyle(gs.isPublic ? Color.green : Color.secondary)
+                                .background(Capsule().fill((gs.isPublic ? Color.green : Color.gray).opacity(0.15)))
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        if let g = gym {
+                            GymAvatar(url: gs.gym(g.id)?.cover, seed: g.id.isEmpty ? g.name : g.id, size: 44, ring: true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(g.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                                Text(sub(g)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Text("Change").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                        } else {
+                            Circle().strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3])).foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .overlay(Image(systemName: "plus").font(.title3).foregroundStyle(.secondary))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Select Gym").font(.headline).foregroundStyle(.primary)
+                                Text("Check in on Gym Globe to see who else trains here").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
-            .paperCard()
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $picking) { GymPicker(selected: $gym) }

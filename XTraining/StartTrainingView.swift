@@ -394,6 +394,40 @@ struct StartTrainingView: View {
         .accessibilityIdentifier("startTrainingExerciseList")
     }
 
+    /// 开始训练页动作行右侧文案：计时动作目标显示时长，没练过的动作显示「还没练过」
+    static func exerciseRightCopy(
+        for item: IdeaRowItem,
+        isChinese: Bool = AppLang.isChinese
+    ) -> (target: String?, last: String) {
+        let lookupName = item.rawName.isEmpty ? item.displayName : item.rawName
+        let isTimed = TimedExercise.isTimed(lookupName)
+        let isCardio = Parts.of(lookupName) == "有氧"
+
+        let targetLine: String? = item.targetReps.flatMap { raw -> String? in
+            let reps = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !reps.isEmpty else { return nil }
+            if isTimed {
+                if let sec = SetRow.total(reps), sec > 0 {
+                    return TimedExercise.text(sec)
+                }
+                return reps
+            }
+            return isChinese ? "\(reps) 次" : "\(reps) reps"
+        }
+
+        let lastLine: String = {
+            if let lastOnly = item.lastOnlyText, !lastOnly.isEmpty {
+                return lastOnly
+            }
+            if isCardio, let last = item.lastText, !last.isEmpty {
+                return last
+            }
+            return isChinese ? "还没练过" : String(localized: "Not trained yet")
+        }()
+
+        return (targetLine, lastLine)
+    }
+
     @ViewBuilder
     private func exerciseRow(_ item: IdeaRowItem) -> some View {
         let isZh = card.isChinese
@@ -403,10 +437,9 @@ struct StartTrainingView: View {
         let equipName: String? = lib.map { isZh ? $0.equip : $0.enEquip }
         let setsTag: String? = item.setCount.map { isZh ? "\($0) 组" : "\($0) sets" }
         let tags: [String] = [setsTag, partName, equipName].compactMap { $0 }.filter { !$0.isEmpty }
-        let targetLine: String? = item.targetReps.map { reps in
-            isZh ? "\(reps) 次" : "\(reps) reps"
-        }
-        let lastLine: String = item.lastOnlyText ?? item.lastText ?? String(localized: "Not trained yet")
+        let rightCopy = Self.exerciseRightCopy(for: item, isChinese: isZh)
+        let targetLine = rightCopy.target
+        let lastLine = rightCopy.last
 
         Button {
             if let lib {

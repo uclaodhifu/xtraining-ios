@@ -308,4 +308,121 @@ final class TimedSummaryTests: XCTestCase {
         XCTAssertTrue(store.doneDays.contains(Day.today))
         XCTAssertNil(EntryDraft.load())
     }
+
+    // MARK: - 8. REVIEW-2 #1：计时动作加一组只抄重量不抄秒数、目标顺序与播放/打勾按钮判定
+
+    func testTimedAddSetCopiesWeightOnlyAndTargetOrderAndButtonState() {
+        let weightedPlank = Exercise(name: "平板支撑", sets: [
+            SetRow(w: "15", r: "75", done: true),
+        ])
+        let addedTimed = EntryFlowLogic.makeAddedSet(for: weightedPlank)
+        XCTAssertEqual(addedTimed.w, "15")
+        XCTAssertEqual(addedTimed.r, "")
+        XCTAssertFalse(addedTimed.isDone)
+
+        // 普通力量动作照旧抄上一组的重量与次数
+        let bench = Exercise(name: "卧推", sets: [SetRow(w: "80", r: "8", done: true)])
+        let addedStrength = EntryFlowLogic.makeAddedSet(for: bench)
+        XCTAssertEqual(addedStrength.w, "80")
+        XCTAssertEqual(addedStrength.r, "8")
+
+        // 目标顺序：本组已填 → 上次同一组 → 这次的上一组 → 60 秒
+        let setsOwn = [SetRow(w: "", r: "90"), SetRow(w: "", r: "45")]
+        XCTAssertEqual(
+            TimedExercise.resolvedTargetSeconds(at: 1, in: setsOwn, prevSet: SetRow(w: "", r: "70")),
+            45
+        )
+
+        let setsPrevHist = [SetRow(w: "", r: "90"), SetRow(w: "", r: "")]
+        XCTAssertEqual(
+            TimedExercise.resolvedTargetSeconds(at: 1, in: setsPrevHist, prevSet: SetRow(w: "", r: "70")),
+            70
+        )
+
+        let setsPrevCurrent = [SetRow(w: "", r: "85"), SetRow(w: "", r: "")]
+        XCTAssertEqual(
+            TimedExercise.resolvedTargetSeconds(at: 1, in: setsPrevCurrent, prevSet: nil),
+            85
+        )
+
+        let setsFallback = [SetRow(w: "", r: "")]
+        XCTAssertEqual(
+            TimedExercise.resolvedTargetSeconds(at: 0, in: setsFallback, prevSet: nil),
+            60
+        )
+
+        // 预填秒数未亲手输入 → 显示播放而非打勾；亲手输入后才显示打勾
+        let prefilled = SetRow(w: "", r: "60", done: false)
+        XCTAssertFalse(TimedExercise.showsCheckInsteadOfPlay(set: prefilled, isRunning: false, typedTimedSets: []))
+        XCTAssertTrue(TimedExercise.showsCheckInsteadOfPlay(set: prefilled, isRunning: false, typedTimedSets: [prefilled.id]))
+        XCTAssertFalse(TimedExercise.showsCheckInsteadOfPlay(set: prefilled, isRunning: true, typedTimedSets: [prefilled.id]))
+    }
+
+    // MARK: - 9. REVIEW-2 #2：预填次数只打勾 4 组时小结只算这 4 组；一组没打勾按填了次数算
+
+    func testSummaryCountsOnlyCheckedSetsWhenAnyCheckedAndFallsBackToFilledWhenNoneChecked() {
+        let today = "2026-04-20"
+        let prevDate = "2026-04-16"
+        let now = Date(timeIntervalSince1970: 1_710_000_000)
+
+        // 上次训练也有预填未打勾的组，只应算打勾的那 2 组（80×8 × 2 = 1280）
+        var prev = Workout()
+        prev.id = "prev-checked"
+        prev.date = prevDate
+        prev.parts = ["胸"]
+        prev.createdAt = 1_700_000_000_000
+        prev.editedAt = 1_700_000_000 + 40 * 60
+        prev.exercises = [
+            Exercise(name: "卧推", sets: [
+                SetRow(w: "80", r: "8", done: true),
+                SetRow(w: "80", r: "8", done: true),
+                SetRow(w: "140", r: "5", done: false), // 预填但未打勾，不能算入历史最佳或总重量
+            ])
+        ]
+
+        // 今天预填 6 组，只打勾 4 组（4 × 90 × 10 = 3600 kg），后面 2 组未打勾即使写了 200×10 也不应算入或误判为 PR
+        var todayW = Workout()
+        todayW.id = "today-partial"
+        todayW.date = today
+        todayW.parts = ["胸"]
+        todayW.createdAt = (now.timeIntervalSince1970 - 45 * 60) * 1000
+        todayW.exercises = [
+            Exercise(name: "卧推", sets: [
+                SetRow(w: "90", r: "10", done: true),
+                SetRow(w: "90", r: "10", done: true),
+                SetRow(w: "90", r: "10", done: true),
+                SetRow(w: "90", r: "10", done: true),
+                SetRow(w: "200", r: "10", done: false),
+                SetRow(w: "200", r: "10", done: false),
+            ])
+        ]
+
+        let summary = WorkoutSummary.build(workout: todayW, history: [prev], now: now, isChinese: true)
+        XCTAssertEqual(summary.doneSets, 4)
+        XCTAssertEqual(summary.totalSets, 6)
+        XCTAssertEqual(summary.volumeKg, 3600, accuracy: 0.001)
+        XCTAssertEqual(summary.prev?.sets, 2)
+        XCTAssertEqual(summary.prev?.volumeKg ?? 0, 1280, accuracy: 0.001)
+        // 最好一组应是 90 kg × 10，不是未打勾的 200 kg × 10
+        XCTAssertEqual(summary.rows.first?.bestText, "90 kg × 10")
+        XCTAssertEqual(summary.rows.first?.isPR, true)
+
+        // 一组都没打勾时按填了次数算
+        var legacyW = Workout()
+        legacyW.id = "today-legacy"
+        legacyW.date = today
+        legacyW.parts = ["胸"]
+        legacyW.createdAt = (now.timeIntervalSince1970 - 30 * 60) * 1000
+        legacyW.exercises = [
+            Exercise(name: "卧推", sets: [
+                SetRow(w: "80", r: "10", done: nil),
+                SetRow(w: "80", r: "10", done: nil),
+                SetRow(w: "80", r: "", done: nil),
+            ])
+        ]
+        let legacySummary = WorkoutSummary.build(workout: legacyW, history: [], now: now, isChinese: true)
+        XCTAssertEqual(legacySummary.doneSets, 2)
+        XCTAssertEqual(legacySummary.totalSets, 3)
+        XCTAssertEqual(legacySummary.volumeKg, 1600, accuracy: 0.001)
+    }
 }

@@ -1152,14 +1152,160 @@ struct HomeView: View {
         return isRestOnly ? .rest : .before
     }
 
-    /// 草稿进度：只要用户已开始打勾，就严格按 isDone 统计，避免未打勾但预填参考次数的组被误算为已完成
+    /// 草稿进度：与小结共用 `AutoRest.effectiveProgress` 同一口径
     static func draftProgress(in exercises: [Exercise]) -> (done: Int, total: Int) {
-        let strengthSets = exercises.filter { !$0.isCardio }.flatMap(\.sets)
-        let checked = strengthSets.filter(\.isDone).count
-        if checked > 0 {
-            return (checked, strengthSets.count)
+        AutoRest.effectiveProgress(in: exercises)
+    }
+
+    /// 这周计划 / 大队长 / 今天还差 三个模块只在有未保存草稿时收起，没有草稿就一直显示
+    static func shouldCollapseHomeModules(hasDraft: Bool) -> Bool {
+        hasDraft
+    }
+
+    /// 判断今天存盘的训练是否只有有氧（没有任何力量或计时动作）
+    static func isCardioOnlyToday(_ todays: [Workout]) -> Bool {
+        guard !todays.isEmpty else { return false }
+        return todays.allSatisfy { w in
+            if w.exercises.isEmpty {
+                return !w.parts.isEmpty && w.parts.allSatisfy { $0 == "有氧" }
+            }
+            return w.exercises.allSatisfy(\.isCardio)
         }
-        return AutoRest.dayProgress(exercises)
+    }
+
+    /// 今天所有已记录有氧的总分钟数
+    static func cardioMinutes(in todays: [Workout]) -> Int {
+        Int(todays.reduce(0.0) { $0 + $1.cardioMin }.rounded())
+    }
+
+    /// 从首页打开只读小结：使用该次训练最后的 editedAt 作为截止时间，避免隔几小时再看时长漂移
+    static func summaryForWorkout(
+        _ w: Workout,
+        history: [Workout],
+        now: Date = Date(),
+        isChinese: Bool = AppLang.isChinese
+    ) -> WorkoutSummary {
+        let ref = w.editedAt > 0 ? Date(timeIntervalSince1970: w.editedAt) : now
+        return WorkoutSummary.build(workout: w, history: history, now: ref, isChinese: isChinese)
+    }
+
+    struct DuringHeroContent: Equatable {
+        let tag: String
+        let title: String
+        let subtitle: String?
+        let progress: Double?
+    }
+
+    /// `.during` 状态的大卡文案纯函数（覆盖：有草稿 / 无草稿仅做有氧 / 无草稿已练力量；拿不到时长时不编数）
+    static func duringHeroContent(
+        draft: Workout?,
+        todays: [Workout],
+        targetSetsForSaved: Int,
+        now: Date = Date(),
+        isChinese: Bool = AppLang.isChinese
+    ) -> DuringHeroContent {
+        if let draft {
+            let prog = draftProgress(in: draft.exercises)
+            let left = max(0, prog.total - prog.done)
+            let elapsedMin = TodayTraining.minutes(startMs: draft.createdAt, endSec: now.timeIntervalSince1970)
+            let rawParts = draft.parts.isEmpty ? Array(Set(draft.exercises.compactMap { Parts.of($0.name) })) : draft.parts
+            let orderedParts = Parts.all.filter { rawParts.contains($0) }
+            let partLabel = orderedParts.isEmpty
+                ? (isChinese ? "训练" : "Workout")
+                : partNamesJoined(orderedParts, separator: " + ", isChinese: isChinese)
+            let tag: String = {
+                if let m = elapsedMin {
+                    return isChinese ? "正在练 · \(m) 分钟" : "In progress · \(m) min"
+                }
+                return isChinese ? "正在练" : "In progress"
+            }()
+            let title = left > 0
+                ? (isChinese ? "\(partLabel)，还差 \(left) 组" : "\(partLabel) · \(left) sets left")
+                : (isChinese ? "\(partLabel)，已做 \(prog.done) 组" : "\(partLabel) · \(prog.done) sets done")
+            let subtitle: String = {
+                if let next = AutoRest.nextUp(in: draft.exercises, anchor: nil) {
+                    let nextEx = draft.exercises[next.exerciseIndex]
+                    let nextSet = nextEx.sets[next.setIndex]
+                    let exLb = WU.lb(for: nextEx.name)
+                    let targetStr: String = {
+                        if nextEx.isTimed {
+                            let sec = TimedExercise.seconds(of: nextSet)
+                            return sec > 0 ? TimedExercise.setLabel(nextSet, inLb: exLb) : ""
+                        }
+                        let wDisp = WU.displayString(fromStoredKg: nextSet.w, inLb: exLb)
+                        let unit = WU.symbol(for: nextEx.name)
+                        if !wDisp.isEmpty && !nextSet.r.isEmpty { return "\(wDisp) \(unit) × \(nextSet.r)" }
+                        if !wDisp.isEmpty { return "\(wDisp) \(unit)" }
+                        return ""
+                    }()
+                    let exName = nextEx.displayName
+                    let body = targetStr.isEmpty ? exName : "\(exName) \(targetStr)"
+                    return isChinese ? "下一组：\(body)" : "Next: \(body)"
+                }
+                return isChinese ? "都练完了，点继续保存" : "All sets done — tap Continue to save"
+            }()
+            let progress = prog.total > 0 ? Double(prog.done) / Double(prog.total) : nil
+            return DuringHeroContent(tag: tag, title: title, subtitle: subtitle, progress: progress)
+        }
+
+        if isCardioOnlyToday(todays) {
+            let mins = cardioMinutes(in: todays)
+            let tag = isChinese ? "今天练过了" : "Trained today"
+            let title = isChinese ? "有氧" : "Cardio"
+            let subtitle: String = {
+                if mins > 0 {
+                    return isChinese ? "\(mins) 分钟" : "\(mins) min"
+                }
+                return isChinese ? "已完成有氧" : "Cardio logged"
+            }()
+            return DuringHeroContent(tag: tag, title: title, subtitle: subtitle, progress: nil)
+        }
+
+        let ws = todays.sorted { $0.createdAt < $1.createdAt }
+        let parts = Array(Set(ws.flatMap(\.parts)))
+        let orderedParts = Parts.all.filter { parts.contains($0) }
+        let partLabel = orderedParts.isEmpty
+            ? (isChinese ? "训练" : "Workout")
+            : partNamesJoined(orderedParts, separator: " + ", isChinese: isChinese)
+        let doneSets = ws.reduce(0) { $0 + AutoRest.effectiveProgress(in: $1.exercises).done }
+        let left = max(0, targetSetsForSaved - doneSets)
+        let startMs = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
+        let endSec = ws.map(\.editedAt).max() ?? 0
+        let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec)
+        let tag: String = {
+            if let mins {
+                return isChinese ? "今天练过了 · \(mins) 分钟" : "Trained today · \(mins) min"
+            }
+            return isChinese ? "今天练过了" : "Trained today"
+        }()
+        let title = left > 0
+            ? (isChinese ? "\(partLabel)，还差 \(left) 组" : "\(partLabel) · \(left) sets left")
+            : partLabel
+        let progress = targetSetsForSaved > 0 ? min(1, Double(doneSets) / Double(targetSetsForSaved)) : nil
+        return DuringHeroContent(tag: tag, title: title, subtitle: nil, progress: progress)
+    }
+
+    /// `.after` 状态的大卡副标题（组数和总重量与小结共用同一口径）
+    static func afterHeroSubtitle(
+        todays: [Workout],
+        isChinese: Bool = AppLang.isChinese
+    ) -> String {
+        let doneSets = todays.reduce(0) { $0 + AutoRest.effectiveProgress(in: $1.exercises).done }
+        let totalVolKg = todays.reduce(0.0) { $0 + AutoRest.effectiveVolumeKg(in: $1.exercises) }
+        let ws = todays.sorted { $0.createdAt < $1.createdAt }
+        let startMs = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
+        let endSec = ws.map(\.editedAt).max() ?? 0
+        let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec)
+        var segs: [String] = [isChinese ? "\(doneSets) 组" : "\(doneSets) sets"]
+        if totalVolKg > 0 {
+            let volDisp = Int(WU.display(totalVolKg).rounded())
+            let volStr = NumberFormatter.localizedString(from: NSNumber(value: volDisp), number: .decimal)
+            segs.append("\(volStr) \(WU.unit)")
+        }
+        if let mins {
+            segs.append(isChinese ? "\(mins) 分钟" : "\(mins) min")
+        }
+        return segs.joined(separator: " · ")
     }
 
     static func startButtonTitle(
@@ -1314,7 +1460,7 @@ struct HomeView: View {
             .sheet(item: $viewing, onDismiss: { refreshDraftState() }) { w in WorkoutEditor(workout: w) }
             .sheet(item: $summaryWorkout, onDismiss: { refreshDraftState() }) { w in
                 WorkoutSummaryView(
-                    summary: WorkoutSummary.build(workout: w, history: store.workouts),
+                    summary: Self.summaryForWorkout(w, history: store.workouts),
                     mood: .constant(w.mood),
                     note: .constant(w.note),
                     readOnly: true,
@@ -1431,7 +1577,7 @@ struct HomeView: View {
         case .week:
             HomeWeekCard { showCycle = true }
         case .todo:
-            if FeatureFlags.habitTracker && phase != .during {
+            if FeatureFlags.habitTracker && !Self.shouldCollapseHomeModules(hasDraft: hasDraft) {
                 HomeTodoCard(
                     phase: phase,
                     onOpenDiet: { path.append(.diet) },
@@ -1440,8 +1586,9 @@ struct HomeView: View {
                             proxy.scrollTo("habitTrackerSection", anchor: .top)
                         }
                     },
-                    onShowUndo: { item in
-                        if homeUndo != nil {
+                    onShowUndo: { item, isWater in
+                        // 喝水已在 addWater 前 flush 过上一杯；只有非喝水（如补剂）顶掉上一条撤销时才在此 flush
+                        if !isWater && homeUndo != nil {
                             HabitStore.shared.flushPendingWaterToHealth()
                         }
                         homeUndo = item
@@ -1504,7 +1651,7 @@ struct HomeView: View {
                         if idx > 0 {
                             GlassDivider().padding(.vertical, 10)
                         }
-                        let doneCount = ex.sets.filter(\.isDone).count
+                        let doneCount = AutoRest.completedSets(of: ex, in: draft.exercises).count
                         let totalCount = ex.sets.count
                         let exLb = WU.lb(for: ex.name)
                         let subText: String = {
@@ -1675,7 +1822,7 @@ struct HomeView: View {
                     }
                 makeHomeHero(todays: todays)
                     .equatable()
-                if phase == .during {
+                if Self.shouldCollapseHomeModules(hasDraft: hasDraft) {
                     if visibleModules.contains(.musicGlobe) {
                         homeModule(.musicGlobe, phase: phase, todays: todays, scroll: scroll, proxy: proxy)
                     }
@@ -1933,84 +2080,30 @@ struct HomeView: View {
                     : "\(plan.count) exercises · \(sets) sets · ~\(mins) min"
             }
         case .during:
-            if let draft = draftSnapshot {
-                let prog = Self.draftProgress(in: draft.exercises)
-                let left = max(0, prog.total - prog.done)
-                let elapsedMin = TodayTraining.minutes(startMs: draft.createdAt, endSec: Date().timeIntervalSince1970)
-                    ?? max(1, prog.done * 4)
-                let rawParts = draft.parts.isEmpty ? Array(Set(draft.exercises.compactMap { Parts.of($0.name) })) : draft.parts
-                let orderedParts = Parts.all.filter { rawParts.contains($0) }
-                let partLabel = orderedParts.isEmpty
-                    ? (isZh ? "训练" : "Workout")
-                    : Self.partNamesJoined(orderedParts, separator: " + ", isChinese: isZh)
-                tag = isZh ? "正在练 · \(elapsedMin) 分钟" : "In progress · \(elapsedMin) min"
-                title = left > 0
-                    ? (isZh ? "\(partLabel)，还差 \(left) 组" : "\(partLabel) · \(left) sets left")
-                    : (isZh ? "\(partLabel)，已做 \(prog.done) 组" : "\(partLabel) · \(prog.done) sets done")
-                if let next = AutoRest.nextUp(in: draft.exercises, anchor: nil) {
-                    let nextEx = draft.exercises[next.exerciseIndex]
-                    let nextSet = nextEx.sets[next.setIndex]
-                    let exLb = WU.lb(for: nextEx.name)
-                    let targetStr: String = {
-                        if nextEx.isTimed {
-                            let sec = TimedExercise.seconds(of: nextSet)
-                            return sec > 0 ? TimedExercise.setLabel(nextSet, inLb: exLb) : ""
-                        }
-                        let wDisp = WU.displayString(fromStoredKg: nextSet.w, inLb: exLb)
-                        let unit = WU.symbol(for: nextEx.name)
-                        if !wDisp.isEmpty && !nextSet.r.isEmpty { return "\(wDisp) \(unit) × \(nextSet.r)" }
-                        if !wDisp.isEmpty { return "\(wDisp) \(unit)" }
-                        return ""
-                    }()
-                    let exName = nextEx.displayName
-                    let body = targetStr.isEmpty ? exName : "\(exName) \(targetStr)"
-                    subtitle = isZh ? "下一组：\(body)" : "Next: \(body)"
-                } else {
-                    subtitle = isZh ? "都练完了，点继续保存" : "All sets done — tap Continue to save"
+            let ws = todays.sorted { $0.createdAt < $1.createdAt }
+            let parts = Array(Set(ws.flatMap(\.parts)))
+            let orderedParts = Parts.all.filter { parts.contains($0) }
+            let targetSets: Int = {
+                if let p = orderedParts.first, let prev = store.lastSession(p, before: Day.add(today, -1)) {
+                    return max(12, prev.setCount)
                 }
-                if prog.total > 0 {
-                    progress = Double(prog.done) / Double(prog.total)
-                }
-            } else {
-                let ws = todays.sorted { $0.createdAt < $1.createdAt }
-                let parts = Array(Set(ws.flatMap(\.parts)))
-                let orderedParts = Parts.all.filter { parts.contains($0) }
-                let partLabel = orderedParts.isEmpty
-                    ? (isZh ? "训练" : "Workout")
-                    : Self.partNamesJoined(orderedParts, separator: " + ", isChinese: isZh)
-                let targetSets: Int = {
-                    if let p = orderedParts.first, let prev = store.lastSession(p, before: Day.add(today, -1)) {
-                        return max(12, prev.setCount)
-                    }
-                    return 16
-                }()
-                let left = max(0, targetSets - setCount)
-                let startMs = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
-                let endSec = ws.map(\.editedAt).max() ?? 0
-                let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec) ?? max(15, setCount * 4)
-                tag = isZh ? "正在练 · \(mins) 分钟" : "In progress · \(mins) min"
-                title = left > 0
-                    ? (isZh ? "\(partLabel)，还差 \(left) 组" : "\(partLabel) · \(left) sets left")
-                    : partLabel
-                progress = targetSets > 0 ? min(1, Double(setCount) / Double(targetSets)) : nil
+                return 16
+            }()
+            let during = Self.duringHeroContent(
+                draft: draftSnapshot,
+                todays: todays,
+                targetSetsForSaved: targetSets,
+                isChinese: isZh
+            )
+            tag = during.tag
+            title = during.title
+            if let sub = during.subtitle {
+                subtitle = sub
             }
+            progress = during.progress
         case .after:
             tag = isZh ? "今天练完了" : String(localized: "Workout Done")
-            let totalVolKg = todays.reduce(0.0) { $0 + $1.volume }
-            let ws = todays.sorted { $0.createdAt < $1.createdAt }
-            let startMs = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
-            let endSec = ws.map(\.editedAt).max() ?? 0
-            let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec)
-            var segs: [String] = [isZh ? "\(setCount) 组" : "\(setCount) sets"]
-            if totalVolKg > 0 {
-                let volDisp = Int(WU.display(totalVolKg).rounded())
-                let volStr = NumberFormatter.localizedString(from: NSNumber(value: volDisp), number: .decimal)
-                segs.append("\(volStr) \(WU.unit)")
-            }
-            if let mins {
-                segs.append(isZh ? "\(mins) 分钟" : "\(mins) min")
-            }
-            subtitle = segs.joined(separator: " · ")
+            subtitle = Self.afterHeroSubtitle(todays: todays, isChinese: isZh)
         }
 
         let opensStartPage = forHome && Self.homeHeroOpensStartPage(
@@ -2243,14 +2336,21 @@ struct HomeView: View {
                 }
                 return 16
             }()
-            let left = max(0, targetSets - todaySets)
+            let doneSets = ws.reduce(0) { $0 + AutoRest.effectiveProgress(in: $1.exercises).done }
+            let left = max(0, targetSets - doneSets)
             let startMs = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
             let endSec = ws.map(\.editedAt).max() ?? 0
-            let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec) ?? max(15, todaySets * 4)
+            let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec)
             if store.doneDays.contains(today) || left == 0 {
-                return AppLang.isChinese ? "已完成 \(todaySets) 组 · 已练 \(mins) 分钟" : "\(todaySets) sets done · \(mins) min"
+                if let mins {
+                    return AppLang.isChinese ? "已完成 \(doneSets) 组 · 已练 \(mins) 分钟" : "\(doneSets) sets done · \(mins) min"
+                }
+                return AppLang.isChinese ? "已完成 \(doneSets) 组" : "\(doneSets) sets done"
             }
-            return AppLang.isChinese ? "还差 \(left) 组 · 已练 \(mins) 分钟" : "\(left) sets left · \(mins) min"
+            if let mins {
+                return AppLang.isChinese ? "还差 \(left) 组 · 已练 \(mins) 分钟" : "\(left) sets left · \(mins) min"
+            }
+            return AppLang.isChinese ? "还差 \(left) 组" : "\(left) sets left"
         }
         return why(today: today)
     }
