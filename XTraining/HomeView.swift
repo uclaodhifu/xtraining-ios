@@ -336,6 +336,10 @@ private struct HomePrepButton: View {
 
 // MARK: - 独立 Equatable 首页大卡子视图
 
+enum HomePhase: Equatable {
+    case rest, before, during, after
+}
+
 struct HeroTopBannerView: View, Equatable {
     let tag: String
     let title: String
@@ -348,6 +352,8 @@ struct HeroTopBannerView: View, Equatable {
     var roundAllCorners: Bool = false
     /// 点文字区域进「开始训练」二级页（练到一半要完成训练、换一天等都在那里）
     var onOpenDetails: (() -> Void)? = nil
+    /// 练到一半时的细进度条（0...1），nil 时不显示
+    var progress: Double? = nil
 
     @State private var didPulseStart = false
     @State private var startPulseScale: CGFloat = 1.0
@@ -359,6 +365,7 @@ struct HeroTopBannerView: View, Equatable {
             && lhs.buttonTitle == rhs.buttonTitle
             && lhs.restGlass == rhs.restGlass
             && lhs.isDoneGlass == rhs.isDoneGlass
+            && lhs.progress == rhs.progress
     }
 
     var body: some View {
@@ -406,6 +413,21 @@ struct HeroTopBannerView: View, Equatable {
             }
             .accessibilityAddTraits(onOpenDetails != nil ? .isButton : [])
             .accessibilityIdentifier("homeHeroDetailsArea")
+
+            if let progress {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.white.opacity(0.20))
+                        Capsule()
+                            .fill(Color.white)
+                            .frame(width: max(progress > 0 ? 6 : 0, g.size.width * min(1, max(0, progress))))
+                    }
+                }
+                .frame(height: 5)
+                .padding(.horizontal, 20)
+                .padding(.top, -6)
+            }
 
             Button(action: onStartTap) {
                 HStack(spacing: 10) {
@@ -988,6 +1010,7 @@ struct HomeView: View {
 
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var weatherStore = HomeWeatherStore.shared
     @ObservedObject private var moodStore = MoodStore.shared
     @ObservedObject private var musicStore = WorkoutMusicStore.shared
@@ -1001,8 +1024,12 @@ struct HomeView: View {
     @State private var celebrate = false
     @State private var picked: [String]? = nil
     @State private var editing: Workout? = nil
+    @State private var entryScrollToExID: UUID? = nil
     @State private var viewing: Workout? = nil   // 点已有记录：纯有氧开有氧详情，其他开记录页
+    @State private var summaryWorkout: Workout? = nil   // 练完后点「看小结」只读打开小结页
     @State private var hasDraft = EntryDraft.hasDraft
+    @State private var draftSnapshot: Workout? = nil
+    @State private var homeUndo: UndoItem? = nil
     @State private var path: [HomeRoute] = []
     @State private var showCycle = false
     @State private var showStartPage = false   // 首页大卡「开始训练」→ 二级页
@@ -1115,6 +1142,12 @@ struct HomeView: View {
         parts.map { isChinese ? $0 : Parts.englishName($0) }.joined(separator: separator)
     }
 
+    static func homePhase(hasDraft: Bool, trained: Bool, isRestOnly: Bool, done: Bool) -> HomePhase {
+        if hasDraft { return .during }
+        if trained { return done ? .after : .during }
+        return isRestOnly ? .rest : .before
+    }
+
     static func startButtonTitle(
         hasDraft: Bool,
         trained: Bool,
@@ -1124,7 +1157,7 @@ struct HomeView: View {
         isChinese: Bool = AppLang.isChinese
     ) -> String {
         if done && !hasDraft {
-            return isChinese ? "查看今天训练" : String(localized: "View Today's Workout")
+            return isChinese ? "看小结" : String(localized: "View Summary")
         }
         if hasDraft || trained {
             return isChinese ? "继续训练" : String(localized: "Continue Workout")
@@ -1258,8 +1291,44 @@ struct HomeView: View {
             }
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
-            .sheet(item: $editing, onDismiss: { hasDraft = EntryDraft.hasDraft }) { w in EntryView(workout: w) }
-            .sheet(item: $viewing, onDismiss: { hasDraft = EntryDraft.hasDraft }) { w in WorkoutEditor(workout: w) }
+            .sheet(item: $editing, onDismiss: {
+                entryScrollToExID = nil
+                refreshDraftState()
+            }) { w in
+                EntryView(workout: w, initialScrollToExerciseID: entryScrollToExID)
+            }
+            .sheet(item: $viewing, onDismiss: { refreshDraftState() }) { w in WorkoutEditor(workout: w) }
+            .sheet(item: $summaryWorkout, onDismiss: { refreshDraftState() }) { w in
+                WorkoutSummaryView(
+                    summary: WorkoutSummary.build(workout: w, history: store.workouts),
+                    mood: .constant(w.mood),
+                    note: .constant(w.note),
+                    readOnly: true,
+                    onBack: {
+                        summaryWorkout = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            viewing = w
+                        }
+                    },
+                    onConfirm: {
+                        summaryWorkout = nil
+                    }
+                )
+            }
+            .safeAreaInset(edge: .bottom) {
+                UndoBar(item: $homeUndo)
+                    .padding(.bottom, 8)
+            }
+            .onChange(of: homeUndo?.id) { oldID, newID in
+                if oldID != nil && newID == nil {
+                    HabitStore.shared.flushPendingWaterToHealth()
+                }
+            }
+            .onChange(of: scenePhase) { _, p in
+                if p != .active {
+                    HabitStore.shared.flushPendingWaterToHealth()
+                }
+            }
             .sheet(isPresented: $showCycle) { CycleEditor() }
             .sheet(isPresented: $showPrep) { PrepView() }
             .sheet(isPresented: $showWeight) { WeightView() }
@@ -1326,28 +1395,55 @@ struct HomeView: View {
         }
     }
 
+    private func refreshDraftState() {
+        let nextHasDraft = EntryDraft.hasDraft
+        if nextHasDraft != hasDraft { hasDraft = nextHasDraft }
+        let nextSnap = nextHasDraft ? EntryDraft.load() : nil
+        if nextSnap != draftSnapshot { draftSnapshot = nextSnap }
+    }
+
+    private func currentPhase(todays: [Workout]) -> HomePhase {
+        let today = Day.today
+        let trained = !todays.isEmpty
+        let isRest = store.restDays.contains(today)
+        let isDone = store.doneDays.contains(today) && trained
+        let isRestOnly = isRest && !trained && picked == nil
+        return Self.homePhase(hasDraft: hasDraft, trained: trained, isRestOnly: isRestOnly, done: isDone)
+    }
+
     @ViewBuilder
-    private func homeModule(_ m: HomeModule, todays: [Workout], scroll: HomeScrollState) -> some View {
+    private func homeModule(_ m: HomeModule, phase: HomePhase, todays: [Workout], scroll: HomeScrollState, proxy: ScrollViewProxy) -> some View {
         switch m {
+        case .week:
+            HomeWeekCard { showCycle = true }
+        case .todo:
+            if FeatureFlags.habitTracker && phase != .during {
+                HomeTodoCard(
+                    phase: phase,
+                    onOpenDiet: { path.append(.diet) },
+                    onScrollToHabits: {
+                        withAnimation(Motion.reduce ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.86)) {
+                            proxy.scrollTo("habitTrackerSection", anchor: .top)
+                        }
+                    },
+                    onShowUndo: { item in
+                        if homeUndo != nil {
+                            HabitStore.shared.flushPendingWaterToHealth()
+                        }
+                        homeUndo = item
+                    }
+                )
+            }
         case .musicGlobe:
             if FeatureFlags.homeTopWeatherMood {
-                // home-chips-v3：最爱听 + 分化计划两张小卡放进一张分组大卡（打卡地球从顶部好友头像进）
-                GlassCard(cornerRadius: 28, padding: 16) {
-                    HStack(alignment: .top, spacing: 12) {
-                        if let latestMusic = musicStore.latestSession {
-                            HomeFavoriteMusicCard(session: latestMusic) {
-                                showMusicHub = true
-                            }
-                        } else {
-                            HomeEmptyMusicCard {
-                                if TrainingMusicPlayer.isAuthorized || DemoMode.active {
-                                    showMusicHub = true
-                                } else {
-                                    showMusicEmptyGuide = true
-                                }
-                            }
-                        }
-                        HomeCyclePlanChip { showCycle = true }
+                HomeMusicRowCard(
+                    session: musicStore.latestSession,
+                    isDuringWorkout: phase == .during
+                ) {
+                    if musicStore.latestSession != nil || TrainingMusicPlayer.isAuthorized || DemoMode.active {
+                        showMusicHub = true
+                    } else {
+                        showMusicEmptyGuide = true
                     }
                 }
             } else {
@@ -1384,8 +1480,176 @@ struct HomeView: View {
     }
 
     @ViewBuilder
+    private func duringDraftExercisesCard(_ draft: Workout) -> some View {
+        let isZh = AppLang.isChinese
+        let strengthExercises = draft.exercises.filter { !$0.isCardio }
+        if !strengthExercises.isEmpty {
+            HomeChipGroup(title: String(localized: "Today's Exercises")) {
+                VStack(spacing: 0) {
+                    ForEach(Array(strengthExercises.enumerated()), id: \.element.id) { idx, ex in
+                        if idx > 0 {
+                            GlassDivider().padding(.vertical, 10)
+                        }
+                        let doneCount = ex.sets.filter(\.isDone).count
+                        let totalCount = ex.sets.count
+                        let exLb = WU.lb(for: ex.name)
+                        let subText: String = {
+                            if ex.isTimed {
+                                let bestSec = TimedExercise.bestSeconds(in: ex.sets)
+                                return bestSec > 0 ? TimedExercise.text(bestSec) : String(localized: "Timed")
+                            }
+                            if ex.best > 0 {
+                                return "\(WU.displayText(ex.best, inLb: exLb)) \(WU.symbol(for: ex.name))"
+                            }
+                            return isZh ? "未填重量" : "No weight yet"
+                        }()
+
+                        Button {
+                            Haptic.tap()
+                            entryScrollToExID = ex.id
+                            editing = draft
+                        } label: {
+                            HStack(spacing: 12) {
+                                if let lib = ExerciseLib.find(ex.name), let motion = ExerciseMotionLib.motion(for: lib) {
+                                    ExerciseThumb(motion: motion)
+                                        .frame(width: 44, height: 44)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                } else {
+                                    let p = Parts.of(ex.name)
+                                    let ch = p.map { String(DataVocab.part($0).prefix(1)) } ?? String(ex.displayName.prefix(1))
+                                    Text(ch)
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 44, height: 44)
+                                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(HomeChipColor.surface))
+                                }
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(ex.displayName)
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text(subText)
+                                        .font(.system(size: 12))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Text(isZh ? "\(doneCount)/\(totalCount) 组" : "\(doneCount)/\(totalCount) sets")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(doneCount >= totalCount && totalCount > 0 ? ProgressColor.up : .secondary)
+
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .accessibilityIdentifier("homeDuringExercisesCard")
+        }
+    }
+
+    @ViewBuilder
+    private var tomorrowPlanCard: some View {
+        if cycleOn && !store.cycle.steps.isEmpty {
+            let isZh = AppLang.isChinese
+            let tomorrowDate = Day.add(Day.today, 1)
+            let tomorrowIdx = store.cycle.index(on: tomorrowDate)
+            let parts = store.cycle.effectiveParts(at: tomorrowIdx)
+            let plan = store.cycle.plan(at: tomorrowIdx)
+            let sets = plan.filter { !$0.cardio }.reduce(0) { $0 + $1.setRows.count }
+
+            if parts.isEmpty {
+                HomeChipGroup(title: String(localized: "Tomorrow")) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "moon.zzz.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text(String(localized: "Rest tomorrow"))
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                    }
+                    .padding(.vertical, 2)
+                }
+                .accessibilityIdentifier("homeTomorrowCard")
+            } else {
+                let joined = Self.partNamesJoined(parts, separator: " + ", isChinese: isZh)
+                let partLevel: [String: Double] = {
+                    var m: [String: Double] = [:]
+                    for p in parts { m[p] = 1.0 }
+                    for ex in plan {
+                        if let lib = ExerciseLib.find(ex.name) {
+                            for ap in lib.assist { m[ap] = max(m[ap] ?? 0, 0.35) }
+                        }
+                    }
+                    return m
+                }()
+
+                let openTomorrow = {
+                    pickedDay = tomorrowIdx
+                    pickedDayDate = Day.today
+                    picked = nil
+                    showStartPage = true
+                }
+
+                HomeChipGroup(
+                    title: String(localized: "Tomorrow"),
+                    actionTitle: String(localized: "Preview"),
+                    action: openTomorrow
+                ) {
+                    Button {
+                        Haptic.tap()
+                        openTomorrow()
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(joined)
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                if !plan.isEmpty {
+                                    Text(
+                                        isZh
+                                            ? "\(plan.count) 个动作 · \(sets) 组 · 约 \(max(15, sets * 4)) 分钟"
+                                            : "\(plan.count) exercises · \(sets) sets · ~\(max(15, sets * 4)) min"
+                                    )
+                                    .font(.system(size: 13))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                } else {
+                                    Text(store.cycle.dayLabel(tomorrowIdx))
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            BodyFigure(back: parts.contains("背")) { p in partLevel[p] ?? 0 }
+                                .frame(width: 40, height: 72)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .accessibilityIdentifier("homeTomorrowCard")
+            }
+        }
+    }
+
+    @ViewBuilder
     private func homeScrollView(proxy: ScrollViewProxy, scroll: HomeScrollState) -> some View {
         let todays = store.todays
+        let phase = currentPhase(todays: todays)
+        let visibleModules = HomeLayout.visible(orderRaw: layoutOrderRaw, hiddenRaw: layoutHiddenRaw)
         let baseScroll = ScrollView {
             VStack(spacing: 20) {
                 header(todays: todays, scroll: scroll)
@@ -1397,8 +1661,26 @@ struct HomeView: View {
                     }
                 makeHomeHero(todays: todays)
                     .equatable()
-                ForEach(HomeLayout.visible(orderRaw: layoutOrderRaw, hiddenRaw: layoutHiddenRaw)) { m in
-                    homeModule(m, todays: todays, scroll: scroll)
+                if phase == .during {
+                    if visibleModules.contains(.musicGlobe) {
+                        homeModule(.musicGlobe, phase: phase, todays: todays, scroll: scroll, proxy: proxy)
+                    }
+                    if let draft = draftSnapshot {
+                        duringDraftExercisesCard(draft)
+                    }
+                    ForEach(visibleModules.filter { $0 != .week && $0 != .coach && $0 != .todo && $0 != .musicGlobe }) { m in
+                        homeModule(m, phase: phase, todays: todays, scroll: scroll, proxy: proxy)
+                    }
+                } else {
+                    ForEach(visibleModules) { m in
+                        homeModule(m, phase: phase, todays: todays, scroll: scroll, proxy: proxy)
+                        if phase == .after && m == .todo {
+                            tomorrowPlanCard
+                        }
+                    }
+                    if phase == .after && !visibleModules.contains(.todo) {
+                        tomorrowPlanCard
+                    }
                 }
                 Button {
                     Haptic.tap()
@@ -1433,8 +1715,7 @@ struct HomeView: View {
                     contentAppeared = true
                 }
             }
-            let nextDraft = EntryDraft.hasDraft
-            if nextDraft != hasDraft { hasDraft = nextDraft }
+            refreshDraftState()
             if DemoMode.screen == "home-start", !showStartPage {
                 if store.cycle.steps.count > 3, !store.cycle.plan(at: 3).isEmpty {
                     pickedDay = 3
@@ -1451,7 +1732,7 @@ struct HomeView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
                     proxy.scrollTo("bodyStatsSection", anchor: .top)
                 }
-            } else if DemoMode.screen == "home-habits" {
+            } else if DemoMode.screen == "home-habits" || DemoMode.screen == "home-pr3-habits" {
                 scroll.setScrolled(true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
                     proxy.scrollTo("habitTrackerSection", anchor: .top)
@@ -1591,6 +1872,7 @@ struct HomeView: View {
     }
 
     private func makeHeroBanner(todays: [Workout], forHome: Bool = false) -> HeroTopBannerView {
+        let isZh = AppLang.isChinese
         let today = Day.today
         let trained = !todays.isEmpty
         let setCount = todays.reduce(0) { $0 + $1.setCount }
@@ -1604,6 +1886,7 @@ struct HomeView: View {
         let isRest = store.restDays.contains(today)
         let isDone = store.doneDays.contains(today) && trained
         let isRestOnly = isRest && !trained && picked == nil
+        let phase = Self.homePhase(hasDraft: hasDraft, trained: trained, isRestOnly: isRestOnly, done: isDone)
         let isRestGlassOnly = !hasDraft && !trained && isRestOnly
         let isDoneGlass = isDone && !hasDraft
         let restGlass = Self.isRestGlassButton(
@@ -1613,18 +1896,109 @@ struct HomeView: View {
             done: isDone
         )
 
-        let tag: String = {
-            if isRestOnly { return String(localized: "Today's Plan") }
-            if isDone { return String(localized: "Workout Done") }
-            return AppLang.isChinese ? "今天练什么" : String(localized: "Today's Plan")
-        }()
-
-        let title = Self.heroTitleText(
+        var tag: String = isZh ? "今天练什么" : String(localized: "Today's Plan")
+        var title: String = Self.heroTitleText(
             isRestOnly: isRestOnly,
             todaysParts: todaysParts,
             chosen: currentChosen
         )
-        let subtitle = heroSubtitle(today: today, todays: todays, todaySets: setCount, isRestOnly: isRestOnly)
+        var subtitle: String = heroSubtitle(today: today, todays: todays, todaySets: setCount, isRestOnly: isRestOnly)
+        var progress: Double? = nil
+
+        switch phase {
+        case .rest:
+            tag = String(localized: "Today's Plan")
+        case .before:
+            tag = isZh ? "今天练什么" : String(localized: "Today's Plan")
+            let plan = activePlan
+            if !plan.isEmpty {
+                let sets = plan.filter { !$0.cardio }.reduce(0) { $0 + $1.setRows.count }
+                let mins = max(15, sets * 4)
+                subtitle = isZh
+                    ? "\(plan.count) 个动作 · \(sets) 组 · 约 \(mins) 分钟"
+                    : "\(plan.count) exercises · \(sets) sets · ~\(mins) min"
+            }
+        case .during:
+            if let draft = draftSnapshot {
+                let prog = AutoRest.dayProgress(draft.exercises)
+                let left = max(0, prog.total - prog.done)
+                let elapsedMin = TodayTraining.minutes(startMs: draft.createdAt, endSec: Date().timeIntervalSince1970)
+                    ?? max(1, prog.done * 4)
+                let rawParts = draft.parts.isEmpty ? Array(Set(draft.exercises.compactMap { Parts.of($0.name) })) : draft.parts
+                let orderedParts = Parts.all.filter { rawParts.contains($0) }
+                let partLabel = orderedParts.isEmpty
+                    ? (isZh ? "训练" : "Workout")
+                    : Self.partNamesJoined(orderedParts, separator: " + ", isChinese: isZh)
+                tag = isZh ? "正在练 · \(elapsedMin) 分钟" : "In progress · \(elapsedMin) min"
+                title = left > 0
+                    ? (isZh ? "\(partLabel)，还差 \(left) 组" : "\(partLabel) · \(left) sets left")
+                    : (isZh ? "\(partLabel)，已做 \(prog.done) 组" : "\(partLabel) · \(prog.done) sets done")
+                if let next = AutoRest.nextUp(in: draft.exercises, anchor: nil) {
+                    let nextEx = draft.exercises[next.exerciseIndex]
+                    let nextSet = nextEx.sets[next.setIndex]
+                    let exLb = WU.lb(for: nextEx.name)
+                    let targetStr: String = {
+                        if nextEx.isTimed {
+                            let sec = TimedExercise.seconds(of: nextSet)
+                            return sec > 0 ? TimedExercise.setLabel(nextSet, inLb: exLb) : ""
+                        }
+                        let wDisp = WU.displayString(fromStoredKg: nextSet.w, inLb: exLb)
+                        let unit = WU.symbol(for: nextEx.name)
+                        if !wDisp.isEmpty && !nextSet.r.isEmpty { return "\(wDisp) \(unit) × \(nextSet.r)" }
+                        if !wDisp.isEmpty { return "\(wDisp) \(unit)" }
+                        return ""
+                    }()
+                    let exName = nextEx.displayName
+                    let body = targetStr.isEmpty ? exName : "\(exName) \(targetStr)"
+                    subtitle = isZh ? "下一组：\(body)" : "Next: \(body)"
+                } else {
+                    subtitle = isZh ? "都练完了，点继续保存" : "All sets done — tap Continue to save"
+                }
+                if prog.total > 0 {
+                    progress = Double(prog.done) / Double(prog.total)
+                }
+            } else {
+                let ws = todays.sorted { $0.createdAt < $1.createdAt }
+                let parts = Array(Set(ws.flatMap(\.parts)))
+                let orderedParts = Parts.all.filter { parts.contains($0) }
+                let partLabel = orderedParts.isEmpty
+                    ? (isZh ? "训练" : "Workout")
+                    : Self.partNamesJoined(orderedParts, separator: " + ", isChinese: isZh)
+                let targetSets: Int = {
+                    if let p = orderedParts.first, let prev = store.lastSession(p, before: Day.add(today, -1)) {
+                        return max(12, prev.setCount)
+                    }
+                    return 16
+                }()
+                let left = max(0, targetSets - setCount)
+                let startMs = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
+                let endSec = ws.map(\.editedAt).max() ?? 0
+                let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec) ?? max(15, setCount * 4)
+                tag = isZh ? "正在练 · \(mins) 分钟" : "In progress · \(mins) min"
+                title = left > 0
+                    ? (isZh ? "\(partLabel)，还差 \(left) 组" : "\(partLabel) · \(left) sets left")
+                    : partLabel
+                progress = targetSets > 0 ? min(1, Double(setCount) / Double(targetSets)) : nil
+            }
+        case .after:
+            tag = isZh ? "今天练完了" : String(localized: "Workout Done")
+            let totalVolKg = todays.reduce(0.0) { $0 + $1.volume }
+            let ws = todays.sorted { $0.createdAt < $1.createdAt }
+            let startMs = ws.map(\.createdAt).filter { $0 > 0 }.min() ?? 0
+            let endSec = ws.map(\.editedAt).max() ?? 0
+            let mins = TodayTraining.minutes(startMs: startMs, endSec: endSec)
+            var segs: [String] = [isZh ? "\(setCount) 组" : "\(setCount) sets"]
+            if totalVolKg > 0 {
+                let volDisp = Int(WU.display(totalVolKg).rounded())
+                let volStr = NumberFormatter.localizedString(from: NSNumber(value: volDisp), number: .decimal)
+                segs.append("\(volStr) \(WU.unit)")
+            }
+            if let mins {
+                segs.append(isZh ? "\(mins) 分钟" : "\(mins) min")
+            }
+            subtitle = segs.joined(separator: " · ")
+        }
+
         let opensStartPage = forHome && Self.homeHeroOpensStartPage(
             hasDraft: hasDraft,
             trained: trained,
@@ -1632,7 +2006,7 @@ struct HomeView: View {
             done: isDone
         )
         let buttonTitle = opensStartPage
-            ? (AppLang.isChinese ? "开始训练" : String(localized: "Start Workout"))
+            ? (isZh ? "开始训练" : String(localized: "Start Workout"))
             : Self.startButtonTitle(
                 hasDraft: hasDraft,
                 trained: trained,
@@ -1681,7 +2055,11 @@ struct HomeView: View {
                     break
                 }
                 if isDoneGlass {
-                    editing = todays.max { $0.createdAt < $1.createdAt } ?? newWorkout(currentChosen)
+                    if let latest = todays.max(by: { $0.createdAt < $1.createdAt }) {
+                        summaryWorkout = latest
+                    } else {
+                        editing = newWorkout(currentChosen)
+                    }
                     return
                 }
                 editing = hasDraft
@@ -1689,7 +2067,8 @@ struct HomeView: View {
                     : (todays.max { $0.createdAt < $1.createdAt } ?? templateOrNewWorkout(currentChosen))
             },
             roundAllCorners: forHome,
-            onOpenDetails: forHome ? { showStartPage = true } : nil
+            onOpenDetails: forHome ? { showStartPage = true } : nil,
+            progress: progress
         )
     }
 

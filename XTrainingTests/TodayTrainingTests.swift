@@ -147,14 +147,14 @@ final class TodayTrainingTests: XCTestCase {
     }
 
     func testDoneWorkoutStartButtonTitleAndGlassState() {
-        // 已完成今天训练（无草稿）：变成玻璃样式「查看今天训练 / View Today's Workout」
+        // 已完成今天训练（无草稿）：变成玻璃样式「看小结 / View Summary」
         XCTAssertEqual(
             HomeView.startButtonTitle(hasDraft: false, trained: true, isRestOnly: false, chosen: [], done: true, isChinese: true),
-            "查看今天训练"
+            "看小结"
         )
         XCTAssertEqual(
             HomeView.startButtonTitle(hasDraft: false, trained: true, isRestOnly: false, chosen: [], done: true, isChinese: false),
-            "View Today's Workout"
+            "View Summary"
         )
         XCTAssertTrue(HomeView.isRestGlassButton(hasDraft: false, trained: true, isRestOnly: false, done: true))
 

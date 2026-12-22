@@ -370,6 +370,137 @@ struct TrackArtworkView: View {
     }
 }
 
+// MARK: - 首页「最爱听」一行横卡（练到一半且有 nowPlaying 时显示播放控制；平时显示最爱听或空状态）
+
+struct HomeMusicRowCard: View {
+    @ObservedObject private var player = TrainingMusicPlayer.shared
+    let session: WorkoutMusicSession?
+    let isDuringWorkout: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        let isZh = AppLang.isChinese
+        let tint = HomeChipColor.music
+
+        if isDuringWorkout, let np = player.nowPlaying {
+            GlassCard(cornerRadius: 28, padding: 14) {
+                HStack(spacing: 12) {
+                    Button {
+                        Haptic.tap()
+                        onTap()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "music.note")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(tint)
+                                .frame(width: 32, height: 32)
+                                .background(Circle().fill(tint.opacity(0.14)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(np.title)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(np.artist.isEmpty ? (isZh ? "正在播放" : "Now Playing") : np.artist)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    HStack(spacing: 2) {
+                        Button {
+                            Haptic.tap()
+                            player.togglePlay()
+                        } label: {
+                            Image(systemName: np.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(tint)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityLabel(np.isPlaying ? (isZh ? "暂停" : "Pause") : (isZh ? "播放" : "Play"))
+
+                        Button {
+                            Haptic.tap()
+                            player.skip(1)
+                        } label: {
+                            Image(systemName: "forward.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityLabel(isZh ? "下一首" : "Next track")
+                    }
+                    .padding(.vertical, -6)
+                    .padding(.trailing, -6)
+                }
+            }
+            .accessibilityIdentifier("homeMusicNowPlayingRow")
+        } else {
+            let fav = session?.favoriteTrack
+            let titleText = fav?.title ?? (isZh ? "训练时放首歌" : "Play some music")
+            let subText: String = {
+                if let fav {
+                    return String(localized: "Played \(fav.playCount) times in workouts")
+                }
+                return isZh ? "用 Apple Music 放歌，这里会记下最爱听的" : "Play Apple Music while training to see your top track"
+            }()
+
+            Button {
+                Haptic.tap()
+                onTap()
+            } label: {
+                GlassCard(cornerRadius: 28, padding: 14) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(tint)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(tint.opacity(0.14)))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(String(localized: "Top Track"))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(tint)
+                                if let fav, !fav.artist.isEmpty {
+                                    Text("· \(fav.artist)")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Text(titleText)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text(subText)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            .buttonStyle(PressScale())
+            .accessibilityIdentifier(fav != nil ? "homeFavoriteMusicCard" : "homeEmptyMusicCard")
+        }
+    }
+}
+
 // MARK: - 首页「最爱听」并排小卡（2026.12.21 home-chips-v3：训练周期小卡样式，音乐红图标+标题）
 
 struct HomeFavoriteMusicCard: View {

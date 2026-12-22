@@ -322,13 +322,41 @@ enum DemoData {
             WU.setUnit("lb", for: "蝴蝶机夹胸")
         }
         var workouts = buildWorkouts(today: today)
-        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" {
+        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-pr3-before" || DemoMode.screen == "home-pr3-during" || DemoMode.screen == "home-pr3-habits" {
             workouts.removeAll { $0.date == today }
         }
         store.workouts = workouts
         store.weights = buildWeights(today: today)
         store.restDays = []
-        store.doneDays = []
+        store.doneDays = DemoMode.screen == "home-pr3-after" ? [today] : []
+        EntryDraft.clear()
+        if DemoMode.screen == "home-pr3-during" {
+            var draft = Workout()
+            draft.id = "demo-pr3-during-draft"
+            draft.date = today
+            draft.parts = ["胸"]
+            draft.createdAt = Date().addingTimeInterval(-40 * 60).timeIntervalSince1970 * 1000
+            draft.exercises = [
+                Exercise(name: "卧推", sets: [
+                    SetRow(w: "97.5", r: "8", done: true),
+                    SetRow(w: "97.5", r: "7", done: true),
+                    SetRow(w: "95", r: "8", done: true),
+                    SetRow(w: "90", r: "9", done: true),
+                ]),
+                Exercise(name: "上斜哑铃卧推", sets: [
+                    SetRow(w: "35", r: "10", done: true),
+                    SetRow(w: "35", r: "9", done: true),
+                    SetRow(w: "32.5", r: "10", done: true),
+                ]),
+                Exercise(name: "蝴蝶机夹胸", sets: [
+                    SetRow(w: "65", r: "12", done: true),
+                    SetRow(w: "62.5", r: "12", done: false),
+                    SetRow(w: "60", r: "12", done: false),
+                ]),
+            ]
+            EntryDraft.save(draft)
+            TrainingMusicPlayer.shared.seedDemoIfNeeded()
+        }
         store.machineInfo = [:]
         if DemoMode.screen == "log-machine-saved" {
             let sample = MachineDemoSupport.makeSamplePhoto()
@@ -346,13 +374,13 @@ enum DemoData {
         store.follow = followedRaceIDs
         store.nickname = demoNickname
         store.avatar = nil
-        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-layout" {
+        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-layout" || DemoMode.screen?.hasPrefix("home-pr3-") == true {
             UserDefaults.standard.removeObject(forKey: HomeLayout.orderKey)
             UserDefaults.standard.removeObject(forKey: HomeLayout.hiddenKey)
             UserDefaults.standard.removeObject(forKey: HomeLayout.friendsStyleKey)
             UserDefaults.standard.removeObject(forKey: HomeLayout.friendsCountKey)
         }
-        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" {
+        if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen?.hasPrefix("home-pr3-") == true {
             var walk = PrepEx(name: "快走", sets: 1, reps: "")
             walk.rows = [SetRow(min: "20")]
             var cy = Cycle(

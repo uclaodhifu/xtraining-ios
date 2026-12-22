@@ -112,6 +112,7 @@ final class HabitStore: ObservableObject {
     @Published var lastWaterML: Int
 
     private let defaults: UserDefaults
+    private var pendingWaterHealthML: Double = 0
     /// 单测注入钩子：拦截 HealthKit 喝水写回调用
     var onWriteWaterToHealth: ((Double) async -> Void)? = nil
 
@@ -148,7 +149,7 @@ final class HabitStore: ObservableObject {
     }
 
     @discardableResult
-    func addWater(ml: Int, day: String = Day.today) -> Bool {
+    func addWater(ml: Int, day: String = Day.today, deferHealthWrite: Bool = false) -> Bool {
         guard ml > 0 else { return false }
         let prev = todayWaterML(day: day)
         let next = prev + Double(ml)
@@ -158,13 +159,37 @@ final class HabitStore: ObservableObject {
         defaults.set(ml, forKey: Self.lastWaterMLKey)
 
         let justCompleted = prev < Self.waterGoalML && next >= Self.waterGoalML
-        if !DemoMode.active {
+        if deferHealthWrite {
+            pendingWaterHealthML += Double(ml)
+        } else if !DemoMode.active {
             let writer = onWriteWaterToHealth ?? { amount in
                 await Health.shared.saveDietaryWater(ml: amount)
             }
             Task { await writer(Double(ml)) }
         }
         return justCompleted
+    }
+
+    func removeWater(ml: Int, day: String = Day.today) {
+        guard ml > 0 else { return }
+        let prev = todayWaterML(day: day)
+        let next = max(0, prev - Double(ml))
+        localWaterByDay[day] = next
+        persistWater()
+        if pendingWaterHealthML > 0 {
+            pendingWaterHealthML = max(0, pendingWaterHealthML - Double(ml))
+        }
+    }
+
+    func flushPendingWaterToHealth() {
+        let amount = pendingWaterHealthML
+        guard amount > 0 else { return }
+        pendingWaterHealthML = 0
+        guard !DemoMode.active else { return }
+        let writer = onWriteWaterToHealth ?? { ml in
+            await Health.shared.saveDietaryWater(ml: ml)
+        }
+        Task { await writer(amount) }
     }
 
     func setVisible(_ kind: HabitKind, visible: Bool) {
@@ -413,20 +438,20 @@ struct HabitTrackerSection: View {
         let totalCount = states.count
         let allDone = totalCount > 0 && doneCount == totalCount
 
-        VStack(alignment: .leading, spacing: 12) {
-            // 标题 + 小进度条（全勤时换小奖章）+ 编辑
-            HStack(spacing: 8) {
-                Text(AppLang.isChinese ? "习惯追踪" : "Habits")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.primary)
-
-                if totalCount > 0 {
+        HomeChipGroup(
+            title: AppLang.isChinese ? "习惯追踪" : "Habits",
+            actionTitle: String(localized: "Edit"),
+            action: { showEditor = true },
+            actionIdentifier: "habitTrackerEditAction"
+        ) {
+            if totalCount > 0 {
+                HStack(spacing: 8) {
                     if allDone {
                         HStack(spacing: 4) {
                             Image(systemName: "medal.fill")
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(Color(hex: 0x22C55E))
-                            Text(AppLang.isChinese ? "今天全勤" : "All Done!")
+                            Text(AppLang.isChinese ? "今天全勤" : "All Done")
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(Color(hex: 0x22C55E))
                         }
@@ -452,19 +477,8 @@ struct HabitTrackerSection: View {
                         .padding(.vertical, 4)
                         .background(Capsule().fill(Color.primary.opacity(scheme == .dark ? 0.12 : 0.06)))
                     }
+                    Spacer()
                 }
-
-                Spacer()
-
-                Button {
-                    Haptic.tap()
-                    showEditor = true
-                } label: {
-                    Text(String(localized: "Edit"))
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
             }
 
             let cols = [
@@ -533,30 +547,26 @@ private struct HabitMiniCard: View {
 
     var body: some View {
         let accent = state.kind.accentColor
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let baseFill = scheme == .dark ? Theme.darkCardBase : Color.white
-        let tintOpacity: Double = state.completed
-            ? (scheme == .dark ? 0.24 : 0.22)
-            : (scheme == .dark ? 0.0 : 0.09)
 
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: state.kind.symbol)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(accent)
                 Text(state.kind.title)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
                 if state.kind == .water, let onWaterTap, let onWaterLongPress {
                     Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 28, height: 28)
                         .background(Circle().fill(accent))
-                        .contentShape(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                         .onTapGesture {
                             Haptic.tap()
                             onWaterTap()
@@ -564,6 +574,7 @@ private struct HabitMiniCard: View {
                         .onLongPressGesture(minimumDuration: 0.35) {
                             onWaterLongPress()
                         }
+                        .padding(-10)
                         .accessibilityIdentifier("habitWaterPlusButton")
                 }
             }
@@ -572,16 +583,17 @@ private struct HabitMiniCard: View {
                 Text(state.primaryValue)
                     .font(.system(size: 17, weight: .bold))
                     .monospacedDigit()
+                    .contentTransition(.numericText())
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                 if !state.targetSuffix.isEmpty {
                     Text(state.targetSuffix)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.65)
                 }
             }
 
@@ -597,36 +609,23 @@ private struct HabitMiniCard: View {
                         .frame(width: 5, height: 5)
                 }
                 Text(state.statusText)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(state.completed ? accent : .secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.7)
                 Spacer(minLength: 2)
                 if state.completed {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 20, height: 20)
                         .background(Circle().fill(accent))
                 }
             }
         }
         .padding(11)
         .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
-        .background {
-            ZStack {
-                shape.fill(baseFill)
-                if tintOpacity > 0 {
-                    shape.fill(accent.opacity(tintOpacity))
-                }
-            }
-        }
-        .overlay(
-            shape.strokeBorder(
-                state.completed ? accent.opacity(0.45) : Color.primary.opacity(scheme == .dark ? 0.08 : 0.05),
-                lineWidth: state.completed ? 0.9 : 0.5
-            )
-        )
+        .homeChipSurface(tint: accent)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: state.completed)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: state.progress)
     }
