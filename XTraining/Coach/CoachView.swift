@@ -1864,6 +1864,7 @@ struct CoachView: View {
                     .font(.system(size: 15))
                     .lineLimit(1...5)
                     .focused($focused)
+                    .accessibilityIdentifier("coachChatInput")
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(
@@ -2593,7 +2594,9 @@ struct CoachHomeCard: View {
     @ObservedObject private var thread = CoachThreadStore.shared
 
     @State private var openChat = false
+    @State private var openChatInRx = false          // 「今日处方」弹层开着时，对话叠在它上面
     @State private var showPrescriptionSheet = false
+    @State private var pendingStart: Workout? = nil  // 等处方弹层收起后再打开训练页
     @State private var chatScrollToApprovalID: UUID? = nil
     @State private var startingWorkout: Workout? = nil
     @State private var snapshot: CoachSnapshot? = nil
@@ -2613,7 +2616,12 @@ struct CoachHomeCard: View {
         Group {
             if let text = effectiveRxText, let snap = snapshot {
                 compactPrescriptionRow(text: text, snap: snap)
-                    .sheet(isPresented: $showPrescriptionSheet) {
+                    .sheet(isPresented: $showPrescriptionSheet, onDismiss: {
+                        if let w = pendingStart {
+                            pendingStart = nil
+                            startingWorkout = w
+                        }
+                    }) {
                         NavigationStack {
                             ScrollView {
                                 prescriptionCard(text: text, snap: snap)
@@ -2630,6 +2638,9 @@ struct CoachHomeCard: View {
                                     .bold()
                                 }
                             }
+                        }
+                        .sheet(isPresented: $openChatInRx, onDismiss: { chatScrollToApprovalID = nil }) {
+                            CoachView(scrollToApprovalID: chatScrollToApprovalID)
                         }
                     }
             } else {
@@ -2684,11 +2695,22 @@ struct CoachHomeCard: View {
         return GlassCard(cornerRadius: 28, padding: 14) {
             HStack(spacing: 12) {
                 Button {
+                    openCoachToPendingOrLatest()
+                } label: {
+                    CoachAvatarBadge(size: 38)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScale())
+                .padding(-3)   // 点击区 44，布局仍按 38 算，外观不变
+                .accessibilityLabel(AppLang.isChinese ? "问大队长" : String(localized: "Ask Coach"))
+                .accessibilityIdentifier("coachHomeAvatar")
+
+                Button {
                     Haptic.tap()
                     showPrescriptionSheet = true
                 } label: {
                     HStack(spacing: 12) {
-                        CoachAvatarBadge(size: 38)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(headline)
                                 .font(.system(size: 15, weight: .semibold))
@@ -2708,6 +2730,7 @@ struct CoachHomeCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("coachHomeRxOpen")
 
                 if !pendingApprovals.isEmpty {
                     Button {
@@ -2745,13 +2768,19 @@ struct CoachHomeCard: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("coachHomeCompactRow")
     }
 
     private func openCoachToPendingOrLatest() {
         Haptic.tap()
         chatScrollToApprovalID = pendingApprovals.first?.id
-        openChat = true
+        // 同一个视图同时只能弹一个 sheet：处方弹层开着时，从弹层里面弹对话
+        if showPrescriptionSheet {
+            openChatInRx = true
+        } else {
+            openChat = true
+        }
     }
 
     private var effectiveRxText: String? {
@@ -2863,8 +2892,10 @@ struct CoachHomeCard: View {
                                     .lineLimit(1)
                             }
                         }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("coachRxHeader")
 
                     Spacer(minLength: 4)
 
@@ -2967,7 +2998,8 @@ struct CoachHomeCard: View {
                         let parts = snap.today.plannedParts.isEmpty
                             ? (primaryPart.map { [$0] } ?? [])
                             : snap.today.plannedParts
-                        startingWorkout = CoachRx.buildWorkout(from: lines, parts: parts)
+                        pendingStart = CoachRx.buildWorkout(from: lines, parts: parts)
+                        showPrescriptionSheet = false
                     } label: {
                         Text(AppLang.isChinese ? "按这个开始训练" : String(localized: "Start This Workout"))
                             .font(.system(size: 16, weight: .bold))
