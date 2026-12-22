@@ -48,7 +48,7 @@ struct EntryView: View {
     @State private var autoRestNotice: String? = nil
     @State private var autoRestNoticeTask: Task<Void, Never>? = nil
     @State private var lastDoneExerciseID: UUID? = nil
-    @State private var lastRestTrigger: (exID: UUID, setID: UUID)? = nil
+    @State private var lastRestTrigger: EntryFlowLogic.RestTrigger? = nil
     @State private var nextSyncTask: Task<Void, Never>? = nil
     @State private var scrollTarget: UUID? = nil
     @State private var scrollTargetTask: Task<Void, Never>? = nil
@@ -437,16 +437,18 @@ struct EntryView: View {
         }
     }
 
-    private func syncNextUpToRestTimer(trigger: (exID: UUID, setID: UUID)) {
+    private func syncNextUpToRestTimer(trigger: EntryFlowLogic.RestTrigger) {
         guard RestTimer.shared.hasActiveWorkoutCard,
               !RestTimer.shared.isManualRest else { return }
-        let triggerSet: SetRow? = workout.exercises
-            .first(where: { $0.id == trigger.exID })?
-            .sets.first(where: { $0.id == trigger.setID })
+        let pending = EntryFlowLogic.pendingUncheckedSetID(
+            trigger: trigger,
+            in: workout.exercises,
+            autoRestFired: autoRestFired
+        )
         let nextInfo = EntryFlowLogic.nextRestInfo(
             in: workout.exercises,
             justDoneExID: trigger.exID,
-            excludingSetID: (triggerSet?.isDone == false && autoRestFired.contains(trigger.setID)) ? trigger.setID : nil
+            excludingSetID: pending
         ) { name in
             lookupHistory(for: name).prevExercise
         }
@@ -690,9 +692,14 @@ struct EntryView: View {
         }
     }
 
-    // 全局当前待练组：按最近打勾的动作优先找下一未完成组（仅该行带强调色描边）
+    // 全局当前待练组：按最近打勾的动作优先找下一未完成组，排除填次数刚触发休息但未打勾的那一组（仅该行带强调色描边）
     private var currentActiveSetID: UUID? {
-        AutoRest.nextUp(in: workout.exercises, anchor: lastDoneExerciseID)?.setID
+        EntryFlowLogic.currentActiveSetID(
+            in: workout.exercises,
+            lastDoneExerciseID: lastDoneExerciseID,
+            trigger: lastRestTrigger,
+            autoRestFired: autoRestFired
+        )
     }
 
     private var emptyCopyHintText: String {
@@ -1731,6 +1738,8 @@ struct EntryView: View {
             workout.exercises[xi].sets[si].done = nextDone
             if nextDone {
                 lastDoneExerciseID = exID
+            } else if lastRestTrigger?.setID == setID {
+                lastRestTrigger = EntryFlowLogic.RestTrigger(exID: exID, setID: setID, byCheck: true)
             }
             if nextDone && writing?.set == setID {
                 writing = nil
@@ -1758,7 +1767,7 @@ struct EntryView: View {
               !ex.isCardio,
               let si = ex.sets.firstIndex(where: { $0.id == setID }),
               !autoRestFired.contains(setID) else { return }
-        startRestTimer(for: ex, setIndex: si)
+        startRestTimer(for: ex, setIndex: si, byCheck: true)
     }
 
     // 完成一组自动开始休息（键盘「完成」、点 ✓ 打勾、手写收起/跳离次数格、横屏手写板统一调用）
@@ -1772,17 +1781,24 @@ struct EntryView: View {
             isCardio: ex.isCardio,
             fired: autoRestFired
         ) else { return }
-        startRestTimer(for: ex, setIndex: si)
+        lastDoneExerciseID = exID
+        startRestTimer(for: ex, setIndex: si, byCheck: false)
     }
 
-    private func startRestTimer(for ex: Exercise, setIndex si: Int) {
+    private func startRestTimer(for ex: Exercise, setIndex si: Int, byCheck: Bool) {
         let set = ex.sets[si]
         autoRestFired.insert(set.id)
-        lastRestTrigger = (exID: ex.id, setID: set.id)
+        let trigger = EntryFlowLogic.RestTrigger(exID: ex.id, setID: set.id, byCheck: byCheck)
+        lastRestTrigger = trigger
+        let pending = EntryFlowLogic.pendingUncheckedSetID(
+            trigger: trigger,
+            in: workout.exercises,
+            autoRestFired: autoRestFired
+        )
         let nextInfo = EntryFlowLogic.nextRestInfo(
             in: workout.exercises,
             justDoneExID: ex.id,
-            excludingSetID: set.isDone ? nil : set.id
+            excludingSetID: pending
         ) { name in
             lookupHistory(for: name).prevExercise
         }
@@ -1834,9 +1850,15 @@ struct EntryView: View {
             }
             return lastDoneExerciseID
         }()
+        let pendingID = EntryFlowLogic.pendingUncheckedSetID(
+            trigger: lastRestTrigger,
+            in: workout.exercises,
+            autoRestFired: autoRestFired
+        )
         guard let completed = EntryFlowLogic.completeSetFromLiveActivity(
             in: &workout.exercises,
             anchorID: anchorID,
+            pendingSetID: pendingID,
             fallbackWeight: RestTimer.shared.nextWeight,
             fallbackReps: RestTimer.shared.nextReps,
             historyPrevExercise: { name in
@@ -1847,7 +1869,7 @@ struct EntryView: View {
         }
         lastDoneExerciseID = completed.exerciseID
         EntryDraft.save(workout)
-        startRestTimer(for: workout.exercises[completed.exerciseIndex], setIndex: completed.setIndex)
+        startRestTimer(for: workout.exercises[completed.exerciseIndex], setIndex: completed.setIndex, byCheck: true)
         return true
     }
 
@@ -1982,6 +2004,37 @@ struct UUIDIdent: Identifiable { let id: UUID }
 
 /// 记录页的纯逻辑（下一组休息信息、删除组/动作与定点撤销），便于单元测试覆盖
 enum EntryFlowLogic {
+    struct RestTrigger: Equatable {
+        let exID: UUID
+        let setID: UUID
+        let byCheck: Bool
+    }
+
+    /// 只有「填次数触发休息（byCheck == false）」且该组仍未打勾、仍有次数且在 autoRestFired 中时才排除；
+    /// 打勾触发（byCheck == true）后又取消勾说明点错了，不排除，高亮 / 休息条 / 锁屏统一回到这组。
+    static func pendingUncheckedSetID(
+        trigger: RestTrigger?,
+        in exercises: [Exercise],
+        autoRestFired: Set<UUID>
+    ) -> UUID? {
+        guard let trigger, !trigger.byCheck, autoRestFired.contains(trigger.setID) else { return nil }
+        guard let ex = exercises.first(where: { $0.id == trigger.exID }),
+              let s = ex.sets.first(where: { $0.id == trigger.setID }),
+              !s.isDone,
+              AutoRest.isComplete(s) else { return nil }
+        return trigger.setID
+    }
+
+    static func currentActiveSetID(
+        in exercises: [Exercise],
+        lastDoneExerciseID: UUID?,
+        trigger: RestTrigger?,
+        autoRestFired: Set<UUID>
+    ) -> UUID? {
+        let pending = pendingUncheckedSetID(trigger: trigger, in: exercises, autoRestFired: autoRestFired)
+        return AutoRest.nextUp(in: exercises, anchor: lastDoneExerciseID, excludingSetID: pending)?.setID
+    }
+
     struct NextRestInfo: Equatable {
         let nextExercise: String?
         let nextSetLabel: String?
@@ -2106,10 +2159,20 @@ enum EntryFlowLogic {
     static func completeSetFromLiveActivity(
         in exercises: inout [Exercise],
         anchorID: UUID?,
+        pendingSetID: UUID? = nil,
         fallbackWeight: String?,
         fallbackReps: Int?,
         historyPrevExercise: (String) -> Exercise?
     ) -> NextUp? {
+        if let pendingSetID {
+            for ei in exercises.indices {
+                if let si = exercises[ei].sets.firstIndex(where: { $0.id == pendingSetID }),
+                   !exercises[ei].sets[si].isDone {
+                    exercises[ei].sets[si].done = true
+                    break
+                }
+            }
+        }
         guard let target = AutoRest.nextUp(in: exercises, anchor: anchorID) else {
             return nil
         }
