@@ -558,27 +558,43 @@ final class ScreenshotTests: XCTestCase {
                         return app
                     }
 
-                    // 1. 首页滚动至「大队长 · 今日处方」卡完整露出
-                    let homeApp = launchScreen("home")
-                    Thread.sleep(forTimeInterval: 2.0)
-                    let rxCard = homeApp.descendants(matching: .any)["coachHomeRxCard"].firstMatch
-                    let screenH = homeApp.frame.height
-                    for _ in 0..<8 {
-                        if rxCard.exists && rxCard.frame.minY >= 60 && rxCard.frame.maxY <= screenH - 90 {
-                            break
-                        }
-                        if rxCard.exists && rxCard.frame.minY < 60 {
-                            let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-                            let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60))
+                    // 1. 首页大队长卡：点头像进对话；点文字进今日处方，再点里面的头像也进对话
+                    func launchHomeAtCoachCard() -> XCUIApplication {
+                        let app = launchScreen("home")
+                        let avatar = app.buttons["coachHomeAvatar"].firstMatch
+                        XCTAssertTrue(avatar.waitForExistence(timeout: 10), "Missing coachHomeAvatar")
+                        for _ in 0..<8 {
+                            if avatar.frame.minY >= 60 && avatar.frame.maxY <= app.frame.height - 110 { break }
+                            let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+                            let e = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44))
                             s.press(forDuration: 0.02, thenDragTo: e)
-                        } else {
-                            let s = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
-                            let e = homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44))
-                            s.press(forDuration: 0.02, thenDragTo: e)
+                            Thread.sleep(forTimeInterval: 0.7)
                         }
-                        Thread.sleep(forTimeInterval: 0.7)
+                        return app
                     }
-                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-coach-home-rx")
+
+                    let homeApp = launchHomeAtCoachCard()
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-coach-home-card")
+                    homeApp.buttons["coachHomeAvatar"].firstMatch.tap()
+                    XCTAssertTrue(
+                        homeApp.descendants(matching: .any)["coachChatInput"].firstMatch.waitForExistence(timeout: 5),
+                        "Home avatar did not open chat"
+                    )
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01b-coach-avatar-chat")
+
+                    let rxApp = launchHomeAtCoachCard()
+                    rxApp.buttons["coachHomeRxOpen"].firstMatch.tap()
+                    XCTAssertTrue(
+                        rxApp.descendants(matching: .any)["coachHomeRxCard"].firstMatch.waitForExistence(timeout: 5),
+                        "Missing coachHomeRxCard"
+                    )
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01c-coach-rx")
+                    rxApp.buttons["coachRxHeader"].firstMatch.tap()
+                    XCTAssertTrue(
+                        rxApp.descendants(matching: .any)["coachChatInput"].firstMatch.waitForExistence(timeout: 5),
+                        "Rx header did not open chat"
+                    )
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01d-coach-rx-chat")
 
                     // 2. 大队长对话：记一餐确认卡（顶部区域）
                     let coachApp = launchScreen("coach")
