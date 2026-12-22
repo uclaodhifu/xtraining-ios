@@ -95,6 +95,8 @@ struct DietLibraryTab: View {
     @State private var pickingFood: FoodItem? = nil
     @State private var pickingFoodIsBuiltin = false
     @State private var editingPendingItem: FoodItem? = nil
+    @State private var deleteUndo: UndoItem? = nil
+    @State private var pendingPhotoToDelete: String? = nil
 
     private var cardRowBackground: Color {
         scheme == .dark ? Color(white: 0.11) : Color.white
@@ -224,10 +226,7 @@ struct DietLibraryTab: View {
                                 .buttonStyle(.plain)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
-                                        Haptic.tap()
-                                        withAnimation {
-                                            flow.pendingImportItems.removeAll { $0.id == item.id }
-                                        }
+                                        deletePendingImportWithUndo(item)
                                     } label: {
                                         Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
                                     }
@@ -497,6 +496,16 @@ struct DietLibraryTab: View {
             )
             .presentationDetents([.medium, .large])
         }
+        .safeAreaInset(edge: .bottom) {
+            UndoBar(item: $deleteUndo)
+                .padding(.bottom, 8)
+        }
+        .onChange(of: deleteUndo?.id) { oldID, newID in
+            if oldID != nil && newID == nil, let pf = pendingPhotoToDelete {
+                FoodPhotoStore.shared.delete(pf)
+                pendingPhotoToDelete = nil
+            }
+        }
         .sheet(item: $editingPendingItem) { item in
             DietPendingFoodEditSheet(item: item) { updated in
                 if let idx = flow.pendingImportItems.firstIndex(where: { $0.id == updated.id }) {
@@ -531,16 +540,14 @@ struct DietLibraryTab: View {
                 Label(AppLang.isChinese ? "编辑" : "Edit", systemImage: "pencil")
             }
             Button(role: .destructive) {
-                Haptic.tap()
-                withAnimation { store.deleteFood(id: food.id) }
+                deleteFoodWithUndo(food)
             } label: {
                 Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
-                Haptic.tap()
-                withAnimation { store.deleteFood(id: food.id) }
+                deleteFoodWithUndo(food)
             } label: {
                 Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
             }
@@ -551,6 +558,41 @@ struct DietLibraryTab: View {
                 Label(AppLang.isChinese ? "编辑" : "Edit", systemImage: "pencil")
             }
             .tint(.secondary)
+        }
+    }
+
+    private func deletePendingImportWithUndo(_ item: FoodItem) {
+        guard let idx = flow.pendingImportItems.firstIndex(where: { $0.id == item.id }) else { return }
+        Haptic.tap()
+        let removed = flow.pendingImportItems.remove(at: idx)
+        let msg = AppLang.isChinese ? "已删除 \(removed.name)" : "Deleted \(removed.name)"
+        deleteUndo = UndoItem(message: msg) {
+            guard !flow.pendingImportItems.contains(where: { $0.id == removed.id }) else { return }
+            let at = min(idx, flow.pendingImportItems.count)
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+                flow.pendingImportItems.insert(removed, at: at)
+            }
+        }
+    }
+
+    private func deleteFoodWithUndo(_ food: FoodItem) {
+        if let prevPhoto = pendingPhotoToDelete {
+            FoodPhotoStore.shared.delete(prevPhoto)
+            pendingPhotoToDelete = nil
+        }
+        Haptic.tap()
+        var token: Store.DeletedFoodUndo?
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+            token = store.deleteFoodForUndo(id: food.id)
+        }
+        guard let token else { return }
+        pendingPhotoToDelete = token.food.photoFile
+        let msg = AppLang.isChinese ? "已删除 \(food.name)" : "Deleted \(food.name)"
+        deleteUndo = UndoItem(message: msg) {
+            pendingPhotoToDelete = nil
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+                store.restoreFood(token)
+            }
         }
     }
 

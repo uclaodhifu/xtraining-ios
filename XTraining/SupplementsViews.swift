@@ -151,6 +151,8 @@ struct SupplementsCabinetView: View {
     @State private var showCoach = false
     @State private var cachedConflicts: [SupplementConflict] = []
     @State private var cachedOverLimits: [NutrientTotalSummary] = []
+    @State private var openSwipeID: UUID? = nil
+    @State private var deleteUndo: UndoItem? = nil
 
     private var active: [Supplement] { store.activeSupplements }
 
@@ -187,12 +189,15 @@ struct SupplementsCabinetView: View {
                 .frame(maxWidth: .infinity)
             }
 
-            if let entry = dietSyncToast {
-                dietSyncToastBar(entry)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
+            VStack(spacing: 8) {
+                UndoBar(item: $deleteUndo)
+                if let entry = dietSyncToast {
+                    dietSyncToastBar(entry)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .padding(.horizontal, 16)
+                }
             }
+            .padding(.bottom, 16)
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: dietSyncToast?.id)
         .background(PageBackground())
@@ -613,11 +618,20 @@ struct SupplementsCabinetView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .frame(width: 32, height: 32)
-                .contentShape(Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressScale())
+            .padding(.vertical, -8)
+            .padding(.trailing, -8)
             .accessibilityLabel(status == .taken ? "Taken" : "Mark Taken")
+        }
+        .swipeToDelete(
+            id: item.id,
+            openID: $openSwipeID,
+            actionLabel: String(localized: "Delete")
+        ) {
+            deleteSupplementWithUndo(item)
         }
         .contextMenu {
             Button {
@@ -631,9 +645,25 @@ struct SupplementsCabinetView: View {
                 Label(String(localized: "Edit"), systemImage: "pencil")
             }
             Button(role: .destructive) {
-                store.deleteSupplement(id: item.id)
+                deleteSupplementWithUndo(item)
             } label: {
                 Label(String(localized: "Delete"), systemImage: "trash")
+            }
+        }
+    }
+
+    private func deleteSupplementWithUndo(_ item: Supplement) {
+        if openSwipeID == item.id { openSwipeID = nil }
+        Haptic.tap()
+        var token: Store.DeletedSupplementUndo?
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+            token = store.deleteSupplementForUndo(id: item.id)
+        }
+        guard let token else { return }
+        let msg = AppLang.isChinese ? "已删除 \(item.name)" : "Deleted \(item.name)"
+        deleteUndo = UndoItem(message: msg) {
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+                store.restoreSupplement(token)
             }
         }
     }

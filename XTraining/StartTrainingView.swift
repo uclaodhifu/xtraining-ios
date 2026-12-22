@@ -5,6 +5,61 @@ import SwiftUI
 // 上面是「我的训练」所有训练日（点一个就选那天），下面是那天的全部动作，底部强调色「开始 · 腿」+ 四个灰色小胶囊。
 // 数据和动作全部来自 HomeView 组装好的 HeroCardView（同一套状态，选哪天首页大卡也跟着变）。
 
+/// 开始训练第二页选中那天的概览数据（主辅肌群、组数、时长，纯逻辑可单测）
+struct StartTrainingOverview: Equatable {
+    let primaryParts: [String]
+    let assistParts: [String]
+    let partLevel: [String: Double]
+    let exerciseCount: Int
+    let totalSets: Int
+    let estimatedMinutes: Int
+
+    static func build(
+        chosenParts: [String],
+        items: [IdeaRowItem],
+        fallbackTotalSets: Int? = nil
+    ) -> StartTrainingOverview {
+        var level: [String: Double] = [:]
+        var primarySet = Set<String>()
+        for p in chosenParts where p != "有氧" {
+            primarySet.insert(p)
+            level[p] = 1.0
+        }
+        var assistSet = Set<String>()
+        var setsSum = 0
+
+        for item in items {
+            let lookup = item.rawName.isEmpty ? item.displayName : item.rawName
+            if let lib = ExerciseLib.find(lookup) {
+                if primarySet.isEmpty, lib.part != "有氧" {
+                    primarySet.insert(lib.part)
+                    level[lib.part] = 1.0
+                }
+                for ap in lib.assist where !primarySet.contains(ap) {
+                    assistSet.insert(ap)
+                    level[ap] = max(level[ap] ?? 0, 0.35)
+                }
+            } else if primarySet.isEmpty, let p = Parts.of(lookup), p != "有氧" {
+                primarySet.insert(p)
+                level[p] = 1.0
+            }
+            setsSum += item.setCount ?? 0
+        }
+
+        let totalSets = setsSum > 0 ? setsSum : (fallbackTotalSets ?? items.count * 3)
+        let orderedPrimary = Parts.all.filter { primarySet.contains($0) }
+        let orderedAssist = Parts.all.filter { assistSet.contains($0) }
+        return StartTrainingOverview(
+            primaryParts: orderedPrimary,
+            assistParts: orderedAssist,
+            partLevel: level,
+            exerciseCount: items.count,
+            totalSets: totalSets,
+            estimatedMinutes: max(15, totalSets * 4)
+        )
+    }
+}
+
 struct StartTrainingView: View {
     let card: HeroCardView
     let onEditCycle: () -> Void
@@ -12,6 +67,7 @@ struct StartTrainingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var showManualParts = false
+    @State private var infoEx: LibEx? = nil
 
     private var banner: HeroTopBannerView { card.banner }
     private var showingParts: Bool { !card.templateMode || showManualParts || card.manualPicked }
@@ -20,9 +76,12 @@ struct StartTrainingView: View {
         ScrollView {
             VStack(spacing: 16) {
                 if card.cycleOn {
-                    dayGridCard
+                    dayStripCard
                 } else {
                     partsCard
+                }
+                if !card.chosenParts.isEmpty || !card.ideaItems.isEmpty {
+                    overviewCard
                 }
                 if !card.ideaItems.isEmpty {
                     exerciseCard
@@ -51,21 +110,23 @@ struct StartTrainingView: View {
                 .accessibilityIdentifier("startTrainingEditCycleButton")
             }
         }
+        .sheet(item: $infoEx) { ex in
+            ExerciseInfoSheet(ex: ex)
+        }
         .trackPerfPage("开始训练")
     }
 
-    // MARK: 我的训练：两列训练日卡片
+    // MARK: 我的训练：一排紧凑小格（超过 4 天可横向滚动）
 
     private var gridIndices: [Int] {
-        // 按计划原顺序排（周一 → 周日 / 第 1 天 → 第 N 天）
         card.orderedCycleIndices.filter { $0 >= 0 && $0 < card.cycleSteps.count }.sorted()
     }
 
-    private var dayGridCard: some View {
+    private var dayStripCard: some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text(String(localized: "My Workouts (tap one to train)"))
+                Text(String(localized: "Pick a day, then tap Start below"))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -85,19 +146,37 @@ struct StartTrainingView: View {
                         }
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(showingParts ? Theme.accent : Color.secondary)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .padding(.vertical, -10)
                     .accessibilityIdentifier("homeToggleManualPartsButton")
                 }
             }
 
-            LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-                spacing: 12
-            ) {
-                ForEach(gridIndices, id: \.self) { k in
-                    dayCell(k)
+            if gridIndices.count <= 4 {
+                HStack(spacing: 8) {
+                    ForEach(gridIndices, id: \.self) { k in
+                        dayCell(k, fixedWidth: nil)
+                    }
+                }
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(gridIndices, id: \.self) { k in
+                                dayCell(k, fixedWidth: 88)
+                                    .id(k)
+                            }
+                        }
+                        .padding(.vertical, 1)
+                    }
+                    .onAppear {
+                        if gridIndices.contains(card.cycleIndex) {
+                            proxy.scrollTo(card.cycleIndex, anchor: .center)
+                        }
+                    }
                 }
             }
 
@@ -114,7 +193,7 @@ struct StartTrainingView: View {
         .solidCardSurface(in: shape)
     }
 
-    private func dayCell(_ k: Int) -> some View {
+    private func dayCell(_ k: Int, fixedWidth: CGFloat?) -> some View {
         let dark = (colorScheme == .dark)
         let on = (k == card.cycleIndex)
         let isToday = (card.todayCycleIndex == k)
@@ -122,20 +201,10 @@ struct StartTrainingView: View {
         let dayLabel = card.cycleWeekly
             ? Cycle.weekdayName(k, isChinese: card.isChinese)
             : (card.isChinese ? "第\(k + 1)天" : "Day \(k + 1)")
-        let label = isToday ? String(localized: "\(dayLabel) · Today") : dayLabel
         let partTitle = steps.isEmpty
             ? String(localized: "Rest Day")
-            : HomeView.partNamesJoined(steps, separator: " + ", isChinese: card.isChinese)
-        let subText: String = {
-            if let sum = card.cycleDaySummaries[k], sum.exercises > 0 {
-                return String(localized: "\(sum.exercises) exercises · \(sum.sets) sets")
-            }
-            if let ago = card.cycleDaySummaries[k]?.lastAgo {
-                return card.isChinese ? "上次 \(ago)" : "Last \(ago)"
-            }
-            return String(localized: "Tap to train")
-        }()
-        let cellShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+            : HomeView.partNamesJoined(steps, separator: "·", isChinese: card.isChinese)
+        let cellShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
 
         return Button {
             Haptic.tap()
@@ -144,51 +213,36 @@ struct StartTrainingView: View {
                 card.onSelectCycle(k)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Image(systemName: "dumbbell.fill")
+            VStack(alignment: .center, spacing: 4) {
+                HStack(spacing: 3) {
+                    Text(dayLabel)
                         .font(.system(size: 12, weight: .semibold))
-                    Text(label)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 4)
-                    ZStack {
-                        if on {
-                            Circle().fill(Theme.accent)
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
-                        } else {
-                            Circle().strokeBorder(Color.primary.opacity(dark ? 0.22 : 0.16), lineWidth: 1.2)
-                        }
+                        .foregroundStyle(on ? Theme.accent : Color.secondary)
+                    if isToday {
+                        Circle()
+                            .fill(on ? Theme.accent : Color.secondary)
+                            .frame(width: 5, height: 5)
                     }
-                    .frame(width: 22, height: 22)
                 }
-                .foregroundStyle(on ? Theme.accent : Color.secondary)
+                .lineLimit(1)
 
                 Text(partTitle)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(on ? Theme.accent : Color.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                Text(subText)
-                    .font(.system(size: 13))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.72)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 10)
+            .frame(maxWidth: fixedWidth == nil ? .infinity : nil)
+            .frame(width: fixedWidth, height: 60)
             .background {
                 cellShape
-                    .fill(on ? Theme.accent.opacity(dark ? 0.14 : 0.08) : Color(.tertiarySystemFill))
+                    .fill(on ? Theme.accent.opacity(dark ? 0.16 : 0.08) : HomeChipColor.surface)
                     .overlay(
                         cellShape.strokeBorder(
                             on ? Theme.accent : Color.primary.opacity(dark ? 0.08 : 0.05),
-                            lineWidth: on ? 1.5 : 0.5
+                            lineWidth: on ? 1.8 : 0.5
                         )
                     )
             }
@@ -197,6 +251,84 @@ struct StartTrainingView: View {
         .buttonStyle(PressScale())
         .accessibilityIdentifier("cycleDayCard_\(k)")
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    // MARK: 选中那天的概览（左侧部位+组数+时长+主辅肌群，右侧正背面双肌群图）
+
+    private var overviewCard: some View {
+        let isZh = card.isChinese
+        let fallbackSets = card.cycleDaySummaries[card.cycleIndex]?.sets
+        let ov = StartTrainingOverview.build(
+            chosenParts: card.chosenParts,
+            items: card.ideaItems,
+            fallbackTotalSets: (fallbackSets ?? 0) > 0 ? fallbackSets : nil
+        )
+        let titleText = card.chosenParts.isEmpty
+            ? String(localized: "Rest Day")
+            : HomeView.partNamesJoined(card.chosenParts, separator: " + ", isChinese: isZh)
+        let primaryText = ov.primaryParts.isEmpty
+            ? "—"
+            : HomeView.partNamesJoined(ov.primaryParts, separator: "、", isChinese: isZh)
+        let assistText = ov.assistParts.isEmpty
+            ? nil
+            : HomeView.partNamesJoined(ov.assistParts, separator: "、", isChinese: isZh)
+
+        return GlassCard(cornerRadius: 28, padding: 16) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(titleText)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    if ov.exerciseCount > 0 {
+                        Text(
+                            isZh
+                                ? "\(ov.exerciseCount) 个动作 · \(ov.totalSets) 组 · 约 \(ov.estimatedMinutes) 分钟"
+                                : "\(ov.exerciseCount) exercises · \(ov.totalSets) sets · ~\(ov.estimatedMinutes) min"
+                        )
+                        .font(.system(size: 13))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "Primary"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                            Text(primaryText)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        if let assistText {
+                            HStack(spacing: 6) {
+                                Text(String(localized: "Secondary"))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                Text(assistText)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    BodyFigure(back: false) { p in ov.partLevel[p] ?? 0 }
+                        .frame(width: 44, height: 84)
+                    BodyFigure(back: true) { p in ov.partLevel[p] ?? 0 }
+                        .frame(width: 44, height: 84)
+                }
+            }
+        }
+        .accessibilityIdentifier("startTrainingOverviewCard")
     }
 
     // MARK: 没开分化周期：选部位
@@ -253,27 +385,96 @@ struct StartTrainingView: View {
 
             ForEach(card.ideaItems) { item in
                 GlassDivider()
-                HStack(spacing: 8) {
-                    Text(item.displayName)
-                        .font(.system(size: 17))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 8)
-                    Text(item.lastText ?? String(localized: "Not trained yet"))
-                        .font(.system(size: 13))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .padding(.vertical, 12)
+                exerciseRow(item)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .solidCardSurface(in: shape)
         .accessibilityIdentifier("startTrainingExerciseList")
+    }
+
+    @ViewBuilder
+    private func exerciseRow(_ item: IdeaRowItem) -> some View {
+        let isZh = card.isChinese
+        let lookupName = item.rawName.isEmpty ? item.displayName : item.rawName
+        let lib = ExerciseLib.find(lookupName)
+        let partName: String? = (lib?.part ?? Parts.of(lookupName)).map { DataVocab.part($0) }
+        let equipName: String? = lib.map { isZh ? $0.equip : $0.enEquip }
+        let setsTag: String? = item.setCount.map { isZh ? "\($0) 组" : "\($0) sets" }
+        let tags: [String] = [setsTag, partName, equipName].compactMap { $0 }.filter { !$0.isEmpty }
+        let targetLine: String? = item.targetReps.map { reps in
+            isZh ? "\(reps) 次" : "\(reps) reps"
+        }
+        let lastLine: String = item.lastOnlyText ?? item.lastText ?? String(localized: "Not trained yet")
+
+        Button {
+            if let lib {
+                Haptic.tap()
+                infoEx = lib
+            }
+        } label: {
+            HStack(spacing: 12) {
+                if let lib, let motion = ExerciseMotionLib.motion(for: lib) {
+                    ExerciseThumb(motion: motion)
+                        .frame(width: 54, height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else {
+                    let initial = (lib?.part ?? Parts.of(lookupName))
+                        .map { String(DataVocab.part($0).prefix(1)) }
+                        ?? String(item.displayName.prefix(1))
+                    Text(initial)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 54, height: 54)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HomeChipColor.surface))
+                }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(item.displayName)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+
+                    if !tags.isEmpty {
+                        HStack(spacing: 6) {
+                            ForEach(tags, id: \.self) { t in
+                                Text(t)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(HomeChipColor.surface))
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(minLength: 6)
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    if let targetLine {
+                        Text(targetLine)
+                            .font(.system(size: 14, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    Text(lastLine)
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(lib == nil)
     }
 
     // MARK: 底部：强调色主按钮 + 四个灰色小胶囊

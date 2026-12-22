@@ -667,6 +667,10 @@ struct IdeaRowItem: Equatable, Identifiable {
     let id: String
     let displayName: String
     let lastText: String?
+    var rawName: String = ""
+    var setCount: Int? = nil
+    var targetReps: String? = nil
+    var lastOnlyText: String? = nil
 }
 
 struct IdeasView: View, Equatable {
@@ -2213,7 +2217,15 @@ struct HomeView: View {
                 let r = s.r.isEmpty ? "0" : s.r
                 return String(localized: "Last \(w)\(exUnit) × \(r)")
             }
-            return IdeaRowItem(id: n, displayName: DataVocab.exercise(n), lastText: lastText)
+            return IdeaRowItem(
+                id: n,
+                displayName: DataVocab.exercise(n),
+                lastText: lastText,
+                rawName: n,
+                setCount: nil,
+                targetReps: nil,
+                lastOnlyText: lastText
+            )
         }
     }
 
@@ -2284,18 +2296,29 @@ struct HomeView: View {
     private func makeTemplateItems(_ plan: [PrepEx]) -> [IdeaRowItem] {
         plan.enumerated().map { i, x in
             var detail = Cycle.planDetail(x)
+            var lastOnly: String? = nil
             if !x.cardio, let s = store.lastSet(x.name), !s.w.isEmpty || !s.r.isEmpty {
                 let exLb = WU.lb(for: x.name)
                 if TimedExercise.isTimed(x.name) {
                     let t = TimedExercise.setLabel(s, inLb: exLb)
-                    detail += AppLang.isChinese ? " · 上次 \(t)" : " · Last \(t)"
+                    lastOnly = AppLang.isChinese ? "上次 \(t)" : "Last \(t)"
+                    detail += " · \(lastOnly!)"
                 } else {
                     let w = s.w.isEmpty ? "0" : WU.displayString(fromStoredKg: s.w, inLb: exLb)
                     let r = s.r.isEmpty ? "0" : s.r
-                    detail += AppLang.isChinese ? " · 上次 \(w)\(WU.symbol(for: x.name)) × \(r)" : " · Last \(w)\(WU.symbol(for: x.name)) × \(r)"
+                    lastOnly = AppLang.isChinese ? "上次 \(w)\(WU.symbol(for: x.name)) × \(r)" : "Last \(w)\(WU.symbol(for: x.name)) × \(r)"
+                    detail += " · \(lastOnly!)"
                 }
             }
-            return IdeaRowItem(id: "\(i)-\(x.id.uuidString)", displayName: DataVocab.exercise(x.name), lastText: detail)
+            return IdeaRowItem(
+                id: "\(i)-\(x.id.uuidString)",
+                displayName: DataVocab.exercise(x.name),
+                lastText: detail,
+                rawName: x.name,
+                setCount: x.cardio ? nil : x.setRows.count,
+                targetReps: x.cardio ? nil : (x.reps.isEmpty ? nil : x.reps),
+                lastOnlyText: lastOnly
+            )
         }
     }
 

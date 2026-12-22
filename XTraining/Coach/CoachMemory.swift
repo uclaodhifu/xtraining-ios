@@ -166,6 +166,20 @@ final class CoachMemoryStore: ObservableObject {
         return removed
     }
 
+    func removeForUndo(id: UUID) -> (item: CoachMemoryItem, index: Int)? {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return nil }
+        let removed = items.remove(at: idx)
+        save()
+        return (removed, idx)
+    }
+
+    func restore(_ item: CoachMemoryItem, at index: Int) {
+        guard !items.contains(where: { $0.id == item.id }) else { return }
+        let at = min(index, items.count)
+        items.insert(item, at: at)
+        save()
+    }
+
     func replaceAllForDemo(_ demoItems: [CoachMemoryItem]) {
         items = demoItems
     }

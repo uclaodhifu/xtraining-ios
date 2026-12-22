@@ -787,6 +787,23 @@ final class Store: ObservableObject {
         mealLog.removeAll { $0.id == id }
     }
 
+    struct DeletedMealUndo {
+        let entry: MealEntry
+        let index: Int
+    }
+
+    func deleteMealEntryForUndo(id: UUID) -> DeletedMealUndo? {
+        guard let idx = mealLog.firstIndex(where: { $0.id == id }) else { return nil }
+        let removed = mealLog.remove(at: idx)
+        return DeletedMealUndo(entry: removed, index: idx)
+    }
+
+    func restoreMealEntry(_ token: DeletedMealUndo) {
+        guard !mealLog.contains(where: { $0.id == token.entry.id }) else { return }
+        let at = min(token.index, mealLog.count)
+        mealLog.insert(token.entry, at: at)
+    }
+
     func updateMealEntryGrams(id: UUID, grams: Double) {
         guard let i = mealLog.firstIndex(where: { $0.id == id }) else { return }
         let g = max(1, grams)
@@ -862,6 +879,23 @@ final class Store: ObservableObject {
         foods.removeAll { $0.id == id }
     }
 
+    struct DeletedFoodUndo {
+        let food: FoodItem
+        let index: Int
+    }
+
+    func deleteFoodForUndo(id: UUID) -> DeletedFoodUndo? {
+        guard let idx = foods.firstIndex(where: { $0.id == id }) else { return nil }
+        let removed = foods.remove(at: idx)
+        return DeletedFoodUndo(food: removed, index: idx)
+    }
+
+    func restoreFood(_ token: DeletedFoodUndo) {
+        guard !foods.contains(where: { $0.id == token.food.id }) else { return }
+        let at = min(token.index, foods.count)
+        foods.insert(token.food, at: at)
+    }
+
     // MARK: 追赛
     func toggleFollow(_ e: Race) {
         if follow.contains(e.id) { follow.removeAll { $0 == e.id }; Reminders.cancel(e) }
@@ -932,6 +966,35 @@ final class Store: ObservableObject {
     func deleteSupplement(id: UUID) {
         supplements.removeAll { $0.id == id }
         intakeLogs.removeAll { $0.supplementId == id }
+        if !DemoMode.active {
+            SupplementNotifier.rescheduleAll(store: self)
+        }
+    }
+
+    struct DeletedSupplementUndo {
+        let supplement: Supplement
+        let index: Int
+        let logs: [IntakeLog]
+    }
+
+    func deleteSupplementForUndo(id: UUID) -> DeletedSupplementUndo? {
+        guard let idx = supplements.firstIndex(where: { $0.id == id }) else { return nil }
+        let removed = supplements.remove(at: idx)
+        let removedLogs = intakeLogs.filter { $0.supplementId == id }
+        intakeLogs.removeAll { $0.supplementId == id }
+        if !DemoMode.active {
+            SupplementNotifier.rescheduleAll(store: self)
+        }
+        return DeletedSupplementUndo(supplement: removed, index: idx, logs: removedLogs)
+    }
+
+    func restoreSupplement(_ token: DeletedSupplementUndo) {
+        guard !supplements.contains(where: { $0.id == token.supplement.id }) else { return }
+        let at = min(token.index, supplements.count)
+        supplements.insert(token.supplement, at: at)
+        if !token.logs.isEmpty {
+            intakeLogs.append(contentsOf: token.logs)
+        }
         if !DemoMode.active {
             SupplementNotifier.rescheduleAll(store: self)
         }
