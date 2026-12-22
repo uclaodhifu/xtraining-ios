@@ -1,6 +1,6 @@
 # 界面和交互优化（实施计划 / 交接）
 
-写给实施方（反重力）。做完一个 PR，由 Claude 按文末「验收清单」验收。PR 1 已合并（#89），PR 2 起对照的代码是 `main @ cf3a871`。开工前先读 `CLAUDE.md` 和最新的 `specs/ui-rules.md`。
+写给实施方（反重力）。每个 PR 都由 Claude 按文末「验收清单」验收。PR 1 已合并（#89），PR 2 起对照的代码是 `main @ cf3a871`。开工前先读 `CLAUDE.md` 和最新的 `specs/ui-rules.md`。
 
 目标：用起来像苹果自带的 app。点得少、点错能反悔、每一步都有回应。
 
@@ -40,7 +40,16 @@
 | 3 | `ui-home` | 首页跟着训练状态变 |
 | 4 | `ui-start-add` | 开始训练第二页、加动作、全 app 统一左滑和撤销 |
 
-每个 PR 从最新 `main` 拉分支，前一个合并后再开下一个。PR 合并后不要再往旧分支推，补改动要新开 PR。单测改完一批再跑。每个都跑 `gh workflow run tests.yml --ref <分支>`，并跑 `screenshots.yml`（`internal=true`）出白天和夜间截图贴进 PR。**不要合并，不要发 TestFlight。**
+PR 2、3、4 连着做，不用等前一个合并，但要分成 3 个 PR，一个叠在一个上面：
+
+- `ui-timed-summary` 从最新 `main` 拉，PR 目标是 `main`。
+- `ui-home` 从 `ui-timed-summary` 拉，PR 目标是 `ui-timed-summary`。
+- `ui-start-add` 从 `ui-home` 拉，PR 目标是 `ui-home`。
+- 前一个的单测没过，先修好再做下一个。前面的分支有验收修改时，把它合进后面的分支。
+- 前一个合并进 `main` 后，把下一个 PR 的目标改成 `main`。
+- PR 合并后不要再往旧分支推，补改动要新开 PR。
+
+单测改完一批再跑。每个都跑 `gh workflow run tests.yml --ref <分支>`，并跑 `screenshots.yml`（`internal=true`）出白天和夜间截图贴进 PR。**不要合并，不要发 TestFlight。**
 
 所有新文案都要进 `Localizable.xcstrings`，中英文都填，状态 `translated`（`tests.yml` 会检查）。PR 85（休息倒计时提前停止）也改 `RestTimer.swift`，如果它先合并了，以它的逻辑为准，不要覆盖。
 
