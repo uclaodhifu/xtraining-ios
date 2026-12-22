@@ -207,8 +207,7 @@ struct HomeTodoCard: View {
     @State private var showCustomWaterAlert = false
     @State private var customWaterText = ""
 
-    var body: some View {
-        let isZh = AppLang.isChinese
+    private func buildOutput(isZh: Bool) -> HomeTodo.Output {
         let today = Day.today
         let waterML = habits.todayWaterML(day: today)
         let appProtein = store.dietToday.protein
@@ -234,7 +233,7 @@ struct HomeTodoCard: View {
         let nowComps = Calendar.current.dateComponents([.hour, .minute], from: Date())
         let nowMinutes = DemoMode.active ? 15 * 60 : ((nowComps.hour ?? 12) * 60 + (nowComps.minute ?? 0))
 
-        let output = HomeTodo.evaluate(
+        return HomeTodo.evaluate(
             phase: phase,
             waterML: waterML,
             proteinG: proteinG,
@@ -248,6 +247,11 @@ struct HomeTodoCard: View {
             hiddenHabits: habits.hidden,
             isChinese: isZh
         )
+    }
+
+    var body: some View {
+        let isZh = AppLang.isChinese
+        let output = buildOutput(isZh: isZh)
 
         let headerTitle: String = phase == .after
             ? String(localized: "Post-Workout Checklist")
