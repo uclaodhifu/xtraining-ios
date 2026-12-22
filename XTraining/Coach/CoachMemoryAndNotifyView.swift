@@ -17,6 +17,7 @@ struct CoachMemoryAndNotifyView: View {
     @State private var editingItem: CoachMemoryItem? = nil
     @State private var showTimePicker = false
     @State private var briefTimeDate: Date = Date()
+    @State private var deleteUndo: UndoItem? = nil
 
     private var dark: Bool { colorScheme == .dark }
     private var cardBg: Color { dark ? Color(hex: 0x161618) : Color(hex: 0xF3F3F5) }
@@ -83,8 +84,7 @@ struct CoachMemoryAndNotifyView: View {
                                 .id(item.id)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
-                                        Haptic.tap()
-                                        _ = memoryStore.remove(id: item.id)
+                                        deleteMemoryWithUndo(item)
                                     } label: {
                                         Label(String(localized: "Delete"), systemImage: "trash")
                                     }
@@ -202,6 +202,10 @@ struct CoachMemoryAndNotifyView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                UndoBar(item: $deleteUndo)
+                    .padding(.bottom, 8)
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -242,7 +246,7 @@ struct CoachMemoryAndNotifyView: View {
                         _ = memoryStore.update(id: item.id, text: text, kind: kind)
                     },
                     onDelete: {
-                        _ = memoryStore.remove(id: item.id)
+                        deleteMemoryWithUndo(item)
                     }
                 )
             }
@@ -280,6 +284,17 @@ struct CoachMemoryAndNotifyView: View {
                     }
                 }
                 .presentationDetents([.height(300)])
+            }
+        }
+    }
+
+    private func deleteMemoryWithUndo(_ item: CoachMemoryItem) {
+        Haptic.tap()
+        guard let removed = memoryStore.removeForUndo(id: item.id) else { return }
+        let msg = AppLang.isChinese ? "已删除记忆" : "Memory deleted"
+        deleteUndo = UndoItem(message: msg) {
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+                memoryStore.restore(removed.item, at: removed.index)
             }
         }
     }

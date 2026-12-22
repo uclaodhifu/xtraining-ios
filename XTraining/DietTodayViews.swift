@@ -14,6 +14,8 @@ struct DietTodayV4Tab: View {
     @State private var dismissedSuggestionKeys: Set<String> = []
     @State private var undoCopiedToast: (meal: DietMeal, ids: [UUID], count: Int, kcal: Int)? = nil
     @State private var undoDismissTask: Task<Void, Never>? = nil
+    @State private var openSwipeID: UUID? = nil
+    @State private var deleteUndo: UndoItem? = nil
 
     private var isToday: Bool {
         selectedDay == store.todayProvider()
@@ -71,12 +73,15 @@ struct DietTodayV4Tab: View {
                 .frame(maxWidth: .infinity)
             }
 
-            if let toast = undoCopiedToast {
-                undoCopyBanner(toast)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
+            VStack(spacing: 8) {
+                UndoBar(item: $deleteUndo)
+                if let toast = undoCopiedToast {
+                    undoCopyBanner(toast)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .padding(.horizontal, 16)
+                }
             }
+            .padding(.bottom, 16)
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: undoCopiedToast != nil)
         .trackPerfPage("饮食-今日")
@@ -152,17 +157,22 @@ struct DietTodayV4Tab: View {
                                         entry: entry,
                                         photoFile: store.foodPhotoFile(foodId: entry.foodId, name: entry.name),
                                         onTap: {
+                                            openSwipeID = nil
                                             Haptic.tap()
                                             onEditEntry(entry)
                                         },
                                         onDelete: {
-                                            Haptic.tap()
-                                            withAnimation(.snappy(duration: 0.2)) {
-                                                store.deleteMealEntry(id: entry.id)
-                                            }
+                                            deleteMealEntryWithUndo(entry)
                                         }
                                     )
                                     .equatable()
+                                    .swipeToDelete(
+                                        id: entry.id,
+                                        openID: $openSwipeID,
+                                        actionLabel: String(localized: "Delete")
+                                    ) {
+                                        deleteMealEntryWithUndo(entry)
+                                    }
                                 }
                             }
                         }
@@ -213,6 +223,22 @@ struct DietTodayV4Tab: View {
     }
 
     // MARK: - 动作
+
+    private func deleteMealEntryWithUndo(_ entry: MealEntry) {
+        if openSwipeID == entry.id { openSwipeID = nil }
+        Haptic.tap()
+        var token: Store.DeletedMealUndo?
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy(duration: 0.2)) {
+            token = store.deleteMealEntryForUndo(id: entry.id)
+        }
+        guard let token else { return }
+        let msg = AppLang.isChinese ? "已删除 \(entry.name)" : "Deleted \(entry.name)"
+        deleteUndo = UndoItem(message: msg) {
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+                store.restoreMealEntry(token)
+            }
+        }
+    }
 
     private func logSuggestion(_ s: DietProteinSuggestion) {
         Haptic.success()
@@ -690,8 +716,6 @@ struct DietMealDetailItemRow: View, Equatable {
     let onTap: () -> Void
     let onDelete: () -> Void
 
-    @State private var swipeX: CGFloat = 0
-
     static func == (lhs: DietMealDetailItemRow, rhs: DietMealDetailItemRow) -> Bool {
         lhs.entry == rhs.entry && lhs.photoFile == rhs.photoFile
     }
@@ -702,90 +726,50 @@ struct DietMealDetailItemRow: View, Equatable {
     }
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            if swipeX < -6 {
-                Button(action: {
-                    swipeX = 0
-                    onDelete()
-                }) {
-                    Text(AppLang.isChinese ? "删除" : "Delete")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 64, height: 34)
-                        .background(Capsule().fill(Color(.systemRed)))
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 16)
-            }
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                FoodThumb(name: entry.name, photoFile: photoFile, size: 34, cornerRadius: 10)
+                    .equatable()
 
-            Button(action: {
-                if swipeX < 0 {
-                    withAnimation(.snappy) { swipeX = 0 }
-                } else {
-                    onTap()
-                }
-            }) {
-                HStack(spacing: 10) {
-                    FoodThumb(name: entry.name, photoFile: photoFile, size: 34, cornerRadius: 10)
-                        .equatable()
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(entry.name)
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            if entry.isFromSupplement {
-                                Text(AppLang.isChinese ? "补剂柜" : "Supplements")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .overlay(
-                                        Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.7)
-                                    )
-                            }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(entry.name)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if entry.isFromSupplement {
+                            Text(AppLang.isChinese ? "补剂柜" : "Supplements")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .overlay(
+                                    Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.7)
+                                )
                         }
-                        Text("\(portionLabel) · \(AppLang.isChinese ? "蛋白" : "P") \(Int(entry.total.protein.rounded())) g")
-                            .font(.system(size: 12))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
                     }
-
-                    Spacer(minLength: 8)
-
-                    Text("\(Int(entry.total.kcal.rounded())) kcal")
-                        .font(.system(size: 14, weight: .semibold))
+                    Text("\(portionLabel) · \(AppLang.isChinese ? "蛋白" : "P") \(Int(entry.total.protein.rounded())) g")
+                        .font(.system(size: 12))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
-                .padding(.leading, 28)
-                .padding(.trailing, 16)
-                .padding(.vertical, 11)
-                .contentShape(Rectangle())
+
+                Spacer(minLength: 8)
+
+                Text("\(Int(entry.total.kcal.rounded())) kcal")
+                    .font(.system(size: 14, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            .offset(x: swipeX)
-            .gesture(
-                DragGesture(minimumDistance: 16, coordinateSpace: .local)
-                    .onChanged { v in
-                        guard abs(v.translation.width) > abs(v.translation.height) else { return }
-                        if v.translation.width < 0 {
-                            swipeX = max(-84, v.translation.width)
-                        } else if swipeX < 0 {
-                            swipeX = min(0, -84 + v.translation.width)
-                        }
-                    }
-                    .onEnded { v in
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                            swipeX = v.translation.width < -36 ? -84 : 0
-                        }
-                    }
-            )
-            .contextMenu {
-                Button(role: .destructive, action: onDelete) {
-                    Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
-                }
+            .padding(.leading, 28)
+            .padding(.trailing, 16)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive, action: onDelete) {
+                Label(AppLang.isChinese ? "删除" : "Delete", systemImage: "trash")
             }
         }
     }

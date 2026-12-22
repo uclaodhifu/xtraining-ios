@@ -64,6 +64,7 @@ struct EntryView: View {
     @State private var typedTimedSets: Set<UUID> = []
     @State private var timedVersion = 0
     @State private var activeSummary: WorkoutSummary? = nil
+    @State private var showExercisePicker = false
     private let initialScrollToExerciseID: UUID?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -119,6 +120,17 @@ struct EntryView: View {
                 .toolbar(activeSummary == nil ? .visible : .hidden, for: .navigationBar)
                 .toolbar { entryToolbar }
                 .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
+                .sheet(isPresented: $showExercisePicker) {
+                    ExercisePickerSheet(
+                        existingNames: Set(workout.exercises.map(\.name)),
+                        initialPart: workout.parts.first(where: { $0 != "有氧" }),
+                        initialPicked: DemoMode.screen == "log-pr4-picker-selected" ? ["上斜卧推", "蝴蝶机夹胸"] : []
+                    ) { picked in
+                        for name in picked {
+                            add(name)
+                        }
+                    }
+                }
                 .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
                     PlateSettings(name: m.id).presentationDetents([.medium])
                 }
@@ -570,6 +582,11 @@ struct EntryView: View {
         } else if DemoMode.screen == "log-pr2-summary" {
             RestTimer.shared.stop()
             activeSummary = WorkoutSummary.build(workout: workout, history: store.workouts)
+        } else if DemoMode.screen == "log-pr4-picker" || DemoMode.screen == "log-pr4-picker-selected" {
+            RestTimer.shared.stop()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                showExercisePicker = true
+            }
         } else if DemoMode.screen == "log-machine-recognize" {
             let exName = workout.exercises.first?.name ?? "坐姿推胸"
             let sample = MachineDemoSupport.makeSamplePhoto()
@@ -619,66 +636,74 @@ struct EntryView: View {
 
     // 接着上次没保存的记录
     private var draftBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "arrow.clockwise.circle.fill").font(.title3).foregroundStyle(Color(hex: 0x0a84ff))
-            Text("Resumed unsaved draft").font(.subheadline.bold())
-            Spacer()
-            Button("Clear Draft") {
-                if timedRun != nil {
-                    timedRun = nil
-                    UIApplication.shared.isIdleTimerDisabled = false
+        GlassCard(cornerRadius: 28, padding: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.clockwise.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("Resumed unsaved draft")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Button("Clear Draft") {
+                    if timedRun != nil {
+                        timedRun = nil
+                        UIApplication.shared.isIdleTimerDisabled = false
+                    }
+                    typedTimedSets.removeAll()
+                    EntryDraft.clear()
+                    var w = Workout(); w.parts = workout.parts
+                    withAnimation(.snappy) { workout = w; restored = false }
                 }
-                typedTimedSets.removeAll()
-                EntryDraft.clear()
-                var w = Workout(); w.parts = workout.parts
-                withAnimation(.snappy) { workout = w; restored = false }
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 44)
+                .padding(.vertical, -10)
             }
-            .font(.subheadline).foregroundStyle(.secondary)
         }
-        .paperCard()
     }
 
     // 日期 + 部位 + 空状态下的醒目「照着上次练」
     private var topCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                DatePicker("", selection: dateBinding, in: ...max(Date(), Day.nowDate), displayedComponents: .date).labelsHidden()
-                Spacer()
-                TextField("Split name (optional)", text: $workout.title).multilineTextAlignment(.trailing).font(.subheadline)
-            }
-            PartChips(
-                parts: Parts.all,
-                // 选「有氧」只是标记部位，不再跳计时页（12-18 用户要能直接手动填分钟）
-                selected: $workout.parts
-            )
-            if workout.exercises.isEmpty {
-                topCopyLastSection
+        GlassCard(cornerRadius: 28, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    DatePicker("", selection: dateBinding, in: ...max(Date(), Day.nowDate), displayedComponents: .date).labelsHidden()
+                    Spacer()
+                    TextField("Split name (optional)", text: $workout.title)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(size: 15))
+                }
+                PartChips(
+                    parts: Parts.all,
+                    // 选「有氧」只是标记部位，不再跳计时页（12-18 用户要能直接手动填分钟）
+                    selected: $workout.parts
+                )
+                if workout.exercises.isEmpty {
+                    topCopyLastSection
+                }
             }
         }
-        .paperCard()
     }
 
     @ViewBuilder
     private var topCopyLastSection: some View {
+        let isZh = AppLang.isChinese
         let strengthParts = workout.parts.filter { $0 != "有氧" }
         if strengthParts.isEmpty {
             HStack {
                 Text("Pick a muscle group above to copy last session")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Spacer()
             }
             .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 46)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(HomeChipColor.surface)
             )
         } else {
             VStack(alignment: .leading, spacing: 8) {
@@ -694,31 +719,37 @@ struct EntryView: View {
                                 for x in todo { add(x.name, sets: x.sets.count) }
                             } label: {
                                 HStack(spacing: 8) {
-                                    Text("Copy Last \(DataVocab.part(p))")
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(
+                                            isZh
+                                                ? "带入 \(todo.count) 个动作 · \(DataVocab.part(p))"
+                                                : String(localized: "Import \(todo.count) exercises · \(DataVocab.part(p))")
+                                        )
                                         .font(.system(size: 16, weight: .bold))
                                         .foregroundStyle(Theme.accent)
                                         .lineLimit(1)
-                                        .minimumScaleFactor(0.8)
-                                    Spacer(minLength: 6)
-                                    HStack(spacing: 3) {
-                                        Text("\(Day.shortDate(last.date)) · \(todo.count) exercises")
-                                            .font(.system(size: 13))
+                                        .minimumScaleFactor(0.85)
+                                        Text(isZh ? "照着上次 \(Day.shortDate(last.date)) 练" : "Copy Last \(DataVocab.part(p)) · \(Day.shortDate(last.date))")
+                                            .font(.system(size: 12))
                                             .monospacedDigit()
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
                                     }
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    Spacer(minLength: 6)
+                                    Image(systemName: "arrow.uturn.backward")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
                                 }
                                 .padding(.horizontal, 14)
-                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, minHeight: 54)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .fill(Theme.accent.opacity(0.08))
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .fill(Theme.accent.opacity(colorScheme == .dark ? 0.16 : 0.08))
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .strokeBorder(Theme.accent, lineWidth: 1.5)
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(Theme.accent.opacity(0.65), lineWidth: 1.2)
                                 )
                             }
                             .buttonStyle(PressScale())
@@ -770,7 +801,7 @@ struct EntryView: View {
                 $0.id != workout.id && $0.date <= workout.date && $0.parts.contains(p) && !$0.exercises(of: p).isEmpty
             }
             if hasPrev {
-                return String(localized: "Add exercises below or tap \"Copy Last \(DataVocab.part(p))\"")
+                return String(localized: "Tap above to load last workout's exercises, or add below")
             }
         }
         return String(localized: "Add exercises below or pick a muscle group above")
@@ -1641,101 +1672,181 @@ struct EntryView: View {
         }
     }
 
-    // 加动作 + 照着上次练
+    // 加动作（或者自己加：4 个常用缩略图 + 打开动作库 + 手动输入/手写入口 + 已有动作时的照着上次练）
     private var addCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if inputMode == 1 {
-                Button {
-                    hideKeyboard(); writing = nil
-                    withAnimation(.snappy) { addingByHand = true }
-                } label: {
-                    Label("Handwrite Exercise", systemImage: "pencil.and.scribble").font(.subheadline.bold())
-                        .foregroundStyle(Paper.ink).frame(maxWidth: .infinity, minHeight: 40)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Paper.ink.opacity(0.06)))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Paper.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        let isZh = AppLang.isChinese
+        let suggest = suggestions
+        let quickFour = Array(suggest.prefix(4))
+
+        return GlassCard(cornerRadius: 28, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(workout.exercises.isEmpty ? String(localized: "Or Add Your Own") : String(localized: "Add Exercise"))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        hideKeyboard()
+                        Haptic.tap()
+                        showExercisePicker = true
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(String(localized: "Open Library"))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -10)
+                    .accessibilityIdentifier("entryOpenLibraryButton")
                 }
-                .buttonStyle(.plain)
-            }
-            HStack {
-                TextField("Add exercise, e.g. Bench Press", text: $newName).onSubmit { add(newName); newName = "" }
-                Button { add(newName); newName = "" } label: { Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Paper.ink) }
-                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            let suggest = suggestions
-            if !suggest.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(suggest, id: \.self) { n in
-                            Button { add(n); newName = "" } label: {
-                                HStack(spacing: 6) {
-                                    Circle().fill(Parts.of(n).map(Parts.color) ?? .gray).frame(width: 7, height: 7)
-                                    Text(DataVocab.exercise(n)).font(.footnote.weight(.medium)).foregroundStyle(Color.primary)
+
+                if !quickFour.isEmpty {
+                    let cols = [
+                        GridItem(.flexible(), spacing: 10),
+                        GridItem(.flexible(), spacing: 10),
+                    ]
+                    LazyVGrid(columns: cols, spacing: 10) {
+                        ForEach(quickFour, id: \.self) { n in
+                            Button {
+                                add(n)
+                                newName = ""
+                            } label: {
+                                HStack(spacing: 10) {
+                                    if let lib = ExerciseLib.find(n), let motion = ExerciseMotionLib.motion(for: lib) {
+                                        ExerciseThumb(motion: motion)
+                                            .frame(width: 42, height: 42)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    } else {
+                                        let ch = Parts.of(n).map { String(DataVocab.part($0).prefix(1)) } ?? String(DataVocab.exercise(n).prefix(1))
+                                        Text(ch)
+                                            .font(.system(size: 15, weight: .bold))
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 42, height: 42)
+                                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.tertiarySystemFill)))
+                                    }
+                                    Text(DataVocab.exercise(n))
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
                                 }
-                                .padding(.horizontal, 12).padding(.vertical, 7)
-                                .background(Capsule().fill(Paper.ink.opacity(0.06)))
+                                .padding(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(HomeChipColor.surface))
+                                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             }
                             .buttonStyle(PressScale())
                         }
                     }
                 }
-            }
-            if !workout.exercises.isEmpty {
-                ForEach(workout.parts.filter { $0 != "有氧" }, id: \.self) { p in
-                    if let last = store.lastSession(p, before: workout.date, skip: workout.id) {
-                        let todo = last.exercises(of: p).filter { x in !workout.exercises.contains { $0.name == x.name } }
-                        if !todo.isEmpty {
-                            Button {
-                                for x in todo { add(x.name, sets: x.sets.count) }
-                            } label: {
-                                // 不再用整块部位色，统一成本子里的墨蓝描边，部位色只留一个小圆点
-                                HStack(spacing: 8) {
-                                    Circle().fill(Parts.color(p)).frame(width: 8, height: 8)
-                                    Text("Copy Last \(DataVocab.part(p))").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
-                                    Text("\(Day.shortDate(last.date)) · \(todo.count) exercises").font(.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Paper.pencil)
-                                    Spacer()
-                                    Image(systemName: "arrow.uturn.backward").font(.footnote.bold())
+
+                if inputMode == 1 {
+                    Button {
+                        hideKeyboard(); writing = nil
+                        withAnimation(.snappy) { addingByHand = true }
+                    } label: {
+                        Label("Handwrite Exercise", systemImage: "pencil.and.scribble")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HomeChipColor.surface))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 8) {
+                    TextField("Add exercise, e.g. Bench Press", text: $newName)
+                        .font(.system(size: 15))
+                        .onSubmit { add(newName); newName = "" }
+                        .padding(.horizontal, 12)
+                        .frame(height: 44)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HomeChipColor.surface))
+
+                    Button {
+                        add(newName)
+                        newName = ""
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 26))
+                            .foregroundStyle(newName.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary.opacity(0.4) : Theme.accent)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .buttonStyle(.plain)
+                }
+
+                if !workout.exercises.isEmpty {
+                    ForEach(workout.parts.filter { $0 != "有氧" }, id: \.self) { p in
+                        if let last = store.lastSession(p, before: workout.date, skip: workout.id) {
+                            let todo = last.exercises(of: p).filter { x in !workout.exercises.contains { $0.name == x.name } }
+                            if !todo.isEmpty {
+                                Button {
+                                    for x in todo { add(x.name, sets: x.sets.count) }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text("Copy Last \(DataVocab.part(p))")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.8)
+                                        Text(isZh ? "\(Day.shortDate(last.date)) · \(todo.count) 个动作" : "\(Day.shortDate(last.date)) · \(todo.count) exercises")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Image(systemName: "arrow.uturn.backward")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Theme.accent)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 12)
+                                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(HomeChipColor.surface))
                                 }
-                                .foregroundStyle(Paper.ink)
-                                .padding(.horizontal, 14).padding(.vertical, 12)
-                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Paper.ink.opacity(0.06)))
-                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Paper.ink.opacity(0.18)))
+                                .buttonStyle(PressScale())
                             }
-                            .buttonStyle(PressScale())
                         }
                     }
                 }
             }
         }
-        .paperCard()
     }
 
     // 备注
     private var noteCard: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Notes").font(.system(size: 17, weight: .heavy))
-                Spacer()
-                Text("How did it feel?").font(.caption.bold()).foregroundStyle(Paper.pencil)
-            }
-            .foregroundStyle(Paper.ink)
-            .padding(.horizontal, 14).padding(.top, 12)
-            VStack(alignment: .leading, spacing: 10) {
+        GlassCard(cornerRadius: 28, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Notes")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("How did it feel?")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
                 Picker("Mood", selection: Binding(get: { workout.mood ?? -1 }, set: { workout.mood = $0 < 0 ? nil : $0 })) {
                     Text("None").tag(-1)
                     ForEach(Parts.moods.indices, id: \.self) { i in Text(Parts.moods[i]).tag(i) }
                 }
                 .pickerStyle(.segmented)
-                TextField("Energy, form, any discomfort…", text: $workout.note, axis: .vertical).lineLimit(3...6)
-                    .background(alignment: .top) {
-                        VStack(spacing: 22) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Paper.rule).frame(height: 1) } }
-                            .padding(.top, 21)
-                    }
+                TextField("Energy, form, any discomfort…", text: $workout.note, axis: .vertical)
+                    .font(.system(size: 15))
+                    .lineLimit(3...6)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HomeChipColor.surface))
             }
-            .padding(12)
         }
-        .background(Paper.bg)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
     }
 
     private func save() {

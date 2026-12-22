@@ -302,6 +302,8 @@ struct PrepDayEditor: View {
     @State private var dragging: UUID? = nil
     @State private var plateFor: String? = nil
     @State private var infoFor: LibEx? = nil
+    @State private var openSwipeID: UUID? = nil
+    @State private var deleteUndo: UndoItem? = nil
 
     var body: some View {
         NavigationStack {
@@ -373,7 +375,12 @@ struct PrepDayEditor: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .dropDestination(for: CardDrag.self) { _, _ in dragging = nil; return true }
-            .safeAreaInset(edge: .bottom) { RestBar(exercise: day.exercises.first?.name ?? "") }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    UndoBar(item: $deleteUndo)
+                    RestBar(exercise: day.exercises.first?.name ?? "")
+                }
+            }
             .background(Color(.systemGroupedBackground))
             .navigationTitle(day.name).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
@@ -482,9 +489,19 @@ struct PrepDayEditor: View {
                     }
                     .padding(.leading, 6)
                     .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 1) }
+                    .swipeToDelete(
+                        id: r.id,
+                        openID: $openSwipeID,
+                        enabled: rows.count > 1 && dragging == nil,
+                        actionLabel: String(localized: "Delete this set")
+                    ) {
+                        deletePrepSetWithUndo(exID: x.id, setID: r.id, setNumber: si + 1)
+                    }
                     .contextMenu {
                         if rows.count > 1 {
-                            Button("Delete Set", role: .destructive) { editRows(x.id) { $0.removeAll { $0.id == r.id } } }
+                            Button("Delete Set", role: .destructive) {
+                                deletePrepSetWithUndo(exID: x.id, setID: r.id, setNumber: si + 1)
+                            }
                         }
                     }
                 }
@@ -525,6 +542,22 @@ struct PrepDayEditor: View {
             Haptic.tap()
         }
         .transition(.opacity.combined(with: .move(edge: .top)))
+    }
+
+    private func deletePrepSetWithUndo(exID: UUID, setID: UUID, setNumber: Int) {
+        if openSwipeID == setID { openSwipeID = nil }
+        var token: PrepUndoLogic.DeletedSetToken?
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+            token = PrepUndoLogic.deleteSet(in: &day.exercises, exID: exID, setID: setID)
+        }
+        guard let token else { return }
+        Haptic.tap()
+        let msg = AppLang.isChinese ? "已删除第 \(setNumber) 组" : "Set \(setNumber) deleted"
+        deleteUndo = UndoItem(message: msg) {
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy) {
+                PrepUndoLogic.restoreSet(token, into: &day.exercises)
+            }
+        }
     }
 
     private func beginDrag(_ id: UUID) -> CardDrag {
@@ -775,5 +808,34 @@ struct PrepLogView: View {
         } else {
             Color.clear
         }
+    }
+}
+
+/// 备赛每组删除与定点撤销纯逻辑（供单元测试验证）
+enum PrepUndoLogic {
+    struct DeletedSetToken {
+        let exID: UUID
+        let index: Int
+        let removed: SetRow
+    }
+
+    static func deleteSet(in exercises: inout [PrepEx], exID: UUID, setID: UUID) -> DeletedSetToken? {
+        guard let xi = exercises.firstIndex(where: { $0.id == exID }) else { return nil }
+        var rows = exercises[xi].setRows
+        guard rows.count > 1, let si = rows.firstIndex(where: { $0.id == setID }) else { return nil }
+        let removed = rows.remove(at: si)
+        exercises[xi].rows = rows
+        exercises[xi].sets = max(1, rows.count)
+        return DeletedSetToken(exID: exID, index: si, removed: removed)
+    }
+
+    static func restoreSet(_ token: DeletedSetToken, into exercises: inout [PrepEx]) {
+        guard let xi = exercises.firstIndex(where: { $0.id == token.exID }) else { return }
+        var rows = exercises[xi].setRows
+        guard !rows.contains(where: { $0.id == token.removed.id }) else { return }
+        let at = min(token.index, rows.count)
+        rows.insert(token.removed, at: at)
+        exercises[xi].rows = rows
+        exercises[xi].sets = max(1, rows.count)
     }
 }
