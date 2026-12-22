@@ -1,6 +1,6 @@
 # 界面和交互优化（实施计划 / 交接）
 
-写给实施方（反重力）。做完一个 PR，由 Claude 按文末「验收清单」验收。对照的代码是 `main @ 1d29b77`。
+写给实施方（反重力）。做完一个 PR，由 Claude 按文末「验收清单」验收。PR 1 已合并（#89），PR 2 起对照的代码是 `main @ cf3a871`。开工前先读 `CLAUDE.md` 和最新的 `specs/ui-rules.md`。
 
 目标：用起来像苹果自带的 app。点得少、点错能反悔、每一步都有回应。
 
@@ -10,7 +10,7 @@
 2. **首页「开始训练」还是先进第二页**（`StartTrainingView`），不要改成点一下直接开练。`homeHeroOpensStartPage` 不动。
 3. 不做超级组，不做「换个动作」。
 4. 首页现有的模块一个都不删，9 个习惯格子都留在首页。
-5. 界面规则看 `specs/ui-rules.md`：一个强调色、最小字号 12、卡片圆角 28、文案短、不写「智能 / AI」、不加感叹号。
+5. 界面规则看 `specs/ui-rules.md`：一个强调色（首页小卡例外，用 `HomeChipColor` 分类配色）、最小字号 12、卡片圆角 28、文案短、不写「智能 / AI」、不加感叹号。
 
 三条全 app 规矩：
 
@@ -29,7 +29,7 @@
 | `2-start.jpg` | 开始训练第二页 |
 | `3-add.jpg` | 加动作、动作库多选 |
 
-图里的字体、图标是替代品，做的时候用 app 自己的 SF 字体和 SF Symbols。数字是示例。图和文字不一致时以文字为准。
+图里的字体、图标是替代品，做的时候用 app 自己的 SF 字体和 SF Symbols。数字是示例。图和文字不一致时以文字为准，文字和 `specs/ui-rules.md` 不一致时以规则为准。
 
 ## 分 4 个 PR，按顺序做
 
@@ -40,7 +40,7 @@
 | 3 | `ui-home` | 首页跟着训练状态变 |
 | 4 | `ui-start-add` | 开始训练第二页、加动作、全 app 统一左滑和撤销 |
 
-每个 PR 从最新 `main` 拉分支，前一个合并后再开下一个。每个都跑 `gh workflow run tests.yml --ref <分支>`，并跑 `screenshots.yml`（`internal=true`）出白天和夜间截图贴进 PR。**不要合并，不要发 TestFlight。**
+每个 PR 从最新 `main` 拉分支，前一个合并后再开下一个。PR 合并后不要再往旧分支推，补改动要新开 PR。单测改完一批再跑。每个都跑 `gh workflow run tests.yml --ref <分支>`，并跑 `screenshots.yml`（`internal=true`）出白天和夜间截图贴进 PR。**不要合并，不要发 TestFlight。**
 
 所有新文案都要进 `Localizable.xcstrings`，中英文都填，状态 `translated`（`tests.yml` 会检查）。PR 85（休息倒计时提前停止）也改 `RestTimer.swift`，如果它先合并了，以它的逻辑为准，不要覆盖。
 
@@ -273,13 +273,24 @@ struct TimedRun: Equatable { let exID: UUID; let setID: UUID; let startedAt: Dat
 - 计时中收起页面或保存：先把当前秒数记进去。
 - 计时动作不显示 `TargetBar`、挂片、单位切换。
 
+### 2.2b 休息条、锁屏和语音里的计时动作
+
+PR 1 的「下一组」把 `r` 当次数，计时动作会显示成「60 次」。
+
+- `EntryFlowLogic.nextRestInfo`：下一组是计时动作时，`nextReps` 传 nil，`nextWeight` 传整段文字「60 秒」，负重的传「20 kg · 60 秒」（英文 `60 s`）。这样休息条、锁屏、语音都不用另外改。
+- `completeSetFromLiveActivity`：计时动作不能用 `fallbackWeight` / `fallbackReps`，否则「60 秒」会被当成重量存进去。秒数按「组里已填的 → 历史 → 本次上一组」取，都没有就不填，只打勾。
+- 正在计时时在锁屏点「完成这组」：等于点「停，记下来」，存实际秒数。
+- `setsLine`、休息条里的「第 N 组」照旧。
+- 计时动作的每一行也接 `swipeToDelete` 和撤销，和普通组一样。
+
 ### 2.3 其他显示「重量 × 次数」的地方
 
 计时动作一律显示时长，如「1:00 · 0:55」。要改的地方：
 
 - `Components.swift` 的 `setsText`
 - `TodayTrainingCard.swift` 的 `chip`（加 `timed: Bool = false` 参数）、`setsLine`、`deltaDisplay` 的调用处（计时动作比最长一组：「+5 秒」/「−5 秒」，超过历史最长写「PR」）
-- `TrainingLog.swift`、`MonthLog.swift` 的格子
+- `TrainingLog.swift`（约 14 行）、`MonthLog.swift` 的格子
+- `Prep.swift`（约 653 行）、`Compare.swift`（约 72 行）、`Gym.swift`（约 499 行）、`HeartView.swift`（约 684 行）
 - `StartTrainingView` 用的 `makeIdeaItems`、`makeTemplateItems` 的「上次」
 - `Coach/CoachSnapshot.swift`、`CoachQuery.swift` 写给模型的文字，单位写「秒」，别让它以为做了 60 次
 - `Workout.volume`：跳过计时动作，不然负重平板会算成「20 kg × 60」
@@ -341,7 +352,8 @@ struct WorkoutSummary: Equatable {
 3. 带负重的计时动作不进 `volume`；`setsLine` 显示 `1:00`。
 4. 小结：没做完的组不算；没有上次时不对比；时长超 300 分钟不显示；破纪录数正确；计时动作比秒数。
 5. 触发条件：今天 / 以前 / 只有有氧 / 一组没做。
-6. 「返回修改」后 `store.workouts` 没有变化；「完成」后今天在 `doneDays` 里，草稿已清空。
+6. 下一组是计时动作时：`nextReps` 为 nil、文字是「60 秒」；锁屏完成后 `w` 没有被写成 60。
+7. 「返回修改」后 `store.workouts` 没有变化；「完成」后今天在 `doneDays` 里，草稿已清空。
 
 ---
 
@@ -386,7 +398,8 @@ static func homePhase(hasDraft: Bool, trained: Bool, isRestOnly: Bool, done: Boo
 **这周计划**（新文件 `HomeWeekCard.swift`，替代 `HomeCyclePlanChip` 在首页的位置，它的静态函数继续用）：
 
 - 标题「这周练了 1 次」，右边灰字「计划 5 次 ›」，点了开 `CycleEditor`。没开分化周期时右边写「设置计划 ›」。
-- 一排 7 格，格子 40pt：练过 = 强调色填满，写**实际练的**部位；今天没练 = 强调色描边；以后 = 细灰边，写计划部位；休息 = 灰字「休」；过去没练的 = 灰字「–」，不要写成「休」，也不要标红。
+- 外壳用 `HomeChipGroup`（标题、右侧灰字都用它自带的），颜色用 `HomeChipColor.activity`，不用强调色。
+- 一排 7 格，格子 40pt：练过 = 活动橙填满，写**实际练的**部位；今天没练 = 活动橙描边；以后 = 细灰边，写计划部位；休息 = 灰字「休」；过去没练的 = 灰字「–」，不要写成「休」，也不要标红。
 - 部位取首字（胸 肩 背 腿 臂 腹 氧），两个部位写两个字，三个以上写第一个加「+」。英文用 Ch / Sh / Ba / Le / Ar / Ab / Ca。
 - 旁白每格读「周一，练了腿」「今天，计划练胸」。
 
@@ -407,6 +420,7 @@ struct HomeTodoItem: Equatable, Identifiable {
 }
 ```
 
+- 外壳用 `HomeChipGroup`。每行图标用分类色：喝水沿用 `HabitTracker` 里现在的蓝色，蛋白质 `HomeChipColor.nutrition`，补剂 `HomeChipColor.medication`，步数 `HomeChipColor.activity`。行与行之间 0.5pt 分隔线，不再套小卡。按钮是灰底胶囊，文字用主色。
 - 最多 3 行，用纯函数 `HomeTodo.items(...)` 生成，只放没完成的：
   - 喝水：「喝水 3 杯」，按钮「+ 一杯」，点一下加 250 ml，长按开现有的 `WaterQuickPickerSheet`。
   - 蛋白质：「蛋白质 44 g」，按钮「记一餐」→ `path.append(.diet)`。只在 `FeatureFlags.diet` 时有。
@@ -418,13 +432,13 @@ struct HomeTodoItem: Equatable, Identifiable {
 - 全部完成时整张卡变一行「今天都做完了」。练到一半时不显示这张卡。
 - 打勾后停 0.6 秒再收起这一行，并出现 PR 1 的 `UndoBar`。喝水的撤销：`HabitStore` 加 `removeWater(ml:day:)` 扣掉本地数字；写入 Apple 健康的动作推迟到撤销条消失之后，app 进后台时立刻写，这样撤销不用去删健康里的记录。补剂撤销就是 `setIntake(status: nil)`，它会把剩余量和饮食记录一起还原。
 
-**最爱听**：一行。练到一半而且 `TrainingMusicPlayer.shared.nowPlaying` 有值时，显示正在放的歌和暂停（`togglePlay()`）、下一首（`skip(1)`）；平时显示最爱听的歌和次数，点了进音乐页。没有记录时用现在的空状态文案，也是一行。
+**最爱听**：一行，图标和标题用 `HomeChipColor.music`。练到一半而且 `TrainingMusicPlayer.shared.nowPlaying` 有值时，显示正在放的歌和暂停（`togglePlay()`）、下一首（`skip(1)`）；平时显示最爱听的歌和次数，点了进音乐页。没有记录时用现在的空状态文案，也是一行。
 
 **练到一半**：`week`、`coach`、`todo` 先收起来，大卡下面依次是音乐一行、「今天的动作」（草稿里每个动作一行：缩略图、名字、重量、「4/4 组」，点了进记录页并滚到那个动作）。其余模块照旧在下面。
 
 **练完后**：`todo` 后面加一张「明天」：`cycle.effectiveParts(at:)` 取明天的部位、动作数、组数和肌群图，点了进第二页并选中那天。明天休息就写「明天休息」。没开分化周期不显示。`today` 模块照旧显示今天每个动作。
 
-**习惯追踪**：9 个都在。`HabitMiniCard` 底色统一成白 / 深色卡片色（`tintOpacity` 去掉），描边统一成最淡的那档，彩色只留在图标、小图和完成的勾上。10、11 号字改 12。喝水的「+」看得见 28，点击区域 44。
+**习惯追踪**：9 个都在，样式并到首页小卡：`HabitMiniCard` 去掉 `tintOpacity` 整块染色和完成时的彩色描边，底改用 `homeChipSurface(tint:)`，外层是 `HomeChipGroup`。图标、标题、小图、完成的勾保留分类色（标题现在是灰的，改成分类色）。不要改成单一强调色。10、11 号字改 12。喝水的「+」看得见 28，点击区域 44。
 
 **身体数据、好友今天、训练记录、编辑首页**：不变。
 
@@ -497,6 +511,7 @@ struct HomeTodoItem: Equatable, Identifiable {
 9. 送审版（非 INTERNAL）没有大队长、饮食、补剂的入口，「今天还差」只剩喝水和步数。
 10. 白天、夜间、iPhone SE、最大字号四种截图没有截断和重叠。
 11. 没有新增小于 12 号的字，中英文文案齐全。
+12. 首页小卡用的是 `HomeChipGroup` / `HomeChipColor`，没有另写一套外壳和颜色。
 
 需要用户在真机上试的：左滑手感、震动、锁屏显示、计时时切到别的 app。
 
