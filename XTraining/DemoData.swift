@@ -33,6 +33,18 @@ enum DemoMode {
         default: return nil
         }
     }
+
+    /// 可选：强制动态字号（例如 `ax5` 对应系统最大辅助功能字号），供截图验证用
+    static var dynamicTypeSizeOverride: DynamicTypeSize? {
+        guard active else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-demoDynamicType"), i + 1 < args.count else { return nil }
+        switch args[i + 1].lowercased() {
+        case "ax5", "xxxl", "max": return .accessibility5
+        case "ax3": return .accessibility3
+        default: return nil
+        }
+    }
 }
 
 enum DemoData {

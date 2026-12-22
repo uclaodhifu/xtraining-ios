@@ -12,6 +12,7 @@ final class ScreenshotTests: XCTestCase {
         let theme: String?
         let screens: [String]
         let doubleLength: Bool
+        let dynamicType: String?
     }
 
     private struct ShotConfigFile: Decodable {
@@ -54,7 +55,8 @@ final class ScreenshotTests: XCTestCase {
                     locale: cols[2].isEmpty ? nil : cols[2],
                     theme: cols[3].isEmpty ? nil : cols[3],
                     screens: screens,
-                    doubleLength: cols[5].uppercased() == "YES"
+                    doubleLength: cols[5].uppercased() == "YES",
+                    dynamicType: cols.count >= 7 && !cols[6].isEmpty ? cols[6] : nil
                 )
             }
         } else {
@@ -70,7 +72,8 @@ final class ScreenshotTests: XCTestCase {
                     locale: env["DEMO_LOCALE"],
                     theme: env["DEMO_THEME"],
                     screens: screens,
-                    doubleLength: env["DEMO_DOUBLE_LENGTH"] == "YES"
+                    doubleLength: env["DEMO_DOUBLE_LENGTH"] == "YES",
+                    dynamicType: env["DEMO_DYNAMIC_TYPE"]
                 )
             ]
         }
@@ -625,6 +628,12 @@ final class ScreenshotTests: XCTestCase {
                 }
                 if batch.doubleLength {
                     args += ["-NSDoubleLocalizedStrings", "YES"]
+                }
+                if let dt = batch.dynamicType, !dt.isEmpty {
+                    args += ["-demoDynamicType", dt]
+                    if dt.lowercased() == "ax5" || dt.lowercased() == "max" || dt.lowercased() == "xxxl" {
+                        args += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"]
+                    }
                 }
                 app.launchArguments = args
                 app.launch()
