@@ -1148,6 +1148,16 @@ struct HomeView: View {
         return isRestOnly ? .rest : .before
     }
 
+    /// 草稿进度：只要用户已开始打勾，就严格按 isDone 统计，避免未打勾但预填参考次数的组被误算为已完成
+    static func draftProgress(in exercises: [Exercise]) -> (done: Int, total: Int) {
+        let strengthSets = exercises.filter { !$0.isCardio }.flatMap(\.sets)
+        let checked = strengthSets.filter(\.isDone).count
+        if checked > 0 {
+            return (checked, strengthSets.count)
+        }
+        return AutoRest.dayProgress(exercises)
+    }
+
     static func startButtonTitle(
         hasDraft: Bool,
         trained: Bool,
@@ -1920,7 +1930,7 @@ struct HomeView: View {
             }
         case .during:
             if let draft = draftSnapshot {
-                let prog = AutoRest.dayProgress(draft.exercises)
+                let prog = Self.draftProgress(in: draft.exercises)
                 let left = max(0, prog.total - prog.done)
                 let elapsedMin = TodayTraining.minutes(startMs: draft.createdAt, endSec: Date().timeIntervalSince1970)
                     ?? max(1, prog.done * 4)

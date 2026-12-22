@@ -17,6 +17,16 @@ final class HomePhaseTests: XCTestCase {
         // 有草稿始终优先判定为 .during（即使今天已标记 done 或 rest）
         XCTAssertEqual(HomeView.homePhase(hasDraft: true, trained: false, isRestOnly: true, done: false), .during)
         XCTAssertEqual(HomeView.homePhase(hasDraft: true, trained: true, isRestOnly: false, done: true), .during)
+
+        // 草稿进度：已开始打勾时，未打勾但预填参考次数的组不算已完成
+        let draftEx = Exercise(name: "蝴蝶机夹胸", sets: [
+            SetRow(w: "65", r: "12", done: true),
+            SetRow(w: "62.5", r: "12", done: false),
+            SetRow(w: "60", r: "12", done: false),
+        ])
+        let dp = HomeView.draftProgress(in: [draftEx])
+        XCTAssertEqual(dp.done, 1)
+        XCTAssertEqual(dp.total, 3)
     }
 
     // MARK: - 2. 首页大卡四种状态下高度严格等于 281
