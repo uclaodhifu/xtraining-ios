@@ -64,12 +64,14 @@ struct EntryView: View {
     @State private var typedTimedSets: Set<UUID> = []
     @State private var timedVersion = 0
     @State private var activeSummary: WorkoutSummary? = nil
+    private let initialScrollToExerciseID: UUID?
     @Environment(\.colorScheme) private var colorScheme
 
-    init(workout: Workout) {
+    init(workout: Workout, initialScrollToExerciseID: UUID? = nil) {
         _workout = State(initialValue: workout)
         _original = State(initialValue: workout)
         _restored = State(initialValue: !workout.exercises.isEmpty && EntryDraft.load()?.id == workout.id)
+        self.initialScrollToExerciseID = initialScrollToExerciseID
     }
 
     private var dateBinding: Binding<Date> {
@@ -524,6 +526,12 @@ struct EntryView: View {
             WorkoutMusicRecorder.shared.start(workoutID: workout.id, title: workout.displayTitle, date: workout.date)
         }
         if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
+        if let targetExID = initialScrollToExerciseID,
+           let targetSetID = workout.exercises.first(where: { $0.id == targetExID })?.sets.first?.id {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                scrollTarget = targetSetID
+            }
+        }
         if isNewAtOpen && workout.gym == nil && GymStore.shared.lastGym != nil { GymStore.shared.locate() }
         if DemoMode.screen == "log-autorest" {
             let exName = workout.exercises.first?.name ?? "卧推"

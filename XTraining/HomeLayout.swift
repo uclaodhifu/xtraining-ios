@@ -2,14 +2,16 @@ import SwiftUI
 
 // 首页模块：可以开关、拖动排序（「今天练什么」大卡固定在最上面，不在这里）
 enum HomeModule: String, CaseIterable, Identifiable {
-    case musicGlobe, today, coach, race, body, habits, friends, log
+    case week, today, coach, todo, musicGlobe, race, body, habits, friends, log
     var id: String { rawValue }
 
-    static let defaultOrder: [HomeModule] = [.musicGlobe, .today, .coach, .race, .body, .habits, .friends, .log]
+    static let defaultOrder: [HomeModule] = [.week, .today, .coach, .todo, .musicGlobe, .race, .body, .habits, .friends, .log]
 
     func title(isChinese: Bool = AppLang.isChinese) -> String {
         switch self {
-        case .musicGlobe: return FeatureFlags.homeTopWeatherMood ? (isChinese ? "音乐 + 分化计划" : "Music + Split Plan") : (isChinese ? "打卡地球" : "Gym Globe")
+        case .week: return isChinese ? "这周计划" : "This Week"
+        case .todo: return isChinese ? "今天还差" : "Left Today"
+        case .musicGlobe: return FeatureFlags.homeTopWeatherMood ? (isChinese ? "最爱听" : "Top Track") : (isChinese ? "打卡地球" : "Gym Globe")
         case .today: return isChinese ? "今日训练" : "Today's Training"
         case .coach: return isChinese ? "大队长" : "Coach"
         case .race: return isChinese ? "赛事提醒" : "Race Alerts"
@@ -30,7 +32,9 @@ enum HomeModule: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .musicGlobe: return "globe.asia.australia"
+        case .week: return "calendar"
+        case .todo: return "checklist"
+        case .musicGlobe: return FeatureFlags.homeTopWeatherMood ? "music.note" : "globe.asia.australia"
         case .today: return "checkmark.circle"
         case .coach: return "bubble.left"
         case .race: return "trophy"
@@ -46,7 +50,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
         switch self {
         case .coach: return FeatureFlags.coachChat
         case .race: return FeatureFlags.racesTab
-        case .habits: return FeatureFlags.habitTracker
+        case .habits, .todo: return FeatureFlags.habitTracker
         default: return true
         }
     }
@@ -64,12 +68,20 @@ enum HomeLayout {
     static let friendsCountKey = "home.friends.count"
     static let friendsCountOptions = [2, 3, 5]
 
-    // 存的顺序 → 完整顺序：认不出的丢掉、重复的去掉、新加的模块按默认顺序补在后面
+    // 存的顺序 → 完整顺序：认不出的丢掉、重复的去掉；
+    // 老用户存过顺序且含 musicGlobe 但缺 week/todo 时，把缺的插到 musicGlobe 前面；其余缺失模块补在最后。
     static func order(from raw: String) -> [HomeModule] {
         var seen = Set<HomeModule>()
         var out: [HomeModule] = []
         for s in raw.split(separator: ",") {
             if let m = HomeModule(rawValue: String(s)), seen.insert(m).inserted { out.append(m) }
+        }
+        if let mgIdx = out.firstIndex(of: .musicGlobe) {
+            let legacyNew: [HomeModule] = [.week, .todo].filter { !seen.contains($0) }
+            if !legacyNew.isEmpty {
+                out.insert(contentsOf: legacyNew, at: mgIdx)
+                for m in legacyNew { seen.insert(m) }
+            }
         }
         for m in HomeModule.defaultOrder where !seen.contains(m) {
             out.append(m)

@@ -492,14 +492,14 @@ final class ScreenshotTests: XCTestCase {
                     Thread.sleep(forTimeInterval: 1.0)
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "02-home-done")
 
-                    // ③ 点「✓ 查看今天训练」应打开今天训练（而不是静默 return）
+                    // ③ 点「✓ 看小结」应打开只读练完小结（底部「关闭」）
                     let heroBtn = app.buttons["homeHeroActionButton"].firstMatch
                     XCTAssertTrue(heroBtn.waitForExistence(timeout: 5), "Missing homeHeroActionButton")
                     heroBtn.tap()
                     Thread.sleep(forTimeInterval: 1.0)
-                    let cancelBtn = app.buttons["entryCancelButton"].firstMatch
-                    XCTAssertTrue(cancelBtn.waitForExistence(timeout: 5), "Tapping done hero button should open today's workout")
-                    cancelBtn.tap()
+                    let closeSummaryBtn = app.buttons["summaryConfirmButton"].firstMatch
+                    XCTAssertTrue(closeSummaryBtn.waitForExistence(timeout: 5), "Tapping done hero button should open workout summary")
+                    closeSummaryBtn.tap()
                     Thread.sleep(forTimeInterval: 0.8)
 
                     // ④ 点「还要继续练」恢复为「▶ 继续训练」
@@ -591,6 +591,37 @@ final class ScreenshotTests: XCTestCase {
                     startCoord.press(forDuration: 0.02, thenDragTo: endCoord)
                     Thread.sleep(forTimeInterval: 0.8)
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "03-coach-plateau")
+                    continue
+                }
+
+                if screen == "home-pr3-after-scroll" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "home-pr3-after-scroll"]
+                    if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
+                    if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
+                    if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
+                    if let dt = batch.dynamicType, !dt.isEmpty {
+                        args += ["-demoDynamicType", dt]
+                        if dt.lowercased() == "ax5" || dt.lowercased() == "max" || dt.lowercased() == "xxxl" {
+                            args += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"]
+                        }
+                    }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+
+                    let tomorrowCard = app.descendants(matching: .any)["homeTomorrowCard"].firstMatch
+                    let screenH = app.frame.height
+                    for _ in 0..<8 {
+                        if tomorrowCard.exists && tomorrowCard.frame.maxY > 0 && tomorrowCard.frame.maxY <= screenH - 70 {
+                            break
+                        }
+                        let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.76))
+                        let e = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+                        s.press(forDuration: 0.02, thenDragTo: e)
+                        Thread.sleep(forTimeInterval: 0.65)
+                    }
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-after-todo-tomorrow")
                     continue
                 }
 

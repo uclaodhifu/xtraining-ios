@@ -2593,6 +2593,7 @@ struct CoachHomeCard: View {
     @ObservedObject private var thread = CoachThreadStore.shared
 
     @State private var openChat = false
+    @State private var showPrescriptionSheet = false
     @State private var chatScrollToApprovalID: UUID? = nil
     @State private var startingWorkout: Workout? = nil
     @State private var snapshot: CoachSnapshot? = nil
@@ -2611,7 +2612,26 @@ struct CoachHomeCard: View {
     var body: some View {
         Group {
             if let text = effectiveRxText, let snap = snapshot {
-                prescriptionCard(text: text, snap: snap)
+                compactPrescriptionRow(text: text, snap: snap)
+                    .sheet(isPresented: $showPrescriptionSheet) {
+                        NavigationStack {
+                            ScrollView {
+                                prescriptionCard(text: text, snap: snap)
+                                    .padding(16)
+                            }
+                            .background(PageBackground())
+                            .navigationTitle(AppLang.isChinese ? "今日处方" : String(localized: "Today's Plan"))
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button(String(localized: "Done")) {
+                                        showPrescriptionSheet = false
+                                    }
+                                    .bold()
+                                }
+                            }
+                        }
+                    }
             } else {
                 compactFallbackCard
             }
@@ -2623,6 +2643,109 @@ struct CoachHomeCard: View {
         .task(id: store.rev) {
             await loadSnapshotAndRx(forceRefresh: false)
         }
+    }
+
+    static func firstSentence(of text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let delimiters: Set<Character> = ["。", "！", "？", "!", "?", "\n"]
+        if let idx = trimmed.firstIndex(where: { delimiters.contains($0) }) {
+            let end = trimmed.index(after: idx)
+            return String(trimmed[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let dot = trimmed.range(of: ". ") {
+            return String(trimmed[..<dot.lowerBound]) + "."
+        }
+        return trimmed
+    }
+
+    static func recoverySubtitle(from recovery: CoachSnapshot.Recovery?, isChinese: Bool = AppLang.isChinese) -> String? {
+        guard let recovery else { return nil }
+        var parts: [String] = []
+        if let mins = recovery.lastSleepMin, mins > 0 {
+            let total = Int(mins.rounded())
+            let h = total / 60
+            let m = total % 60
+            let clock = String(format: "%d:%02d", h, m)
+            parts.append(isChinese ? "睡眠 \(clock)" : "Sleep \(clock)")
+        }
+        if let rhr = recovery.latestRHR, rhr > 0 {
+            let bpm = Int(rhr.rounded())
+            parts.append(isChinese ? "静息心率 \(bpm)" : "RHR \(bpm)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func compactPrescriptionRow(text: String, snap: CoachSnapshot) -> some View {
+        let isZh = AppLang.isChinese
+        let headline = Self.firstSentence(of: text)
+        let metricSub = Self.recoverySubtitle(from: snap.recovery, isChinese: isZh)
+
+        return GlassCard(cornerRadius: 28, padding: 14) {
+            HStack(spacing: 12) {
+                Button {
+                    Haptic.tap()
+                    showPrescriptionSheet = true
+                } label: {
+                    HStack(spacing: 12) {
+                        CoachAvatarBadge(size: 38)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(headline)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            if let metricSub {
+                                Text(metricSub)
+                                    .font(.system(size: 12))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if !pendingApprovals.isEmpty {
+                    Button {
+                        openCoachToPendingOrLatest()
+                    } label: {
+                        Text(
+                            isZh
+                                ? "\(pendingApprovals.count) 件待确认"
+                                : String(localized: "\(pendingApprovals.count) pending")
+                        )
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(pinkBadgeFill))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScale())
+                    .padding(.vertical, -6)
+                    .accessibilityIdentifier("coachHomePendingBadge")
+                } else {
+                    Button {
+                        Haptic.tap()
+                        showPrescriptionSheet = true
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                            .frame(width: 24, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -6)
+                }
+            }
+        }
+        .accessibilityIdentifier("coachHomeCompactRow")
     }
 
     private func openCoachToPendingOrLatest() {
