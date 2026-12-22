@@ -64,10 +64,10 @@ final class TimedSummaryTests: XCTestCase {
         XCTAssertEqual(w.volume, 800, accuracy: 0.001)
 
         // TodayTraining.setsLine 显示时长而非 0kg × 60
-        let linePlain = TodayTraining.setsLine(plainPlank, inLb: false)
+        let linePlain = TodayTraining.setsLine(plainPlank)
         XCTAssertEqual(linePlain, "1:00 · 0:55")
 
-        let lineWeighted = TodayTraining.setsLine(weightedPlank, inLb: false)
+        let lineWeighted = TodayTraining.setsLine(weightedPlank)
         XCTAssertTrue(lineWeighted.contains("1:00"))
         XCTAssertFalse(lineWeighted.contains("× 60"))
 
@@ -221,9 +221,12 @@ final class TimedSummaryTests: XCTestCase {
             SetRow(w: "20", r: "60", done: true),
             SetRow(w: "20", r: "60", done: false),
         ])
-        let prevLb = WU.lb
-        WU.lb = false
-        defer { WU.lb = prevLb }
+        let prevUnit = UserDefaults.standard.string(forKey: WU.key)
+        UserDefaults.standard.set("kg", forKey: WU.key)
+        defer {
+            if let prevUnit { UserDefaults.standard.set(prevUnit, forKey: WU.key) }
+            else { UserDefaults.standard.removeObject(forKey: WU.key) }
+        }
         let weightedInfo = EntryFlowLogic.nextRestInfo(
             in: [weightedPlank],
             justDoneExID: weightedPlank.id,
