@@ -38,7 +38,8 @@ struct SwipeToDeleteModifier<ID: Hashable>: ViewModifier {
                             .frame(minWidth: revealWidth)
                         if fullArmed { Spacer(minLength: 0) }
                     }
-                    .frame(width: max(revealWidth, revealed), maxHeight: .infinity)
+                    .frame(width: max(revealWidth, revealed))
+                    .frame(maxHeight: .infinity)
                     .background(Color(.systemRed))
                     .contentShape(Rectangle())
                 }
