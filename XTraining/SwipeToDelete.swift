@@ -1,6 +1,32 @@
 import SwiftUI
 import UIKit
 
+enum SwipeReleaseOutcome: Equatable {
+    case delete
+    case open
+    case close
+}
+
+enum SwipeToDeleteLogic {
+    static func outcome(
+        state: UIGestureRecognizer.State,
+        pulled: CGFloat,
+        rowWidth: CGFloat,
+        velocityX: CGFloat,
+        revealWidth: CGFloat = 84,
+        fullDeleteRatio: CGFloat = 0.55
+    ) -> SwipeReleaseOutcome {
+        guard state == .ended else { return .close }
+        if rowWidth > 0 && pulled >= rowWidth * fullDeleteRatio {
+            return .delete
+        }
+        if pulled >= revealWidth || (velocityX < -500 && pulled >= revealWidth * 0.5) {
+            return .open
+        }
+        return .close
+    }
+}
+
 /// 供 `ScrollView` 内列表行使用的左滑删除修饰器（UIKit `UIPanGestureRecognizer` 判定方向，不抢上下滚动与长按拖动）
 struct SwipeToDeleteModifier<ID: Hashable>: ViewModifier {
     let id: ID
@@ -91,11 +117,23 @@ struct SwipeToDeleteModifier<ID: Hashable>: ViewModifier {
                 },
                 onEnded: { finalOffset, velocityX in
                     handleEnd(finalOffset: finalOffset, velocityX: velocityX)
+                },
+                onCancelled: {
+                    close()
                 }
             )
         )
+        .onAppear {
+            if openID == id && offset == 0 {
+                offset = -revealWidth
+            }
+        }
         .onChange(of: openID) { _, newID in
-            if newID != id, offset != 0 {
+            if newID == id && offset == 0 {
+                withSwipeAnimation {
+                    offset = -revealWidth
+                }
+            } else if newID != id && offset != 0 {
                 animateReset()
             }
         }
@@ -111,16 +149,22 @@ struct SwipeToDeleteModifier<ID: Hashable>: ViewModifier {
 
     private func handleEnd(finalOffset: CGFloat, velocityX: CGFloat) {
         let pulled = max(0, -finalOffset)
-        if rowWidth > 0 && pulled >= rowWidth * fullDeleteRatio {
+        switch SwipeToDeleteLogic.outcome(
+            state: .ended,
+            pulled: pulled,
+            rowWidth: rowWidth,
+            velocityX: velocityX,
+            revealWidth: revealWidth,
+            fullDeleteRatio: fullDeleteRatio
+        ) {
+        case .delete:
             performDelete()
-            return
-        }
-        if pulled >= revealWidth || (velocityX < -500 && pulled >= revealWidth * 0.5) {
+        case .open:
             openID = id
             withSwipeAnimation {
                 offset = -revealWidth
             }
-        } else {
+        case .close:
             close()
         }
     }
@@ -187,6 +231,7 @@ private struct SwipePanBridge: UIViewRepresentable {
     let onScrollBegan: () -> Void
     let onOffsetChanged: (CGFloat) -> Void
     let onEnded: (CGFloat, CGFloat) -> Void
+    let onCancelled: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -368,11 +413,14 @@ private struct SwipePanBridge: UIViewRepresentable {
                     crossedFullDelete = false
                 }
                 parent.onOffsetChanged(clamped)
-            case .ended, .cancelled, .failed:
+            case .ended:
                 let clamped = min(0, max(-width, baseOffset + tx))
                 let vx = recognizer.velocity(in: anchor).x
                 crossedFullDelete = false
                 parent.onEnded(clamped, vx)
+            case .cancelled, .failed:
+                crossedFullDelete = false
+                parent.onCancelled()
             default:
                 break
             }

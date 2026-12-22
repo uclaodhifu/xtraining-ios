@@ -898,6 +898,92 @@ enum DemoData {
         return w
     }
 
+    /// 用于 PR 1 验收截图的记录页场景（换动作 / 全练完 / 左滑+撤销 / 挂片动作 375 宽）
+    static func pr1SwitchExerciseWorkout() -> Workout {
+        var w = Workout()
+        w.id = "demo-pr1-switch"
+        w.date = DemoMode.fixedToday
+        w.parts = ["腿"]
+        w.title = AppLang.isChinese ? "周四 · 腿" : "Thu · Legs"
+        w.createdAt = Day.date(DemoMode.fixedToday).timeIntervalSince1970 * 1000
+        w.exercises = [
+            Exercise(name: "深蹲", sets: [
+                SetRow(w: "120", r: "8", done: true, tag: "W"),
+                SetRow(w: "132.5", r: "6", done: true),
+                SetRow(w: "132.5", r: "6", done: true),
+                SetRow(w: "130", r: "6", done: true),
+            ]),
+            Exercise(name: "罗马尼亚硬拉", sets: [
+                SetRow(w: "97.5", r: "8", done: false),
+                SetRow(w: "", r: ""),
+                SetRow(w: "", r: ""),
+            ]),
+        ]
+        return w
+    }
+
+    static func pr1AllDoneWorkout() -> Workout {
+        var w = Workout()
+        w.id = "demo-pr1-alldone"
+        w.date = DemoMode.fixedToday
+        w.parts = ["胸"]
+        w.title = AppLang.isChinese ? "周一 · 胸" : "Mon · Chest"
+        w.createdAt = Day.date(DemoMode.fixedToday).timeIntervalSince1970 * 1000
+        w.exercises = [
+            Exercise(name: "卧推", sets: [
+                SetRow(w: "97.5", r: "8", done: true),
+                SetRow(w: "97.5", r: "7", done: true),
+                SetRow(w: "95", r: "8", done: true),
+            ]),
+            Exercise(name: "上斜卧推", sets: [
+                SetRow(w: "70", r: "10", done: true),
+                SetRow(w: "70", r: "9", done: true),
+            ]),
+        ]
+        return w
+    }
+
+    static func pr1SwipeUndoWorkout() -> Workout {
+        var w = Workout()
+        w.id = "demo-pr1-swipe-undo"
+        w.date = DemoMode.fixedToday
+        w.parts = ["腿"]
+        w.title = AppLang.isChinese ? "周四 · 腿" : "Thu · Legs"
+        w.createdAt = Day.date(DemoMode.fixedToday).timeIntervalSince1970 * 1000
+        w.exercises = [
+            Exercise(name: "深蹲", sets: [
+                SetRow(w: "132.5", r: "8", done: true),
+                SetRow(w: "132.5", r: "7", done: true),
+                SetRow(w: "130", r: "6", done: false),
+                SetRow(w: "130", r: "6", done: false),
+            ]),
+            Exercise(name: "罗马尼亚硬拉", sets: [
+                SetRow(w: "97.5", r: "8", done: false),
+            ]),
+        ]
+        return w
+    }
+
+    static func pr1PlateWorkout() -> Workout {
+        var w = Workout()
+        w.id = "demo-pr1-plate"
+        w.date = DemoMode.fixedToday
+        w.parts = ["胸", "腿"]
+        w.title = AppLang.isChinese ? "胸 · 挂片" : "Chest · Plates"
+        w.createdAt = Day.date(DemoMode.fixedToday).timeIntervalSince1970 * 1000
+        w.exercises = [
+            Exercise(name: "坐姿推胸", sets: [
+                SetRow(w: "70", r: "10", p: [2, 1], done: true),
+                SetRow(w: "70", r: "8", p: [2, 1], done: false),
+            ]),
+            Exercise(name: "深蹲", sets: [
+                SetRow(w: "132.5", r: "6", done: true),
+                SetRow(w: "130", r: "6", done: false),
+            ]),
+        ]
+        return w
+    }
+
     private static func fmt(_ v: Double) -> String {
         v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
     }

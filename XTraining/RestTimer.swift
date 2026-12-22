@@ -23,6 +23,7 @@ final class RestTimer: ObservableObject {
     @Published private(set) var nextIndex: Int?
     @Published private(set) var nextTotal: Int?
     @Published private(set) var allSetsDone: Bool = false
+    private(set) var isManualRest: Bool = false
     private(set) var daySetsDone: Int?
     private(set) var daySetsTotal: Int?
     private(set) var workoutStartedAt: Date?
@@ -33,6 +34,27 @@ final class RestTimer: ObservableObject {
     private var liveBpm: Int?
     private var lastCountdown: Int?
     @Published private(set) var hrHit: Int?      // 上一次是心率降到恢复线提醒的（显示用）
+    private var hrPeak: Int?                     // 本次休息里见过的最高心率
+    private var hrBelowSince: Date?              // 心率从什么时候开始一直在恢复线以下
+
+    /// 心率提前结束休息的门槛：至少歇 20 秒；本次休息心率真的高过恢复线（+5）；并且连续 5 秒都在线下
+    nonisolated static let hrMinRestSeconds: TimeInterval = 20
+    nonisolated static let hrPeakMargin = 5
+    nonisolated static let hrSustainSeconds: TimeInterval = 5
+
+    /// 心率是否「真的降到了恢复线」。原来只要歇满 20 秒、任意一次读数 ≤ 恢复线就立刻结束，
+    /// 练小肌群或热身组时心率本来就没超过线，20 秒就被掐掉；耳机偶尔一个偏低的读数也会掐掉。
+    nonisolated static func heartRateRecovered(
+        restElapsed: TimeInterval,
+        peak: Int?,
+        line: Int,
+        belowFor: TimeInterval?
+    ) -> Bool {
+        guard restElapsed >= hrMinRestSeconds else { return false }
+        guard let peak, peak >= line + hrPeakMargin else { return false }
+        guard let belowFor, belowFor >= hrSustainSeconds else { return false }
+        return true
+    }
 
     /// 锁屏「完成这组 · 开始休息」回调：在记录页里打勾当前组并开始休息；找不到当前组返回 false
     var onFinishCurrentSet: (() -> Bool)?
@@ -107,6 +129,7 @@ final class RestTimer: ObservableObject {
         nextWeight = nil
         nextReps = nil
         allSetsDone = false
+        isManualRest = false
         tick?.cancel(); tick = nil
         idleWatch?.cancel(); idleWatch = nil
         if start != nil { HRLog.endRest(at: min(Date(), end ?? Date())) }
@@ -134,6 +157,7 @@ final class RestTimer: ObservableObject {
         }
         BugLog.add("LockCard FinishSetIntent fallback: active set not found, starting rest timer only")
         let nextIdx: Int? = {
+            if let ni = nextIndex { return ni }
             guard let idx = setIndex else { return nil }
             guard let total = setTotal, total > 0 else { return idx + 1 }
             return min(idx + 1, total)
@@ -181,6 +205,7 @@ final class RestTimer: ObservableObject {
         self.nextIndex = nextIndex
         self.nextTotal = nextTotal
         self.allSetsDone = allSetsDone
+        self.isManualRest = (setIndex == nil && nextSetLabel == nil && !allSetsDone)
         let now = Date()
         self.start = now.addingTimeInterval(-TimeInterval(max(0, preset - remaining)))
         self.end = now.addingTimeInterval(TimeInterval(remaining))
@@ -215,6 +240,7 @@ final class RestTimer: ObservableObject {
         self.nextIndex = nextIndex
         self.nextTotal = nextTotal
         self.allSetsDone = allSetsDone
+        self.isManualRest = (setIndex == nil && nextSetLabel == nil && !allSetsDone)
         let now = Date()
         start = now; end = now.addingTimeInterval(TimeInterval(sec))
         phase = "rest"
@@ -224,6 +250,8 @@ final class RestTimer: ObservableObject {
             workoutStartedAt = now
         }
         hrHit = nil
+        hrPeak = HeartLive.shared.fresh
+        hrBelowSince = nil
         HRLog.addRest(exercise, at: now)    // 记下这组练完的时间，练完能看每组心率
         HeartLive.shared.start(source: "RestTimer")
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -237,6 +265,42 @@ final class RestTimer: ObservableObject {
             Haptic.tap(.medium)
             RestAlert.shared.restStarted()
         }
+    }
+
+    /// 休息中或做组中修改训练内容时，仅同步更新「下一组」信息与锁屏；不动倒计时、exercise 与 setIndex
+    func updateNext(
+        nextWeight: String?,
+        nextReps: Int?,
+        nextExercise: String?,
+        nextSetLabel: String?,
+        nextIndex: Int?,
+        nextTotal: Int?,
+        allSetsDone: Bool,
+        daySetsDone: Int? = nil,
+        daySetsTotal: Int? = nil
+    ) {
+        guard !isManualRest else { return }
+        let changed =
+            self.nextWeight != nextWeight
+            || self.nextReps != nextReps
+            || self.nextExercise != nextExercise
+            || self.nextSetLabel != nextSetLabel
+            || self.nextIndex != nextIndex
+            || self.nextTotal != nextTotal
+            || self.allSetsDone != allSetsDone
+            || (daySetsDone != nil && self.daySetsDone != daySetsDone)
+            || (daySetsTotal != nil && self.daySetsTotal != daySetsTotal)
+        guard changed else { return }
+        self.nextWeight = nextWeight
+        self.nextReps = nextReps
+        self.nextExercise = nextExercise
+        self.nextSetLabel = nextSetLabel
+        self.nextIndex = nextIndex
+        self.nextTotal = nextTotal
+        self.allSetsDone = allSetsDone
+        if let daySetsDone { self.daySetsDone = daySetsDone }
+        if let daySetsTotal { self.daySetsTotal = daySetsTotal }
+        refreshLiveActivity()
     }
 
     func add(_ sec: Int) {
@@ -387,8 +451,23 @@ final class RestTimer: ObservableObject {
                 }
                 // 心率降到恢复线：不用等倒计时，提醒开下一组（至少歇 20 秒）
                 let hr = HeartLive.shared
+                // 心率断了（15 秒没新读数）就重新算「连续在线下」，免得恢复读数后立刻满足 5 秒
+                if hr.fresh == nil { self.hrBelowSince = nil }
                 if let b = hr.fresh, let s = self.start {
-                    if hr.alertOn, Date().timeIntervalSince(s) >= 20, b <= hr.line {
+                    let now = Date()
+                    self.hrPeak = max(self.hrPeak ?? b, b)
+                    if b <= hr.line {
+                        if self.hrBelowSince == nil { self.hrBelowSince = now }
+                    } else {
+                        self.hrBelowSince = nil
+                    }
+                    if hr.alertOn, Self.heartRateRecovered(
+                        restElapsed: now.timeIntervalSince(s),
+                        peak: self.hrPeak,
+                        line: hr.line,
+                        belowFor: self.hrBelowSince.map { now.timeIntervalSince($0) }
+                    ) {
+                        BugLog.add("Rest ended early by HR: bpm=\(b) line=\(hr.line) peak=\(self.hrPeak ?? 0) after \(Int(now.timeIntervalSince(s)))s")
                         self.heartReady(b)
                         return
                     }

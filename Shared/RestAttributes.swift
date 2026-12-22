@@ -35,9 +35,9 @@ struct RestAttributes: ActivityAttributes {
             return t.isEmpty ? nil : t
         }
 
-        /// 当前正在显示的动作名：做组中切到下一动作时直接显示新动作名
+        /// 当前应展示的动作名：换动作时，休息中和做组中锁屏主标题与收起态均指向下一组所属动作
         var displayExerciseName: String {
-            if isInSet, let nextEx = trimmedNextExercise {
+            if let nextEx = trimmedNextExercise {
                 return nextEx
             }
             return exercise
@@ -57,7 +57,7 @@ struct RestAttributes: ActivityAttributes {
             return nil
         }
 
-        /// 灵动岛展开态 / 锁屏的下一组文案：休息中换动作时前面加新动作名
+        /// 灵动岛展开态右下的下一组文案：休息中换动作时前面加新动作名（左上角显示的是刚做完的动作）
         var nextSetWithExerciseText: String? {
             let base = nextSetText
             if !isInSet, let nextEx = trimmedNextExercise {
@@ -86,7 +86,7 @@ struct RestAttributes: ActivityAttributes {
             return "\(next)/\(total)"
         }
 
-        /// 锁屏卡标题：休息中「深蹲 · 下一组第 3 组」/ 做组中「深蹲 · 第 3 组进行中」（换动作时做组中直接显示新动作名）
+        /// 锁屏卡标题：休息中「上斜卧推 · 下一组第 1 组」/ 做组中「上斜卧推 · 第 1 组进行中」（换动作时直接显示新动作名）
         var lockTitle: String {
             let zh = isChinese ?? true
             let rawName = displayExerciseName
@@ -101,10 +101,10 @@ struct RestAttributes: ActivityAttributes {
             return zh ? "\(name) · 下一组第 \(next) 组" : "\(name) · Next: Set \(next)"
         }
 
-        /// 锁屏卡副标题：休息中「目标 102.5 kg × 8」（换动作时「目标 上斜卧推 70 kg × 10」）/ 做组中「102.5 kg × 8」
+        /// 锁屏卡副标题：休息中「目标 70 kg × 10」/ 做组中「70 kg × 10」（新动作名已在标题中，不再重复）
         var lockSubtitle: String? {
-            if isInSet { return nextSetText }
-            guard let next = nextSetWithExerciseText else { return nil }
+            guard let next = nextSetText else { return nil }
+            if isInSet { return next }
             let zh = isChinese ?? true
             return zh ? "目标 \(next)" : "Target \(next)"
         }

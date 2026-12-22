@@ -428,7 +428,7 @@ struct RestIslandHeaderLeadingView: View {
                 .background(LiveActivityPalette.accent.opacity(0.20), in: Circle())
 
             VStack(alignment: .leading, spacing: 1) {
-                let exTitle = s.displayExerciseName
+                let exTitle = s.isInSet ? s.displayExerciseName : s.exercise
                 Text(exTitle.isEmpty ? (zh ? "力量训练" : "Strength") : exTitle)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)

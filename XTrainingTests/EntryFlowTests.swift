@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import XTraining
 
@@ -95,7 +96,7 @@ final class EntryFlowTests: XCTestCase {
         let sameInfo = EntryFlowLogic.nextRestInfo(
             in: [ex1, ex2],
             justDoneExID: ex1.id,
-            justDoneSet: a1,
+            excludingSetID: nil,
             historyPrevExercise: history
         )
         XCTAssertNil(sameInfo.nextExercise)
@@ -114,7 +115,7 @@ final class EntryFlowTests: XCTestCase {
         let switchInfo = EntryFlowLogic.nextRestInfo(
             in: [ex1Done, ex2],
             justDoneExID: ex1Done.id,
-            justDoneSet: ex1Done.sets[1],
+            excludingSetID: nil,
             historyPrevExercise: history
         )
         XCTAssertEqual(switchInfo.nextExercise, "上斜卧推")
@@ -130,7 +131,7 @@ final class EntryFlowTests: XCTestCase {
         let allDoneInfo = EntryFlowLogic.nextRestInfo(
             in: [ex1Done, ex2Done],
             justDoneExID: ex2Done.id,
-            justDoneSet: ex2Done.sets[0],
+            excludingSetID: nil,
             historyPrevExercise: history
         )
         XCTAssertNil(allDoneInfo.nextExercise)
@@ -243,14 +244,199 @@ final class EntryFlowTests: XCTestCase {
         )
         XCTAssertEqual(rest.nextSetIndex, 1)
         XCTAssertEqual(rest.compactSetText, "1/3")
-        XCTAssertEqual(rest.lockTitle, "卧推 · 下一组第 1 组")
-        XCTAssertEqual(rest.lockSubtitle, "目标 上斜卧推 70 kg × 10")
+        XCTAssertEqual(rest.displayExerciseName, "上斜卧推")
+        XCTAssertEqual(rest.lockTitle, "上斜卧推 · 下一组第 1 组")
+        XCTAssertEqual(rest.lockSubtitle, "目标 70 kg × 10")
+        XCTAssertEqual(rest.nextSetWithExerciseText, "上斜卧推 70 kg × 10")
 
         var inSet = rest
         inSet.phase = "set"
         XCTAssertEqual(inSet.lockTitle, "上斜卧推 · 第 1 组进行中")
         XCTAssertEqual(inSet.lockSubtitle, "70 kg × 10")
         XCTAssertEqual(inSet.compactSetText, "1/3")
+    }
+
+    // MARK: - 3b. REVIEW-1 回归测试（锁屏一致取值 / 休息中实时更新 / 降级组号 / 左滑打断不误删）
+
+    func testLiveActivityCompletionMatchesDisplayedNextValuesWhenHistoryDiffersFromPrevSet() throws {
+        // 历史第 2 组是 100 kg × 8，而本次第 1 组做的是 97.5 kg × 10；锁屏显示与点完成存盘必须一致取历史提示值 100 kg × 8
+        let s1 = SetRow(w: "97.5", r: "10", done: true)
+        let s2 = SetRow(w: "", r: "", done: false)
+        var exercises = [Exercise(name: "卧推", sets: [s1, s2])]
+        let historyPrev = Exercise(name: "卧推", sets: [
+            SetRow(w: "95", r: "10"),
+            SetRow(w: "100", r: "8"),
+        ])
+        let lookup: (String) -> Exercise? = { $0 == "卧推" ? historyPrev : nil }
+
+        let displayed = EntryFlowLogic.nextRestInfo(
+            in: exercises,
+            justDoneExID: exercises[0].id,
+            historyPrevExercise: lookup
+        )
+        let unit = WU.symbol(for: "卧推")
+        let expectedDispW = WU.displayString(fromStoredKg: "100", inLb: WU.lb(for: "卧推"))
+        XCTAssertEqual(displayed.nextWeight, "\(expectedDispW) \(unit)")
+        XCTAssertEqual(displayed.nextReps, 8)
+
+        let completed = try XCTUnwrap(
+            EntryFlowLogic.completeSetFromLiveActivity(
+                in: &exercises,
+                anchorID: exercises[0].id,
+                fallbackWeight: displayed.nextWeight,
+                fallbackReps: displayed.nextReps,
+                historyPrevExercise: lookup
+            )
+        )
+        XCTAssertEqual(completed.setID, s2.id)
+        XCTAssertTrue(exercises[0].sets[1].isDone)
+        let storedDispW = WU.displayString(fromStoredKg: exercises[0].sets[1].w, inLb: WU.lb(for: "卧推"))
+        XCTAssertEqual("\(storedDispW) \(unit)", displayed.nextWeight)
+        XCTAssertEqual(exercises[0].sets[1].r, "8")
+    }
+
+    func testRestTimerUpdateNextRefreshesOnAddOrDeleteWithoutMovingEndAndSkipsManualRest() {
+        let timer = RestTimer.shared
+        timer.endWorkoutActivity()
+        defer { timer.endWorkoutActivity() }
+
+        // 1. 全练完开始休息 → 接着新增一个动作 → allSetsDone 变 false 且有 nextExercise，倒计时 end 不变
+        let s1 = SetRow(w: "80", r: "8", done: true)
+        var exercises = [Exercise(name: "卧推", sets: [s1])]
+        let allDone = EntryFlowLogic.nextRestInfo(
+            in: exercises,
+            justDoneExID: exercises[0].id,
+            historyPrevExercise: { _ in nil }
+        )
+        XCTAssertTrue(allDone.allSetsDone)
+
+        timer.beginWorkoutSession(exercise: "卧推", setIndex: 1, setTotal: 1)
+        timer.begin(
+            90,
+            exercise: "卧推",
+            setIndex: 1,
+            setTotal: 1,
+            nextWeight: allDone.nextWeight,
+            nextReps: allDone.nextReps,
+            nextExercise: allDone.nextExercise,
+            nextSetLabel: allDone.nextSetLabel,
+            nextIndex: allDone.nextIndex,
+            nextTotal: allDone.nextTotal,
+            allSetsDone: allDone.allSetsDone
+        )
+        let originalEnd = timer.end
+        XCTAssertTrue(timer.allSetsDone)
+        XCTAssertNil(timer.nextExercise)
+
+        let newS1 = SetRow(w: "60", r: "10", done: false)
+        let newS2 = SetRow(w: "65", r: "8", done: false)
+        let newEx = Exercise(name: "上斜卧推", sets: [newS1, newS2])
+        exercises.append(newEx)
+        let afterAdd = EntryFlowLogic.nextRestInfo(
+            in: exercises,
+            justDoneExID: exercises[0].id,
+            historyPrevExercise: { _ in nil }
+        )
+        timer.updateNext(
+            nextWeight: afterAdd.nextWeight,
+            nextReps: afterAdd.nextReps,
+            nextExercise: afterAdd.nextExercise,
+            nextSetLabel: afterAdd.nextSetLabel,
+            nextIndex: afterAdd.nextIndex,
+            nextTotal: afterAdd.nextTotal,
+            allSetsDone: afterAdd.allSetsDone
+        )
+        XCTAssertFalse(timer.allSetsDone)
+        XCTAssertEqual(timer.nextExercise, "上斜卧推")
+        XCTAssertEqual(timer.nextReps, 10)
+        XCTAssertEqual(timer.end, originalEnd)
+
+        // 2. 删掉下一组（newS1）后指向再下一组（newS2），倒计时 end 不变
+        exercises[1].sets.removeFirst()
+        let afterDelete = EntryFlowLogic.nextRestInfo(
+            in: exercises,
+            justDoneExID: exercises[0].id,
+            historyPrevExercise: { _ in nil }
+        )
+        timer.updateNext(
+            nextWeight: afterDelete.nextWeight,
+            nextReps: afterDelete.nextReps,
+            nextExercise: afterDelete.nextExercise,
+            nextSetLabel: afterDelete.nextSetLabel,
+            nextIndex: afterDelete.nextIndex,
+            nextTotal: afterDelete.nextTotal,
+            allSetsDone: afterDelete.allSetsDone
+        )
+        XCTAssertEqual(timer.nextExercise, "上斜卧推")
+        XCTAssertEqual(timer.nextReps, 8)
+        XCTAssertEqual(timer.nextTotal, 1)
+        XCTAssertEqual(timer.end, originalEnd)
+
+        // 3. 手动点时长开始的休息（isManualRest）不更新
+        timer.begin(60, exercise: "卧推")
+        XCTAssertTrue(timer.isManualRest)
+        timer.updateNext(
+            nextWeight: "70 kg",
+            nextReps: 10,
+            nextExercise: "上斜卧推",
+            nextSetLabel: "1",
+            nextIndex: 1,
+            nextTotal: 3,
+            allSetsDone: false
+        )
+        XCTAssertNil(timer.nextExercise)
+        XCTAssertNil(timer.nextWeight)
+    }
+
+    func testRestTimerFallbackFinishUsesNextIndexOnSwitchedExercise() {
+        let timer = RestTimer.shared
+        timer.endWorkoutActivity()
+        defer { timer.endWorkoutActivity() }
+
+        timer.begin(
+            90,
+            exercise: "卧推",
+            setIndex: 4,
+            setTotal: 4,
+            nextWeight: "70 kg",
+            nextReps: 10,
+            nextExercise: "上斜卧推",
+            nextSetLabel: "1",
+            nextIndex: 1,
+            nextTotal: 3
+        )
+        // 模拟离开记录页后回调已解除
+        timer.onFinishCurrentSet = nil
+        timer.finishCurrentSetFromLiveActivity()
+
+        XCTAssertEqual(timer.currentExercise, "上斜卧推")
+        XCTAssertEqual(timer.setIndex, 1)
+        XCTAssertEqual(timer.setTotal, 3)
+    }
+
+    func testSwipeToDeleteOutcomeNeverDeletesOnCancelledOrFailed() {
+        // 拉过 55% 但手势被系统打断（.cancelled / .failed）：只收回，绝不删除
+        XCTAssertEqual(
+            SwipeToDeleteLogic.outcome(state: .cancelled, pulled: 250, rowWidth: 320, velocityX: -900),
+            .close
+        )
+        XCTAssertEqual(
+            SwipeToDeleteLogic.outcome(state: .failed, pulled: 250, rowWidth: 320, velocityX: -900),
+            .close
+        )
+        // 正常松手（.ended）过 55% → 删除；过 84pt → 停在露出删除；未达阈值 → 收回
+        XCTAssertEqual(
+            SwipeToDeleteLogic.outcome(state: .ended, pulled: 180, rowWidth: 320, velocityX: -100),
+            .delete
+        )
+        XCTAssertEqual(
+            SwipeToDeleteLogic.outcome(state: .ended, pulled: 90, rowWidth: 320, velocityX: 0),
+            .open
+        )
+        XCTAssertEqual(
+            SwipeToDeleteLogic.outcome(state: .ended, pulled: 30, rowWidth: 320, velocityX: 0),
+            .close
+        )
     }
 
     // MARK: - 4. 删组 / 删动作再撤销

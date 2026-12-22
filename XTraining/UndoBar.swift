@@ -14,7 +14,8 @@ struct UndoBar: View {
     @Environment(\.colorScheme) private var colorScheme
 
     static var displayDuration: Duration {
-        UIAccessibility.isVoiceOverRunning ? .seconds(10) : .seconds(5)
+        if DemoMode.active { return .seconds(30) }
+        return UIAccessibility.isVoiceOverRunning ? .seconds(10) : .seconds(5)
     }
 
     var body: some View {

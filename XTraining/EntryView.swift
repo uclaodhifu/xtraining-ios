@@ -45,7 +45,11 @@ struct EntryView: View {
     @State private var doneSets = 0                // 写了次数的组数：变多了 = 刚做完一组
     @State private var prNames: Set<String> = []   // 已经庆祝过新纪录的动作
     @State private var autoRestFired: Set<UUID> = []
+    @State private var autoRestNotice: String? = nil
+    @State private var autoRestNoticeTask: Task<Void, Never>? = nil
     @State private var lastDoneExerciseID: UUID? = nil
+    @State private var lastRestTrigger: (exID: UUID, setID: UUID)? = nil
+    @State private var nextSyncTask: Task<Void, Never>? = nil
     @State private var scrollTarget: UUID? = nil
     @State private var scrollTargetTask: Task<Void, Never>? = nil
     @State private var undo: UndoItem? = nil
@@ -148,6 +152,13 @@ struct EntryView: View {
         entryScrollHost
             .background(PageBackground())
             .onChange(of: workout) { _, w in handleWorkoutChange(w) }
+            // 心率降到恢复线提前结束休息：告诉用户为什么停了，不然看起来像倒计时自己停了
+            .onReceive(RestTimer.shared.$hrHit.dropFirst().compactMap { $0 }) { b in
+                showAutoRestNotice(
+                    AppLang.isChinese ? "心率已降到 \(b)，休息提前结束" : "HR down to \(b) · Rest ended early",
+                    seconds: 3
+                )
+            }
             .onChange(of: workout.exercises.map(\.name)) { _, _ in refreshHistory() }
             .onChange(of: workout.date) { _, _ in refreshHistory() }
             .onChange(of: phase) { _, p in
@@ -337,6 +348,10 @@ struct EntryView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else {
             VStack(spacing: 8) {
+                if let notice = autoRestNotice {
+                    autoRestBanner(notice)
+                        .transition(Motion.reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
                 UndoBar(item: $undo)
                 RestBar(exercise: workout.exercises.last?.name ?? "")
             }
@@ -353,6 +368,7 @@ struct EntryView: View {
                 )
                 .ignoresSafeArea(edges: .bottom)
             )
+            .animation(Motion.reduce ? .easeOut(duration: 0.18) : .spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
         }
     }
 
@@ -395,6 +411,7 @@ struct EntryView: View {
 
     private func handleWorkoutChange(_ w: Workout) {
         petReact(w)
+        scheduleNextUpSync()
         guard isNewAtOpen else { return }
         draftSaveTask?.cancel()
         if w.exercises.isEmpty && w.note.isEmpty {
@@ -406,6 +423,45 @@ struct EntryView: View {
                 EntryDraft.save(w)
             }
         }
+    }
+
+    private func scheduleNextUpSync() {
+        guard let trigger = lastRestTrigger,
+              RestTimer.shared.hasActiveWorkoutCard,
+              !RestTimer.shared.isManualRest else { return }
+        nextSyncTask?.cancel()
+        nextSyncTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            syncNextUpToRestTimer(trigger: trigger)
+        }
+    }
+
+    private func syncNextUpToRestTimer(trigger: (exID: UUID, setID: UUID)) {
+        guard RestTimer.shared.hasActiveWorkoutCard,
+              !RestTimer.shared.isManualRest else { return }
+        let triggerSet: SetRow? = workout.exercises
+            .first(where: { $0.id == trigger.exID })?
+            .sets.first(where: { $0.id == trigger.setID })
+        let nextInfo = EntryFlowLogic.nextRestInfo(
+            in: workout.exercises,
+            justDoneExID: trigger.exID,
+            excludingSetID: (triggerSet?.isDone == false && autoRestFired.contains(trigger.setID)) ? trigger.setID : nil
+        ) { name in
+            lookupHistory(for: name).prevExercise
+        }
+        let dayProgress = AutoRest.dayProgress(workout.exercises)
+        RestTimer.shared.updateNext(
+            nextWeight: nextInfo.nextWeight,
+            nextReps: nextInfo.nextReps,
+            nextExercise: nextInfo.nextExercise,
+            nextSetLabel: nextInfo.nextSetLabel,
+            nextIndex: nextInfo.nextIndex,
+            nextTotal: nextInfo.nextTotal,
+            allSetsDone: nextInfo.allSetsDone,
+            daySetsDone: dayProgress.done,
+            daySetsTotal: dayProgress.total
+        )
     }
 
     private func handleAppear() {
@@ -451,6 +507,13 @@ struct EntryView: View {
                 nextIndex: 3,
                 nextTotal: 4
             )
+        } else if DemoMode.screen == "log-pr1-switch" {
+            lastDoneExerciseID = workout.exercises.first?.id
+        } else if DemoMode.screen == "log-pr1-swipe-undo" {
+            if let lastSet = workout.exercises.first?.sets.last {
+                openSwipeID = lastSet.id
+            }
+            undo = UndoItem(message: EntryFlowLogic.deleteSetMessage(label: "3")) {}
         } else if DemoMode.screen == "log-machine-recognize" {
             let exName = workout.exercises.first?.name ?? "坐姿推胸"
             let sample = MachineDemoSupport.makeSamplePhoto()
@@ -477,6 +540,10 @@ struct EntryView: View {
         draftSaveTask = nil
         scrollTargetTask?.cancel()
         scrollTargetTask = nil
+        nextSyncTask?.cancel()
+        nextSyncTask = nil
+        autoRestNoticeTask?.cancel()
+        autoRestNoticeTask = nil
         HeartLive.shared.inEntry = false
         if RestTimer.shared.running {
             RestTimer.shared.detachWorkoutSessionKeepingRest()
@@ -1711,10 +1778,11 @@ struct EntryView: View {
     private func startRestTimer(for ex: Exercise, setIndex si: Int) {
         let set = ex.sets[si]
         autoRestFired.insert(set.id)
+        lastRestTrigger = (exID: ex.id, setID: set.id)
         let nextInfo = EntryFlowLogic.nextRestInfo(
             in: workout.exercises,
             justDoneExID: ex.id,
-            justDoneSet: set
+            excludingSetID: set.isDone ? nil : set.id
         ) { name in
             lookupHistory(for: name).prevExercise
         }
@@ -1754,9 +1822,9 @@ struct EntryView: View {
         }
     }
 
-    /// 锁屏点「完成这组 · 开始休息」：用 nextUp 找当前动作的下一未完成组打勾并开始休息
+    /// 锁屏点「完成这组 · 开始休息」：用 nextUp 找当前动作的下一未完成组，按统一顺序填空打勾并开始休息
     private func finishCurrentSetFromLiveActivity() -> Bool {
-        let preferredName = RestTimer.shared.currentExercise
+        let preferredName = (RestTimer.shared.nextExercise?.isEmpty == false ? RestTimer.shared.nextExercise! : RestTimer.shared.currentExercise)
         let anchorID: UUID? = {
             if !preferredName.isEmpty,
                let ex = workout.exercises.first(where: {
@@ -1766,43 +1834,59 @@ struct EntryView: View {
             }
             return lastDoneExerciseID
         }()
-        guard let target = AutoRest.nextUp(in: workout.exercises, anchor: anchorID) else {
+        guard let completed = EntryFlowLogic.completeSetFromLiveActivity(
+            in: &workout.exercises,
+            anchorID: anchorID,
+            fallbackWeight: RestTimer.shared.nextWeight,
+            fallbackReps: RestTimer.shared.nextReps,
+            historyPrevExercise: { name in
+                history[name]?.prevExercise ?? lookupHistory(for: name).prevExercise
+            }
+        ) else {
             return false
         }
-        let xi = target.exerciseIndex
-        let si = target.setIndex
-        let exName = workout.exercises[xi].name
-        let exLb = WU.lb(for: exName)
-        let prevSet: SetRow? = si > 0 ? workout.exercises[xi].sets[si - 1] : nil
-        let histEx = history[exName]?.prevExercise ?? lookupHistory(for: exName).prevExercise
-        let hintW = prevHint(histEx, si, in: workout.exercises[xi].sets, \.w, "", inLb: exLb)
-        let hintR = prevHint(histEx, si, in: workout.exercises[xi].sets, \.r, "", inLb: exLb)
-        if workout.exercises[xi].sets[si].w.trimmingCharacters(in: .whitespaces).isEmpty {
-            if let pw = prevSet?.w, !pw.isEmpty {
-                workout.exercises[xi].sets[si].w = pw
-            } else if !hintW.isEmpty, hintW != "0" {
-                workout.exercises[xi].sets[si].w = WU.storedKgString(fromInput: hintW, fromLb: exLb)
-            } else if let refW = RestTimer.shared.nextWeight, !refW.isEmpty {
-                let numeric = refW.replacingOccurrences(of: " kg", with: "").replacingOccurrences(of: " lb", with: "")
-                workout.exercises[xi].sets[si].w = WU.storedKgString(fromInput: numeric, fromLb: exLb)
-            }
-        }
-        if workout.exercises[xi].sets[si].r.trimmingCharacters(in: .whitespaces).isEmpty {
-            if let pr = prevSet?.r, !pr.isEmpty {
-                workout.exercises[xi].sets[si].r = pr
-            } else if !hintR.isEmpty, hintR != "0" {
-                workout.exercises[xi].sets[si].r = hintR
-            } else if let refR = RestTimer.shared.nextReps, refR > 0 {
-                workout.exercises[xi].sets[si].r = "\(refR)"
-            }
-        }
-        workout.exercises[xi].sets[si].done = true
-        lastDoneExerciseID = target.exerciseID
+        lastDoneExerciseID = completed.exerciseID
         EntryDraft.save(workout)
-        startRestTimer(for: workout.exercises[xi], setIndex: si)
+        startRestTimer(for: workout.exercises[completed.exerciseIndex], setIndex: completed.setIndex)
         return true
     }
 
+    private func showAutoRestNotice(_ message: String, seconds: Double = 1.6) {
+        autoRestNoticeTask?.cancel()
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.18) : .spring(response: 0.34, dampingFraction: 0.78)) {
+            autoRestNotice = message
+        }
+        autoRestNoticeTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) {
+                autoRestNotice = nil
+            }
+        }
+    }
+
+    private func autoRestBanner(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 12, weight: .bold))
+            Text(text)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(
+            Capsule()
+                .fill(colorScheme == .dark ? Color(.secondarySystemBackground) : Color.white)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 10, y: 3)
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 0.5)
+        )
+        .accessibilityIdentifier("autoRestNoticeBanner")
+    }
     private func deleteMachineInfo(for exerciseName: String) {
         if let photo = store.machineInfo[exerciseName]?.photo {
             MachinePhotoStore.shared.delete(photo)
@@ -1942,13 +2026,120 @@ enum EntryFlowLogic {
         return k == \.w ? WU.displayString(fromStoredKg: v, inLb: inLb) : v
     }
 
+    struct ResolvedSetTarget: Equatable {
+        let weightKg: String
+        let weightDisplay: String?
+        let repsString: String
+        let repsInt: Int?
+    }
+
+    /// 统一取值顺序：组里已填的 → 历史提示值（prevHint）→ 本次上一组 → fallback（RestTimer.nextWeight / nextReps）
+    static func resolveTargetValues(
+        for ex: Exercise,
+        setIndex si: Int,
+        historyPrevExercise: Exercise?,
+        fallbackWeight: String? = nil,
+        fallbackReps: Int? = nil
+    ) -> ResolvedSetTarget {
+        let set = ex.sets[si]
+        let exLb = WU.lb(for: ex.name)
+        let exUnit = WU.symbol(for: ex.name)
+        let prevInSession: SetRow? = si > 0 ? ex.sets[si - 1] : nil
+
+        let (weightKg, weightDisplay): (String, String?) = {
+            let curW = set.w.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !curW.isEmpty {
+                let disp = WU.displayString(fromStoredKg: curW, inLb: exLb)
+                return (curW, disp.isEmpty ? nil : "\(disp) \(exUnit)")
+            }
+            let hintW = prevHint(historyPrevExercise, si, in: ex.sets, \.w, "", inLb: exLb)
+            if !hintW.isEmpty, hintW != "0" {
+                return (WU.storedKgString(fromInput: hintW, fromLb: exLb), "\(hintW) \(exUnit)")
+            }
+            if let pw = prevInSession?.w.trimmingCharacters(in: .whitespacesAndNewlines), !pw.isEmpty {
+                let disp = WU.displayString(fromStoredKg: pw, inLb: exLb)
+                return (pw, disp.isEmpty ? nil : "\(disp) \(exUnit)")
+            }
+            if let refW = fallbackWeight?.trimmingCharacters(in: .whitespacesAndNewlines), !refW.isEmpty {
+                let numeric = refW
+                    .replacingOccurrences(of: " kg", with: "")
+                    .replacingOccurrences(of: " lb", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !numeric.isEmpty {
+                    let stored = WU.storedKgString(fromInput: numeric, fromLb: exLb)
+                    let disp = WU.displayString(fromStoredKg: stored, inLb: exLb)
+                    return (stored, disp.isEmpty ? refW : "\(disp) \(exUnit)")
+                }
+            }
+            return ("", nil)
+        }()
+
+        let (repsString, repsInt): (String, Int?) = {
+            let curR = set.r.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !curR.isEmpty {
+                let total = SetRow.total(curR).flatMap { $0 > 0 ? Int($0.rounded()) : nil }
+                return (curR, total)
+            }
+            let hintR = prevHint(historyPrevExercise, si, in: ex.sets, \.r, "", inLb: exLb)
+            if !hintR.isEmpty, hintR != "0" {
+                let total = SetRow.total(hintR).flatMap { $0 > 0 ? Int($0.rounded()) : nil }
+                return (hintR, total)
+            }
+            if let pr = prevInSession?.r.trimmingCharacters(in: .whitespacesAndNewlines), !pr.isEmpty {
+                let total = SetRow.total(pr).flatMap { $0 > 0 ? Int($0.rounded()) : nil }
+                return (pr, total)
+            }
+            if let refR = fallbackReps, refR > 0 {
+                return ("\(refR)", refR)
+            }
+            return ("", nil)
+        }()
+
+        return ResolvedSetTarget(
+            weightKg: weightKg,
+            weightDisplay: weightDisplay,
+            repsString: repsString,
+            repsInt: repsInt
+        )
+    }
+
+    static func completeSetFromLiveActivity(
+        in exercises: inout [Exercise],
+        anchorID: UUID?,
+        fallbackWeight: String?,
+        fallbackReps: Int?,
+        historyPrevExercise: (String) -> Exercise?
+    ) -> NextUp? {
+        guard let target = AutoRest.nextUp(in: exercises, anchor: anchorID) else {
+            return nil
+        }
+        let xi = target.exerciseIndex
+        let si = target.setIndex
+        let histEx = historyPrevExercise(exercises[xi].name)
+        let resolved = resolveTargetValues(
+            for: exercises[xi],
+            setIndex: si,
+            historyPrevExercise: histEx,
+            fallbackWeight: fallbackWeight,
+            fallbackReps: fallbackReps
+        )
+        if exercises[xi].sets[si].w.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !resolved.weightKg.isEmpty {
+            exercises[xi].sets[si].w = resolved.weightKg
+        }
+        if exercises[xi].sets[si].r.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !resolved.repsString.isEmpty {
+            exercises[xi].sets[si].r = resolved.repsString
+        }
+        exercises[xi].sets[si].done = true
+        return target
+    }
+
     static func nextRestInfo(
         in exercises: [Exercise],
         justDoneExID: UUID,
-        justDoneSet: SetRow,
+        excludingSetID: UUID? = nil,
         historyPrevExercise: (String) -> Exercise?
     ) -> NextRestInfo {
-        guard let next = AutoRest.nextUp(in: exercises, anchor: justDoneExID, excludingSetID: justDoneSet.id) else {
+        guard let next = AutoRest.nextUp(in: exercises, anchor: justDoneExID, excludingSetID: excludingSetID) else {
             return NextRestInfo(
                 nextExercise: nil,
                 nextSetLabel: nil,
@@ -1960,57 +2151,21 @@ enum EntryFlowLogic {
             )
         }
         let nextEx = exercises[next.exerciseIndex]
-        let nextSet = nextEx.sets[next.setIndex]
         let isOtherExercise = (nextEx.id != justDoneExID)
-        let nextLb = WU.lb(for: nextEx.name)
-        let nextUnit = WU.symbol(for: nextEx.name)
         let prevEx = historyPrevExercise(nextEx.name)
-
-        let nextWeightStr: String? = {
-            let trimmedW = nextSet.w.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmedW.isEmpty {
-                let disp = WU.displayString(fromStoredKg: trimmedW, inLb: nextLb)
-                return disp.isEmpty ? nil : "\(disp) \(nextUnit)"
-            }
-            let hint = prevHint(prevEx, next.setIndex, in: nextEx.sets, \.w, "", inLb: nextLb)
-            if !hint.isEmpty, hint != "0" {
-                return "\(hint) \(nextUnit)"
-            }
-            if !isOtherExercise {
-                let curW = justDoneSet.w.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !curW.isEmpty {
-                    let disp = WU.displayString(fromStoredKg: curW, inLb: nextLb)
-                    return disp.isEmpty ? nil : "\(disp) \(nextUnit)"
-                }
-            }
-            return nil
-        }()
-
-        let nextRepsInt: Int? = {
-            let trimmedR = nextSet.r.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmedR.isEmpty, let total = SetRow.total(trimmedR), total > 0 {
-                return Int(total.rounded())
-            }
-            let hint = prevHint(prevEx, next.setIndex, in: nextEx.sets, \.r, "", inLb: nextLb)
-            if !hint.isEmpty, let total = SetRow.total(hint), total > 0 {
-                return Int(total.rounded())
-            }
-            if !isOtherExercise {
-                let curR = justDoneSet.r.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !curR.isEmpty, let total = SetRow.total(curR), total > 0 {
-                    return Int(total.rounded())
-                }
-            }
-            return nil
-        }()
+        let resolved = resolveTargetValues(
+            for: nextEx,
+            setIndex: next.setIndex,
+            historyPrevExercise: prevEx
+        )
 
         return NextRestInfo(
             nextExercise: isOtherExercise ? nextEx.name : nil,
             nextSetLabel: SetRow.displayLabel(at: next.setIndex, in: nextEx.sets),
             nextIndex: next.setIndex + 1,
             nextTotal: nextEx.sets.count,
-            nextWeight: nextWeightStr,
-            nextReps: nextRepsInt,
+            nextWeight: resolved.weightDisplay,
+            nextReps: resolved.repsInt,
             allSetsDone: false
         )
     }
@@ -2333,9 +2488,16 @@ extension EntryView {
             }
         }
         .overlay(alignment: .bottom) {
-            UndoBar(item: $undo)
-                .padding(.bottom, 12)
+            VStack(spacing: 8) {
+                if let notice = autoRestNotice {
+                    autoRestBanner(notice)
+                        .transition(Motion.reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+                UndoBar(item: $undo)
+            }
+            .padding(.bottom, 12)
         }
+        .animation(Motion.reduce ? .easeOut(duration: 0.18) : .spring(response: 0.34, dampingFraction: 0.78), value: autoRestNotice)
     }
 
     private var landHeader: some View {
