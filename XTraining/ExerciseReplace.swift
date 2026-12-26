@@ -107,7 +107,8 @@ enum ExerciseReplace {
             let names: [String] = [x.name, x.enName] + x.aliases
             var best: Double = 0
             for n in names { best = Swift.max(best, similarity(name, n)) }
-            guard best >= 0.3 else { continue }
+            // 部位不一样的要很像才列（不然「夹胸器械」会因为「器械」两个字带出提踵）
+            guard best >= (part == nil || x.part == part ? 0.3 : 0.6) else { continue }
             scored.append((order: i, ex: x, score: x.part == part ? best + 0.2 : best))
         }
         scored.sort { a, b in a.score != b.score ? a.score > b.score : a.order < b.order }

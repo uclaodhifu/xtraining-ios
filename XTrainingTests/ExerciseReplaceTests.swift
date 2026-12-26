@@ -67,6 +67,7 @@ final class ExerciseReplaceTests: XCTestCase {
 
     func testSuggestionsFindTheObviousOne() {
         XCTAssertEqual(ExerciseReplace.suggestions(for: "夹胸器械", part: "胸").first?.name, "蝴蝶机夹胸")
+        XCTAssertFalse(ExerciseReplace.suggestions(for: "夹胸器械", part: "胸").contains { $0.part == "腿" })
         XCTAssertEqual(ExerciseReplace.suggestions(for: "宽把下拉", part: "背").first?.name, "高位下拉")
         XCTAssertTrue(ExerciseReplace.suggestions(for: "Leg Ext Station", part: "腿").contains { $0.name == "腿屈伸" })
         XCTAssertTrue(ExerciseReplace.suggestions(for: "zzqq", part: nil).isEmpty)

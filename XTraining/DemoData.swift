@@ -338,7 +338,7 @@ enum DemoData {
         if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-pr3-before" || DemoMode.screen == "home-pr3-during" || DemoMode.screen == "home-pr3-habits" || DemoMode.screen == "home-pr3-rest" {
             workouts.removeAll { $0.date == today }
         }
-        if let s = DemoMode.screen, ["exlib-mine", "exlib-replace", "focus-mine"].contains(s) {
+        if let s = DemoMode.screen, ["exlib-own", "exlib-mine", "exlib-replace", "focus-mine"].contains(s) {
             // 几个动作装成自己手写的名字
             for i in workouts.indices {
                 for j in workouts[i].exercises.indices {

@@ -112,6 +112,7 @@ final class ScreenshotTests: XCTestCase {
             "focus": "02x-focus",
             "focus-ink": "02x2-focus-ink",
             "focus-mine": "02x3-focus-mine",
+            "exlib-own": "05b-exlib-own",
             "exlib-mine": "05c-exlib-mine",
             "exlib-replace": "05d-exlib-replace",
             "focus-rest": "02y-focus-rest",
