@@ -483,8 +483,11 @@ struct EntryView: View {
                     if !isNewAtOpen { resumed = true }
                     withAnimation(.snappy) { showList = false }
                 } label: {
-                    Label("Current Set", systemImage: "chevron.backward")
-                        .labelStyle(.titleAndIcon)
+                    // 系统会把工具栏里的 Label 压成一个箭头，看不出能回去，所以文字单独排
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.backward").font(.system(size: 15, weight: .semibold))
+                        Text("Current Set").font(.system(size: 17)).fixedSize()
+                    }
                 }
                 .accessibilityLabel("Back to Current Set")
                 .tint(Color.secondary)
