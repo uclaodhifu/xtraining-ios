@@ -22,6 +22,12 @@ final class FourTabsTests: XCTestCase {
         XCTAssertEqual(r.level, .unknown)
     }
 
+    func testManualSleepOnlyCountsToday() {
+        XCTAssertEqual(Readiness.manualSleep("2026-12-26|420", today: "2026-12-26"), 420)
+        XCTAssertNil(Readiness.manualSleep("2026-12-25|420", today: "2026-12-26"))
+        XCTAssertNil(Readiness.manualSleep("", today: "2026-12-26"))
+    }
+
     func testReadinessOnlySleepStillScoresAndStaysInRange() {
         for m in stride(from: 1.0, through: 900.0, by: 60) {
             let r = Readiness.compute(sleepMin: m, sleepGoalMin: 480, restingHR: nil, baselineHR: nil, trainedDays: Set(1...7))

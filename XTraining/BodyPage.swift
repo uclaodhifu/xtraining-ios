@@ -11,7 +11,10 @@ struct BodyPage: View {
     @AppStorage(HomeLayout.orderKey) private var layoutOrderRaw = ""
     @AppStorage(HomeLayout.hiddenKey) private var layoutHiddenRaw = ""
 
+    @AppStorage(Readiness.manualSleepKey) private var manualSleepRaw = ""
+
     @State private var path: [HomeRoute] = []
+    @State private var askSleep = false
     @State private var baseline = RecoveryBaselineMetrics()
     @State private var baselineAt: Date? = nil
     @State private var showWeight = false
@@ -28,6 +31,7 @@ struct BodyPage: View {
     private var sleepMin: Double? {
         if DemoMode.active { return 453 }
         return health.lastNight.map { $0.asleep / 60 }.flatMap { $0 > 0 ? $0 : nil }
+            ?? Readiness.manualSleep(manualSleepRaw, today: Day.today)
     }
 
     private var restingHR: Double? { DemoMode.active ? 58 : baseline.latestRHR }
@@ -53,6 +57,8 @@ struct BodyPage: View {
                         PageHeader(kicker: AppLang.isChinese ? "今天" : "Today", title: AppLang.isChinese ? "身体" : "Body")
                         ReadinessArc(readiness: readiness, detail: detailLine, needsHealth: !health.connected && !DemoMode.active) {
                             Task { _ = await health.connect() }
+                        } onFillSleep: {
+                            askSleep = true
                         }
                         .padding(.bottom, 12)
                         ForEach(modules) { m in
@@ -78,6 +84,17 @@ struct BodyPage: View {
             }
             .onChange(of: scenePhase) { _, p in
                 if p != .active { habits.flushPendingWaterToHealth() }
+                // 刚在健康里开了权限、或手表刚同步完，回来就重新读一次
+                if p == .active { Task { await loadBaseline(force: true) } }
+            }
+            .confirmationDialog("How long did you sleep last night?", isPresented: $askSleep, titleVisibility: .visible) {
+                ForEach([4, 5, 6, 7, 8, 9], id: \.self) { h in
+                    Button(AppLang.isChinese ? "\(h) 小时" : "\(h) hours") {
+                        Haptic.success()
+                        manualSleepRaw = "\(Day.today)|\(h * 60)"
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
             }
             .sheet(isPresented: $showWeight) { WeightView() }
             .sheet(isPresented: $showMood) { MoodPickerSheet().presentationDetents([.medium, .large]) }
@@ -234,9 +251,11 @@ struct BodyPage: View {
         if habits.addWater(ml: ml) { Haptic.success() } else { Haptic.tap() }
     }
 
-    private func loadBaseline() async {
+    private func loadBaseline(force: Bool = false) async {
         guard !DemoMode.active, health.connected else { return }
-        if let at = baselineAt, Date().timeIntervalSince(at) < 600 { return }
+        // 老用户当年连健康时可能没问过睡眠和静息心率，补问一次；问过的不会再弹
+        _ = await health.ensureHeart()
+        if !force, let at = baselineAt, Date().timeIntervalSince(at) < 600 { return }
         baselineAt = Date()
         baseline = await health.fetchRecoveryBaseline()
     }
@@ -283,7 +302,11 @@ struct ReadinessArc: View {
     let detail: String?
     var needsHealth = false
     var onConnect: () -> Void = {}
+    var onFillSleep: () -> Void = {}
     @State private var shown: Double = DemoMode.active || Motion.reduce ? 1 : 0
+
+    /// 健康连着，但睡眠和心率都没读到（没戴表睡觉，或没给权限）
+    private var noData: Bool { readiness.level == .unknown && !needsHealth }
 
     // 弧线从左下到右下，一共 124 度，圆心在下面
     private let span = 124.0
@@ -316,7 +339,7 @@ struct ReadinessArc: View {
                 }
             }
             .frame(height: 176)
-            Text(verbatim: readiness.headline())
+            Text(verbatim: noData ? (AppLang.isChinese ? "没读到昨晚的睡眠和心率" : "No sleep or heart rate yet") : readiness.headline())
                 .font(.system(size: 24, weight: .bold))
                 .multilineTextAlignment(.center)
                 .padding(.top, 8)
@@ -326,6 +349,19 @@ struct ReadinessArc: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
+            if noData {
+                Text("Wear your watch to bed for automatic scores, or enter your sleep.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            if readiness.score == nil, !needsHealth {
+                Button("Enter Last Night's Sleep") { Haptic.tap(); onFillSleep() }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("bodyFillSleep")
+            }
             if needsHealth {
                 Button("Connect Apple Health") { Haptic.tap(); onConnect() }
                     .font(.system(size: 15, weight: .semibold))
@@ -334,7 +370,7 @@ struct ReadinessArc: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: readiness.score == nil ? .contain : .combine)
         .accessibilityIdentifier("bodyReadiness")
         .onAppear {
             guard shown == 0 else { return }

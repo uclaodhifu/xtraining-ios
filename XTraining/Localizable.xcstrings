@@ -36276,6 +36276,57 @@
           }
         }
       }
+    },
+    "How long did you sleep last night?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long did you sleep last night?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨晚睡了多久？"
+          }
+        }
+      }
+    },
+    "Enter Last Night's Sleep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter Last Night's Sleep"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填昨晚睡眠"
+          }
+        }
+      }
+    },
+    "Wear your watch to bed for automatic scores, or enter your sleep.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wear your watch to bed for automatic scores, or enter your sleep."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴手表睡觉会自动出分，没戴就自己填一下。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

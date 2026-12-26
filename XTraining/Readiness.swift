@@ -43,6 +43,15 @@ struct Readiness: Equatable {
         return Readiness(score: score, level: level)
     }
 
+    /// 没有手表时自己填的昨晚睡眠，只当天有效。存成「日期|分钟」
+    static let manualSleepKey = "xt.readiness.manualSleep"
+
+    static func manualSleep(_ raw: String, today: String) -> Double? {
+        let p = raw.split(separator: "|")
+        guard p.count == 2, String(p[0]) == today, let m = Double(p[1]), m > 0 else { return nil }
+        return m
+    }
+
     func headline(isChinese zh: Bool = AppLang.isChinese) -> String {
         switch level {
         case .ready: return zh ? "恢复好了，可以加重" : "Recovered. Go heavier."
