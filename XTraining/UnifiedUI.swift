@@ -210,3 +210,10 @@ struct CardTitle: View {
         }
     }
 }
+
+/// 全 App 的开关都是绿色（粉色只留给能点的主按钮和当前项）
+struct GreenSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).tint(Color(.systemGreen))
+    }
+}

@@ -27,9 +27,14 @@ enum ExerciseLib {
         let extra = ExerciseArtLib.library
         let alias = Dictionary(extra.map { ($0.name, $0.aliases) }, uniquingKeysWith: { a, _ in a })
         let own = Set(builtIn.map(\.name))
-        return builtIn.map { var x = $0; x.aliases = alias[x.name] ?? []; return x }
+        return builtIn.map { var x = $0; x.aliases = (alias[x.name] ?? []) + (borrowed[x.name] ?? []); return x }
             + extra.filter { !own.contains($0.name) && !$0.steps.isEmpty }
     }()
+
+    /// 还没有自己素材的常用叫法，借用最接近的动作的 3D 图和要领。只管配图，历史仍按原名分开算
+    private static let borrowed: [String: [String]] = [
+        "卧推": ["史密斯卧推", "Smith Machine Bench Press"],
+    ]
 
     /// 名字、英文名、别名 → 动作。名字优先，别名不会盖住别的动作的正名
     private static let index: [String: LibEx] = {

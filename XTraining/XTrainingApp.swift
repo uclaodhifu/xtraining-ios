@@ -225,6 +225,7 @@ struct XTrainingApp: App {
                 .preferredColorScheme(colorScheme)
                 .modifier(DemoDynamicTypeModifier())
                 .tint(Brand.pink)
+                .toggleStyle(GreenSwitch())
                 .fontDesign(.rounded)
                 .id(skin)
         }
