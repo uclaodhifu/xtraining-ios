@@ -211,6 +211,7 @@ struct HomeLayoutEditor: View {
                 hidden = HomeLayout.hidden(from: hiddenRaw)
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func icon(_ name: String) -> some View {

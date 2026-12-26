@@ -211,7 +211,7 @@ struct CardTitle: View {
     }
 }
 
-/// 全 App 的开关都是绿色（粉色只留给能点的主按钮和当前项）
+/// 全 App 的开关都是绿色。样式不会自动传进弹出的页面，弹出页的 NavigationStack 上要再写一次
 struct GreenSwitch: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Toggle(configuration).toggleStyle(.switch).tint(Color(.systemGreen))

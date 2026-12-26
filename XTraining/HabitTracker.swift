@@ -763,6 +763,7 @@ struct WaterQuickPickerSheet: View {
             .navigationTitle(AppLang.isChinese ? "记录喝水" : "Log Water")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 
@@ -812,5 +813,6 @@ struct HabitEditorSheet: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }

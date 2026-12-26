@@ -220,6 +220,7 @@ struct EntryView: View {
                     )
                 }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private var entryWithLifecycle: some View {
@@ -2715,6 +2716,7 @@ struct PlateSettings: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 

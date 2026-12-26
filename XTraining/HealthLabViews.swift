@@ -1132,6 +1132,7 @@ struct LabVerificationSheet: View {
                 ageText = "\(store.preCheckupProfile.age)"
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func commitReport() {
@@ -1221,6 +1222,7 @@ struct LabReportListSheet: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 
@@ -1366,6 +1368,7 @@ struct PreCheckupView: View {
             .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func schedulePreExamNotifications(_ pauses: [PreCheckupPauseItem]) {
@@ -1514,6 +1517,7 @@ struct PhenoAgeView: View {
             .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
         }
+        .toggleStyle(GreenSwitch())
     }
 
     // 隐私分享卡：只含年龄数字和 App 名，绝不含具体化验值
@@ -1706,6 +1710,7 @@ struct ImprovementPlanView: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func isAutoCompleted(_ task: HealthImprovementPlan.DailyTask) -> Bool {
@@ -1804,6 +1809,7 @@ struct ScreeningCalendarView: View {
                 HealthEventEditSheet(draft: d)
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 

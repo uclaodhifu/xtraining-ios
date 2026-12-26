@@ -69,6 +69,7 @@ struct MeView: View {
     var body: some View {
         if page == .root {
             NavigationStack { rootPage }
+            .toggleStyle(GreenSwitch())
         } else {
             subPage
         }
@@ -685,6 +686,7 @@ struct ClearDataView: View {
                 Button("Cancel", role: .cancel) {}
             } message: { Text("Selected records will be removed from this device.") }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func clear() {

@@ -718,18 +718,23 @@ struct CoachView: View {
             }
             .sheet(isPresented: $showDiet) {
                 NavigationStack { DietView(initialTab: 0) }
+                .toggleStyle(GreenSwitch())
             }
             .sheet(isPresented: $showDietGoal) {
                 NavigationStack { DietGoalView() }
+                .toggleStyle(GreenSwitch())
             }
             .sheet(isPresented: $showSleep) {
                 NavigationStack { SleepDetailView() }
+                .toggleStyle(GreenSwitch())
             }
             .sheet(isPresented: $showSupplements) {
                 NavigationStack { SupplementsCabinetView() }
+                .toggleStyle(GreenSwitch())
             }
             .sheet(item: $showProgressPart) { item in
                 NavigationStack { PartProgressDetailView(part: item.id) }
+                .toggleStyle(GreenSwitch())
             }
             .sheet(isPresented: $showProgressAll) {
                 ProgressPage(embedded: true)
@@ -772,6 +777,7 @@ struct CoachView: View {
                 )
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     // MARK: - 首次进入初始化（晨报 + 滚到指定卡片或最新一条 + 恢复暂停任务）
@@ -2279,6 +2285,7 @@ struct CoachPlanDetailSheet: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
         .presentationDetents([.medium, .large])
     }
 }
@@ -2389,6 +2396,7 @@ struct CoachDataSheet: View {
                 )
             }
         }
+        .toggleStyle(GreenSwitch())
         .presentationDetents([.medium, .large])
     }
 }
@@ -2582,6 +2590,7 @@ struct CoachSettingsView: View {
                 CoachMemoryAndNotifyView()
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 
@@ -2639,6 +2648,7 @@ struct CoachHomeCard: View {
                                 }
                             }
                         }
+                        .toggleStyle(GreenSwitch())
                         .sheet(isPresented: $openChatInRx, onDismiss: { chatScrollToApprovalID = nil }) {
                             CoachView(scrollToApprovalID: chatScrollToApprovalID)
                         }
