@@ -122,16 +122,16 @@ final class TodayTrainingTests: XCTestCase {
             "Rest Day"
         )
 
-        // 有草稿或今天已练时，优先显示「继续训练 / Continue Workout」且不用休息日玻璃按钮
-        XCTAssertFalse(HomeView.isRestGlassButton(hasDraft: true, trained: false, isRestOnly: true))
-        XCTAssertFalse(HomeView.isRestGlassButton(hasDraft: false, trained: true, isRestOnly: true))
+        // 点了休息最优先：有草稿或今天已练，也显示「照常训练 / Train Anyway」
+        XCTAssertTrue(HomeView.isRestGlassButton(hasDraft: true, trained: false, isRestOnly: true))
+        XCTAssertTrue(HomeView.isRestGlassButton(hasDraft: false, trained: true, isRestOnly: true))
         XCTAssertEqual(
             HomeView.startButtonTitle(hasDraft: true, trained: false, isRestOnly: true, chosen: [], isChinese: true),
-            "继续训练"
+            "照常训练"
         )
         XCTAssertEqual(
             HomeView.startButtonTitle(hasDraft: false, trained: true, isRestOnly: true, chosen: [], isChinese: false),
-            "Continue Workout"
+            "Train Anyway"
         )
 
         // 取消休息或休息日手选部位（退出 isRestOnly）后恢复常规白色按钮文案

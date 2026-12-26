@@ -1208,6 +1208,7 @@ struct SupplementScanResultView: View {
             .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func dietMacroInputRow(_ label: String, text: Binding<String>) -> some View {
@@ -1306,6 +1307,7 @@ struct SupplementDoseView: View {
             .background(PageBackground())
             .toolbar(.hidden, for: .navigationBar)
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private var doseModeSection: some View {
@@ -1608,6 +1610,7 @@ struct SupplementReminderSettingsView: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 

@@ -448,20 +448,9 @@ struct StartTrainingView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                if let lib, let motion = ExerciseMotionLib.motion(for: lib) {
-                    ExerciseThumb(motion: motion)
-                        .frame(width: 54, height: 54)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                } else {
-                    let initial = (lib?.part ?? Parts.of(lookupName))
-                        .map { String(DataVocab.part($0).prefix(1)) }
-                        ?? String(item.displayName.prefix(1))
-                    Text(initial)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 54, height: 54)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HomeChipColor.surface))
-                }
+                ExercisePoster(name: lookupName, initialSize: 18)
+                    .frame(width: 54, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.displayName)
@@ -526,8 +515,15 @@ struct StartTrainingView: View {
             }
             .accessibilityIdentifier("startTrainingPrimaryButton")
 
+            // 今天练过也能直接改成休息，单独一行，免得五个挤在一起
+            if card.trained && !card.isRest {
+                HStack(spacing: 8) {
+                    restCapsule
+                    statusCapsule
+                }
+            }
             HStack(spacing: 8) {
-                statusCapsule
+                if !card.trained || card.isRest { restCapsule }
                 if FeatureFlags.cardioWatch {
                     StartTrainingCardioCapsule(onTap: card.onOpenCardio)
                 }
@@ -546,16 +542,23 @@ struct StartTrainingView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// 点「今天休息」：今天的训练全部结束，直接回首页显示休息日
+    private var restCapsule: some View {
+        StartTrainingCapsule(
+            title: card.isRest ? String(localized: "Train Anyway") : String(localized: "Rest Today"),
+            systemImage: card.isRest ? "figure.strengthtraining.traditional" : "moon.zzz",
+            action: {
+                let goingToRest = !card.isRest
+                card.onToggleRest()
+                if goingToRest { dismiss() }
+            }
+        )
+        .accessibilityIdentifier("homeRestToggleButton")
+    }
+
     @ViewBuilder
     private var statusCapsule: some View {
-        if !card.trained {
-            StartTrainingCapsule(
-                title: card.isRest ? String(localized: "Train Anyway") : String(localized: "Rest Today"),
-                systemImage: card.isRest ? "figure.strengthtraining.traditional" : "moon.zzz",
-                action: card.onToggleRest
-            )
-            .accessibilityIdentifier("homeRestToggleButton")
-        } else if !card.isDone {
+        if !card.isDone {
             StartTrainingCapsule(
                 title: String(localized: "Finish · \(card.setCount) sets"),
                 systemImage: "checkmark",

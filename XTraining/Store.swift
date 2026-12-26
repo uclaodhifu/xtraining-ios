@@ -385,6 +385,7 @@ final class Store: ObservableObject {
 
     // MARK: 休息 / 完成
     func setRest(_ on: Bool) {
+        guard on != restDays.contains(Day.today) else { return }
         restDays.removeAll { $0 == Day.today }
         if on { restDays.append(Day.today) }
     }
@@ -1258,6 +1259,7 @@ final class Store: ObservableObject {
             ud.removeObject(forKey: k)
         }
         EntryDraft.clear()
+        CustomExerciseStore.wipe()
         let fm = FileManager.default
         if let appSup = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
             try? fm.removeItem(at: appSup.appendingPathComponent("ink", isDirectory: true))

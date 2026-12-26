@@ -2,8 +2,19 @@ import SwiftUI
 import PencilKit
 import Vision
 
-// 输入方式（我 → 输入方式）：0 只有重量/次数手写（默认）  1 全部手写，格子里留原样笔迹  2 都用系统键盘
-enum InputMode { static let key = "xt.inputMode" }
+// 输入方式（头像 → 输入方式）：0 只有重量/次数手写  1 全部手写，动作名也能写（默认）  2 都用系统键盘
+enum InputMode {
+    static let key = "xt.inputMode"
+    static let standard = 1
+    private static let adoptedKey = "xt.inputMode.allInk"
+
+    /// 12-26 起默认全部手写：以前是「数字手写」的换过来一次，选了键盘的不动；之后自己改的都算数
+    static func adoptAllInk(_ ud: UserDefaults = .standard) {
+        guard !ud.bool(forKey: adoptedKey) else { return }
+        ud.set(true, forKey: adoptedKey)
+        if ud.integer(forKey: key) != 2 { ud.set(standard, forKey: key) }
+    }
+}
 
 // 正在手写板上改识别结果（这时弹出的键盘不要把手写板关掉）
 @MainActor enum PadFix { static var editing = false }
@@ -75,13 +86,20 @@ enum InkStore {
 struct InkView: View {
     let id: String
     var height: CGFloat = 30
+    var tint: Color? = nil     // 放在有颜色的底上时统一成这个色（记录页绿色的组里用白色）
     @Environment(\.colorScheme) private var scheme
     @State private var img: UIImage? = nil
     var body: some View {
         let dark = scheme == .dark
         let ready = img ?? InkStore.cached(id, dark: dark)
         Group {
-            if let ready { Image(uiImage: ready).resizable().scaledToFit().frame(maxHeight: height) }
+            if let ready {
+                if let tint {
+                    Image(uiImage: ready).renderingMode(.template).resizable().scaledToFit().frame(maxHeight: height).foregroundStyle(tint)
+                } else {
+                    Image(uiImage: ready).resizable().scaledToFit().frame(maxHeight: height)
+                }
+            }
             else { Color.clear.frame(width: height, height: height) }
         }
         .task(id: "\(id)-\(dark)") {
@@ -415,6 +433,28 @@ struct InkCanvas: UIViewRepresentable {
         var onChange: () -> Void
         init(_ f: @escaping () -> Void) { onChange = f }
         func canvasViewDrawingDidChange(_ c: PKCanvasView) { onChange() }
+    }
+}
+
+// 一个动作练的几组：手写过的按原样笔迹排一行（最多 3 组），没手写的照常一行字
+struct SetsInkLine: View {
+    let x: Exercise
+    let text: String
+    var h: CGFloat = 20
+    var body: some View {
+        let inked = x.isCardio ? [] : x.sets.filter { InkStore.has($0.inkW) != nil || InkStore.has($0.inkR) != nil }
+        if inked.isEmpty {
+            Text(text)
+        } else {
+            HStack(spacing: 10) {
+                ForEach(inked.prefix(3)) { s in
+                    SetInkLabel(s: s, h: h, font: .system(size: 13), inLb: WU.lb(for: x.name), timed: x.isTimed)
+                }
+                if x.sets.count > min(3, inked.count) { Text(verbatim: "…") }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(text))
+        }
     }
 }
 

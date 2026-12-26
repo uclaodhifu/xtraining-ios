@@ -171,6 +171,7 @@ struct GymPicker: View {
                 if q.isEmpty { Task { await searchMap() } }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func confirmSelection() {
@@ -387,6 +388,7 @@ struct AddGymSheet: View {
                 if let l = gs.location, let p = try? await CLGeocoder().reverseGeocodeLocation(l).first { city = p.locality ?? p.administrativeArea ?? "" }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func search() async {

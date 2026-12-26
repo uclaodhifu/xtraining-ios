@@ -1,4 +1,5 @@
 import SwiftUI
+import PencilKit
 
 /// App Store 截图与演示模式（启动参数 `-demoData YES` 开启）
 enum DemoMode {
@@ -337,9 +338,17 @@ enum DemoData {
         if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-pr3-before" || DemoMode.screen == "home-pr3-during" || DemoMode.screen == "home-pr3-habits" || DemoMode.screen == "home-pr3-rest" {
             workouts.removeAll { $0.date == today }
         }
+        if let s = DemoMode.screen, ["exlib-own", "exlib-mine", "exlib-replace", "focus-mine"].contains(s) {
+            // 几个动作装成自己手写的名字
+            for i in workouts.indices {
+                for j in workouts[i].exercises.indices {
+                    if let own = ownNames[workouts[i].exercises[j].name] { workouts[i].exercises[j].name = own }
+                }
+            }
+        }
         store.workouts = workouts
         store.weights = buildWeights(today: today)
-        store.restDays = DemoMode.screen == "home-pr3-rest" ? [today] : []
+        store.restDays = DemoMode.screen == "home-pr3-rest" || DemoMode.screen == "home-rest-trained" ? [today] : []
         store.doneDays = (DemoMode.screen == "home-pr3-after" || DemoMode.screen == "home-pr3-after-scroll") ? [today] : []
         EntryDraft.clear()
         if DemoMode.screen == "home-pr3-during" {
@@ -915,6 +924,75 @@ enum DemoData {
             ]),
         ]
         return w
+    }
+
+    /// 「拍这一组」结果页的示例：六次，最后两次变慢
+    static let barSet = BarSet(id: "demo-bar", reps: zip([1.1, 1.1, 1.2, 1.2, 1.5, 1.9], [1.9, 1.8, 1.8, 1.9, 2.0, 2.2]).enumerated().map { i, t in
+        BarSet.Rep(up: t.0, down: t.1, v: 0.55 / t.0, start: Double(i) * 4 + 2, end: Double(i) * 4 + 2 + t.0)
+    })
+
+    /// 演示用：动作库里的名字 → 自己随手写的名字
+    static var ownNames: [String: String] {
+        AppLang.isChinese
+            ? ["高位下拉": "宽把下拉", "蝴蝶机夹胸": "夹胸器械", "腿屈伸": "伸腿机"]
+            : ["高位下拉": "Wide Bar Pull Down", "蝴蝶机夹胸": "Pec Fly Machine", "腿屈伸": "Leg Ext Station"]
+    }
+
+    /// 正在练一个自己写的动作（没有动画）
+    static func focusMineWorkout() -> Workout {
+        var w = tableLogWorkout()
+        w.parts = ["背"]
+        w.exercises = [
+            Exercise(name: ownNames["高位下拉"] ?? "", sets: [
+                SetRow(w: "60", r: "12", done: true),
+                SetRow(w: "60", r: ""),
+                SetRow(w: "60", r: ""),
+            ]),
+            Exercise(name: "坐姿划船", sets: [SetRow(w: "", r: ""), SetRow(w: "", r: "")]),
+        ]
+        return w
+    }
+
+    /// 新记录页手写的样子：做完的两组和当前组都带笔迹
+    static func focusInkWorkout() -> Workout {
+        var w = tableLogWorkout()
+        w.id = "demo-focus-ink"
+        for (id, text) in [("demo-ink-1325", "132.5"), ("demo-ink-6", "6"), ("demo-ink-135", "135")] {
+            InkStore.save(inkDrawing(text), id: id)
+        }
+        for i in 1...2 {
+            w.exercises[0].sets[i].inkW = "demo-ink-1325"
+            w.exercises[0].sets[i].inkR = "demo-ink-6"
+        }
+        w.exercises[0].sets[3].w = "135"
+        w.exercises[0].sets[3].inkW = "demo-ink-135"
+        return w
+    }
+
+    /// 用几条折线写出数字，当截图里的手写笔迹
+    private static func inkDrawing(_ text: String) -> PKDrawing {
+        let glyphs: [Character: [(CGFloat, CGFloat)]] = [
+            "1": [(8, 14), (18, 3), (17, 30), (15, 58)],
+            "2": [(3, 14), (12, 3), (26, 8), (24, 24), (12, 42), (2, 56), (16, 54), (32, 56)],
+            "3": [(4, 8), (18, 2), (28, 12), (22, 24), (12, 28), (26, 34), (28, 48), (14, 58), (2, 52)],
+            "5": [(28, 3), (8, 4), (6, 26), (20, 24), (30, 38), (22, 55), (3, 55)],
+            "6": [(24, 2), (10, 18), (3, 40), (12, 57), (26, 50), (25, 36), (12, 34), (5, 44)],
+            ".": [(4, 54), (6, 57), (4, 57)],
+        ]
+        var x: CGFloat = 0
+        var strokes: [PKStroke] = []
+        for ch in text {
+            guard let g = glyphs[ch] else { continue }
+            let pts = g.enumerated().map { i, p in
+                PKStrokePoint(
+                    location: CGPoint(x: x + p.0, y: p.1), timeOffset: Double(i) * 0.05,
+                    size: CGSize(width: 5, height: 5), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2
+                )
+            }
+            strokes.append(PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: pts, creationDate: Date(timeIntervalSince1970: 0))))
+            x += ch == "." ? 14 : (ch == "1" ? 28 : 42)
+        }
+        return PKDrawing(strokes: strokes)
     }
 
     /// 用于“记录训练”演示截图的训练草稿（2 个动作含正负涨跌对比）

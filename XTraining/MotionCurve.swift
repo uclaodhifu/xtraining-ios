@@ -97,6 +97,7 @@ final class CurveStore: ObservableObject {
     }
     func save(_ c: SavedCurve) { curves[c.name] = c; persist() }
     func remove(_ name: String) { curves[name] = nil; persist() }
+    func replaceAll(_ c: [String: SavedCurve]) { guard c != curves else { return }; curves = c; persist() }
     private func persist() { if let d = try? JSONEncoder().encode(curves) { UserDefaults.standard.set(d, forKey: key) } }
     func curve(for name: String) -> SavedCurve? {
         let n = name.trimmingCharacters(in: .whitespaces)

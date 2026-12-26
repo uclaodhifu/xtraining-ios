@@ -15,74 +15,49 @@ final class PR12SplashAndIconTests: XCTestCase {
         XCTAssertFalse(SplashHost.shouldSkipSplashOnLaunch(demoActive: true, demoScreen: "splash-t0"))
     }
 
-    func testSplashTimelineStaysWithinLimitAndReachesOver90PctBeforeFade() {
-        XCTAssertEqual(SplashTimeline.holdSeconds, 0.30, accuracy: 0.001)
-        XCTAssertEqual(SplashTimeline.xFadeDuration, 0.10, accuracy: 0.001)
+    func testSplashTimelineIsShort() {
+        XCTAssertEqual(SplashTimeline.holdSeconds, 0.10, accuracy: 0.001)
+        XCTAssertEqual(SplashTimeline.totalDuration, 0.60, accuracy: 0.001, "整个开屏 0.6 秒")
         XCTAssertEqual(SplashTimeline.reduceMotionFadeDuration, 0.25, accuracy: 0.001)
-        XCTAssertLessThanOrEqual(SplashTimeline.totalDuration, 1.20, "整个开屏动画不能超过 1.2 秒")
-
-        let pAtMaskFade = SplashXGeometry.springProgress(elapsed: SplashTimeline.expandWaitUntilOver90Pct)
-        XCTAssertGreaterThan(pAtMaskFade, 0.90, "遮罩淡出前弹簧进度 p 应已超过 0.9")
+        // 黑底淡完时已经收到大卡的位置，不会看到跳一下
+        let end = SplashTimeline.contentFadeStart + SplashTimeline.contentFadeDuration - SplashTimeline.holdSeconds
+        XCTAssertEqual(SplashTimeline.shrinkProgress(elapsed: 0), 0, accuracy: 0.0001)
+        XCTAssertEqual(SplashTimeline.shrinkProgress(elapsed: end), 1, accuracy: 0.02)
     }
 
-    func testSplashXGeometryExponentialScaleAndFullScreenCornerCoverage() {
-        // 指数缩放映射：p=0 → 0.88x，p=1 → 70x
-        XCTAssertEqual(SplashXGeometry.expandScale(forProgress: 0), 0.88, accuracy: 0.0001)
-        XCTAssertEqual(SplashXGeometry.expandScale(forProgress: 1), 70.0, accuracy: 0.0001)
-        XCTAssertEqual(SplashXGeometry.effectiveScale(baseScale: 1.0, expandProgress: 0), 1.0, accuracy: 0.0001)
-
-        // 中点几何平均：sqrt(0.88 * 70)
-        let midExpected = sqrt(0.88 * 70.0)
-        XCTAssertEqual(Double(SplashXGeometry.expandScale(forProgress: 0.5)), midExpected, accuracy: 0.01)
-
-        // 验证 12 顶点单闭合外轮廓在中心交汇处也在洞内（无 eoFill 中心实心菱形）
-        let phoneRect = CGRect(x: 0, y: 0, width: 440, height: 956)
+    func testSplashMorphStartsFullScreenAndEndsOnHeroCard() {
+        let screen = CGSize(width: 440, height: 956)
+        let hero = CGRect(x: 16, y: 150, width: 408, height: 281)
         XCTAssertEqual(SplashXGeometry.normalizedVertices.count, 12)
-        XCTAssertTrue(
-            SplashXGeometry.containsPoint(CGPoint(x: phoneRect.midX, y: phoneRect.midY), in: phoneRect, scale: 1.0),
-            "X 中心交汇点必须落在 X 轮廓内部，确保 eoFill 挖空完全通透"
-        )
+        XCTAssertEqual(SplashMorph.rect(progress: 0, screen: screen, hero: hero), CGRect(origin: .zero, size: screen))
+        let end = SplashMorph.rect(progress: 1, screen: screen, hero: hero)
+        XCTAssertEqual(end.minX, hero.minX, accuracy: 0.01)
+        XCTAssertEqual(end.minY, hero.minY, accuracy: 0.01)
+        XCTAssertEqual(end.width, hero.width, accuracy: 0.01)
+        XCTAssertEqual(end.height, hero.height, accuracy: 0.01)
+        XCTAssertEqual(SplashMorph.corner(progress: 1), SplashMorph.cardCorner, accuracy: 0.01)
 
-        // p > 0.9 时（scale ≈ 45x）以及 70x 时，iPhone 与 iPad 四个角都应完全被 X 洞覆盖
-        let scaleAt90 = SplashXGeometry.expandScale(forProgress: 0.9)
-        for screen in [phoneRect, CGRect(x: 0, y: 0, width: 1032, height: 1376)] {
-            let corners = [
-                CGPoint(x: screen.minX, y: screen.minY),
-                CGPoint(x: screen.maxX, y: screen.minY),
-                CGPoint(x: screen.maxX, y: screen.maxY),
-                CGPoint(x: screen.minX, y: screen.maxY),
-            ]
-            for corner in corners {
-                XCTAssertTrue(
-                    SplashXGeometry.containsPoint(corner, in: screen, scale: scaleAt90),
-                    "p=0.9 时 X 洞应已覆盖屏幕四角 \(corner)"
-                )
-                XCTAssertTrue(
-                    SplashXGeometry.containsPoint(corner, in: screen, scale: SplashXGeometry.maxExpandScale),
-                    "scale=70 时 X 洞应已覆盖屏幕四角 \(corner)"
-                )
-            }
-        }
+        // 第 0 帧的 X 和系统启动图同样大小、正居中
+        let x0 = SplashMorph.xPath(progress: 0, screen: screen, hero: hero).boundingRect
+        XCTAssertEqual(x0.midX, 220, accuracy: 0.5)
+        XCTAssertEqual(x0.midY, 478, accuracy: 0.5)
+        XCTAssertEqual(x0.width, SplashXGeometry.baseSize.width, accuracy: 0.5)
+
+        // 首页还没量到大卡时也有合理的位置
+        let fallback = SplashMorph.fallbackHeroRect(screen: screen, safeTop: 62)
+        XCTAssertTrue(CGRect(origin: .zero, size: screen).contains(fallback))
     }
 
-    func testSplashCutoutShapeAnimatableDataAndFrozenKeyframes() {
-        var shape = SplashMaskCutoutShape(baseScale: 1.0, expandProgress: 0.0)
-        shape.animatableData = AnimatablePair(0.88, 0.5)
-        XCTAssertEqual(shape.baseScale, 0.88, accuracy: 0.0001)
-        XCTAssertEqual(shape.expandProgress, 0.5, accuracy: 0.0001)
-        XCTAssertFalse(shape.path(in: CGRect(x: 0, y: 0, width: 393, height: 852)).isEmpty)
-
+    func testSplashFrozenKeyframes() {
         let k0 = SplashView.frozenKeyframe(for: "splash-t0")
-        let k56 = SplashView.frozenKeyframe(for: "splash-t56")
-        let k72 = SplashView.frozenKeyframe(for: "splash-t72")
-        XCTAssertEqual(k0?.baseScale, 1.0)
-        XCTAssertEqual(k0?.xFillOpacity, 1.0)
-        XCTAssertNotNil(k56)
-        XCTAssertGreaterThan(k56!.expandProgress, 0)
-        XCTAssertLessThan(k56!.xFillOpacity, 1.0)
-        XCTAssertNotNil(k72)
-        XCTAssertGreaterThan(k72!.expandProgress, k56!.expandProgress)
-        XCTAssertEqual(k72?.xFillOpacity, 0.0)
+        let k20 = SplashView.frozenKeyframe(for: "splash-t20")
+        let k40 = SplashView.frozenKeyframe(for: "splash-t40")
+        XCTAssertEqual(k0, .init(progress: 0, opacity: 1))
+        XCTAssertEqual(k20?.opacity, 1)
+        XCTAssertGreaterThan(k20?.progress ?? 0, 0)
+        XCTAssertGreaterThan(k40?.progress ?? 0, k20?.progress ?? 1)
+        XCTAssertLessThan(k40?.opacity ?? 1, 1)
+        XCTAssertNil(SplashView.frozenKeyframe(for: "home"))
     }
 
     func testLaunchAssetsExistAndHaveExpectedColorsAndSize() {
@@ -102,14 +77,12 @@ final class PR12SplashAndIconTests: XCTestCase {
             var dr: CGFloat = 0, dg: CGFloat = 0, db: CGFloat = 0, da: CGFloat = 0
             light.getRed(&lr, green: &lg, blue: &lb, alpha: &la)
             dark.getRed(&dr, green: &dg, blue: &db, alpha: &da)
-            // 白天 #F43F6E (244, 63, 110)
-            XCTAssertEqual(lr, 244.0 / 255.0, accuracy: 0.01)
-            XCTAssertEqual(lg, 63.0 / 255.0, accuracy: 0.01)
-            XCTAssertEqual(lb, 110.0 / 255.0, accuracy: 0.01)
-            // 夜间 #141416 (20, 20, 22)
-            XCTAssertEqual(dr, 20.0 / 255.0, accuracy: 0.01)
-            XCTAssertEqual(dg, 20.0 / 255.0, accuracy: 0.01)
-            XCTAssertEqual(db, 22.0 / 255.0, accuracy: 0.01)
+            // 白天、夜间都是首页大卡那块近黑 #121216
+            for (r, g, b) in [(lr, lg, lb), (dr, dg, db)] {
+                XCTAssertEqual(r, 18.0 / 255.0, accuracy: 0.01)
+                XCTAssertEqual(g, 18.0 / 255.0, accuracy: 0.01)
+                XCTAssertEqual(b, 22.0 / 255.0, accuracy: 0.01)
+            }
         }
     }
 }

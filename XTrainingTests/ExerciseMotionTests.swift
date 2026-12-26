@@ -5,8 +5,8 @@ import UIKit
 /// 动作库 3D 小人：每个动作都有姿势数据，并且能画出来
 final class ExerciseMotionTests: XCTestCase {
     func testEveryLibraryExerciseHasMotion() {
-        XCTAssertEqual(ExerciseMotionLib.all.count, ExerciseLib.all.count, "ExerciseMotion.json 和动作库数量要一致")
-        for ex in ExerciseLib.all {
+        XCTAssertEqual(ExerciseMotionLib.all.count, ExerciseLib.builtIn.count, "ExerciseMotion.json 和动作库数量要一致")
+        for ex in ExerciseLib.builtIn {
             XCTAssertNotNil(ExerciseMotionLib.motion(for: ex), "缺少 3D 动作：\(ex.name)")
         }
     }

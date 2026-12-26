@@ -459,13 +459,18 @@ final class Health: ObservableObject {
         calendar: Calendar = .current
     ) -> [SleepNight] {
         let asleepSet = HKCategoryValueSleepAnalysis.allAsleepValues
-        let spans: [(Date, Date)] = rawSamples.compactMap { s in
-            guard let val = HKCategoryValueSleepAnalysis(rawValue: s.value),
-                  asleepSet.contains(val),
-                  s.end > s.start else { return nil }
-            return (s.start, s.end)
+        func nights(_ keep: (HKCategoryValueSleepAnalysis) -> Bool) -> [SleepNight] {
+            let spans: [(Date, Date)] = rawSamples.compactMap { s in
+                guard let val = HKCategoryValueSleepAnalysis(rawValue: s.value), keep(val), s.end > s.start else { return nil }
+                return (s.start, s.end)
+            }
+            return aggregateSleepNights(from: spans, days: targetDays, calendar: calendar)
         }
-        return aggregateSleepNights(from: spans, days: targetDays, calendar: calendar)
+        let asleep = nights { asleepSet.contains($0) }
+        guard rawSamples.contains(where: { $0.value == HKCategoryValueSleepAnalysis.inBed.rawValue }) else { return asleep }
+        // 有的手环 App 只写「卧床」：那一晚完全没有睡着的记录时才用它
+        let inBed = nights { $0 == .inBed }
+        return zip(asleep, inBed).map { $0.asleep > 0 ? $0 : $1 }
     }
 
     /// 过去 N 天每日步数（旧 → 新，使用 HKStatisticsCollectionQueryDescriptor 自动去重 iPhone & Watch）
@@ -536,7 +541,10 @@ final class Health: ObservableObject {
                 sortDescriptors: [SortDescriptor(\.startDate)]
             )
             let samples = (try? await q.result(for: store)) ?? []
-            let raw = samples.map { (start: $0.startDate, end: $0.endDate, value: $0.value) }
+            // iPhone 自己记的「卧床」只是没碰手机，不当睡眠；手环 App 写的才留着
+            let raw = samples
+                .filter { $0.value != HKCategoryValueSleepAnalysis.inBed.rawValue || !$0.sourceRevision.source.bundleIdentifier.hasPrefix("com.apple") }
+                .map { (start: $0.startDate, end: $0.endDate, value: $0.value) }
             return Health.processSleepSamples(raw, days: targetDays, calendar: cal)
         }.value
 
@@ -1251,8 +1259,10 @@ extension Health {
 
         let latestHRV = hrv.last?.1
         let avgHRV: Double? = hrv.isEmpty ? nil : (hrv.reduce(0.0) { $0 + $1.1 } / Double(hrv.count))
-        let latestRHR = rhr.last?.1
-        let avgRHR: Double? = rhr.isEmpty ? nil : (rhr.reduce(0.0) { $0 + $1.1 } / Double(rhr.count))
+        // 手环通常不写静息心率：最近两天没有就用普通心率估
+        let resting = await restingForReadiness()
+        let latestRHR = resting?.latest ?? rhr.last?.1
+        let avgRHR: Double? = resting?.baseline ?? (rhr.isEmpty ? nil : (rhr.reduce(0.0) { $0 + $1.1 } / Double(rhr.count)))
 
         return RecoveryBaselineMetrics(
             lastSleepMin: lastSleepMin,

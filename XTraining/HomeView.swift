@@ -281,9 +281,9 @@ private struct HomeCardioQuickButton: View {
                     .font(.system(size: 14, weight: active ? .semibold : .medium))
                     .lineLimit(1)
             }
-            .foregroundStyle(active ? Theme.accent : Color.secondary)
-            .padding(.horizontal, 12)
-            .frame(height: 32)
+            .foregroundStyle(active ? Theme.accent : Color.primary)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
             .background(
                 Capsule()
                     .fill(
@@ -393,7 +393,7 @@ struct HeroTopBannerView: View, Equatable {
                 }
                 .foregroundStyle(.white.opacity(0.65))
                 Text(title)
-                    .font(.system(size: 32, weight: .bold))
+                    .font(.system(size: roundAllCorners && title.count <= 6 ? 52 : 32, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
@@ -731,7 +731,7 @@ struct PlanBottomBar: View, Equatable {
     }
 
     var body: some View {
-        if !trained {
+        if !trained || isRest {
             HStack(spacing: 8) {
                 graySmallCapsuleButton(
                     title: isRest ? String(localized: "Train Anyway") : String(localized: "Rest Today"),
@@ -1014,10 +1014,6 @@ struct HomeView: View {
 
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var weatherStore = HomeWeatherStore.shared
-    @ObservedObject private var moodStore = MoodStore.shared
-    @ObservedObject private var musicStore = WorkoutMusicStore.shared
     var onSelectProgressTab: (() -> Void)? = nil
     var testProbe: TestProbe? = nil
     var onBodyEval: (() -> Void)? = nil
@@ -1033,26 +1029,16 @@ struct HomeView: View {
     @State private var summaryWorkout: Workout? = nil   // 练完后点「看小结」只读打开小结页
     @State private var hasDraft = EntryDraft.hasDraft
     @State private var draftSnapshot: Workout? = nil
-    @State private var homeUndo: UndoItem? = nil
     @State private var path: [HomeRoute] = []
     @State private var showCycle = false
     @State private var showStartPage = false   // 首页大卡「开始训练」→ 二级页
-    @State private var showLayoutEditor = false
     @AppStorage(HomeLayout.orderKey) private var layoutOrderRaw = ""
     @AppStorage(HomeLayout.hiddenKey) private var layoutHiddenRaw = ""
     @State private var pickedDay: Int? = nil   // 按星期排时，临时换成别的一天的模板（只影响今天）
     @State private var pickedDayDate = ""
     @State private var showPrep = false
-    @State private var showGlobe = false
-    @State private var showWeight = false
-    @State private var showMoodSheet = false
-    @State private var showWeatherSheet = false
-    @State private var showWeatherPermissionAlert = false
-    @State private var showMusicEmptyGuide = false
     @State private var showCardioSetup = false
     @State private var showCardioLive = false
-    @State private var showMusicHub = false
-    @State private var musicDetailSession: WorkoutMusicSession? = nil
     @State private var todayDateTick = Date()
     @State private var contentAppeared = DemoMode.active || Motion.reduce
 
@@ -1122,7 +1108,7 @@ struct HomeView: View {
 
     // MARK: - 可单测的纯逻辑函数
     /// 与移除底部统计条前的实测渲染高度一致（843px @ 3x = 281pt，iPhone / iPad 相同）
-    static let heroBannerHeight: CGFloat = 281
+    static let heroBannerHeight: CGFloat = 330
 
     static func resolvedChosen(
         picked: [String]?,
@@ -1147,9 +1133,11 @@ struct HomeView: View {
     }
 
     static func homePhase(hasDraft: Bool, trained: Bool, isRestOnly: Bool, done: Bool) -> HomePhase {
+        // 点了休息就是休息日，今天练没练、有没有草稿都不改变
+        if isRestOnly { return .rest }
         if hasDraft { return .during }
         if trained { return done ? .after : .during }
-        return isRestOnly ? .rest : .before
+        return .before
     }
 
     /// 草稿进度：与小结共用 `AutoRest.effectiveProgress` 同一口径
@@ -1316,14 +1304,14 @@ struct HomeView: View {
         done: Bool = false,
         isChinese: Bool = AppLang.isChinese
     ) -> String {
+        if isRestOnly {
+            return isChinese ? "照常训练" : "Train Anyway"
+        }
         if done && !hasDraft {
             return isChinese ? "看小结" : String(localized: "View Summary")
         }
         if hasDraft || trained {
             return isChinese ? "继续训练" : String(localized: "Continue Workout")
-        }
-        if isRestOnly {
-            return isChinese ? "照常训练" : "Train Anyway"
         }
         if chosen.isEmpty {
             return isChinese ? "开始训练" : String(localized: "Start Workout")
@@ -1338,18 +1326,20 @@ struct HomeView: View {
         isRestOnly: Bool,
         done: Bool = false
     ) -> Bool {
-        (!hasDraft && !trained && isRestOnly) || (done && !hasDraft)
+        isRestOnly || (done && !hasDraft)
     }
 
     /// 首页大卡白色按钮是不是「开始训练 → 进二级页」：还没练、没草稿、不是休息日、没完成时才是；
     /// 练到一半是「继续训练」、休息日是「照常训练」、练完是「查看今天训练」，这些仍直接执行
+    /// 今天有写好的动作模板时点一下直接开始，不用再进二级页
     static func homeHeroOpensStartPage(
         hasDraft: Bool,
         trained: Bool,
         isRestOnly: Bool,
-        done: Bool = false
+        done: Bool = false,
+        hasPlan: Bool = false
     ) -> Bool {
-        !hasDraft && !trained && !isRestOnly && !done
+        !hasDraft && !trained && !isRestOnly && !done && !hasPlan
     }
 
     static func heroTitleText(
@@ -1429,9 +1419,7 @@ struct HomeView: View {
     private var mainBody: some View {
         let scroll = scrollBox.state
         return NavigationStack(path: $path) {
-            ScrollViewReader { proxy in
-                homeScrollView(proxy: proxy, scroll: scroll)
-            }
+            homeScrollView(scroll: scroll)
             .overlay {
                 HomeTopFade(scroll: scroll)
             }
@@ -1446,12 +1434,10 @@ struct HomeView: View {
                     onEditCycle: { showCycle = true }
                 )
             }
-            .navigationDestination(isPresented: $showMusicHub) {
-                MusicPlaylistsView()
-            }
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
-            .sheet(item: $editing, onDismiss: {
+            // 练的时候整屏；左上角往下的箭头收起，草稿留着
+            .fullScreenCover(item: $editing, onDismiss: {
                 entryScrollToExID = nil
                 refreshDraftState()
             }) { w in
@@ -1467,7 +1453,7 @@ struct HomeView: View {
                     onBack: {
                         summaryWorkout = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                            viewing = w
+                            open(w)
                         }
                     },
                     onConfirm: {
@@ -1475,55 +1461,8 @@ struct HomeView: View {
                     }
                 )
             }
-            .safeAreaInset(edge: .bottom) {
-                UndoBar(item: $homeUndo)
-                    .padding(.bottom, 8)
-            }
-            .onChange(of: homeUndo?.id) { oldID, newID in
-                if oldID != nil && newID == nil {
-                    HabitStore.shared.flushPendingWaterToHealth()
-                }
-            }
-            .onChange(of: scenePhase) { _, p in
-                if p != .active {
-                    HabitStore.shared.flushPendingWaterToHealth()
-                }
-            }
             .sheet(isPresented: $showCycle) { CycleEditor() }
             .sheet(isPresented: $showPrep) { PrepView() }
-            .sheet(isPresented: $showWeight) { WeightView() }
-            .sheet(isPresented: $showMoodSheet) {
-                MoodPickerSheet()
-                    .presentationDetents([.medium, .large])
-            }
-            .sheet(isPresented: $showWeatherSheet) {
-                if let snap = weatherStore.activeSnapshot(for: colorScheme) {
-                    WeatherDetailSheet(snapshot: snap)
-                        .presentationDetents([.medium, .large])
-                }
-            }
-            .sheet(item: $musicDetailSession) { session in
-                WorkoutMusicDetailSheet(session: session)
-            }
-            .sheet(isPresented: $showMusicEmptyGuide) {
-                WorkoutMusicEmptyGuideSheet()
-                    .presentationDetents([.medium])
-            }
-            .alert(
-                AppLang.isChinese ? "需要定位权限" : "Location Permission Needed",
-                isPresented: $showWeatherPermissionAlert
-            ) {
-                Button(AppLang.isChinese ? "去设置" : "Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                }
-                Button(AppLang.isChinese ? "取消" : "Cancel", role: .cancel) {}
-            } message: {
-                Text(AppLang.isChinese
-                     ? "开启「使用 App 期间」大致定位后，首页右上角才能显示当地户外天气。"
-                     : "Allow approximate location while using the app to show local outdoor workout weather.")
-            }
             .fullScreenCover(isPresented: $showCardioSetup) {
                 CardioWorkoutListView(
                     onManualLog: {
@@ -1535,24 +1474,50 @@ struct HomeView: View {
                 CardioLiveView()
             }
             .onReceive(CardioController.shared.$isActive) { active in
+                if active, store.restDays.contains(Day.today) { store.setRest(false) }
                 if active && !DemoMode.active && !showCardioSetup && !showCardioLive {
                     showCardioLive = true
                 }
             }
-            .fullScreenCover(isPresented: $showGlobe) { GlobeScreen() }
-            .sheet(isPresented: $showLayoutEditor) { HomeLayoutEditor() }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                 todayDateTick = Date()
             }
-            .task {
-                if FeatureFlags.homeTopWeatherMood {
-                    await LaunchGate.shared.waitUntilSplashDone()
-                    await weatherStore.refreshIfNeeded()
-                    await moodStore.refreshTodayFromHealthIfNeeded()
-                }
-            }
             .trackPerfPage("首页")
         }
+    }
+
+    /// 冷启动时有没练完的训练：直接回到记录页的当前组
+    private func resumeDraftOnLaunch() {
+        guard !DemoMode.active, !LaunchGate.shared.splashDone, !LaunchGate.shared.resumed, editing == nil,
+              let draft = draftSnapshot, draft.exercises.contains(where: { !$0.isCardio }) else { return }
+        LaunchGate.shared.resumed = true
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { editing = draft }
+    }
+
+    /// 点「今天休息」：做完的组存进记录，草稿、有氧计时、组间休息、心率和锁屏卡全部结束
+    @MainActor
+    static func endTodayForRest(store: Store) {
+        if let draft = EntryDraft.hasDraft ? EntryDraft.load() : nil,
+           let done = FocusLogic.closedForRest(draft, plans: store.cycle.plans ?? []) {
+            store.upsert(done)
+        }
+        EntryDraft.clear()
+        RestTimer.shared.endWorkoutActivity()
+        HeartLive.shared.inEntry = false
+        HeartLive.shared.stop(reason: "restDay")
+        if FeatureFlags.workoutMusic { WorkoutMusicRecorder.shared.stopPollingOnly() }
+        let cardio = CardioController.shared
+        if cardio.isActive {
+            // 不到一分钟当作误开，直接丢掉
+            if cardio.elapsedSeconds < 60 {
+                cardio.discardSession(reason: "restDay")
+            } else {
+                Task { await cardio.finishAndSave(store: store) }
+            }
+        }
+        store.setRest(true)
     }
 
     private func refreshDraftState() {
@@ -1565,54 +1530,20 @@ struct HomeView: View {
     private func currentPhase(todays: [Workout]) -> HomePhase {
         let today = Day.today
         let trained = !todays.isEmpty
-        let isRest = store.restDays.contains(today)
+        let isRestOnly = store.restDays.contains(today)
         let isDone = store.doneDays.contains(today) && trained
-        let isRestOnly = isRest && !trained && picked == nil
         return Self.homePhase(hasDraft: hasDraft, trained: trained, isRestOnly: isRestOnly, done: isDone)
     }
 
     @ViewBuilder
-    private func homeModule(_ m: HomeModule, phase: HomePhase, todays: [Workout], scroll: HomeScrollState, proxy: ScrollViewProxy) -> some View {
+    private func homeModule(_ m: HomeModule, phase: HomePhase, todays: [Workout]) -> some View {
         switch m {
         case .week:
-            HomeWeekCard { showCycle = true }
-        case .todo:
-            if FeatureFlags.habitTracker && !Self.shouldCollapseHomeModules(hasDraft: hasDraft) {
-                HomeTodoCard(
-                    phase: phase,
-                    onOpenDiet: { path.append(.diet) },
-                    onScrollToHabits: {
-                        withAnimation(Motion.reduce ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.86)) {
-                            proxy.scrollTo("habitTrackerSection", anchor: .top)
-                        }
-                    },
-                    onShowUndo: { item, isWater in
-                        // 喝水已在 addWater 前 flush 过上一杯；只有非喝水（如补剂）顶掉上一条撤销时才在此 flush
-                        if !isWater && homeUndo != nil {
-                            HabitStore.shared.flushPendingWaterToHealth()
-                        }
-                        homeUndo = item
-                    }
-                )
-            }
-        case .musicGlobe:
-            if FeatureFlags.homeTopWeatherMood {
-                HomeMusicRowCard(
-                    session: musicStore.latestSession,
-                    isDuringWorkout: phase == .during
-                ) {
-                    if musicStore.latestSession != nil || TrainingMusicPlayer.isAuthorized || DemoMode.active {
-                        showMusicHub = true
-                    } else {
-                        showMusicEmptyGuide = true
-                    }
-                }
-            } else {
-                GlobeHomeCard(scroll: scroll, compact: false)
-            }
+            weekStrip
+            if phase == .before { planCard(todays: todays) }
         case .today:
             if !todays.isEmpty {
-                TodayTrainingCard { w in viewing = w }
+                TodayTrainingCard { w in open(w) }
             }
         case .coach:
             if FeatureFlags.coachChat {
@@ -1620,23 +1551,8 @@ struct HomeView: View {
             }
         case .race:
             RaceAlert()
-        case .body:
-            DataWall(
-                onWeight: { showWeight = true },
-                onProgress: onSelectProgressTab,
-                onOpen: { route in path.append(route) },
-                initialShowEditor: DemoMode.screen == "datawall-edit"
-            )
-            .id("bodyStatsSection")
-        case .habits:
-            if FeatureFlags.habitTracker {
-                HabitTrackerSection()
-                    .id("habitTrackerSection")
-            }
-        case .friends:
-            FriendsTodayCard()
-        case .log:
-            HomeLog { w in viewing = w }
+        case .todo, .musicGlobe, .body, .habits, .friends, .log:
+            EmptyView()     // 在身体页、进步页和头像页
         }
     }
 
@@ -1671,19 +1587,9 @@ struct HomeView: View {
                             editing = draft
                         } label: {
                             HStack(spacing: 12) {
-                                if let lib = ExerciseLib.find(ex.name), let motion = ExerciseMotionLib.motion(for: lib) {
-                                    ExerciseThumb(motion: motion)
-                                        .frame(width: 44, height: 44)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                } else {
-                                    let p = Parts.of(ex.name)
-                                    let ch = p.map { String(DataVocab.part($0).prefix(1)) } ?? String(ex.displayName.prefix(1))
-                                    Text(ch)
-                                        .font(.system(size: 15, weight: .bold))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 44, height: 44)
-                                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(HomeChipColor.surface))
-                                }
+                                ExercisePoster(name: ex.name)
+                                    .frame(width: 44, height: 44)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(ex.displayName)
@@ -1807,13 +1713,13 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func homeScrollView(proxy: ScrollViewProxy, scroll: HomeScrollState) -> some View {
+    private func homeScrollView(scroll: HomeScrollState) -> some View {
         let todays = store.todays
         let phase = currentPhase(todays: todays)
-        let visibleModules = HomeLayout.visible(orderRaw: layoutOrderRaw, hiddenRaw: layoutHiddenRaw)
+        let visibleModules = HomeLayout.visible(orderRaw: layoutOrderRaw, hiddenRaw: layoutHiddenRaw).filter { $0.page == .train }
         let baseScroll = ScrollView {
-            VStack(spacing: 20) {
-                header(todays: todays, scroll: scroll)
+            VStack(spacing: 16) {
+                header()
                     .id("homeTop")
                     .background {
                         if #unavailable(iOS 18.0) {
@@ -1822,39 +1728,29 @@ struct HomeView: View {
                     }
                 makeHomeHero(todays: todays)
                     .equatable()
-                if Self.shouldCollapseHomeModules(hasDraft: hasDraft) {
-                    if visibleModules.contains(.musicGlobe) {
-                        homeModule(.musicGlobe, phase: phase, todays: todays, scroll: scroll, proxy: proxy)
+                    .background {
+                        // 开屏黑底要收到这张大卡的位置，先把位置报过去
+                        GeometryReader { g in
+                            Color.clear
+                                .onAppear { LaunchGate.shared.reportHero(g.frame(in: .global)) }
+                                .onChange(of: g.frame(in: .global)) { _, f in LaunchGate.shared.reportHero(f) }
+                        }
                     }
+                if Self.shouldCollapseHomeModules(hasDraft: hasDraft) {
                     if let draft = draftSnapshot {
                         duringDraftExercisesCard(draft)
                     }
-                    ForEach(visibleModules.filter { $0 != .week && $0 != .coach && $0 != .todo && $0 != .musicGlobe }) { m in
-                        homeModule(m, phase: phase, todays: todays, scroll: scroll, proxy: proxy)
+                    ForEach(visibleModules.filter { $0 != .week && $0 != .coach }) { m in
+                        homeModule(m, phase: phase, todays: todays)
                     }
                 } else {
                     ForEach(visibleModules) { m in
-                        homeModule(m, phase: phase, todays: todays, scroll: scroll, proxy: proxy)
-                        if phase == .after && m == .todo {
-                            tomorrowPlanCard
-                        }
+                        homeModule(m, phase: phase, todays: todays)
                     }
-                    if phase == .after && !visibleModules.contains(.todo) {
+                    if phase == .after {
                         tomorrowPlanCard
                     }
                 }
-                Button {
-                    Haptic.tap()
-                    showLayoutEditor = true
-                } label: {
-                    Label(AppLang.isChinese ? "编辑首页" : "Edit Home", systemImage: "slider.horizontal.3")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressScale())
-                .accessibilityIdentifier("homeEditLayoutButton")
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
@@ -1877,7 +1773,8 @@ struct HomeView: View {
                 }
             }
             refreshDraftState()
-            if DemoMode.screen == "home-start", !showStartPage {
+            resumeDraftOnLaunch()
+            if DemoMode.screen == "home-start" || DemoMode.screen == "home-start-trained", !showStartPage {
                 if store.cycle.steps.count > 3, !store.cycle.plan(at: 3).isEmpty {
                     pickedDay = 3
                     pickedDayDate = Day.today
@@ -1887,17 +1784,6 @@ struct HomeView: View {
             if DemoMode.screen == "tpl-home", pickedDay == nil, store.cycle.steps.count > 3, !store.cycle.plan(at: 3).isEmpty {
                 pickedDay = 3
                 pickedDayDate = Day.today
-            }
-            if DemoMode.screen == "home-scroll" || DemoMode.screen == "home-chips" || DemoMode.screen == "datawall-edit" || DemoMode.screen == "home-datawall-color" || DemoMode.screen == "home-sleep-steps" || DemoMode.screen == "sleep-steps-flow" {
-                scroll.setScrolled(true)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                    proxy.scrollTo("bodyStatsSection", anchor: .top)
-                }
-            } else if DemoMode.screen == "home-habits" || DemoMode.screen == "home-pr3-habits" {
-                scroll.setScrolled(true)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                    proxy.scrollTo("habitTrackerSection", anchor: .top)
-                }
             }
         }
 
@@ -1943,18 +1829,15 @@ struct HomeView: View {
         homeTopWeatherMood
     }
 
-    // MARK: - 顶部：左 日期 + XTRAINING 字标，右 今日心情 + 天气胶囊 + 打卡地球小球（40pt 高，间距 8）
-    private func header(todays: [Workout], scroll: HomeScrollState) -> some View {
+    // MARK: - 顶部：左 日期 + XTRAINING 字标，右 有氧 + 头像
+    private func header() -> some View {
         let headerDate: Date = DemoMode.active ? Day.date(DemoMode.fixedToday) : todayDateTick
-        let _ = todays
         return HStack(alignment: .bottom, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                if FeatureFlags.homeTopWeatherMood {
-                    Text(Self.formattedHeaderDate(headerDate))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                Text(Self.formattedHeaderDate(headerDate))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Button { editTitle = true } label: {
                     if brandTitle.isEmpty {
                         XLogo(size: 28)
@@ -1967,55 +1850,143 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
             }
-
             Spacer()
-
-            if FeatureFlags.homeTopWeatherMood {
-                GlassButtonGroup(spacing: 8) {
-                    HomeMoodButton(entry: moodStore.todayEntry(for: colorScheme)) {
-                        showMoodSheet = true
-                    }
-                    if weatherStore.shouldShowCapsule, let snap = weatherStore.activeSnapshot(for: colorScheme) {
-                        HomeWeatherCapsule(snapshot: snap) {
-                            showWeatherSheet = true
-                        }
-                    } else if weatherStore.shouldShowPlaceholder {
-                        HomeWeatherPlaceholderCapsule(isLoading: weatherStore.isLoading) {
-                            if weatherStore.isLocationDenied {
-                                showWeatherPermissionAlert = true
-                            } else if weatherStore.authorizationStatus == .notDetermined {
-                                weatherStore.requestPermissionAndRefresh()
-                            } else {
-                                Task { await weatherStore.refreshIfNeeded(force: true) }
-                            }
-                        }
-                    }
-                    HomeGlobeBallButton(scroll: scroll) {
-                        showGlobe = true
-                    }
-                }
-            } else {
-                let todaysParts = Array(Set(todays.flatMap(\.parts)))
-                let currentChosen = Self.resolvedChosen(
-                    picked: picked,
-                    cycleOn: cycleOn,
-                    cycleStep: cycleStep,
-                    todaysParts: todaysParts
-                )
-                GlassButtonGroup(spacing: 8) {
-                    HomeFriendAvatarsCapsule(fallbackNickname: store.nickname) {
-                        showGlobe = true
-                    }
-
-                    GlassCircleButton(systemName: "plus", size: 40, iconSize: 17, weight: .semibold) {
-                        Haptic.tap(.medium)
-                        editing = newWorkout(currentChosen)
-                    }
-                    .accessibilityLabel("Log Workout")
-                }
-            }
+            HomeCardioQuickButton { openCardio() }
+            AvatarButton()
         }
         .padding(.top, 8)
+    }
+
+    /// 有氧入口：正在计时就回到计时页，否则选运动
+    private func openCardio() {
+        let action = CardioEntryRouter.cardioQuickButtonAction(
+            cardioWatchEnabled: FeatureFlags.cardioWatch,
+            isCardioActive: CardioController.shared.isActive
+        )
+        switch action {
+        case .openLive: showCardioLive = true
+        case .openCardioList: showCardioSetup = true
+        case .openEntryView: editing = newWorkout(["有氧"])
+        }
+    }
+
+    // MARK: - 一周圆圈：点某天，今天就换练那天的；练过的那天点开看记录
+    private var weekStrip: some View {
+        let plan = HomeWeekPlan.build(cycle: store.cycle, workouts: store.workouts)
+        let todayParts = cycleOn ? store.cycle.effectiveParts(at: cycleIndex) : []
+        return VStack(spacing: 4) {
+            TrainWeekStrip(
+                plan: plan,
+                todayParts: todayParts,
+                pickedDate: pickedWeekDate(plan),
+                restingToday: store.restDays.contains(Day.today)
+            ) { cell in
+                tapWeekDay(cell)
+            }
+            if !plan.cycleOn {
+                Button {
+                    Haptic.tap()
+                    showCycle = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("Set Weekly Plan")
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                    }
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("homeWeekPlanAction")
+            }
+        }
+    }
+
+    private func pickedWeekDate(_ plan: HomeWeekPlan) -> String? {
+        guard let k = effectivePickedDay else { return nil }
+        return plan.days.first { $0.date > Day.today && store.cycle.index(on: $0.date) == k }?.date
+    }
+
+    /// 今天没练完的整屏接着练，别的用卡片打开来改
+    private func open(_ w: Workout) {
+        let resting = store.restDays.contains(Day.today)
+        if !resting, EntryView.resumesToday(w) { editing = w } else { viewing = w }
+    }
+
+    private func tapWeekDay(_ cell: HomeWeekPlan.DayCell) {
+        Haptic.tap()
+        if case .trained = cell.state {
+            if let w = store.workouts.filter({ $0.date == cell.date }).max(by: { $0.createdAt < $1.createdAt }) { open(w) }
+            return
+        }
+        guard cycleOn else {
+            showCycle = true
+            return
+        }
+        let k = store.cycle.index(on: cell.date)
+        guard cell.date == Day.today || !store.cycle.effectiveParts(at: k).isEmpty else { return }
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.85)) {
+            if cell.date != Day.today { store.setRest(false) }
+            pickedDay = (cell.date == Day.today || k == scheduledTodayIndex || k == effectivePickedDay) ? nil : k
+            pickedDayDate = Day.today
+            picked = nil
+        }
+    }
+
+    // MARK: - 今天的动作：四张 3D 小图，「改一改」进开始训练页
+    @ViewBuilder
+    private func planCard(todays: [Workout]) -> some View {
+        let plan = activePlan
+        let parts = Self.resolvedChosen(
+            picked: picked, cycleOn: cycleOn, cycleStep: cycleStep,
+            todaysParts: Array(Set(todays.flatMap(\.parts)))
+        )
+        let names = plan.isEmpty ? makeIdeaItems(for: parts).map(\.rawName) : plan.map(\.name)
+        if !names.isEmpty {
+            let title = plan.isEmpty
+                ? (AppLang.isChinese ? "可以练这些" : "Suggested")
+                : (AppLang.isChinese ? "\(names.count) 个动作" : "\(names.count) exercises")
+            GlassCard(cornerRadius: 28, padding: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    CardTitle(title: title, actionTitle: AppLang.isChinese ? "改一改" : "Edit", identifier: "homePlanEdit") {
+                        showStartPage = true
+                    }
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(names.prefix(4).enumerated()), id: \.offset) { i, name in
+                            VStack(spacing: 6) {
+                                ExercisePoster(name: name, initialSize: 20)
+                                    .aspectRatio(1, contentMode: .fit)
+                                    .frame(maxWidth: 88)
+                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .overlay {
+                                        if i == 3, names.count > 4 {
+                                            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black.opacity(0.45))
+                                            Text(verbatim: "+\(names.count - 3)")
+                                                .font(.system(size: 20, weight: .bold))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                                Text(verbatim: i == 3 && names.count > 4 ? (AppLang.isChinese ? "更多" : "More") : DataVocab.exercise(name))
+                                    .font(.system(size: 13))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        if names.count < 4 {
+                            ForEach(names.count..<4, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                        }
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                Haptic.tap()
+                showStartPage = true
+            }
+            .accessibilityIdentifier("homePlanCard")
+        }
     }
 
     // MARK: - 首页一体大卡组装（单次读取缓存，按值传给 Equatable 子视图）
@@ -2044,12 +2015,10 @@ struct HomeView: View {
             cycleStep: cycleStep,
             todaysParts: todaysParts
         )
-        let isRest = store.restDays.contains(today)
+        let isRestOnly = store.restDays.contains(today)
         let isDone = store.doneDays.contains(today) && trained
-        let isRestOnly = isRest && !trained && picked == nil
         let phase = Self.homePhase(hasDraft: hasDraft, trained: trained, isRestOnly: isRestOnly, done: isDone)
-        let isRestGlassOnly = !hasDraft && !trained && isRestOnly
-        let isDoneGlass = isDone && !hasDraft
+        let isDoneGlass = isDone && !hasDraft && !isRestOnly
         let restGlass = Self.isRestGlassButton(
             hasDraft: hasDraft,
             trained: trained,
@@ -2071,13 +2040,17 @@ struct HomeView: View {
             tag = String(localized: "Today's Plan")
         case .before:
             tag = isZh ? "今天练什么" : String(localized: "Today's Plan")
+            if forHome, !currentChosen.isEmpty {
+                tag = isZh ? "今天练" : "Today"
+                title = Self.partNamesJoined(currentChosen, separator: " + ", isChinese: isZh)
+            }
             let plan = activePlan
             if !plan.isEmpty {
                 let sets = plan.filter { !$0.cardio }.reduce(0) { $0 + $1.setRows.count }
                 let mins = max(15, sets * 4)
                 subtitle = isZh
-                    ? "\(plan.count) 个动作 · \(sets) 组 · 约 \(mins) 分钟"
-                    : "\(plan.count) exercises · \(sets) sets · ~\(mins) min"
+                    ? (forHome ? "\(sets) 组，约 \(mins) 分钟" : "\(plan.count) 个动作 · \(sets) 组 · 约 \(mins) 分钟")
+                    : (forHome ? "\(sets) sets, about \(mins) min" : "\(plan.count) exercises · \(sets) sets · ~\(mins) min")
             }
         case .during:
             let ws = todays.sorted { $0.createdAt < $1.createdAt }
@@ -2110,10 +2083,12 @@ struct HomeView: View {
             hasDraft: hasDraft,
             trained: trained,
             isRestOnly: isRestOnly,
-            done: isDone
+            done: isDone,
+            hasPlan: !activePlan.isEmpty
         )
-        let buttonTitle = opensStartPage
-            ? (isZh ? "开始训练" : String(localized: "Start Workout"))
+        let oneTap = forHome && phase == .before && !opensStartPage
+        let buttonTitle = opensStartPage || oneTap
+            ? (isZh ? "开始" : "Start")
             : Self.startButtonTitle(
                 hasDraft: hasDraft,
                 trained: trained,
@@ -2136,14 +2111,11 @@ struct HomeView: View {
                     return
                 }
                 Haptic.tap(.medium)
-                if isRestGlassOnly {
+                if isRestOnly {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
                         store.setRest(false)
                     }
                     return
-                }
-                if isRest && !trained {
-                    store.setRest(false)
                 }
                 let action = CardioEntryRouter.homeHeroAction(
                     cardioWatchEnabled: FeatureFlags.cardioWatch,
@@ -2237,12 +2209,14 @@ struct HomeView: View {
             isRest: isRest,
             isDone: isDone,
             onSelectCycle: { k in
+                store.setRest(false)
                 // 无论按星期还是按循环，都只临时切换今天用的模板日，不改变计划原顺序
                 pickedDay = (k == scheduledTodayIndex) ? nil : k
                 pickedDayDate = Day.today
                 picked = nil
             },
             onChangeChosen: { next in
+                store.setRest(false)
                 picked = next
                 if let matched = store.cycle.matchingPlanDayIndex(for: next) {
                     pickedDay = (matched == scheduledTodayIndex) ? nil : matched
@@ -2252,10 +2226,13 @@ struct HomeView: View {
             onToggleRest: {
                 Haptic.tap()
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                    if !isRest {
+                    if isRest {
+                        store.setRest(false)
+                    } else {
                         picked = nil
+                        Self.endTodayForRest(store: store)
+                        refreshDraftState()
                     }
-                    store.setRest(!isRest)
                 }
             },
             onFinishWorkout: {
@@ -2275,20 +2252,7 @@ struct HomeView: View {
                     store.setDone(false)
                 }
             },
-            onOpenCardio: {
-                let action = CardioEntryRouter.cardioQuickButtonAction(
-                    cardioWatchEnabled: FeatureFlags.cardioWatch,
-                    isCardioActive: CardioController.shared.isActive
-                )
-                switch action {
-                case .openLive:
-                    showCardioLive = true
-                case .openCardioList:
-                    showCardioSetup = true
-                case .openEntryView:
-                    editing = newWorkout(["有氧"])
-                }
-            },
+            onOpenCardio: { openCardio() },
             onShowCycle: { showCycle = true },
             onShowPrep: { showPrep = true }
         )
@@ -2348,9 +2312,9 @@ struct HomeView: View {
                 return AppLang.isChinese ? "已完成 \(doneSets) 组" : "\(doneSets) sets done"
             }
             if let mins {
-                return AppLang.isChinese ? "还差 \(left) 组 · 已练 \(mins) 分钟" : "\(left) sets left · \(mins) min"
+                return AppLang.isChinese ? "已做 \(doneSets) 组 · \(mins) 分钟" : "\(doneSets) sets done · \(mins) min"
             }
-            return AppLang.isChinese ? "还差 \(left) 组" : "\(left) sets left"
+            return AppLang.isChinese ? "已做 \(doneSets) 组" : "\(doneSets) sets done"
         }
         return why(today: today)
     }

@@ -375,6 +375,7 @@ struct DietScanResultSheet: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private var energySubtitle: String? {
