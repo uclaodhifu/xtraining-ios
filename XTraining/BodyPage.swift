@@ -319,6 +319,7 @@ struct ReadinessArc: View {
             Text(verbatim: readiness.headline())
                 .font(.system(size: 24, weight: .bold))
                 .multilineTextAlignment(.center)
+                .padding(.top, 8)
             if let detail {
                 Text(verbatim: detail)
                     .font(.system(size: 15))
@@ -434,7 +435,7 @@ private struct WaterTile: View {
             HomeChip(
                 title: AppLang.isChinese ? "喝水" : "Water",
                 icon: "drop.fill",
-                tint: HomeChipColor.nutrition,
+                tint: HomeChipColor.sleep,
                 trailingAccessory: AnyView(PlusBadge())
             ) {
                 HomeChipValue(Health.formatIntWithCommas(Int(ml.rounded())), unit: "/ \(Int(goal)) ml")
@@ -442,7 +443,7 @@ private struct WaterTile: View {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.primary.opacity(0.08))
-                        Capsule().fill(HomeChipColor.nutrition)
+                        Capsule().fill(HomeChipColor.sleep)
                             .frame(width: g.size.width * min(1, ml / goal))
                     }
                 }

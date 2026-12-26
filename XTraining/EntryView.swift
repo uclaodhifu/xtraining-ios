@@ -764,7 +764,7 @@ struct EntryView: View {
             FocusRecordView(
                 model: m,
                 event: focusEvent,
-                startedAt: workout.createdAt > 0 ? Date(timeIntervalSince1970: workout.createdAt / 1000) : Date(),
+                startedAt: DemoMode.active ? Date().addingTimeInterval(-23 * 60) : workout.createdAt > 0 ? Date(timeIntervalSince1970: workout.createdAt / 1000) : Date(),
                 timedStart: timedRun?.exID == m.exercise.id ? timedRun?.startedAt : nil,
                 lifted: writing != nil,
                 actions: focusActions(m)

@@ -305,7 +305,7 @@ struct TrainingCalendarPage: View {
             .frame(maxWidth: .infinity)
         }
         .background(PageBackground())
-        .navigationTitle("Calendar")
+        .navigationTitle(Text(verbatim: AppLang.isChinese ? "训练日历" : "Calendar"))
         .navigationBarTitleDisplayMode(.inline)
         .fullSwipeBack()
         .sheet(item: $viewing) { w in WorkoutEditor(workout: w) }

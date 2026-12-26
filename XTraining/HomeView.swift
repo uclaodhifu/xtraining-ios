@@ -2274,9 +2274,9 @@ struct HomeView: View {
                 return AppLang.isChinese ? "已完成 \(doneSets) 组" : "\(doneSets) sets done"
             }
             if let mins {
-                return AppLang.isChinese ? "还差 \(left) 组 · 已练 \(mins) 分钟" : "\(left) sets left · \(mins) min"
+                return AppLang.isChinese ? "已做 \(doneSets) 组 · \(mins) 分钟" : "\(doneSets) sets done · \(mins) min"
             }
-            return AppLang.isChinese ? "还差 \(left) 组" : "\(left) sets left"
+            return AppLang.isChinese ? "已做 \(doneSets) 组" : "\(doneSets) sets done"
         }
         return why(today: today)
     }

@@ -146,6 +146,7 @@ struct CustomExerciseEditor: View {
                 .buttonStyle(PressScale())
                 .disabled(!canSave)
                 .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.bar)
                 .accessibilityIdentifier("customExerciseSave")
             }
             .onChange(of: movie) { _, item in

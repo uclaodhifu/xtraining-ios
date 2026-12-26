@@ -330,6 +330,7 @@ struct WorkoutSummaryView: View {
             VStack(alignment: .leading, spacing: 6) {
                 DrawnX(animated: !readOnly)
                     .frame(width: 58, height: 57)
+                    .padding(.top, 12)
                     .padding(.bottom, 8)
                 Text(summary.title)
                     .font(.system(size: 32, weight: .bold))

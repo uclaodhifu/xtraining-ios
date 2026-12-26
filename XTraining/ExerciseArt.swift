@@ -110,10 +110,13 @@ private struct FloatingFigure: ViewModifier {
         if on {
             content
                 .mask {
-                    RadialGradient(
-                        stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
-                        center: .center, startRadius: 0, endRadius: 200
-                    )
+                    // 半径跟着框走，在碰到边之前就淡完，不然会露出方框的直边
+                    GeometryReader { g in
+                        RadialGradient(
+                            stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.66), .init(color: .clear, location: 1)],
+                            center: .center, startRadius: 0, endRadius: min(g.size.width, g.size.height) / 2
+                        )
+                    }
                 }
         } else {
             content
