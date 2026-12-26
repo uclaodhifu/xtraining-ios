@@ -36311,19 +36311,36 @@
         }
       }
     },
-    "Wear your watch to bed for automatic scores, or enter your sleep.": {
+    "Wear your band or watch to bed for automatic scores, or enter your sleep.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wear your watch to bed for automatic scores, or enter your sleep."
+            "value": "Wear your band or watch to bed for automatic scores, or enter your sleep."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "戴手表睡觉会自动出分，没戴就自己填一下。"
+            "value": "戴手环或手表睡觉会自动出分，没戴就自己填一下。"
+          }
+        }
+      }
+    },
+    "Set Up Xiaomi Band": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Xiaomi Band"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置小米手环"
           }
         }
       }

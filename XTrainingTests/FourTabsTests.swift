@@ -1,3 +1,4 @@
+import HealthKit
 import XCTest
 @testable import XTraining
 
@@ -20,6 +21,52 @@ final class FourTabsTests: XCTestCase {
         let r = Readiness.compute(sleepMin: nil, sleepGoalMin: 480, restingHR: nil, baselineHR: nil, trainedDays: [])
         XCTAssertNil(r.score)
         XCTAssertEqual(r.level, .unknown)
+    }
+
+    private func band(_ day: String, hours: Range<Int>, bpm: (Int) -> Double) -> [(date: Date, bpm: Double)] {
+        let start = Day.date(day)
+        var out: [(date: Date, bpm: Double)] = []
+        for h in hours {
+            for i in 0..<6 {
+                out.append((date: start.addingTimeInterval(Double(h * 3600 + i * 600)), bpm: bpm(h)))
+            }
+        }
+        return out
+    }
+
+    func testRestingEstimateUsesLowestReadingsOfTheDay() throws {
+        // 夜里 5 小时 56，白天 90
+        let rows = RestingEstimate.daily(band("2026-12-26", hours: 0..<20) { $0 < 5 ? 56 : 90 })
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows[0].day, "2026-12-26")
+        XCTAssertEqual(rows[0].bpm, 56, accuracy: 0.01)
+    }
+
+    func testRestingEstimateSkipsDaysWithOnlyAWorkout() {
+        XCTAssertTrue(RestingEstimate.daily(band("2026-12-26", hours: 18..<20) { _ in 130 }).isEmpty)
+    }
+
+    func testRestingEstimateNeedsRecentDay() {
+        let days = [(day: "2026-12-20", bpm: 60.0), (day: "2026-12-25", bpm: 56.0)]
+        XCTAssertEqual(
+            RestingEstimate.make(days, today: "2026-12-26", estimated: true),
+            RestingEstimate(latest: 56, baseline: 58, estimated: true)
+        )
+        XCTAssertNil(RestingEstimate.make(days, today: "2026-12-28", estimated: true))
+        XCTAssertNil(RestingEstimate.make([], today: "2026-12-26", estimated: true))
+    }
+
+    func testInBedOnlyCountsWhenNightHasNoSleep() {
+        let inBed = HKCategoryValueSleepAnalysis.inBed.rawValue
+        let core = HKCategoryValueSleepAnalysis.asleepCore.rawValue
+        let d1 = Day.date("2026-12-25"), d2 = Day.date("2026-12-26")
+        let raw = [
+            (start: d1, end: d1.addingTimeInterval(8 * 3600), value: inBed),
+            (start: d1, end: d1.addingTimeInterval(6 * 3600), value: core),
+            (start: d2, end: d2.addingTimeInterval(7 * 3600), value: inBed),
+        ]
+        let nights = Health.processSleepSamples(raw, days: ["2026-12-25", "2026-12-26"])
+        XCTAssertEqual(nights.map { $0.asleep / 3600 }, [6, 7])
     }
 
     func testManualSleepOnlyCountsToday() {

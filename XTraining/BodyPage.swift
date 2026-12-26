@@ -24,6 +24,7 @@ struct BodyPage: View {
     @State private var waterText = ""
     @State private var showLab = false
     @State private var showHeart = false
+    @State private var showBand = false
     @State private var undo: UndoItem? = nil
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -59,6 +60,8 @@ struct BodyPage: View {
                             Task { _ = await health.connect() }
                         } onFillSleep: {
                             askSleep = true
+                        } onBand: {
+                            showBand = true
                         }
                         .padding(.bottom, 12)
                         ForEach(modules) { m in
@@ -78,6 +81,7 @@ struct BodyPage: View {
             .navigationDestination(for: HomeRoute.self) { HomeView.destinationView(for: $0) }
             .navigationDestination(isPresented: $showLab) { HealthLabRootView() }
             .navigationDestination(isPresented: $showHeart) { HeartPage() }
+            .navigationDestination(isPresented: $showBand) { BandPage() }
             .safeAreaInset(edge: .bottom) { UndoBar(item: $undo).padding(.bottom, 8) }
             .onChange(of: undo?.id) { old, new in
                 if old != nil && new == nil { habits.flushPendingWaterToHealth() }
@@ -182,6 +186,8 @@ struct BodyPage: View {
                     }
                     .buttonStyle(.plain)
                     MeDivider(inset: 52)
+                    bandRow
+                    MeDivider(inset: 52)
                     moodRow
                 }
             }
@@ -206,6 +212,21 @@ struct BodyPage: View {
         default:
             EmptyView()
         }
+    }
+
+    private var bandRow: some View {
+        Button { Haptic.tap(); showBand = true } label: {
+            HStack(spacing: 12) {
+                MeIcon(system: "applewatch.side.right")
+                Text(verbatim: AppLang.isChinese ? "手环和手表" : "Bands & Watches").font(.system(size: 17))
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color(.tertiaryLabel))
+            }
+            .meRow()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("bodyBandRow")
     }
 
     private var moodRow: some View {
@@ -264,6 +285,9 @@ struct BodyPage: View {
         guard DemoMode.active, let screen = DemoMode.screen else { return }
         let target: String
         switch screen {
+        case "body-band":
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) { showBand = true }
+            return
         case "home-scroll", "home-chips", "home-datawall-color", "home-sleep-steps", "sleep-steps-flow": target = "bodyStatsSection"
         case "home-habits", "home-pr3-habits": target = "habitTrackerSection"
         default: return
@@ -303,6 +327,7 @@ struct ReadinessArc: View {
     var needsHealth = false
     var onConnect: () -> Void = {}
     var onFillSleep: () -> Void = {}
+    var onBand: () -> Void = {}
     @State private var shown: Double = DemoMode.active || Motion.reduce ? 1 : 0
 
     /// 健康连着，但睡眠和心率都没读到（没戴表睡觉，或没给权限）
@@ -350,7 +375,7 @@ struct ReadinessArc: View {
                     .foregroundStyle(.secondary)
             }
             if noData {
-                Text("Wear your watch to bed for automatic scores, or enter your sleep.")
+                Text("Wear your band or watch to bed for automatic scores, or enter your sleep.")
                     .font(.system(size: 15))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -361,6 +386,11 @@ struct ReadinessArc: View {
                     .foregroundStyle(Theme.accent)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("bodyFillSleep")
+                Button("Set Up Xiaomi Band") { Haptic.tap(); onBand() }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("bodySetUpBand")
             }
             if needsHealth {
                 Button("Connect Apple Health") { Haptic.tap(); onConnect() }
