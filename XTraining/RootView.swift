@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 底部页面：首页 / 赛事 / (热门) / 动作库 / 进步 / 我（iOS 26 以上是液态玻璃底栏，往下滑会自动收起）
+// 底部页面：训练 / 动作库 / 身体 / 进步，头像在各页右上角（iOS 26 以上是液态玻璃底栏，往下滑会自动收起）
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var phase
@@ -11,6 +11,7 @@ struct RootView: View {
     @State private var demoGlobe = false
     @State private var demoResistance = false
     @State private var demoCoach = false
+    @State private var demoProfile: MePage? = nil
     @State private var demoSupplementsModal: IdentDemoMode? = nil
     @State private var demoHealthLab: IdentHealthDemoMode? = nil
     @State private var demoSleepDetail = false
@@ -34,15 +35,16 @@ struct RootView: View {
     @State private var wasInBackground = false
 
     // 每个页面固定一个 tag，关掉的页面（赛事 / 热门）直接不放进底栏
-    enum Tag { static let home = 0, races = 1, hot = 2, progress = 3, me = 4, library = 5 }
+    enum Tag { static let home = 0, races = 1, hot = 2, progress = 3, body = 4, library = 5 }
 
     private static func initialTab() -> Int {
         guard let screen = DemoMode.screen else { return Tag.home }
         switch screen {
         case "races": return FeatureFlags.racesTab ? Tag.races : Tag.home
-        case "progress": return Tag.progress
+        case "progress", "me-calendar": return Tag.progress
+        case "body", "diet-flow", "home-scroll", "home-chips", "home-datawall-color", "home-sleep-steps", "sleep-steps-flow", "home-habits", "home-pr3-habits":
+            return Tag.body
         case "exlib", "exlib-detail", "exlib-new": return Tag.library
-        case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest": return Tag.me
         default: return Tag.home
         }
     }
@@ -51,7 +53,7 @@ struct RootView: View {
         let tv = TabView(selection: $tab) {
             TabPage { HomeView(onSelectProgressTab: { tab = Tag.progress }) }.equatable()
                 .tint(Theme.accent)
-                .tabItem { Label("Home", systemImage: "house.fill") }.tag(Tag.home)
+                .tabItem { Label { Text(verbatim: AppLang.isChinese ? "训练" : "Train") } icon: { Image(systemName: "figure.strengthtraining.traditional") } }.tag(Tag.home)
             if FeatureFlags.racesTab {
                 TabPage { RacesView() }.equatable()
                     .tint(Theme.accent)
@@ -64,13 +66,13 @@ struct RootView: View {
             }
             TabPage { ExerciseLibView(standalone: true) }.equatable()
                 .tint(Theme.accent)
-                .tabItem { Label { Text(verbatim: AppLang.isChinese ? "动作库" : "Exercises") } icon: { Image(systemName: "figure.strengthtraining.traditional") } }.tag(Tag.library)
+                .tabItem { Label { Text(verbatim: AppLang.isChinese ? "动作库" : "Exercises") } icon: { Image(systemName: "square.grid.2x2.fill") } }.tag(Tag.library)
+            TabPage { BodyPage() }.equatable()
+                .tint(Theme.accent)
+                .tabItem { Label { Text(verbatim: AppLang.isChinese ? "身体" : "Body") } icon: { Image(systemName: "heart.fill") } }.tag(Tag.body)
             TabPage { ProgressPage() }.equatable()
                 .tint(Theme.accent)
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tag.progress)
-            TabPage { MeView() }.equatable()
-                .tint(Theme.accent)
-                .tabItem { Label("Me", systemImage: "person.crop.circle") }.tag(Tag.me)
         }
         .tint(FeatureFlags.newPalette ? Theme.tabSelectedFill(colorScheme) : Theme.accent)
         .onAppear {
@@ -117,6 +119,7 @@ struct RootView: View {
                 demoMachineName: DataVocab.exercise("挂片上斜推胸")
             )
         }
+        .sheet(item: $demoProfile) { p in MeView(startPage: p == .root ? nil : p) }
         .sheet(isPresented: $demoCoach) {
             CoachView()
         }
@@ -367,6 +370,10 @@ struct RootView: View {
                 w.exercises = [Exercise(name: "卧推", sets: [SetRow(w: "90", r: "8")])]
             }
             demoLog = w
+        case "me": demoProfile = .root
+        case "me-rest": demoProfile = .training
+        case "me-unit", "ex-unit-me": demoProfile = .look
+        case "privacy": demoProfile = .help
         case "globe":
             demoGlobe = true
         case "resistance":
@@ -455,7 +462,7 @@ struct RootView: View {
         }
     }
     private func logTab(_ t: Int) {
-        let names = ["Home", "Races", "Trending", "Progress", "Me", "Library"]
+        let names = ["Home", "Races", "Trending", "Progress", "Body", "Library"]
         BugLog.add("Tab " + names[max(0, min(t, names.count - 1))])
     }
     private func logPhase(_ p: ScenePhase) {

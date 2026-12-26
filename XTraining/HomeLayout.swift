@@ -24,8 +24,10 @@ enum HomeModule: String, CaseIterable, Identifiable {
 
     func note(isChinese: Bool = AppLang.isChinese) -> String? {
         switch self {
-        case .today: return isChinese ? "今天练过才出现" : "Shows after you train today"
+        case .today: return isChinese ? "训练页，今天练过才出现" : "Train page, after you train today"
         case .race: return isChinese ? "关注的比赛快开始时出现" : "Shows when a followed race is near"
+        case .week, .coach: return isChinese ? "训练页" : "Train page"
+        case .todo, .body, .habits: return isChinese ? "身体页" : "Body page"
         default: return nil
         }
     }
@@ -42,6 +44,17 @@ enum HomeModule: String, CaseIterable, Identifiable {
         case .habits: return "drop"
         case .friends: return "person.2"
         case .log: return "book.closed"
+        }
+    }
+
+    enum Page { case train, body, elsewhere }
+
+    /// 这块放在哪个标签页；音乐、好友、训练记录在头像页和进步页里固定显示，不能关
+    var page: Page {
+        switch self {
+        case .week, .today, .coach, .race: return .train
+        case .todo, .body, .habits: return .body
+        case .musicGlobe, .friends, .log: return .elsewhere
         }
     }
 
@@ -62,8 +75,8 @@ enum FriendsCardStyle: String, CaseIterable {
 }
 
 enum HomeLayout {
-    static let orderKey = "home.layout.order"
-    static let hiddenKey = "home.layout.hidden"
+    static let orderKey = "home.layout.order.v2"   // 四个标签改版后重新记，旧设置是给老首页的
+    static let hiddenKey = "home.layout.hidden.v2"
     static let friendsStyleKey = "home.friends.style"
     static let friendsCountKey = "home.friends.count"
     static let friendsCountOptions = [2, 3, 5]
@@ -132,14 +145,12 @@ struct HomeLayoutEditor: View {
                 }
 
                 Section {
-                    ForEach(order.filter(\.available)) { m in
+                    ForEach(order.filter { $0.available && $0.page != .elsewhere }) { m in
                         HStack(spacing: 12) {
                             icon(m.symbol)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(m.title())
-                                if m == .friends {
-                                    Text(friendsSummary).font(.system(size: 13)).foregroundStyle(.secondary)
-                                } else if let n = m.note() {
+                                if let n = m.note() {
                                     Text(n).font(.system(size: 13)).foregroundStyle(.secondary)
                                 }
                             }
@@ -156,33 +167,31 @@ struct HomeLayoutEditor: View {
                         }
                     }
                     .onMove { from, to in
-                        var shown = order.filter(\.available)
+                        var shown = order.filter { $0.available && $0.page != .elsewhere }
                         shown.move(fromOffsets: from, toOffset: to)
                         // 这个版本没有的模块留在原来的相对位置（放到最后）
-                        order = shown + order.filter { !$0.available }
+                        order = shown + order.filter { !$0.available || $0.page == .elsewhere }
                         save()
                     }
                 } header: {
                     Text(zh ? "模块 · 按住右边拖动排序" : "Modules · Drag to Reorder")
                 }
 
-                if !hidden.contains(.friends) {
-                    Section(zh ? "好友卡显示内容" : "Friends Card") {
-                        Picker(zh ? "显示内容" : "Show", selection: $friendsStyle) {
-                            Text(zh ? "今天谁在练" : "Who's Training").tag(FriendsCardStyle.list.rawValue)
-                            Text(zh ? "只显示头像" : "Avatars Only").tag(FriendsCardStyle.avatars.rawValue)
-                        }
-                        Picker(zh ? "显示人数" : "People", selection: $friendsCount) {
-                            ForEach(HomeLayout.friendsCountOptions, id: \.self) { n in
-                                Text(zh ? "\(n) 人" : "\(n)").tag(n)
-                            }
-                        }
-                        .pickerStyle(.segmented)
+                Section(zh ? "好友卡显示内容" : "Friends Card") {
+                    Picker(zh ? "显示内容" : "Show", selection: $friendsStyle) {
+                        Text(zh ? "今天谁在练" : "Who's Training").tag(FriendsCardStyle.list.rawValue)
+                        Text(zh ? "只显示头像" : "Avatars Only").tag(FriendsCardStyle.avatars.rawValue)
                     }
+                    Picker(zh ? "显示人数" : "People", selection: $friendsCount) {
+                        ForEach(HomeLayout.friendsCountOptions, id: \.self) { n in
+                            Text(zh ? "\(n) 人" : "\(n)").tag(n)
+                        }
+                    }
+                    .pickerStyle(.segmented)
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle(zh ? "编辑首页" : "Edit Home").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(zh ? "训练页和身体页" : "Train & Body").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(zh ? "恢复默认" : "Reset") {
@@ -202,12 +211,6 @@ struct HomeLayoutEditor: View {
                 hidden = HomeLayout.hidden(from: hiddenRaw)
             }
         }
-    }
-
-    private var friendsSummary: String {
-        let n = HomeLayout.friendsCount(friendsCount)
-        if friendsStyle == FriendsCardStyle.avatars.rawValue { return zh ? "只显示头像 · 最多 \(n) 人" : "Avatars · up to \(n)" }
-        return zh ? "今天谁在练 · 最多 \(n) 人" : "Who's training · up to \(n)"
     }
 
     private func icon(_ name: String) -> some View {

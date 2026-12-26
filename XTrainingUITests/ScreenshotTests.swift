@@ -113,6 +113,7 @@ final class ScreenshotTests: XCTestCase {
             "focus-ink": "02x2-focus-ink",
             "focus-rest": "02y-focus-rest",
             "me": "07-me",
+            "body": "05-body",
             "privacy": "08-privacy",
             "coach": "09-coach",
             "supplements": "10-supplements",
@@ -245,53 +246,15 @@ final class ScreenshotTests: XCTestCase {
                     app.launch()
                     Thread.sleep(forTimeInterval: 2.0)
 
-                    // 1. 默认不显示睡眠、步数 → 点「编辑」打开睡眠和步数
-                    XCTAssertFalse(app.buttons["sleepHomeTile"].exists, "Sleep tile should be hidden by default")
-                    XCTAssertFalse(app.buttons["stepsHomeTile"].exists, "Steps tile should be hidden by default")
-
-                    let editBtn = app.buttons["sectionAction_编辑"].exists
-                        ? app.buttons["sectionAction_编辑"]
-                        : app.buttons["sectionAction_Edit"]
-                    XCTAssertTrue(editBtn.waitForExistence(timeout: 5), "Missing Body Stats Edit button")
-                    editBtn.tap()
-                    Thread.sleep(forTimeInterval: 1.0)
-
-                    let sleepToggle = app.switches["dataWallToggle_sleep"].firstMatch
-                    let stepsToggle = app.switches["dataWallToggle_steps"].firstMatch
-                    XCTAssertTrue(sleepToggle.waitForExistence(timeout: 5), "Missing dataWallToggle_sleep")
-                    XCTAssertTrue(stepsToggle.waitForExistence(timeout: 5), "Missing dataWallToggle_steps")
-                    if (sleepToggle.value as? String) != "1" {
-                        sleepToggle.tap()
-                        Thread.sleep(forTimeInterval: 0.5)
-                    }
-                    if (stepsToggle.value as? String) != "1" {
-                        if !stepsToggle.isHittable {
-                            app.swipeUp()
-                            Thread.sleep(forTimeInterval: 0.5)
-                        }
-                        stepsToggle.tap()
-                        Thread.sleep(forTimeInterval: 0.5)
-                    }
-                    if (stepsToggle.value as? String) != "1" {
-                        app.swipeUp()
-                        Thread.sleep(forTimeInterval: 0.5)
-                        stepsToggle.tap()
-                        Thread.sleep(forTimeInterval: 0.5)
-                    }
-
-                    let doneBtn = app.buttons["dataWallEditorDoneButton"]
-                    XCTAssertTrue(doneBtn.waitForExistence(timeout: 5), "Missing dataWallEditorDoneButton")
-                    doneBtn.tap()
-                    Thread.sleep(forTimeInterval: 1.2)
-
+                    // 1. 身体页固定有睡眠和步数两张小卡
                     let sleepTile = app.buttons["sleepHomeTile"].firstMatch
                     let stepsTile = app.buttons["stepsHomeTile"].firstMatch
                     if !sleepTile.isHittable || !stepsTile.isHittable {
                         app.swipeUp()
                         Thread.sleep(forTimeInterval: 0.5)
                     }
-                    XCTAssertTrue(sleepTile.waitForExistence(timeout: 5), "Sleep tile should appear after enabling")
-                    XCTAssertTrue(stepsTile.waitForExistence(timeout: 5), "Steps tile should appear after enabling")
+                    XCTAssertTrue(sleepTile.waitForExistence(timeout: 5), "Missing sleepHomeTile on Body page")
+                    XCTAssertTrue(stepsTile.waitForExistence(timeout: 5), "Missing stepsHomeTile on Body page")
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-sleep-steps")
 
                     // 2. 点步数卡进详情 → 截图 → 屏幕中间往右滑返回首页
@@ -329,7 +292,7 @@ final class ScreenshotTests: XCTestCase {
                     app.launch()
                     Thread.sleep(forTimeInterval: 2.0)
 
-                    // 1. 「我」页默认开关关闭 → 打开开关
+                    // 1. 头像页「外观和单位」默认开关关闭 → 打开开关
                     let toggle = app.switches["perExerciseUnitToggle"]
                     if !toggle.exists || !toggle.isHittable {
                         app.swipeUp()
@@ -341,8 +304,13 @@ final class ScreenshotTests: XCTestCase {
                     Thread.sleep(forTimeInterval: 0.8)
                     XCTAssertTrue(app.buttons["customizedExercisesRow"].waitForExistence(timeout: 4), "Missing customizedExercisesRow after turning ON")
 
-                    // 2. 切首页进入记录页 → 出现 kg/lb 分段 → 把「上斜卧推」切 lb → 截图
-                    app.tabBars.buttons.element(boundBy: 0).tap()
+                    // 2. 关掉头像页进入记录页 → 出现 kg/lb 分段 → 把「上斜卧推」切 lb → 截图
+                    func closeProfile() {
+                        app.navigationBars.buttons.firstMatch.tap()
+                        Thread.sleep(forTimeInterval: 0.8)
+                        app.buttons["profileCloseButton"].tap()
+                    }
+                    closeProfile()
                     Thread.sleep(forTimeInterval: 1.0)
                     let heroBtn = app.buttons["homeHeroActionButton"]
                     XCTAssertTrue(heroBtn.waitForExistence(timeout: 5), "Missing homeHeroActionButton")
@@ -376,8 +344,9 @@ final class ScreenshotTests: XCTestCase {
                     Thread.sleep(forTimeInterval: 0.8)
 
                     // 4. 回「我」页截单位区（显示 1 个）→ 关掉开关 → 再进记录页验证分段消失
-                    let tabCount = app.tabBars.buttons.count
-                    app.tabBars.buttons.element(boundBy: max(0, tabCount - 1)).tap()
+                    app.buttons["avatarButton"].firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    app.buttons["profileLookRow"].tap()
                     Thread.sleep(forTimeInterval: 1.0)
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "02-ex-unit-me")
 
@@ -386,7 +355,7 @@ final class ScreenshotTests: XCTestCase {
                     toggleOff.tap()
                     Thread.sleep(forTimeInterval: 0.8)
 
-                    app.tabBars.buttons.element(boundBy: 0).tap()
+                    closeProfile()
                     Thread.sleep(forTimeInterval: 0.8)
                     heroBtn.tap()
                     Thread.sleep(forTimeInterval: 1.2)

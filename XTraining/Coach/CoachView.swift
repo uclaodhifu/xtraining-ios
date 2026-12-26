@@ -732,7 +732,7 @@ struct CoachView: View {
                 NavigationStack { PartProgressDetailView(part: item.id) }
             }
             .sheet(isPresented: $showProgressAll) {
-                NavigationStack { ProgressPage() }
+                ProgressPage(embedded: true)
             }
             .sheet(item: $showTodayWorkout) { w in
                 EntryView(workout: w)

@@ -28805,13 +28805,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This data is sent directly to your chosen provider only when you ask a question. X Training never stores or uploads it. Edit injury notes in Me → Coach."
+            "value": "This data is sent directly to your chosen provider only when you ask a question. X Training never stores or uploads it. Edit injury notes in Profile → Workout Settings → Coach."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这些内容只在你提问时，连同问题一起直接发给你选的服务商，X Training 不保存也不上传到自己的服务器。伤病备注在「我 → 大队长」里改。"
+            "value": "这些内容只在你提问时，连同问题一起直接发给你选的服务商，X Training 不保存也不上传到自己的服务器。伤病备注在「头像 → 训练设置 → 大队长」里改。"
           }
         }
       }
@@ -32408,13 +32408,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can re-import your backup anytime under Me → Import Backup from File."
+            "value": "You can re-import your backup anytime under Profile → iCloud & Backup."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "备份文件可以在「我 → 从文件导入备份」导回来。"
+            "value": "备份文件可以在「头像 → iCloud 和备份」导回来。"
           }
         }
       }
@@ -35882,6 +35882,193 @@
           "stringUnit": {
             "state": "translated",
             "value": "要领"
+          }
+        }
+      }
+    },
+    "%lld workouts done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld workouts done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "练了 %lld 次"
+          }
+        }
+      }
+    },
+    "Friends": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Friends"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好友"
+          }
+        }
+      }
+    },
+    "Workout Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "训练设置"
+          }
+        }
+      }
+    },
+    "Appearance & Units": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance & Units"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观和单位"
+          }
+        }
+      }
+    },
+    "iCloud & Backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud & Backup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 和备份"
+          }
+        }
+      }
+    },
+    "Help & Feedback": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help & Feedback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮助和反馈"
+          }
+        }
+      }
+    },
+    "No friends training yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No friends training yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有好友在练"
+          }
+        }
+      }
+    },
+    "People who check in at the same gyms show up here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People who check in at the same gyms show up here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在同一家健身房打过卡的人会出现在这里。"
+          }
+        }
+      }
+    },
+    "Open Gym Globe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Gym Globe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开健身房地球"
+          }
+        }
+      }
+    },
+    "Readiness": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Readiness"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态"
+          }
+        }
+      }
+    },
+    "Set Weekly Plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Weekly Plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排一周计划"
           }
         }
       }

@@ -196,97 +196,68 @@ struct HomeWeekPlan: Equatable {
     }
 }
 
-/// 首页「这周计划」大卡：外壳用 HomeChipGroup，颜色用 HomeChipColor.activity（活动橙）
-struct HomeWeekCard: View {
-    @EnvironmentObject var store: Store
+/// 训练页的一周圆圈，直接放在页面上：练过绿底，今天粉圈，计划灰底，休息写「休」
+struct TrainWeekStrip: View {
     @Environment(\.colorScheme) private var scheme
-    let onTapCycle: () -> Void
+    let plan: HomeWeekPlan
+    /// 今天实际要练的（换过一天就是换过来的那天）
+    var todayParts: [String] = []
+    /// 今天换练的是哪天的计划
+    var pickedDate: String? = nil
+    let onTap: (HomeWeekPlan.DayCell) -> Void
 
     var body: some View {
-        let isZh = AppLang.isChinese
-        let plan = HomeWeekPlan.build(cycle: store.cycle, workouts: store.workouts, isChinese: isZh)
-        let titleText = isZh
-            ? "这周练了 \(plan.trainedCount) 次"
-            : String(localized: "\(plan.trainedCount) workouts this week")
-        let actionText = plan.cycleOn
-            ? (isZh ? "计划 \(plan.plannedCount) 次" : String(localized: "Plan \(plan.plannedCount)×"))
-            : String(localized: "Set Plan")
-
-        HomeChipGroup(
-            title: titleText,
-            actionTitle: actionText,
-            action: onTapCycle,
-            actionIdentifier: "homeWeekPlanAction"
-        ) {
-            HStack(spacing: 6) {
-                ForEach(plan.days) { cell in
-                    dayColumn(cell)
-                }
+        HStack(spacing: 4) {
+            ForEach(plan.days) { cell in
+                Button { onTap(cell) } label: { day(cell) }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel(cell.accessibilityLabel)
+                    .accessibilityHint(hint(cell))
             }
-            .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("homeWeekCard")
     }
 
-    private func dayColumn(_ cell: HomeWeekPlan.DayCell) -> some View {
-        let tint = HomeChipColor.activity
-        let dark = (scheme == .dark)
-        let isToday: Bool = {
-            if case .todayUnworked = cell.state { return true }
-            return cell.date == Day.today
-        }()
+    private func hint(_ cell: HomeWeekPlan.DayCell) -> Text {
+        let zh = AppLang.isChinese
+        switch cell.state {
+        case .trained: return Text(verbatim: zh ? "查看那天的记录" : "Open that workout")
+        case .planned: return Text(verbatim: zh ? "今天改练这天的" : "Train this day's plan today")
+        default: return Text(verbatim: "")
+        }
+    }
 
+    private func day(_ cell: HomeWeekPlan.DayCell) -> some View {
+        let dark = scheme == .dark
+        let isToday = cell.date == Day.today
+        let trained: Bool = { if case .trained = cell.state { return true } else { return false } }()
+        let planned: Bool = { if case .planned = cell.state { return true } else { return false } }()
+        let text = isToday && !trained && !todayParts.isEmpty ? HomeWeekPlan.shortPartText(todayParts) : cell.shortText
+        let ink: Color = trained ? .white : (isToday ? Theme.accent : (planned ? .primary : .secondary))
+        let fill: Color = trained
+            ? HomeChipColor.nutrition
+            : (isToday ? Theme.accent.opacity(dark ? 0.18 : 0.10) : Color.primary.opacity(dark ? 0.16 : 0.08))
         return VStack(spacing: 6) {
             Text(verbatim: cell.weekdayLabel)
                 .font(.system(size: 12, weight: isToday ? .bold : .medium))
-                .foregroundStyle(isToday ? tint : Color.secondary)
-
+                .foregroundStyle(isToday ? Color.primary : Color.secondary)
             ZStack {
-                switch cell.state {
-                case .trained:
-                    Circle()
-                        .fill(tint)
-                    Text(verbatim: cell.shortText)
-                        .font(.system(size: cell.shortText.count >= 2 ? 12 : 14, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-
-                case .todayUnworked:
-                    Circle()
-                        .fill(tint.opacity(dark ? 0.14 : 0.08))
-                    Circle()
-                        .strokeBorder(tint, lineWidth: 1.8)
-                    Text(verbatim: cell.shortText)
-                        .font(.system(size: cell.shortText.count >= 2 ? 12 : 14, weight: .bold))
-                        .foregroundStyle(tint)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-
-                case .planned:
-                    Circle()
-                        .fill(HomeChipColor.surface)
-                    Circle()
-                        .strokeBorder(Color.primary.opacity(dark ? 0.16 : 0.12), lineWidth: 0.8)
-                    Text(verbatim: cell.shortText)
-                        .font(.system(size: cell.shortText.count >= 2 ? 12 : 13, weight: .semibold))
-                        .foregroundStyle(Color.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-
-                case .rest, .missed:
-                    Circle()
-                        .fill(HomeChipColor.surface)
-                    Text(verbatim: cell.shortText)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(1)
+                Circle().fill(fill)
+                if isToday {
+                    Circle().strokeBorder(trained ? Color.primary.opacity(0.55) : Theme.accent, lineWidth: 1.8)
+                } else if cell.date == pickedDate {
+                    Circle().strokeBorder(Theme.accent.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                 }
+                Text(verbatim: text)
+                    .font(.system(size: text.count >= 2 ? 13 : 15, weight: trained || isToday ? .bold : .semibold))
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .contentTransition(.opacity)
             }
-            .frame(width: 40, height: 40)
+            .frame(width: 42, height: 42)
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(cell.accessibilityLabel)
+        .contentShape(Rectangle())
     }
 }

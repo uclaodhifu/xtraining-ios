@@ -2,9 +2,35 @@ import MusicKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// 我：外观、标题、导入导出
+/// 头像页的第二层
+enum MePage: String, Identifiable, Hashable {
+    case root, training, look, cloud, help
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .root: return ""
+        case .training: return String(localized: "Workout Settings")
+        case .look: return String(localized: "Appearance & Units")
+        case .cloud: return String(localized: "iCloud & Backup")
+        case .help: return String(localized: "Help & Feedback")
+        }
+    }
+}
+
+// 点右上角头像打开：第一层是大头像和两组入口，第二层是各类设置
 struct MeView: View {
+    var page: MePage = .root
+    /// 打开后直接进某个第二层（截图用）
+    var startPage: MePage? = nil
     @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var cloud = CloudSync.shared
+    @State private var demoPage: MePage? = nil
+    @State private var didOpenStart = false
+    @State private var showCoach = false
+    @State private var showGlobe = false
+    @State private var showLayoutEditor = false
     @AppStorage("theme") private var theme = "system"
     @AppStorage(InputMode.key) private var inputMode = 0
     @AppStorage("xt.entryLandscape") private var alwaysLand = false
@@ -41,407 +67,496 @@ struct MeView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            // 不用 Form/List：「我」页卡片多、高度会变（运动日历、数字动画、心率），系统列表的自动算高会排版死循环闪退（第 49–54 版），
-            // 改成普通滚动页，样式还是分组卡片
-            ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: 22) {
+        if page == .root {
+            NavigationStack { rootPage }
+        } else {
+            subPage
+        }
+    }
+
+    // MARK: 头像页第一层：大头像、名字，两组入口
+    private var rootPage: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                VStack(spacing: 6) {
+                    AvatarPicker(size: 96)
+                        .padding(.bottom, 6)
+                    TextField("Your Nickname", text: $nickDraft)
+                        .font(.system(size: 28, weight: .bold))
+                        .multilineTextAlignment(.center)
+                        .focused($nickFocused)
+                        .submitLabel(.done)
+                        .onSubmit { commitNickname() }
+                        .onChange(of: nickFocused) { _, f in if !f { commitNickname() } }
+                        .onAppear { nickDraft = store.nickname }
+                        .onChange(of: store.nickname) { _, v in if nickDraft != v { nickDraft = v } }
+                    Text("\(store.workouts.count) workouts done")
+                        .font(.system(size: 15))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 28)
+
+                MeGroup {
+                    if FeatureFlags.coachChat {
+                        ProfileRow(symbol: "star.fill", title: AppLang.isChinese ? "大队长" : String(localized: "Coach")) { showCoach = true }
+                            .accessibilityIdentifier("profileCoachRow")
+                        MeDivider(inset: 64)
+                    }
+                    ProfileLink(symbol: "heart.fill", title: String(localized: "Friends")) { FriendsPage() }
+                    MeDivider(inset: 64)
+                    ProfileRow(symbol: "globe.asia.australia.fill", title: String(localized: "Gym Globe")) { showGlobe = true }
+                    if FeatureFlags.workoutMusic {
+                        MeDivider(inset: 64)
+                        ProfileLink(symbol: "music.note", title: String(localized: "Training Music")) { MusicPlaylistsView() }
+                            .accessibilityIdentifier("trainingMusicRow")
+                    }
+                }
+
+                MeGroup {
+                    ProfileLink(symbol: "dumbbell.fill", title: String(localized: "Workout Settings"), value: restSummary) { MeView(page: .training) }
+                        .accessibilityIdentifier("profileTrainingRow")
+                    MeDivider(inset: 64)
+                    ProfileLink(symbol: "slider.horizontal.3", title: String(localized: "Appearance & Units"), value: WU.unit) { MeView(page: .look) }
+                        .accessibilityIdentifier("profileLookRow")
+                    MeDivider(inset: 64)
+                    ProfileLink(symbol: "icloud.fill", title: String(localized: "iCloud & Backup"), value: cloudSummary) { MeView(page: .cloud) }
+                        .accessibilityIdentifier("profileCloudRow")
+                    MeDivider(inset: 64)
+                    ProfileLink(symbol: "doc.text.fill", title: String(localized: "Help & Feedback")) { MeView(page: .help) }
+                        .accessibilityIdentifier("profileHelpRow")
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 30)
+        }
+        .background(PageBackground())
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .topTrailing) {
+            GlassCircleButton(systemName: "xmark", size: 40, iconSize: 15, weight: .semibold) {
+                Haptic.tap(.light)
+                dismiss()
+            }
+            .accessibilityLabel("Close")
+            .accessibilityIdentifier("profileCloseButton")
+            .padding(16)
+        }
+        .navigationDestination(item: $demoPage) { MeView(page: $0) }
+        .onAppear {
+            if let startPage, !didOpenStart {
+                didOpenStart = true
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { demoPage = startPage }
+            }
+        }
+        .sheet(isPresented: $showCoach) { CoachView() }
+        .fullScreenCover(isPresented: $showGlobe) { GlobeScreen() }
+        .sheet(isPresented: $askNickConsent) {
+            CommunityGuidelinesSheet(onAgree: {
+                if let n = pendingNick { store.nickname = n; nickDraft = n }
+                pendingNick = nil
+            }, onCancel: {
+                nickDraft = store.nickname
+                pendingNick = nil
+            })
+        }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        }
+        .trackPerfPage("我")
+    }
+
+    // MARK: 第二层设置页
+    // 不用 Form/List：卡片高度会变，系统列表的自动算高会排版死循环闪退（第 49–54 版），用普通滚动页
+    private var subPage: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                switch page {
+                case .root:
+                    EmptyView()
+                case .training:
+                    restGroup
+                    inputGroup
+                    musicGroup
+                    if FeatureFlags.coachChat {
+                        MeGroup { MeCoachRow() }
+                    }
+                case .look:
+                    appearanceGroup
+                    colorGroup
+                    unitGroup
                     MeGroup {
-                        HStack(spacing: 14) {
-                            AvatarPicker()
-                            VStack(alignment: .leading, spacing: 4) {
-                                TextField("Your Nickname", text: $nickDraft)
-                                    .font(.title3.bold())
-                                    .focused($nickFocused)
-                                    .submitLabel(.done)
-                                    .onSubmit { commitNickname() }
-                                    .onChange(of: nickFocused) { _, f in if !f { commitNickname() } }
-                                    .onAppear { nickDraft = store.nickname }
-                                    .onChange(of: store.nickname) { _, v in if nickDraft != v { nickDraft = v } }
-                                Text("\(store.workouts.count) workouts · \(store.streak)-day streak").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                        .meRow(vertical: 12)
+                        MeButton(AppLang.isChinese ? "训练页和身体页显示什么" : "Customize Train & Body", "square.grid.2x2") { showLayoutEditor = true }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("homeEditLayoutButton")
                         if store.avatar != nil {
                             MeDivider()
                             Button("Remove Avatar", role: .destructive) { withAnimation { store.avatar = nil } }
                                 .frame(maxWidth: .infinity, alignment: .leading).meRow()
                         }
-                        MeDivider()
-                        MeLifterRow()
                     }
-                    MeGroup {
-                        if FeatureFlags.healthLab {
-                            MeNav { SupplementsCabinetView() } label: {
-                                MeLinkLabel(system: "pill", colors: [], title: String(localized: "Supplements Cabinet"), sub: String(localized: "Daily schedule, bottle scan & reminders"))
-                            }
-                            MeDivider(inset: 52)
-                            MeNav { HealthLabRootView() } label: {
-                                MeLinkLabel(system: "waveform.path.ecg.rectangle", colors: [], title: String(localized: "Health Checkup"), sub: String(localized: "Lab interpretation, trends & blood age"))
-                            }
-                            MeDivider(inset: 52)
-                        }
-                        MeNav { HeartPage() } label: { HeartRow() }
-                        if FeatureFlags.coachChat {
-                            MeDivider(inset: 52)
-                            MeCoachRow()
-                        }
-                        MeDivider(inset: 52)
-                        MeNav { AnchorView() } label: {
-                            MeLinkLabel(system: "scope", colors: [], title: String(localized: "Phase Comparison"), sub: String(localized: "Track strength shifts across bulk & cut anchors"))
-                        }
-                        MeDivider(inset: 52)
-                        MeNav { CreatorsView() } label: {
-                            MeLinkLabel(system: "person.2", colors: [], title: String(localized: "Creators"), sub: String(localized: "Your followed fitness creators"))
-                        }
-                    }
-                    MeGroup {
-                        ActivityCard()
-                    }
-                    .id("activityCalendarSection")
-                    if FeatureFlags.progressRedesign, !store.workouts.isEmpty {
-                        MeRecentIntensityGroup()
-                    }
+                case .cloud:
                     CloudSection()
-                    MeGroup(
-                        header: String(localized: "Unit"),
-                        footer: AppLang.isChinese
-                            ? "上面是默认单位。关掉开关时所有动作都用默认单位，不显示单独选择。身体体重始终用 kg。"
-                            : "Default unit above. When off, all exercises use the default unit without per-exercise pickers. Body weight always uses kg."
-                    ) {
-                        Picker(AppLang.isChinese ? "默认单位" : "Default Unit", selection: Binding(
-                            get: { WU.unit },
-                            set: { v in
-                                guard v != WU.unit else { return }
-                                store.setUnit(toLb: v == "lb")
-                                Haptic.success()
-                            }
-                        )) {
-                            Text(verbatim: AppLang.isChinese ? "公斤 kg" : "kg").tag("kg")
-                            Text(verbatim: AppLang.isChinese ? "磅 lb" : "lb").tag("lb")
-                        }
-                        .pickerStyle(.segmented).meRow()
-
-                        MeDivider()
-
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(AppLang.isChinese ? "每个动作单独选单位" : "Per-Exercise Unit")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(.primary)
-                                Text(AppLang.isChinese ? "打开后，记录页每个动作可以选 kg 或 lb" : "When on, pick kg or lb for each exercise while logging")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Toggle("", isOn: Binding(
-                                get: { WU.perExerciseEnabled },
-                                set: { on in
-                                    withAnimation(.snappy) {
-                                        store.setPerExerciseUnitEnabled(on)
-                                    }
-                                    Haptic.tap()
-                                }
-                            ))
-                            .labelsHidden()
-                            .accessibilityIdentifier("perExerciseUnitToggle")
-                        }
-                        .meRow(vertical: 10)
-
-                        if WU.perExerciseEnabled {
-                            let customCount = WU.customizedExercises.count
-                            MeDivider()
-                            MeNav { ExerciseUnitsView() } label: {
-                                HStack {
-                                    Text(AppLang.isChinese ? "单独设了单位的动作" : "Customized Exercises")
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    Text(AppLang.isChinese ? "\(customCount) 个" : "\(customCount)")
-                                        .font(.system(size: 15))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .accessibilityIdentifier("customizedExercisesRow")
-                        }
-                    }
-                    .id("unitSection")
-                    MeGroup(header: String(localized: "Input Method"), footer: inputMode == 0
-                            ? String(localized: "Write weights and reps by hand — your strokes stay in the cell; use the keyboard for exercise names and notes.\nLandscape: one exercise per row, handwriting pad on the right. Switch anytime in the top-right of Log.")
-                            : inputMode == 1
-                            ? String(localized: "Handwrite weights, reps, and exercise names — your strokes stay like a digital training notebook. Numbers are still recognized for charts and trends.\nLandscape: one exercise per row, handwriting pad on the right. Switch anytime in the top-right of Log.")
-                            : String(localized: "Type everything with the system keyboard.\nLandscape: one exercise per row, handwriting pad on the right. Switch anytime in the top-right of Log.")) {
-                        Picker("Workout Input Method", selection: $inputMode) {
-                            Text("Numbers").tag(0)
-                            Text("All Ink").tag(1)
-                            Text("Keyboard").tag(2)
-                        }
-                        .pickerStyle(.segmented).meRow()
-                        MeDivider()
-                        Toggle("Always Landscape When Logging", isOn: $alwaysLand).meRow()
-                    }
-                    MeGroup(
-                        header: String(localized: "Rest Timer"),
-                        footer: String(localized: "Starts only the first time a set is completed. Editing a logged set won't restart it. You can still start or adjust ±15s manually in the rest bar.")
-                    ) {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Auto-Start Rest After Set")
-                                    .font(.system(size: 17))
-                                Text("Starts countdown when you tap Done after entering reps")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Toggle("", isOn: $autoRestOn)
-                                .labelsHidden()
-                                .accessibilityIdentifier("autoRestToggle")
-                        }
-                        .meRow()
-                        MeDivider()
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Default Duration")
-                                .font(.system(size: 17))
-                            Text("Auto: 3 min for squat, bench and deadlift, 2 min for other compound lifts, 90 s for isolation. Change it once while training and that exercise keeps your time.")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Picker("Default Rest Duration", selection: $restMode) {
-                                Text(AppLang.isChinese ? "自动" : "Auto").tag(0)
-                                Text(AppLang.isChinese ? "1分30" : "1:30").tag(90)
-                                Text(AppLang.isChinese ? "2分" : "2m").tag(120)
-                                Text(AppLang.isChinese ? "3分" : "3m").tag(180)
-                                Text(AppLang.isChinese ? "5分" : "5m").tag(300)
-                            }
-                            .pickerStyle(.segmented)
-                            .accessibilityIdentifier("restDurationPicker")
-                        }
-                        .meRow()
-                        MeDivider()
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Vibrate When Rest Ends")
-                                    .font(.system(size: 17))
-                                Text("Light taps in the last 3 seconds, three strong buzzes at zero")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Toggle("", isOn: $restVibrate)
-                                .labelsHidden()
-                                .accessibilityIdentifier("restVibrateToggle")
-                        }
-                        .meRow()
-                        MeDivider()
-                        VStack(alignment: .leading, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Sound & Voice Cue")
-                                    .font(.system(size: 17))
-                                Text("A chime, then your next set is read out. Music ducks briefly. Works with the app in the background.")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Picker("Sound & Voice Cue", selection: $restVoice) {
-                                Text("Cue Off").tag(0)
-                                Text("Headphones Only").tag(1)
-                                Text("Always").tag(2)
-                            }
-                            .pickerStyle(.segmented)
-                            .accessibilityIdentifier("restVoicePicker")
-                        }
-                        .meRow()
-                    }
-                    .id("restTimerSection")
-                    MeGroup(header: String(localized: "Report a Problem"), footer: String(localized: "Tap Start, reproduce the issue as usual, then tap Stop at the top to upload. Records taps, screen transitions, typed numbers, handwriting recognition, and cell edits. No screen video, photos, or personal info.")) {
-                        BugRecordRow().buttonStyle(.plain).meRow()
-                    }
-                    MeGroup(header: String(localized: "Theme Color")) {
-                        HStack(spacing: 10) {
-                            ForEach(Skin.allCases) { s in
-                                Button { withAnimation(.snappy) { skin = s.rawValue }; Haptic.tap() } label: {
-                                    VStack(spacing: 6) {
-                                        Circle().fill(s.accent).frame(width: 36, height: 36)
-                                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-                                        Text(s.name).font(.system(size: 12, weight: .semibold))
-                                    }
-                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                                    .background(RoundedRectangle(cornerRadius: 14).fill(Color(.tertiarySystemFill)))
-                                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(skin == s.rawValue ? s.accent : .clear, lineWidth: 2))
-                                    .scaleEffect(skin == s.rawValue ? 1.04 : 1)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .meRow(vertical: 12)
-                    }
-                    MeGroup(header: String(localized: "Appearance")) {
-                        Picker("Light / Dark", selection: $theme) {
-                            Text("System").tag("system")
-                            Text("Light").tag("light")
-                            Text("Dark").tag("dark")
-                        }
-                        .pickerStyle(.segmented).meRow()
-                        if FeatureFlags.homeTopWeatherMood {
-                            MeDivider()
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(AppLang.isChinese ? "首页显示天气" : "Show Weather on Home")
-                                        .font(.system(size: 17))
-                                    Text(AppLang.isChinese ? "仅使用大致位置查看户外训练天气" : "Uses approximate location for outdoor workout weather")
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 8)
-                                Toggle("", isOn: Binding(
-                                    get: { showHomeWeather },
-                                    set: { next in
-                                        showHomeWeather = next
-                                        HomeWeatherStore.shared.setEnabled(next)
-                                    }
-                                ))
-                                .labelsHidden()
-                                .accessibilityIdentifier("showHomeWeatherToggle")
-                            }
-                            .meRow()
-                        }
-                        if FeatureFlags.workoutMusic {
-                            MeDivider()
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(AppLang.isChinese ? "训练时记录 Apple Music" : "Record Apple Music in Workouts")
-                                        .font(.system(size: 17))
-                                    Text(AppLang.isChinese
-                                         ? "只能记录 Apple Music（音乐 App）播放的歌曲，QQ 音乐 / 网易云等第三方 App 系统不开放"
-                                         : "Only records songs played in Apple Music. Third-party apps like Spotify / QQ Music are restricted by iOS.")
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 8)
-                                if musicDenied {
-                                    Button(AppLang.isChinese ? "去设置" : "Settings") {
-                                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                                            UIApplication.shared.open(url)
-                                        }
-                                    }
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
-                                } else {
-                                    Toggle("", isOn: $recordWorkoutMusic)
-                                        .labelsHidden()
-                                        .accessibilityIdentifier("recordWorkoutMusicToggle")
-                                }
-                            }
-                            .meRow()
-                            .task { refreshMusicAuth() }
-                            .onChange(of: meScenePhase) { _, p in
-                                if p == .active { refreshMusicAuth() }
-                            }
-                            MeDivider()
-                            MeNav {
-                                MusicPlaylistsView()
-                            } label: {
-                                Label(String(localized: "Training Music"), systemImage: "music.note.list")
-                                    .font(.system(size: 17))
-                            }
-                            .accessibilityIdentifier("trainingMusicRow")
-                        }
-                    }
-                    MeGroup(header: String(localized: "Data"), footer: FeatureFlags.webSync
-                            ? String(localized: "Recommended: Restore with Sync Code from the web app under Me → Sync Code. Exported .json backups include body weight and handwriting strokes. Duplicate imports are skipped.")
-                            : String(localized: "Exported .json backups include body weight and handwriting strokes, which restore cleanly on import. Duplicate workouts are skipped.")) {
-                        MeButton(String(localized: "Import from Notes (Auto-Fix)"), "note.text.badge.plus") { notesImport = true }
-                        MeDivider()
-                        MeButton(String(localized: "Import Backup from File"), "doc.badge.plus") { importing = true }
-                        if FeatureFlags.webSync {
-                            MeDivider()
-                            MeButton(String(localized: "Restore with Sync Code (with Avatar)"), "arrow.triangle.2.circlepath") { syncing = true }
-                        }
-                        MeDivider()
-                        MeButton(String(localized: "Paste Backup"), "doc.on.clipboard") { pasteImport() }
-                        MeDivider()
-                        ShareLink(item: BackupFile { store.exportBackup() }, preview: SharePreview("XTraining-backup.json")) {
-                            Label("Export Backup", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .meRow()
-                    }
+                    dataGroup
+                    clearGroup
+                case .help:
+                    bugGroup
                     PrivacyDataSection()
-                        .id("privacySection")
-                    MeGroup(footer: String(localized: "Export a backup before clearing so you can restore your data later.")) {
-                        Button(role: .destructive) { clearing = true } label: {
-                            Label("Clear Workout Records", systemImage: "trash").foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+                    aboutGroup
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
+        }
+        .background(PageBackground())
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle(page.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .fullSwipeBack()
+        .sheet(isPresented: $showLayoutEditor) { HomeLayoutEditor() }
+        .sheet(isPresented: $notesImport) { NotesImportView() }
+        .sheet(isPresented: $clearing) { ClearDataView().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $syncing) { SyncRestoreView() }
+        .sheet(isPresented: $importing) {
+            DocPicker { url in
+                importing = false
+                guard let url else { return }
+                do { run(try Data(contentsOf: url)) }
+                catch { message = String(localized: "Unable to open file: \(error.localizedDescription)") }
+            }
+            .ignoresSafeArea()
+        }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        }
+    }
+
+    private var restSummary: String {
+        let zh = AppLang.isChinese
+        guard autoRestOn else { return zh ? "休息要手动开" : "Manual rest" }
+        switch restMode {
+        case 90: return zh ? "休息 1 分 30" : "Rest 1:30"
+        case 120: return zh ? "休息 2 分" : "Rest 2m"
+        case 180: return zh ? "休息 3 分" : "Rest 3m"
+        case 300: return zh ? "休息 5 分" : "Rest 5m"
+        default: return zh ? "休息自动" : "Auto rest"
+        }
+    }
+
+    private var cloudSummary: String {
+        let zh = AppLang.isChinese
+        guard cloud.on else { return zh ? "没开" : "Off" }
+        guard let last = cloud.lastSync else { return zh ? "已打开" : "On" }
+        if Date().timeIntervalSince(last) < 60 { return zh ? "刚刚" : "Just now" }
+        return last.formatted(.relative(presentation: .named))
+    }
+
+    @ViewBuilder private var unitGroup: some View {
+        MeGroup(
+            header: String(localized: "Unit"),
+            footer: AppLang.isChinese
+                ? "上面是默认单位。关掉开关时所有动作都用默认单位，不显示单独选择。身体体重始终用 kg。"
+                : "Default unit above. When off, all exercises use the default unit without per-exercise pickers. Body weight always uses kg."
+        ) {
+            Picker(AppLang.isChinese ? "默认单位" : "Default Unit", selection: Binding(
+                get: { WU.unit },
+                set: { v in
+                    guard v != WU.unit else { return }
+                    store.setUnit(toLb: v == "lb")
+                    Haptic.success()
+                }
+            )) {
+                Text(verbatim: AppLang.isChinese ? "公斤 kg" : "kg").tag("kg")
+                Text(verbatim: AppLang.isChinese ? "磅 lb" : "lb").tag("lb")
+            }
+            .pickerStyle(.segmented).meRow()
+
+            MeDivider()
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AppLang.isChinese ? "每个动作单独选单位" : "Per-Exercise Unit")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.primary)
+                    Text(AppLang.isChinese ? "打开后，记录页每个动作可以选 kg 或 lb" : "When on, pick kg or lb for each exercise while logging")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(
+                    get: { WU.perExerciseEnabled },
+                    set: { on in
+                        withAnimation(.snappy) {
+                            store.setPerExerciseUnitEnabled(on)
                         }
-                        .meRow()
+                        Haptic.tap()
                     }
-                    MeGroup {
-                        NavigationLink {
-                            DataSourcesView()
-                        } label: {
-                            HStack {
-                                Label(AppLang.isChinese ? "数据来源" : "Data Sources", systemImage: "doc.text")
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
+                ))
+                .labelsHidden()
+                .accessibilityIdentifier("perExerciseUnitToggle")
+            }
+            .meRow(vertical: 10)
+
+            if WU.perExerciseEnabled {
+                let customCount = WU.customizedExercises.count
+                MeDivider()
+                MeNav { ExerciseUnitsView() } label: {
+                    HStack {
+                        Text(AppLang.isChinese ? "单独设了单位的动作" : "Customized Exercises")
+                            .font(.system(size: 16))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text(AppLang.isChinese ? "\(customCount) 个" : "\(customCount)")
+                            .font(.system(size: 15))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("customizedExercisesRow")
+            }
+        }
+        .id("unitSection")
+    }
+
+    @ViewBuilder private var inputGroup: some View {
+        MeGroup(header: String(localized: "Input Method"), footer: inputMode == 0
+                ? String(localized: "Write weights and reps by hand — your strokes stay in the cell; use the keyboard for exercise names and notes.\nLandscape: one exercise per row, handwriting pad on the right. Switch anytime in the top-right of Log.")
+                : inputMode == 1
+                ? String(localized: "Handwrite weights, reps, and exercise names — your strokes stay like a digital training notebook. Numbers are still recognized for charts and trends.\nLandscape: one exercise per row, handwriting pad on the right. Switch anytime in the top-right of Log.")
+                : String(localized: "Type everything with the system keyboard.\nLandscape: one exercise per row, handwriting pad on the right. Switch anytime in the top-right of Log.")) {
+            Picker("Workout Input Method", selection: $inputMode) {
+                Text("Numbers").tag(0)
+                Text("All Ink").tag(1)
+                Text("Keyboard").tag(2)
+            }
+            .pickerStyle(.segmented).meRow()
+            MeDivider()
+            Toggle("Always Landscape When Logging", isOn: $alwaysLand).meRow()
+        }
+    }
+
+    @ViewBuilder private var restGroup: some View {
+        MeGroup(
+            header: String(localized: "Rest Timer"),
+            footer: String(localized: "Starts only the first time a set is completed. Editing a logged set won't restart it. You can still start or adjust ±15s manually in the rest bar.")
+        ) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Auto-Start Rest After Set")
+                        .font(.system(size: 17))
+                    Text("Starts countdown when you tap Done after entering reps")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: $autoRestOn)
+                    .labelsHidden()
+                    .accessibilityIdentifier("autoRestToggle")
+            }
+            .meRow()
+            MeDivider()
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Default Duration")
+                    .font(.system(size: 17))
+                Text("Auto: 3 min for squat, bench and deadlift, 2 min for other compound lifts, 90 s for isolation. Change it once while training and that exercise keeps your time.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker("Default Rest Duration", selection: $restMode) {
+                    Text(AppLang.isChinese ? "自动" : "Auto").tag(0)
+                    Text(AppLang.isChinese ? "1分30" : "1:30").tag(90)
+                    Text(AppLang.isChinese ? "2分" : "2m").tag(120)
+                    Text(AppLang.isChinese ? "3分" : "3m").tag(180)
+                    Text(AppLang.isChinese ? "5分" : "5m").tag(300)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("restDurationPicker")
+            }
+            .meRow()
+            MeDivider()
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Vibrate When Rest Ends")
+                        .font(.system(size: 17))
+                    Text("Light taps in the last 3 seconds, three strong buzzes at zero")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: $restVibrate)
+                    .labelsHidden()
+                    .accessibilityIdentifier("restVibrateToggle")
+            }
+            .meRow()
+            MeDivider()
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Sound & Voice Cue")
+                        .font(.system(size: 17))
+                    Text("A chime, then your next set is read out. Music ducks briefly. Works with the app in the background.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                Picker("Sound & Voice Cue", selection: $restVoice) {
+                    Text("Cue Off").tag(0)
+                    Text("Headphones Only").tag(1)
+                    Text("Always").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("restVoicePicker")
+            }
+            .meRow()
+        }
+        .id("restTimerSection")
+    }
+
+    @ViewBuilder private var bugGroup: some View {
+        MeGroup(header: String(localized: "Report a Problem"), footer: String(localized: "Tap Start, reproduce the issue as usual, then tap Stop at the top to upload. Records taps, screen transitions, typed numbers, handwriting recognition, and cell edits. No screen video, photos, or personal info.")) {
+            BugRecordRow().buttonStyle(.plain).meRow()
+        }
+    }
+
+    @ViewBuilder private var colorGroup: some View {
+        MeGroup(header: String(localized: "Theme Color")) {
+            HStack(spacing: 10) {
+                ForEach(Skin.allCases) { s in
+                    Button { withAnimation(.snappy) { skin = s.rawValue }; Haptic.tap() } label: {
+                        VStack(spacing: 6) {
+                            Circle().fill(s.accent).frame(width: 36, height: 36)
+                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
+                            Text(s.name).font(.system(size: 12, weight: .semibold))
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color(.tertiarySystemFill)))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(skin == s.rawValue ? s.accent : .clear, lineWidth: 2))
+                        .scaleEffect(skin == s.rawValue ? 1.04 : 1)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .meRow(vertical: 12)
+        }
+    }
+
+    @ViewBuilder private var dataGroup: some View {
+        MeGroup(header: String(localized: "Data"), footer: FeatureFlags.webSync
+                ? String(localized: "Recommended: Restore with Sync Code from the web app under Me → Sync Code. Exported .json backups include body weight and handwriting strokes. Duplicate imports are skipped.")
+                : String(localized: "Exported .json backups include body weight and handwriting strokes, which restore cleanly on import. Duplicate workouts are skipped.")) {
+            MeButton(String(localized: "Import from Notes (Auto-Fix)"), "note.text.badge.plus") { notesImport = true }
+            MeDivider()
+            MeButton(String(localized: "Import Backup from File"), "doc.badge.plus") { importing = true }
+            if FeatureFlags.webSync {
+                MeDivider()
+                MeButton(String(localized: "Restore with Sync Code (with Avatar)"), "arrow.triangle.2.circlepath") { syncing = true }
+            }
+            MeDivider()
+            MeButton(String(localized: "Paste Backup"), "doc.on.clipboard") { pasteImport() }
+            MeDivider()
+            ShareLink(item: BackupFile { store.exportBackup() }, preview: SharePreview("XTraining-backup.json")) {
+                Label("Export Backup", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .meRow()
+        }
+    }
+
+    @ViewBuilder private var clearGroup: some View {
+        MeGroup(footer: String(localized: "Export a backup before clearing so you can restore your data later.")) {
+            Button(role: .destructive) { clearing = true } label: {
+                Label("Clear Workout Records", systemImage: "trash").foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .meRow()
+        }
+    }
+
+    @ViewBuilder private var aboutGroup: some View {
+        MeGroup {
+            NavigationLink {
+                DataSourcesView()
+            } label: {
+                HStack {
+                    Label(AppLang.isChinese ? "数据来源" : "Data Sources", systemImage: "doc.text")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .meRow()
+            MeDivider()
+            LabeledContent("Version", value: "1.0").meRow()
+        }
+    }
+
+    @ViewBuilder private var appearanceGroup: some View {
+        MeGroup(header: String(localized: "Appearance")) {
+            Picker("Light / Dark", selection: $theme) {
+                Text("System").tag("system")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
+            }
+            .pickerStyle(.segmented).meRow()
+            if FeatureFlags.homeTopWeatherMood {
+                MeDivider()
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(AppLang.isChinese ? "有氧页显示天气" : "Show Weather in Cardio")
+                            .font(.system(size: 17))
+                        Text(AppLang.isChinese ? "仅使用大致位置查看户外训练天气" : "Uses approximate location for outdoor workout weather")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: Binding(
+                        get: { showHomeWeather },
+                        set: { next in
+                            showHomeWeather = next
+                            HomeWeatherStore.shared.setEnabled(next)
+                        }
+                    ))
+                    .labelsHidden()
+                    .accessibilityIdentifier("showHomeWeatherToggle")
+                }
+                .meRow()
+            }
+        }
+    }
+
+    @ViewBuilder private var musicGroup: some View {
+        if FeatureFlags.workoutMusic {
+            MeGroup(header: String(localized: "Training Music")) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(AppLang.isChinese ? "训练时记录 Apple Music" : "Record Apple Music in Workouts")
+                            .font(.system(size: 17))
+                        Text(AppLang.isChinese
+                             ? "只能记录 Apple Music（音乐 App）播放的歌曲，QQ 音乐 / 网易云等第三方 App 系统不开放"
+                             : "Only records songs played in Apple Music. Third-party apps like Spotify / QQ Music are restricted by iOS.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    if musicDenied {
+                        Button(AppLang.isChinese ? "去设置" : "Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
                             }
-                            .contentShape(Rectangle())
                         }
-                        .meRow()
-                        MeDivider()
-                        LabeledContent("Version", value: "1.0").meRow()
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                    } else {
+                        Toggle("", isOn: $recordWorkoutMusic)
+                            .labelsHidden()
+                            .accessibilityIdentifier("recordWorkoutMusicToggle")
                     }
                 }
-                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
-            }
-            .background(PageBackground())
-            .scrollDismissesKeyboard(.interactively)
-            .onAppear {
-                if DemoMode.screen == "privacy" {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        proxy.scrollTo("privacySection", anchor: .center)
-                    }
-                } else if DemoMode.screen == "me-unit" || DemoMode.screen == "ex-unit-me" {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        proxy.scrollTo("unitSection", anchor: .center)
-                    }
-                } else if DemoMode.screen == "me-calendar" {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        proxy.scrollTo("activityCalendarSection", anchor: .top)
-                    }
-                } else if DemoMode.screen == "me-rest" {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        proxy.scrollTo("restTimerSection", anchor: .center)
-                    }
+                .meRow()
+                .task { refreshMusicAuth() }
+                .onChange(of: meScenePhase) { _, p in
+                    if p == .active { refreshMusicAuth() }
                 }
-            }
-            }
-            .sheet(isPresented: $notesImport) { NotesImportView() }
-            .sheet(isPresented: $clearing) { ClearDataView().presentationDetents([.medium, .large]) }
-            .sheet(isPresented: $askNickConsent) {
-                CommunityGuidelinesSheet(onAgree: {
-                    if let n = pendingNick { store.nickname = n; nickDraft = n }
-                    pendingNick = nil
-                }, onCancel: {
-                    nickDraft = store.nickname
-                    pendingNick = nil
-                })
-            }
-            .navigationTitle("Me")
-            .trackPerfPage("我")
-            .sheet(isPresented: $syncing) { SyncRestoreView() }
-            .sheet(isPresented: $importing) {
-                DocPicker { url in
-                    importing = false
-                    guard let url else { return }
-                    do { run(try Data(contentsOf: url)) }
-                    catch { message = String(localized: "Unable to open file: \(error.localizedDescription)") }
-                }
-                .ignoresSafeArea()
-            }
-            .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("OK") { message = nil }
             }
         }
     }
@@ -587,7 +702,7 @@ struct ClearDataView: View {
 // MARK: - 「我」页的分组卡片（代替 Form，样式跟系统分组列表一样）
 
 // 历史训练强度条复用卡片（「我」页）
-private struct MeRecentIntensityGroup: View {
+struct MeRecentIntensityGroup: View {
     @EnvironmentObject var store: Store
     @State private var editing: Workout? = nil
 

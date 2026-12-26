@@ -30,12 +30,13 @@ struct AvatarView: View {
 
 // 选头像（相册），裁成正方形缩到 400px
 struct AvatarPicker: View {
+    var size: CGFloat = 72
     @EnvironmentObject var store: Store
     @State private var item: PhotosPickerItem? = nil
     var body: some View {
         PhotosPicker(selection: $item, matching: .images) {
             ZStack(alignment: .bottomTrailing) {
-                AvatarView(size: 72)
+                AvatarView(size: size)
                 Image(systemName: "camera.circle.fill").font(.title2)
                     .symbolRenderingMode(.palette).foregroundStyle(.white, Brand.pink)
                     .offset(x: 4, y: 4)
