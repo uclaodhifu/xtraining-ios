@@ -204,6 +204,8 @@ struct TrainWeekStrip: View {
     var todayParts: [String] = []
     /// 今天换练的是哪天的计划
     var pickedDate: String? = nil
+    /// 今天点了休息：那一格写「休」，不管练没练过
+    var restingToday: Bool = false
     let onTap: (HomeWeekPlan.DayCell) -> Void
 
     var body: some View {
@@ -211,7 +213,11 @@ struct TrainWeekStrip: View {
             ForEach(plan.days) { cell in
                 Button { onTap(cell) } label: { day(cell) }
                     .buttonStyle(PressScale())
-                    .accessibilityLabel(cell.accessibilityLabel)
+                    .accessibilityLabel(
+                        restingToday && cell.date == Day.today
+                            ? (AppLang.isChinese ? "今天，休息日" : "Today, rest day")
+                            : cell.accessibilityLabel
+                    )
                     .accessibilityHint(hint(cell))
             }
         }
@@ -230,9 +236,12 @@ struct TrainWeekStrip: View {
     private func day(_ cell: HomeWeekPlan.DayCell) -> some View {
         let dark = scheme == .dark
         let isToday = cell.date == Day.today
-        let trained: Bool = { if case .trained = cell.state { return true } else { return false } }()
+        let resting = isToday && restingToday
+        let trained: Bool = { if case .trained = cell.state { return !resting } else { return false } }()
         let planned: Bool = { if case .planned = cell.state { return true } else { return false } }()
-        let text = isToday && !trained && !todayParts.isEmpty ? HomeWeekPlan.shortPartText(todayParts) : cell.shortText
+        let text = resting
+            ? (AppLang.isChinese ? "休" : "R")
+            : isToday && !trained && !todayParts.isEmpty ? HomeWeekPlan.shortPartText(todayParts) : cell.shortText
         let ink: Color = trained ? .white : (isToday ? Theme.accent : (planned ? .primary : .secondary))
         let fill: Color = trained
             ? HomeChipColor.nutrition

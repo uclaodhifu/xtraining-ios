@@ -185,4 +185,30 @@ enum FocusLogic {
             return e.sets.isEmpty ? nil : e
         }
     }
+
+    /// 点「今天休息」时收掉没练完的训练：只留真做过的组。
+    /// 打过勾就只算打勾的；没打过勾的，去掉和模板一模一样、没动过的。什么都没做返回 nil
+    static func closedForRest(_ draft: Workout, plans: [[PrepEx]]) -> Workout? {
+        func key(_ name: String, _ s: SetRow) -> String { "\(name)|\(s.w)|\(s.r)|\(s.min)" }
+        let planned = Set(plans.flatMap { $0 }.flatMap { x in x.setRows.map { key(x.name, $0) } })
+        let checked = AutoRest.usesCheckedMode(in: draft.exercises)
+        var w = draft
+        w.exercises = draft.exercises.compactMap { ex in
+            var e = ex
+            e.name = ex.name.trimmingCharacters(in: .whitespaces)
+            guard !e.name.isEmpty else { return nil }
+            e.sets.removeAll { s in
+                if s.isDone || s.inkR != nil || s.inkW != nil { return false }
+                if ex.isCardio {
+                    return s.min.trimmingCharacters(in: .whitespaces).isEmpty || planned.contains(key(ex.name, s))
+                }
+                return checked || !AutoRest.isComplete(s) || planned.contains(key(ex.name, s))
+            }
+            return e.sets.isEmpty ? nil : e
+        }
+        if w.exercises.isEmpty && w.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
+        for x in w.exercises { if let p = Parts.of(x.name), !w.parts.contains(p) { w.parts.append(p) } }
+        w.parts = Parts.all.filter { w.parts.contains($0) }
+        return w
+    }
 }

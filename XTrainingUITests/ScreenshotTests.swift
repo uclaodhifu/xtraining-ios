@@ -142,6 +142,8 @@ final class ScreenshotTests: XCTestCase {
             "tpl-home": "01-tpl-home",
             "tpl-plan": "02-tpl-plan",
             "home-start": "01-home-start",
+            "home-start-trained": "01-home-start-trained",
+            "home-rest-trained": "01d-home-rest-trained",
             "home-layout": "03-home-layout",
         ]
 

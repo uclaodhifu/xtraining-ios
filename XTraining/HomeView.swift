@@ -731,7 +731,7 @@ struct PlanBottomBar: View, Equatable {
     }
 
     var body: some View {
-        if !trained {
+        if !trained || isRest {
             HStack(spacing: 8) {
                 graySmallCapsuleButton(
                     title: isRest ? String(localized: "Train Anyway") : String(localized: "Rest Today"),
@@ -1133,9 +1133,11 @@ struct HomeView: View {
     }
 
     static func homePhase(hasDraft: Bool, trained: Bool, isRestOnly: Bool, done: Bool) -> HomePhase {
+        // 点了休息就是休息日，今天练没练、有没有草稿都不改变
+        if isRestOnly { return .rest }
         if hasDraft { return .during }
         if trained { return done ? .after : .during }
-        return isRestOnly ? .rest : .before
+        return .before
     }
 
     /// 草稿进度：与小结共用 `AutoRest.effectiveProgress` 同一口径
@@ -1302,14 +1304,14 @@ struct HomeView: View {
         done: Bool = false,
         isChinese: Bool = AppLang.isChinese
     ) -> String {
+        if isRestOnly {
+            return isChinese ? "照常训练" : "Train Anyway"
+        }
         if done && !hasDraft {
             return isChinese ? "看小结" : String(localized: "View Summary")
         }
         if hasDraft || trained {
             return isChinese ? "继续训练" : String(localized: "Continue Workout")
-        }
-        if isRestOnly {
-            return isChinese ? "照常训练" : "Train Anyway"
         }
         if chosen.isEmpty {
             return isChinese ? "开始训练" : String(localized: "Start Workout")
@@ -1324,7 +1326,7 @@ struct HomeView: View {
         isRestOnly: Bool,
         done: Bool = false
     ) -> Bool {
-        (!hasDraft && !trained && isRestOnly) || (done && !hasDraft)
+        isRestOnly || (done && !hasDraft)
     }
 
     /// 首页大卡白色按钮是不是「开始训练 → 进二级页」：还没练、没草稿、不是休息日、没完成时才是；
@@ -1472,6 +1474,7 @@ struct HomeView: View {
                 CardioLiveView()
             }
             .onReceive(CardioController.shared.$isActive) { active in
+                if active, store.restDays.contains(Day.today) { store.setRest(false) }
                 if active && !DemoMode.active && !showCardioSetup && !showCardioLive {
                     showCardioLive = true
                 }
@@ -1493,6 +1496,30 @@ struct HomeView: View {
         withTransaction(t) { editing = draft }
     }
 
+    /// 点「今天休息」：做完的组存进记录，草稿、有氧计时、组间休息、心率和锁屏卡全部结束
+    @MainActor
+    static func endTodayForRest(store: Store) {
+        if let draft = EntryDraft.hasDraft ? EntryDraft.load() : nil,
+           let done = FocusLogic.closedForRest(draft, plans: store.cycle.plans ?? []) {
+            store.upsert(done)
+        }
+        EntryDraft.clear()
+        RestTimer.shared.endWorkoutActivity()
+        HeartLive.shared.inEntry = false
+        HeartLive.shared.stop(reason: "restDay")
+        if FeatureFlags.workoutMusic { WorkoutMusicRecorder.shared.stopPollingOnly() }
+        let cardio = CardioController.shared
+        if cardio.isActive {
+            // 不到一分钟当作误开，直接丢掉
+            if cardio.elapsedSeconds < 60 {
+                cardio.discardSession(reason: "restDay")
+            } else {
+                Task { await cardio.finishAndSave(store: store) }
+            }
+        }
+        store.setRest(true)
+    }
+
     private func refreshDraftState() {
         let nextHasDraft = EntryDraft.hasDraft
         if nextHasDraft != hasDraft { hasDraft = nextHasDraft }
@@ -1503,9 +1530,8 @@ struct HomeView: View {
     private func currentPhase(todays: [Workout]) -> HomePhase {
         let today = Day.today
         let trained = !todays.isEmpty
-        let isRest = store.restDays.contains(today)
+        let isRestOnly = store.restDays.contains(today)
         let isDone = store.doneDays.contains(today) && trained
-        let isRestOnly = isRest && !trained && picked == nil
         return Self.homePhase(hasDraft: hasDraft, trained: trained, isRestOnly: isRestOnly, done: isDone)
     }
 
@@ -1748,7 +1774,7 @@ struct HomeView: View {
             }
             refreshDraftState()
             resumeDraftOnLaunch()
-            if DemoMode.screen == "home-start", !showStartPage {
+            if DemoMode.screen == "home-start" || DemoMode.screen == "home-start-trained", !showStartPage {
                 if store.cycle.steps.count > 3, !store.cycle.plan(at: 3).isEmpty {
                     pickedDay = 3
                     pickedDayDate = Day.today
@@ -1849,7 +1875,12 @@ struct HomeView: View {
         let plan = HomeWeekPlan.build(cycle: store.cycle, workouts: store.workouts)
         let todayParts = cycleOn ? store.cycle.effectiveParts(at: cycleIndex) : []
         return VStack(spacing: 4) {
-            TrainWeekStrip(plan: plan, todayParts: todayParts, pickedDate: pickedWeekDate(plan)) { cell in
+            TrainWeekStrip(
+                plan: plan,
+                todayParts: todayParts,
+                pickedDate: pickedWeekDate(plan),
+                restingToday: store.restDays.contains(Day.today)
+            ) { cell in
                 tapWeekDay(cell)
             }
             if !plan.cycleOn {
@@ -1879,7 +1910,8 @@ struct HomeView: View {
 
     /// 今天没练完的整屏接着练，别的用卡片打开来改
     private func open(_ w: Workout) {
-        if EntryView.resumesToday(w) { editing = w } else { viewing = w }
+        let resting = store.restDays.contains(Day.today)
+        if !resting, EntryView.resumesToday(w) { editing = w } else { viewing = w }
     }
 
     private func tapWeekDay(_ cell: HomeWeekPlan.DayCell) {
@@ -1895,6 +1927,7 @@ struct HomeView: View {
         let k = store.cycle.index(on: cell.date)
         guard cell.date == Day.today || !store.cycle.effectiveParts(at: k).isEmpty else { return }
         withAnimation(Motion.reduce ? .easeOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.85)) {
+            if cell.date != Day.today { store.setRest(false) }
             pickedDay = (cell.date == Day.today || k == scheduledTodayIndex || k == effectivePickedDay) ? nil : k
             pickedDayDate = Day.today
             picked = nil
@@ -1982,12 +2015,10 @@ struct HomeView: View {
             cycleStep: cycleStep,
             todaysParts: todaysParts
         )
-        let isRest = store.restDays.contains(today)
+        let isRestOnly = store.restDays.contains(today)
         let isDone = store.doneDays.contains(today) && trained
-        let isRestOnly = isRest && !trained && picked == nil
         let phase = Self.homePhase(hasDraft: hasDraft, trained: trained, isRestOnly: isRestOnly, done: isDone)
-        let isRestGlassOnly = !hasDraft && !trained && isRestOnly
-        let isDoneGlass = isDone && !hasDraft
+        let isDoneGlass = isDone && !hasDraft && !isRestOnly
         let restGlass = Self.isRestGlassButton(
             hasDraft: hasDraft,
             trained: trained,
@@ -2080,14 +2111,11 @@ struct HomeView: View {
                     return
                 }
                 Haptic.tap(.medium)
-                if isRestGlassOnly {
+                if isRestOnly {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
                         store.setRest(false)
                     }
                     return
-                }
-                if isRest && !trained {
-                    store.setRest(false)
                 }
                 let action = CardioEntryRouter.homeHeroAction(
                     cardioWatchEnabled: FeatureFlags.cardioWatch,
@@ -2181,12 +2209,14 @@ struct HomeView: View {
             isRest: isRest,
             isDone: isDone,
             onSelectCycle: { k in
+                store.setRest(false)
                 // 无论按星期还是按循环，都只临时切换今天用的模板日，不改变计划原顺序
                 pickedDay = (k == scheduledTodayIndex) ? nil : k
                 pickedDayDate = Day.today
                 picked = nil
             },
             onChangeChosen: { next in
+                store.setRest(false)
                 picked = next
                 if let matched = store.cycle.matchingPlanDayIndex(for: next) {
                     pickedDay = (matched == scheduledTodayIndex) ? nil : matched
@@ -2196,10 +2226,13 @@ struct HomeView: View {
             onToggleRest: {
                 Haptic.tap()
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                    if !isRest {
+                    if isRest {
+                        store.setRest(false)
+                    } else {
                         picked = nil
+                        Self.endTodayForRest(store: store)
+                        refreshDraftState()
                     }
-                    store.setRest(!isRest)
                 }
             },
             onFinishWorkout: {

@@ -583,6 +583,8 @@ struct EntryView: View {
 
     private func handleAppear() {
         isNewAtOpen = !store.workouts.contains { $0.id == workout.id }
+        // 休息日又新开了训练：以刚点的为准
+        if isNewAtOpen, workout.date == Day.today, store.restDays.contains(Day.today) { store.setRest(false) }
         refreshHistory()
         BugLog.add("页面 " + (isNewAtOpen ? "开始训练" : "修改训练") + "，输入方式 \(inputMode)")
         prevLock = AppDelegate.lock

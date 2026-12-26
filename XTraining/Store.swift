@@ -385,6 +385,7 @@ final class Store: ObservableObject {
 
     // MARK: 休息 / 完成
     func setRest(_ on: Bool) {
+        guard on != restDays.contains(Day.today) else { return }
         restDays.removeAll { $0 == Day.today }
         if on { restDays.append(Day.today) }
     }

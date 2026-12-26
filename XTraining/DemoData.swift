@@ -340,7 +340,7 @@ enum DemoData {
         }
         store.workouts = workouts
         store.weights = buildWeights(today: today)
-        store.restDays = DemoMode.screen == "home-pr3-rest" ? [today] : []
+        store.restDays = DemoMode.screen == "home-pr3-rest" || DemoMode.screen == "home-rest-trained" ? [today] : []
         store.doneDays = (DemoMode.screen == "home-pr3-after" || DemoMode.screen == "home-pr3-after-scroll") ? [today] : []
         EntryDraft.clear()
         if DemoMode.screen == "home-pr3-during" {
