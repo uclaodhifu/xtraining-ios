@@ -112,6 +112,7 @@ final class ScreenshotTests: XCTestCase {
             "focus": "02x-focus",
             "focus-ink": "02x2-focus-ink",
             "focus-rest": "02y-focus-rest",
+            "bar-result": "02z-bar-result",
             "me": "07-me",
             "body": "05-body",
             "privacy": "08-privacy",

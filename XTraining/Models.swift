@@ -136,7 +136,8 @@ struct SetRow: Codable, Identifiable, Hashable {
     var inkR: String? = nil
     var done: Bool? = nil     // 本组是否已打勾完成（旧数据为 nil）
     var tag: String? = nil    // 组标记："W"（热身）/ "D"（递减组）/ nil（普通组）
-    enum CodingKeys: String, CodingKey { case w, r, min, p, inkW, inkR, done, tag }
+    var bar: BarSet? = nil    // 「拍这一组」的分析结果（视频只在本机）
+    enum CodingKeys: String, CodingKey { case w, r, min, p, inkW, inkR, done, tag, bar }
     init(
         w: String = "",
         r: String = "",
@@ -160,6 +161,7 @@ struct SetRow: Codable, Identifiable, Hashable {
         inkR = try? c.decode(String.self, forKey: .inkR)
         done = try? c.decode(Bool.self, forKey: .done)
         tag = try? c.decode(String.self, forKey: .tag)
+        bar = try? c.decode(BarSet.self, forKey: .bar)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
@@ -170,6 +172,7 @@ struct SetRow: Codable, Identifiable, Hashable {
         if let inkR { try c.encode(inkR, forKey: .inkR) }
         if let done { try c.encode(done, forKey: .done) }
         if let tag, !tag.isEmpty { try c.encode(tag, forKey: .tag) }
+        if let bar { try c.encode(bar, forKey: .bar) }
     }
     var isDone: Bool { done == true }
     var normalizedTag: String? {

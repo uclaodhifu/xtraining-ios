@@ -21,6 +21,7 @@ struct FocusModel: Equatable {
     var canWarmUp: Bool
     var hasOpenWarmUp: Bool
     var canSwap: Bool
+    var canFilm = false              // 杠铃动作可以拍这一组
     var allDone: Bool
     var handwriting = true           // 输入方式：手写（点大数字弹手写板）还是键盘
     var inkTick = 0                  // 同一格重写时让笔迹图刷新
@@ -31,6 +32,7 @@ struct FocusModel: Equatable {
     @MainActor var repsInk: String? { InkStore.has(set?.inkR) }
 
     var bodyweight: Bool { weightKg <= 0 && FocusLogic.isBodyweight(exercise.name) }
+    var hasBar: Bool { exercise.sets.indices.contains(setIndex) && exercise.sets[setIndex].bar != nil }
     var setLabel: String { SetRow.displayLabel(at: setIndex, in: exercise.sets) }
 }
 
@@ -54,6 +56,7 @@ struct FocusActions {
     var tapReps: () -> Void
     var swap: () -> Void
     var warmUp: () -> Void
+    var film: () -> Void
     var showAll: () -> Void
     var tapSet: (UUID) -> Void
     var bumpPlate: (Int, Int) -> Void
@@ -605,19 +608,30 @@ struct FocusRecordView: View {
     // MARK: 三个小按钮
 
     private func chips(_ k: CGFloat, _ c: Clock) -> some View {
+        // 小屏或英文放不下时可以横着滑
+        ViewThatFits(in: .horizontal) {
+            chipRow
+            ScrollView(.horizontal, showsIndicators: false) { chipRow.padding(.horizontal, 16) }
+        }
+        .frame(width: 440 * k)
+        .offset(y: (764 + (1 - c.calm) * 8) * k)
+        .opacity(c.calm)
+        .allowsHitTesting(c.calm > 0.9)
+    }
+
+    private var chipRow: some View {
         HStack(spacing: 8) {
             if !model.allDone {
                 if shown.canSwap { chip(String(localized: "Swap"), "focusSwapButton", actions.swap) }
                 if shown.canWarmUp || shown.hasOpenWarmUp {
                     chip(shown.hasOpenWarmUp ? String(localized: "Skip Warm-up") : String(localized: "Warm-up"), "focusWarmUpButton", actions.warmUp)
                 }
+                if shown.canFilm {
+                    chip(shown.hasBar ? String(localized: "Bar Path") : String(localized: "Film Set"), "focusFilmButton", actions.film)
+                }
             }
             chip(String(localized: "All Exercises"), "focusAllButton", actions.showAll)
         }
-        .frame(width: 440 * k)
-        .offset(y: (764 + (1 - c.calm) * 8) * k)
-        .opacity(c.calm)
-        .allowsHitTesting(c.calm > 0.9)
     }
 
     private func chip(_ t: String, _ id: String, _ action: @escaping () -> Void) -> some View {
@@ -627,8 +641,10 @@ struct FocusRecordView: View {
         } label: {
             Text(t)
                 .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(.primary)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 14)
                 .frame(height: 40)
                 .background(Capsule().fill(Color.primary.opacity(0.08)))
                 .contentShape(Capsule())

@@ -31,6 +31,7 @@ struct RootView: View {
     @State private var demoDietLibrary = false
     @State private var demoCycle = false
     @State private var demoLayout = false
+    @State private var demoBar = false
     @State private var demoOpened = false
     @State private var wasInBackground = false
 
@@ -224,6 +225,9 @@ struct RootView: View {
         .sheet(isPresented: $demoCycle) {
             CycleEditor()
         }
+        .fullScreenCover(isPresented: $demoBar) {
+            BarSetResultView(exercise: "深蹲", setLabel: "3", weightText: "132.5 kg", bar: DemoData.barSet, previous: DemoData.barSet) { demoBar = false }
+        }
         .sheet(isPresented: $demoLayout) {
             HomeLayoutEditor()
         }
@@ -257,6 +261,8 @@ struct RootView: View {
             demoFocus = DemoData.tableLogWorkout()
         case "focus-ink":
             demoFocus = DemoData.focusInkWorkout()
+        case "bar-result":
+            demoBar = true
         case "focus-rest":
             demoFocus = DemoData.tableLogWorkout()
             // 记录页打开后再开始休息，圆环停在 1:28 左右

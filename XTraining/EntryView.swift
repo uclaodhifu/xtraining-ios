@@ -71,6 +71,7 @@ struct EntryView: View {
     @State private var showList: Bool          // 点「全部动作」看整张表
     @State private var focusEvent: FocusEvent? = nil
     @State private var showSwap = false
+    @State private var barTarget: BarTarget? = nil   // 正在拍 / 看轨迹的那一组
     @State private var swapPicking = false     // 动作库这次是用来换动作，不是加动作
     @State private var confirmFinish = false
     @State private var focusTyping: FocusField? = nil
@@ -184,6 +185,7 @@ struct EntryView: View {
                         }
                     }
                 }
+                .fullScreenCover(item: $barTarget) { barSheet($0) }
                 .alert("Add Exercise", isPresented: $askName) {
                     TextField("e.g. Bench Press", text: $newName)
                     Button("Add") { add(newName); newName = ""; focusFirstEmpty() }
@@ -749,6 +751,7 @@ struct EntryView: View {
             canWarmUp: kg > 0 && WarmUp.canAdd(to: ex),
             hasOpenWarmUp: ex.sets.contains { $0.normalizedTag == "W" && !$0.isDone },
             canSwap: ex.sets.contains { !$0.isDone },
+            canFilm: !ex.isTimed && ex.sets[at.set].normalizedTag != "W" && BarTrackMath.supports(name),
             allDone: at.allDone,
             handwriting: inputMode != 2,
             inkTick: inkTick
@@ -791,6 +794,7 @@ struct EntryView: View {
             tapReps: { openInput(m, weight: false) },
             swap: { showSwap = true },
             warmUp: { toggleWarmUp(m) },
+            film: { openBar(exID: exID, setIndex: m.setIndex) },
             showAll: { withAnimation(.snappy) { showList = true } },
             tapSet: { id in
                 withAnimation(.snappy) { showList = true }
@@ -811,6 +815,45 @@ struct EntryView: View {
                 publishFocusEvent(exID: exID, index: m.setIndex, record: nil)
             }
         )
+    }
+
+    // MARK: 拍这一组
+
+    /// 拍过就看结果，没拍过就去拍
+    private func openBar(exID: UUID, setIndex: Int, refilm: Bool = false) {
+        guard let ex = workout.exercises.first(where: { $0.id == exID }), ex.sets.indices.contains(setIndex) else { return }
+        writing = nil
+        barTarget = BarTarget(exID: exID, setID: ex.sets[setIndex].id, film: refilm || ex.sets[setIndex].bar == nil)
+    }
+
+    @ViewBuilder
+    private func barSheet(_ target: BarTarget) -> some View {
+        if let ex = workout.exercises.first(where: { $0.id == target.exID }),
+           let i = ex.sets.firstIndex(where: { $0.id == target.setID }) {
+            let label = SetRow.displayLabel(at: i, in: ex.sets)
+            let inLb = WU.lb(for: ex.name)
+            // 还没打勾的组，重量可能还是「今天目标」，没写进格子
+            let kg = EntryFlowLogic.resolveTargetValues(for: ex, setIndex: i, historyPrevExercise: history[ex.name]?.reference).weightKg
+            let shown = WU.displayString(fromStoredKg: kg, inLb: inLb)
+            let weight: String? = shown.isEmpty || shown == "0" ? nil : "\(shown) \(WU.symbol(for: ex.name))"
+            let last = BarTrackMath.previous(exercise: ex.name, weightKg: Double(kg) ?? 0, excluding: workout.id, in: store.workouts)
+            if target.film {
+                BarTrackFlow(exercise: ex.name, setLabel: label, weightText: weight, previous: last) { bar in
+                    guard let xi = workout.exercises.firstIndex(where: { $0.id == target.exID }),
+                          let si = workout.exercises[xi].sets.firstIndex(where: { $0.id == target.setID }) else { return }
+                    workout.exercises[xi].sets[si].bar = bar
+                    // 次数替他填好；自己写过的不动
+                    if workout.exercises[xi].sets[si].r.trimmingCharacters(in: .whitespaces).isEmpty {
+                        workout.exercises[xi].sets[si].r = "\(bar.reps.count)"
+                    }
+                }
+            } else if let bar = ex.sets[i].bar {
+                BarSetResultView(exercise: ex.name, setLabel: label, weightText: weight, bar: bar, previous: last, onRefilm: {
+                    barTarget = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openBar(exID: target.exID, setIndex: i, refilm: true) }
+                }) { barTarget = nil }
+            }
+        }
     }
 
     private func edit(_ exID: UUID, _ change: (inout Exercise, Exercise?) -> Void) {
@@ -1288,6 +1331,13 @@ struct EntryView: View {
                             if let lib = ExerciseLib.find(DataVocab.englishToChineseExercise[name.lowercased()] ?? name) {
                                 Button { infoFor = lib } label: {
                                     Label(String(localized: "Exercise Guide"), systemImage: "info.circle")
+                                }
+                            }
+                            if BarTrackMath.supports(name) {
+                                ForEach(exVal.sets.indices.filter { exVal.sets[$0].bar != nil }, id: \.self) { i in
+                                    Button { openBar(exID: exVal.id, setIndex: i) } label: {
+                                        Label(String(localized: "Bar Path, Set \(SetRow.displayLabel(at: i, in: exVal.sets))"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                                    }
                                 }
                             }
                             if !exVal.isCardio {

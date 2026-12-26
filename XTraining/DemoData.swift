@@ -918,6 +918,11 @@ enum DemoData {
         return w
     }
 
+    /// 「拍这一组」结果页的示例：六次，最后两次变慢
+    static let barSet = BarSet(id: "demo-bar", reps: zip([1.1, 1.1, 1.2, 1.2, 1.5, 1.9], [1.9, 1.8, 1.8, 1.9, 2.0, 2.2]).enumerated().map { i, t in
+        BarSet.Rep(up: t.0, down: t.1, v: 0.55 / t.0, start: Double(i) * 4 + 2, end: Double(i) * 4 + 2 + t.0)
+    })
+
     /// 新记录页手写的样子：做完的两组和当前组都带笔迹
     static func focusInkWorkout() -> Workout {
         var w = tableLogWorkout()

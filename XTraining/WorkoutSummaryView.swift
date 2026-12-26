@@ -328,6 +328,9 @@ struct WorkoutSummaryView: View {
     private func headerSection(isZh: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
+                DrawnX(animated: !readOnly)
+                    .frame(width: 58, height: 57)
+                    .padding(.bottom, 8)
                 Text(summary.title)
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(Color.primary)
@@ -343,8 +346,8 @@ struct WorkoutSummaryView: View {
                     return d
                 }()
                 Text(subLine)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(summary.prCount > 0 ? Theme.accent : Color.secondary)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(summary.prCount > 0 ? ProgressColor.up : Color.secondary)
             }
 
             Spacer(minLength: 8)
@@ -352,7 +355,7 @@ struct WorkoutSummaryView: View {
             BodyFigure(back: summary.showBackFigure) { part in
                 summary.partLevel[part] ?? 0
             }
-            .frame(width: 52, height: 96)
+            .frame(width: 68, height: 126)
         }
         .padding(.horizontal, 4)
     }
@@ -445,7 +448,7 @@ struct WorkoutSummaryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(String(localized: "Compared to Last Time"))
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.primary)
                     Spacer()
                     if let pd = summary.prev?.date {
@@ -502,7 +505,7 @@ struct WorkoutSummaryView: View {
         GlassCard(cornerRadius: 28, padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(String(localized: "How did the workout feel?"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color.primary)
 
                 HStack(spacing: 8) {
@@ -567,7 +570,7 @@ struct WorkoutSummaryView: View {
             onConfirm()
         } label: {
             Text(readOnly ? String(localized: "Close") : String(localized: "Done"))
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
@@ -579,5 +582,36 @@ struct WorkoutSummaryView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .accessibilityIdentifier("summaryConfirmButton")
+    }
+}
+
+/// 练完了：X 自己画出来。先沿轮廓走一圈，再填上颜色
+struct DrawnX: View {
+    var animated = true
+    @State private var drawn: CGFloat = 0
+    @State private var filled = false
+
+    private struct XShape: Shape {
+        func path(in rect: CGRect) -> Path { SplashXGeometry.unitXPath(in: rect) }
+    }
+
+    var body: some View {
+        ZStack {
+            XShape().fill(Theme.heroXGradient).opacity(filled ? 1 : 0)
+            XShape()
+                .trim(from: 0, to: drawn)
+                .stroke(Theme.heroXGradient, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        }
+        .accessibilityHidden(true)
+        .onAppear {
+            guard drawn == 0 else { return }
+            guard animated, !Motion.reduce, !DemoMode.active else {
+                drawn = 1
+                filled = true
+                return
+            }
+            withAnimation(.easeInOut(duration: 0.75).delay(0.15)) { drawn = 1 }
+            withAnimation(.easeOut(duration: 0.3).delay(0.75)) { filled = true }
+        }
     }
 }
