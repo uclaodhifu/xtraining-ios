@@ -432,7 +432,7 @@ struct PartProgress: View {
                         HStack(alignment: .firstTextBaseline) {
                             Text(x.displayName).font(.subheadline)
                             Spacer()
-                            Text(setsText(x)).font(.caption.bold()).foregroundStyle(Parts.color(part)).lineLimit(1)
+                            SetsInkLine(x: x, text: setsText(x)).font(.caption.bold()).foregroundStyle(Parts.color(part)).lineLimit(1)
                         }
                     }
                     let others = w.exercises.filter { (Parts.of($0.name) ?? w.parts.first ?? "") != part }

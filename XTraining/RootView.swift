@@ -32,6 +32,7 @@ struct RootView: View {
     @State private var demoCycle = false
     @State private var demoLayout = false
     @State private var demoBar = false
+    @State private var demoSummary: Workout? = nil
     @State private var demoOpened = false
     @State private var wasInBackground = false
 
@@ -225,6 +226,13 @@ struct RootView: View {
         .sheet(isPresented: $demoCycle) {
             CycleEditor()
         }
+        .fullScreenCover(item: $demoSummary) { w in
+            WorkoutSummaryView(
+                summary: HomeView.summaryForWorkout(w, history: store.workouts),
+                mood: .constant(w.mood), note: .constant(w.note), readOnly: true,
+                onBack: { demoSummary = nil }, onConfirm: { demoSummary = nil }
+            )
+        }
         .fullScreenCover(isPresented: $demoBar) {
             BarSetResultView(exercise: "深蹲", setLabel: "3", weightText: "132.5 kg", bar: DemoData.barSet, previous: DemoData.barSet) { demoBar = false }
         }
@@ -261,6 +269,8 @@ struct RootView: View {
             demoFocus = DemoData.tableLogWorkout()
         case "focus-ink":
             demoFocus = DemoData.focusInkWorkout()
+        case "summary-ink":
+            demoSummary = DemoData.focusInkWorkout()
         case "bar-result":
             demoBar = true
         case "focus-rest":

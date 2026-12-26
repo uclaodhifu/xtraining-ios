@@ -115,6 +115,8 @@ final class ScreenshotTests: XCTestCase {
             "bar-result": "02z-bar-result",
             "me": "07-me",
             "body": "05-body",
+            "body-band": "05b-body-band",
+            "summary-ink": "02x3-summary-ink",
             "privacy": "08-privacy",
             "coach": "09-coach",
             "supplements": "10-supplements",

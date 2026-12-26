@@ -1451,7 +1451,7 @@ struct HomeView: View {
                     onBack: {
                         summaryWorkout = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                            viewing = w
+                            open(w)
                         }
                     },
                     onConfirm: {
@@ -1517,7 +1517,7 @@ struct HomeView: View {
             if phase == .before { planCard(todays: todays) }
         case .today:
             if !todays.isEmpty {
-                TodayTrainingCard { w in viewing = w }
+                TodayTrainingCard { w in open(w) }
             }
         case .coach:
             if FeatureFlags.coachChat {
@@ -1877,10 +1877,15 @@ struct HomeView: View {
         return plan.days.first { $0.date > Day.today && store.cycle.index(on: $0.date) == k }?.date
     }
 
+    /// 今天没练完的整屏接着练，别的用卡片打开来改
+    private func open(_ w: Workout) {
+        if EntryView.resumesToday(w) { editing = w } else { viewing = w }
+    }
+
     private func tapWeekDay(_ cell: HomeWeekPlan.DayCell) {
         Haptic.tap()
         if case .trained = cell.state {
-            if let w = store.workouts.filter({ $0.date == cell.date }).max(by: { $0.createdAt < $1.createdAt }) { viewing = w }
+            if let w = store.workouts.filter({ $0.date == cell.date }).max(by: { $0.createdAt < $1.createdAt }) { open(w) }
             return
         }
         guard cycleOn else {

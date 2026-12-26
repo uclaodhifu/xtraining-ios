@@ -731,7 +731,7 @@ struct ExerciseDetail: View {
                 ForEach(mine.prefix(3), id: \.0) { d, x in
                     HStack {
                         Text(Day.shortDate(d)).font(.subheadline.bold()).monospacedDigit().frame(width: 56, alignment: .leading)
-                        Text(setsText(x)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        SetsInkLine(x: x, text: setsText(x)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }

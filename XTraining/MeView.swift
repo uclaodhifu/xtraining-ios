@@ -32,7 +32,7 @@ struct MeView: View {
     @State private var showGlobe = false
     @State private var showLayoutEditor = false
     @AppStorage("theme") private var theme = "system"
-    @AppStorage(InputMode.key) private var inputMode = 0
+    @AppStorage(InputMode.key) private var inputMode = InputMode.standard
     @AppStorage("xt.entryLandscape") private var alwaysLand = false
     @AppStorage(AutoRest.enabledKey) private var autoRestOn = true
     @AppStorage(RestPrefs.modeKey) private var restMode = 0

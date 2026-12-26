@@ -36344,6 +36344,23 @@
           }
         }
       }
+    },
+    "Current Set": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Set"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前组"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

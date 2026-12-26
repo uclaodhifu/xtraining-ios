@@ -14,6 +14,7 @@ struct WorkoutSummary: Equatable {
         let exerciseName: String
         let displayName: String
         let bestText: String
+        var bestSet: SetRow? = nil       // 最好那组，写过笔迹就显示原样
         let deltaText: String?
         let trend: Trend
         let isPR: Bool
@@ -195,6 +196,7 @@ struct WorkoutSummary: Equatable {
                         exerciseName: ex.name,
                         displayName: ex.displayName,
                         bestText: bestText,
+                        bestSet: bestSet,
                         deltaText: isChinese ? "第一次练" : "First time",
                         trend: .none,
                         isPR: false
@@ -214,6 +216,7 @@ struct WorkoutSummary: Equatable {
                         exerciseName: ex.name,
                         displayName: ex.displayName,
                         bestText: bestText,
+                        bestSet: bestSet,
                         deltaText: isPR ? (isChinese ? "新纪录" : "PR") : d.text,
                         trend: trend,
                         isPR: isPR
@@ -224,6 +227,7 @@ struct WorkoutSummary: Equatable {
                         exerciseName: ex.name,
                         displayName: ex.displayName,
                         bestText: bestText,
+                        bestSet: bestSet,
                         deltaText: isChinese ? "持平" : "Even",
                         trend: .same,
                         isPR: false
@@ -471,7 +475,14 @@ struct WorkoutSummaryView: View {
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Color.primary)
                                 .lineLimit(1)
-                            Text(isZh ? "最好一组 \(row.bestText)" : "Best \(row.bestText)")
+                            HStack(spacing: 6) {
+                                if let s = row.bestSet, InkStore.has(s.inkW) != nil || InkStore.has(s.inkR) != nil {
+                                    SetInkLabel(s: s, h: 26, font: .system(size: 15, weight: .semibold), inLb: WU.lb(for: row.exerciseName))
+                                        .foregroundStyle(Color.primary)
+                                        .accessibilityHidden(true)
+                                }
+                                Text(isZh ? "最好一组 \(row.bestText)" : "Best \(row.bestText)")
+                            }
                                 .font(.system(size: 13))
                                 .monospacedDigit()
                                 .foregroundStyle(Color.secondary)

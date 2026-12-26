@@ -22,6 +22,7 @@ struct EntryView: View {
     @State private var original: Workout          // 打开时的样子，用来判断改没改
     @State private var closed = false            // 已经保存或删除了
     @State private var isNewAtOpen = true        // 进页面时算一次，保存后置 false
+    @State private var resumed: Bool             // 今天存过但还没练完，接着练：也用一屏一个动作
     @State private var history: [String: ExerciseHistory] = [:]
     @State private var draftSaveTask: Task<Void, Never>? = nil
     @State private var showMore = false
@@ -32,7 +33,7 @@ struct EntryView: View {
     @State private var addingByHand = false        // 全部手写模式：手写加动作
     @State private var nameInk: PKDrawing? = nil
     @State private var inkTick = 0
-    @AppStorage(InputMode.key) private var inputMode = 0
+    @AppStorage(InputMode.key) private var inputMode = InputMode.standard
     @State private var restored: Bool
     @Environment(\.scenePhase) private var phase
     @Environment(\.verticalSizeClass) private var vClass
@@ -85,6 +86,7 @@ struct EntryView: View {
         _original = State(initialValue: workout)
         _restored = State(initialValue: !workout.exercises.isEmpty && EntryDraft.load()?.id == workout.id)
         self.initialScrollToExerciseID = initialScrollToExerciseID
+        _resumed = State(initialValue: Self.resumesToday(workout))
         _showList = State(initialValue: Self.opensInList(workout, demoScreen: DemoMode.screen))
         _lastDoneExerciseID = State(initialValue: initialScrollToExerciseID)
     }
@@ -237,6 +239,10 @@ struct EntryView: View {
             .onChange(of: workout.exercises.map(\.name)) { _, _ in refreshHistory() }
             .onChange(of: workout.date) { _, _ in refreshHistory() }
             .onChange(of: phase) { _, p in
+                // 接着练的训练已经在记录里，切到后台先存一次，免得被系统关掉丢了
+                if p != .active, !isNewAtOpen, resumed, !closed, workout != original, !workout.exercises.isEmpty {
+                    store.upsert(workout)
+                }
                 if p != .active, isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty {
                     draftSaveTask?.cancel()
                     EntryDraft.save(workout)
@@ -474,10 +480,13 @@ struct EntryView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button {
                     Haptic.tap()
+                    if !isNewAtOpen { resumed = true }
                     withAnimation(.snappy) { showList = false }
                 } label: {
-                    Label("Back to Current Set", systemImage: "chevron.backward")
+                    Label("Current Set", systemImage: "chevron.backward")
+                        .labelStyle(.titleAndIcon)
                 }
+                .accessibilityLabel("Back to Current Set")
                 .tint(Color.secondary)
                 .accessibilityIdentifier("entryBackToFocusButton")
             }
@@ -576,7 +585,7 @@ struct EntryView: View {
         prevLock = AppDelegate.lock
         doneSets = Self.filledSets(workout)
         prNames = currentPRs(workout)
-        if isNewAtOpen {
+        if isNewAtOpen || resumed {
             autoRestFired = Set(
                 workout.exercises
                     .filter { !$0.isCardio }
@@ -698,8 +707,15 @@ struct EntryView: View {
         return !w.exercises.contains { !$0.isCardio }
     }
 
+    /// 今天的、还有力量组没做完的训练；以前的日期一律用整张表改
+    static func resumesToday(_ w: Workout, today: String = Day.today) -> Bool {
+        guard w.date == today else { return false }
+        let p = AutoRest.effectiveProgress(in: w.exercises)
+        return p.done < p.total
+    }
+
     private var focusAvailable: Bool {
-        isNewAtOpen && !wide && workout.exercises.contains { !$0.isCardio && !$0.sets.isEmpty }
+        (isNewAtOpen || resumed || Self.resumesToday(workout)) && !wide && workout.exercises.contains { !$0.isCardio && !$0.sets.isEmpty }
     }
 
     private var focusMode: Bool { focusAvailable && !showList }
@@ -2237,6 +2253,7 @@ struct EntryView: View {
     }
 
     private func finishFromSummary() {
+        if resumed { workout.exercises = FocusLogic.dropUntouched(workout.exercises) }
         commit()
         store.setDone(true)
         Haptic.success()
@@ -2295,6 +2312,11 @@ struct EntryView: View {
     // 修改以前的训练：关掉（下滑、点关闭）也自动保存，手写改的数字和笔迹不会丢
     private func autoSave() {
         guard !closed, !isNewAtOpen, workout != original else { return }
+        // 接着练时收起：只存数字，休息和锁屏卡继续走
+        if resumed, !workout.exercises.isEmpty {
+            store.upsert(workout)
+            return
+        }
         commit()
     }
     private func commit() {

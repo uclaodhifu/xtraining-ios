@@ -162,4 +162,16 @@ final class TrainingFlowTests: XCTestCase {
         XCTAssertFalse(EntryView.opensInList(w, demoScreen: nil))
         XCTAssertTrue(EntryView.opensInList(w, demoScreen: "log"))
     }
+
+    @MainActor
+    func testSavedWorkoutResumesOnlyTodayAndUnfinished() {
+        var w = Workout()
+        w.date = "2026-12-26"
+        w.exercises = [ex("高位下拉", [SetRow(w: "60", r: "10", done: true), SetRow(w: "54", r: "11")])]
+        XCTAssertTrue(EntryView.resumesToday(w, today: "2026-12-26"))
+        XCTAssertFalse(EntryView.resumesToday(w, today: "2026-12-27"))
+        w.exercises[0].sets[1].done = true
+        XCTAssertFalse(EntryView.resumesToday(w, today: "2026-12-26"))
+        XCTAssertFalse(EntryView.resumesToday(Workout(), today: Day.today))
+    }
 }

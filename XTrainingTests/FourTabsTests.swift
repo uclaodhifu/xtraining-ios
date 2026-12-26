@@ -69,6 +69,26 @@ final class FourTabsTests: XCTestCase {
         XCTAssertEqual(nights.map { $0.asleep / 3600 }, [6, 7])
     }
 
+    func testAllInkAdoptedOnceAndKeyboardKept() throws {
+        let name = "InputModeTests"
+        let ud = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { ud.removePersistentDomain(forName: name) }
+        func run(_ start: Int?) -> Int {
+            ud.removePersistentDomain(forName: name)
+            if let start { ud.set(start, forKey: InputMode.key) }
+            InputMode.adoptAllInk(ud)
+            return ud.integer(forKey: InputMode.key)
+        }
+        XCTAssertEqual(run(nil), 1)
+        XCTAssertEqual(run(0), 1)
+        XCTAssertEqual(run(2), 2)
+        // 换过一次以后，自己改回「数字手写」不再动
+        _ = run(0)
+        ud.set(0, forKey: InputMode.key)
+        InputMode.adoptAllInk(ud)
+        XCTAssertEqual(ud.integer(forKey: InputMode.key), 0)
+    }
+
     func testManualSleepOnlyCountsToday() {
         XCTAssertEqual(Readiness.manualSleep("2026-12-26|420", today: "2026-12-26"), 420)
         XCTAssertNil(Readiness.manualSleep("2026-12-25|420", today: "2026-12-26"))
