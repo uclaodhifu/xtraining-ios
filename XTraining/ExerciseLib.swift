@@ -47,6 +47,13 @@ enum ExerciseLib {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !key.isEmpty else { return nil }
         if let mine = CustomExerciseStore.find(key) { return mine.libEx }
+        return official(key)
+    }
+
+    /// 只在动作库里找，不看自己建的
+    static func official(_ name: String) -> LibEx? {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return nil }
         if let zh = DataVocab.englishToChineseExercise[key], let hit = index[zh.lowercased()] { return hit }
         return index[key]
     }
@@ -442,6 +449,9 @@ struct ExerciseLibView: View {
     @State private var path: [LibEx] = []
     @State private var creating = false
     @State private var mineTick = 0
+    @EnvironmentObject private var store: Store
+    @State private var ownCount = 0        // 自己写的动作有几个
+    @State private var showOwn = false
     /// 作为底栏页面时自己带导航栈；从别处推进来时用外面的
     var standalone = false
 
@@ -466,6 +476,7 @@ struct ExerciseLibView: View {
             .onAppear {
                 if DemoMode.screen == "exlib-detail", path.isEmpty, let sq = ExerciseLib.find("深蹲") { path = [sq] }
                 if DemoMode.screen == "exlib-new" { creating = true }
+                if DemoMode.screen == "exlib-mine" || DemoMode.screen == "exlib-replace" { showOwn = true }
             }
         } else {
             content
@@ -478,6 +489,17 @@ struct ExerciseLibView: View {
                 Text("\(ExerciseLib.all.count) exercises in 3D")
                     .font(.system(size: 15)).foregroundStyle(.secondary)
                     .padding(.horizontal, 16).padding(.top, -8)
+                if ownCount > 0, q.isEmpty {
+                    Button { Haptic.tap(); showOwn = true } label: {
+                        ReplaceEntryRow(
+                            title: AppLang.isChinese ? "\(ownCount) 个动作是自己写的" : "\(ownCount) of your own \(ownCount == 1 ? "exercise" : "exercises")",
+                            sub: String(localized: "Swap in library ones to get the 3D demo")
+                        )
+                    }
+                    .buttonStyle(PressScale())
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("exlibMineButton")
+                }
                 GraySegments(
                     options: [("", String(localized: "All"))] + Parts.strength.map { ($0, Parts.display($0)) },
                     selection: $part
@@ -526,7 +548,9 @@ struct ExerciseLibView: View {
         .sheet(isPresented: $creating) {
             CustomExerciseEditor(suggestedName: q) { _ in mineTick += 1 }
         }
+        .navigationDestination(isPresented: $showOwn) { MyExercisesPage() }
         .onAppear { mineTick += 1 }
+        .task(id: "\(store.rev)-\(mineTick)-\(showOwn)") { ownCount = ExerciseReplace.mine(in: store).count }
         .trackPerfPage("动作库")
     }
 
@@ -631,13 +655,16 @@ struct ExerciseDetail: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
+    @State private var replacing = false
+    @State private var replaced: LibEx? = nil   // 刚换成的动作库动作，这一页直接变成它
+    @State private var undo: UndoItem? = nil
     @State private var tick = 0
     private let given: LibEx
 
     init(ex: LibEx) { given = ex }
 
     /// 自己建的动作改完马上显示新内容
-    private var ex: LibEx { let _ = tick; return CustomExerciseStore.find(given.name)?.libEx ?? given }
+    private var ex: LibEx { let _ = tick; return replaced ?? CustomExerciseStore.find(given.name)?.libEx ?? given }
 
     private var mine: [(String, Exercise)] {
         store.sorted.compactMap { w in
@@ -653,6 +680,13 @@ struct ExerciseDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ExerciseLoopCard(name: ex.name).id(tick)
+                if CustomExerciseStore.find(ex.name) != nil {
+                    Button { Haptic.tap(); replacing = true } label: {
+                        ReplaceEntryRow(title: String(localized: "Replace with a Library Exercise"), sub: String(localized: "Past workouts come along"))
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityIdentifier("detailReplaceButton")
+                }
                 muscleCard
                 if !ex.displaySteps.isEmpty || !ex.displayTips.isEmpty { howToCard }
                 historyCard
@@ -666,6 +700,14 @@ struct ExerciseDetail: View {
         .toolbar {
             if CustomExerciseStore.find(ex.name) != nil {
                 ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } }
+            }
+        }
+        .safeAreaInset(edge: .bottom) { UndoBar(item: $undo).padding(.bottom, 8) }
+        .sheet(isPresented: $replacing) {
+            ReplaceExerciseSheet(from: ex.name) { r in
+                replaced = ExerciseLib.official(r.to)
+                tick += 1
+                undo = UndoItem(message: r.message) { r.undo(); replaced = nil; tick += 1 }
             }
         }
         .sheet(isPresented: $editing) {

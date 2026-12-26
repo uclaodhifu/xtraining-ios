@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             CardioController.shared.installMirroringHandler()
         }
         CardioController.shared.cleanupOrphanWorkoutSessionIfNeeded()
+        CustomExerciseStore.sweep()
         Self.installLiveActivityIntentHandlers()
         return true
     }

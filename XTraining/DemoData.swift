@@ -338,6 +338,14 @@ enum DemoData {
         if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-pr3-before" || DemoMode.screen == "home-pr3-during" || DemoMode.screen == "home-pr3-habits" || DemoMode.screen == "home-pr3-rest" {
             workouts.removeAll { $0.date == today }
         }
+        if let s = DemoMode.screen, ["exlib-mine", "exlib-replace", "focus-mine"].contains(s) {
+            // 几个动作装成自己手写的名字
+            for i in workouts.indices {
+                for j in workouts[i].exercises.indices {
+                    if let own = ownNames[workouts[i].exercises[j].name] { workouts[i].exercises[j].name = own }
+                }
+            }
+        }
         store.workouts = workouts
         store.weights = buildWeights(today: today)
         store.restDays = DemoMode.screen == "home-pr3-rest" || DemoMode.screen == "home-rest-trained" ? [today] : []
@@ -922,6 +930,28 @@ enum DemoData {
     static let barSet = BarSet(id: "demo-bar", reps: zip([1.1, 1.1, 1.2, 1.2, 1.5, 1.9], [1.9, 1.8, 1.8, 1.9, 2.0, 2.2]).enumerated().map { i, t in
         BarSet.Rep(up: t.0, down: t.1, v: 0.55 / t.0, start: Double(i) * 4 + 2, end: Double(i) * 4 + 2 + t.0)
     })
+
+    /// 演示用：动作库里的名字 → 自己随手写的名字
+    static var ownNames: [String: String] {
+        AppLang.isChinese
+            ? ["高位下拉": "宽把下拉", "蝴蝶机夹胸": "夹胸器械", "腿屈伸": "伸腿机"]
+            : ["高位下拉": "Wide Bar Pull Down", "蝴蝶机夹胸": "Pec Fly Machine", "腿屈伸": "Leg Ext Station"]
+    }
+
+    /// 正在练一个自己写的动作（没有动画）
+    static func focusMineWorkout() -> Workout {
+        var w = tableLogWorkout()
+        w.parts = ["背"]
+        w.exercises = [
+            Exercise(name: ownNames["高位下拉"] ?? "", sets: [
+                SetRow(w: "60", r: "12", done: true),
+                SetRow(w: "60", r: ""),
+                SetRow(w: "60", r: ""),
+            ]),
+            Exercise(name: "坐姿划船", sets: [SetRow(w: "", r: ""), SetRow(w: "", r: "")]),
+        ]
+        return w
+    }
 
     /// 新记录页手写的样子：做完的两组和当前组都带笔迹
     static func focusInkWorkout() -> Workout {

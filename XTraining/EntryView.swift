@@ -72,6 +72,7 @@ struct EntryView: View {
     @State private var showList: Bool          // 点「全部动作」看整张表
     @State private var focusEvent: FocusEvent? = nil
     @State private var showSwap = false
+    @State private var replacingName: String? = nil   // 自己写的动作正在换成动作库的
     @State private var barTarget: BarTarget? = nil   // 正在拍 / 看轨迹的那一组
     @State private var swapPicking = false     // 动作库这次是用来换动作，不是加动作
     @State private var confirmFinish = false
@@ -158,6 +159,13 @@ struct EntryView: View {
                     .onDisappear { swapPicking = false }
                 }
                 .sheet(isPresented: $showSwap) { swapSheet }
+                .sheet(item: Binding(get: { replacingName.map(StrID.init) }, set: { replacingName = $0?.id })) { t in
+                    ReplaceExerciseSheet(from: t.id) { didReplace($0) }
+                }
+                .overlay(alignment: .top) {
+                    // 一屏一个动作时底部没有撤销条，放在顶上
+                    if focusMode, activeSummary == nil { UndoBar(item: $undo).padding(.top, 56) }
+                }
                 .confirmationDialog(finishPrompt, isPresented: $confirmFinish, titleVisibility: .visible) {
                     Button("End Workout") { save() }
                     Button("Keep Training", role: .cancel) {}
@@ -773,6 +781,7 @@ struct EntryView: View {
             canWarmUp: kg > 0 && WarmUp.canAdd(to: ex),
             hasOpenWarmUp: ex.sets.contains { $0.normalizedTag == "W" && !$0.isDone },
             canSwap: ex.sets.contains { !$0.isDone },
+            needsArt: ExerciseReplace.lacksArt(name),
             canFilm: !ex.isTimed && ex.sets[at.set].normalizedTag != "W" && BarTrackMath.supports(name),
             allDone: at.allDone,
             handwriting: inputMode != 2,
@@ -815,6 +824,7 @@ struct EntryView: View {
             tapWeight: { openInput(m, weight: true) },
             tapReps: { openInput(m, weight: false) },
             swap: { showSwap = true },
+            replace: { replacingName = m.exercise.name },
             warmUp: { toggleWarmUp(m) },
             film: { openBar(exID: exID, setIndex: m.setIndex) },
             showAll: { withAnimation(.snappy) { showList = true } },
@@ -989,8 +999,38 @@ struct EntryView: View {
                 onBrowse: {
                     swapPicking = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showExercisePicker = true }
-                }
+                },
+                onReplace: ExerciseReplace.isMine(m.exercise.name) ? {
+                    let name = m.exercise.name
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { replacingName = name }
+                } : nil
             )
+        }
+    }
+
+    /// 自己写的动作换好了：存的记录已经改完，正在练的这次也改名
+    private func didReplace(_ r: ExerciseReplace.Result) {
+        let beforeLive = workout, beforeOriginal = original
+        func refresh() {
+            history[r.from] = nil
+            history[r.to] = nil
+            for x in workout.exercises where !x.name.isEmpty { history[x.name] = lookupHistory(for: x.name) }
+            timedVersion += 1
+        }
+        withAnimation(.snappy) {
+            original = r.apply(to: original)
+            workout = r.apply(to: workout)
+            focusEvent = nil
+            refresh()
+        }
+        undo = UndoItem(message: r.message) {
+            r.undo()
+            withAnimation(.snappy) {
+                original = beforeOriginal
+                workout = ExerciseReplace.restore(workout, to: beforeLive)
+                focusEvent = nil
+                refresh()
+            }
         }
     }
 
@@ -1353,6 +1393,11 @@ struct EntryView: View {
                             if let lib = ExerciseLib.find(DataVocab.englishToChineseExercise[name.lowercased()] ?? name) {
                                 Button { infoFor = lib } label: {
                                     Label(String(localized: "Exercise Guide"), systemImage: "info.circle")
+                                }
+                            }
+                            if ExerciseReplace.isMine(name) {
+                                Button { Haptic.tap(); replacingName = name } label: {
+                                    Label(String(localized: "Replace with a Library Exercise"), systemImage: "arrow.triangle.2.circlepath")
                                 }
                             }
                             if BarTrackMath.supports(name) {

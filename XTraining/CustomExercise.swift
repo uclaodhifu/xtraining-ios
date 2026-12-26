@@ -89,6 +89,30 @@ enum CustomExerciseStore {
         persist()
     }
 
+    /// 换成动作库动作时先只拿掉条目，视频和封面留着给撤销用；之后由 sweep 清掉
+    @MainActor
+    static func detach(_ id: UUID) {
+        all.removeAll { $0.id == id }
+        persist()
+    }
+
+    @MainActor
+    static func attach(_ x: CustomExercise) {
+        guard !all.contains(where: { $0.id == x.id }) else { return }
+        all.append(x)
+        persist()
+    }
+
+    /// 清掉已经没有对应动作的视频和封面
+    @MainActor
+    static func sweep() {
+        let keep = Set(all.map(\.id.uuidString))
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for f in files where !keep.contains(f.deletingPathExtension().lastPathComponent) {
+            try? FileManager.default.removeItem(at: f)
+        }
+    }
+
     /// 清空数据时用
     @MainActor
     static func wipe() {

@@ -46,7 +46,7 @@ struct RootView: View {
         case "progress", "me-calendar": return Tag.progress
         case "body", "body-band", "diet-flow", "home-scroll", "home-chips", "home-datawall-color", "home-sleep-steps", "sleep-steps-flow", "home-habits", "home-pr3-habits":
             return Tag.body
-        case "exlib", "exlib-detail", "exlib-new": return Tag.library
+        case "exlib", "exlib-detail", "exlib-new", "exlib-mine", "exlib-replace": return Tag.library
         default: return Tag.home
         }
     }
@@ -267,6 +267,8 @@ struct RootView: View {
         switch screen {
         case "focus":
             demoFocus = DemoData.tableLogWorkout()
+        case "focus-mine":
+            demoFocus = DemoData.focusMineWorkout()
         case "focus-ink":
             demoFocus = DemoData.focusInkWorkout()
         case "summary-ink":

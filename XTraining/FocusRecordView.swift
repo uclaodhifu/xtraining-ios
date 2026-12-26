@@ -21,6 +21,7 @@ struct FocusModel: Equatable {
     var canWarmUp: Bool
     var hasOpenWarmUp: Bool
     var canSwap: Bool
+    var needsArt = false             // 自己写的动作，没有动画
     var canFilm = false              // 杠铃动作可以拍这一组
     var allDone: Bool
     var handwriting = true           // 输入方式：手写（点大数字弹手写板）还是键盘
@@ -55,6 +56,7 @@ struct FocusActions {
     var tapWeight: () -> Void
     var tapReps: () -> Void
     var swap: () -> Void
+    var replace: () -> Void
     var warmUp: () -> Void
     var film: () -> Void
     var showAll: () -> Void
@@ -197,6 +199,7 @@ struct FocusRecordView: View {
             topBar(k)
             figure(k, c)
             restLayer(k, c)
+            replaceHint(k, c)
             titles(k, c)
             pills(k, c)
             numbers(k, c)
@@ -262,6 +265,18 @@ struct FocusRecordView: View {
             .opacity(c.calm)
             .offset(x: 50 * k, y: 108 * k)
             .allowsHitTesting(false)
+    }
+
+    /// 没有动画的动作：在小人的位置给一个入口，换成动作库的
+    @ViewBuilder
+    private func replaceHint(_ k: CGFloat, _ c: Clock) -> some View {
+        if shown.needsArt, !resting, !model.allDone {
+            chip(String(localized: "Use a Library Exercise"), "focusReplaceButton", actions.replace)
+                .frame(width: 440 * k)
+                .offset(y: 384 * k)
+                .opacity(c.calm)
+                .allowsHitTesting(c.calm > 0.9)
+        }
     }
 
     // MARK: 休息圈
@@ -784,6 +799,8 @@ struct SwapExerciseSheet: View {
     let onDoNext: () -> Void
     let onPick: (String) -> Void
     let onBrowse: () -> Void
+    /// 自己写的动作才有：以后都换成动作库的
+    var onReplace: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -803,6 +820,17 @@ struct SwapExerciseSheet: View {
                         }
                         .buttonStyle(PressScale())
                         .accessibilityIdentifier("swapDoNextFirst")
+                    }
+                    if let onReplace {
+                        Button {
+                            Haptic.tap()
+                            dismiss()
+                            onReplace()
+                        } label: {
+                            ReplaceEntryRow(title: String(localized: "Replace with a Library Exercise"), sub: String(localized: "For good, past workouts come along"))
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityIdentifier("swapReplaceForGood")
                     }
                     if !alternatives.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
