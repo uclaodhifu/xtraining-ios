@@ -80,8 +80,8 @@ final class ScreenshotTests: XCTestCase {
 
         let nameMap: [String: String] = [
             "splash-t0": "00a-splash-0s",
-            "splash-t56": "00b-splash-056s",
-            "splash-t72": "00c-splash-072s",
+            "splash-t20": "00b-splash-020s",
+            "splash-t40": "00c-splash-040s",
             "home": "01-home",
             "home-scroll": "01b-home-scroll",
             "home-chips": "01d-home-chips",
@@ -109,6 +109,9 @@ final class ScreenshotTests: XCTestCase {
             "races": "04-races",
             "globe": "05-globe",
             "resistance": "06-resistance",
+            "focus": "02x-focus",
+            "focus-ink": "02x2-focus-ink",
+            "focus-rest": "02y-focus-rest",
             "me": "07-me",
             "privacy": "08-privacy",
             "coach": "09-coach",

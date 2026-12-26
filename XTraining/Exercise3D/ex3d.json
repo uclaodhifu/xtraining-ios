@@ -1,0 +1,961 @@
+[
+ {
+  "id": "barbell-bench-press",
+  "name": "卧推",
+  "enName": "Bench Press",
+  "part": "胸",
+  "assist": [
+   "肩",
+   "手臂"
+  ],
+  "equip": "杠铃 · 平凳",
+  "enEquip": "Barbell · Flat Bench",
+  "aliases": [
+   "平板卧推",
+   "杠铃卧推",
+   "平板杠铃卧推",
+   "Barbell Bench Press",
+   "Flat Bench Press",
+   "BB Bench Press",
+   "Flat Barbell Bench Press",
+   "Flat Barbell Chest Press"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "incline-barbell-bench-press",
+  "name": "上斜卧推",
+  "enName": "Incline Bench Press",
+  "part": "胸",
+  "assist": [
+   "肩",
+   "手臂"
+  ],
+  "equip": "杠铃/哑铃 · 上斜凳 30°",
+  "enEquip": "Barbell / Dumbbells · 30° Incline Bench",
+  "aliases": [
+   "上斜杠铃卧推",
+   "杠铃上斜卧推",
+   "Incline Barbell Bench Press",
+   "Barbell Incline Bench Press",
+   "Incline Barbell Press",
+   "Incline BB Bench Press"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "dumbbell-bench-press",
+  "name": "哑铃卧推",
+  "enName": "Dumbbell Bench Press",
+  "part": "胸",
+  "assist": [
+   "肩",
+   "手臂"
+  ],
+  "equip": "哑铃 · 平凳",
+  "enEquip": "Dumbbells · Flat Bench",
+  "aliases": [
+   "平板哑铃卧推",
+   "哑铃平板卧推",
+   "DB Bench Press",
+   "哑铃平板推胸",
+   "Flat Dumbbell Bench Press",
+   "Flat DB Press",
+   "Dumbbell Flat Bench Press"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "pec-deck-fly",
+  "name": "蝴蝶机夹胸",
+  "enName": "Pec Deck Fly",
+  "part": "胸",
+  "assist": [
+   "肩"
+  ],
+  "equip": "蝴蝶机",
+  "enEquip": "Pec Deck Machine",
+  "aliases": [
+   "夹胸机",
+   "蝴蝶机",
+   "坐姿夹胸",
+   "器械夹胸",
+   "Pec Deck",
+   "Machine Fly",
+   "Butterfly"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "chest-dip",
+  "name": "双杠臂屈伸",
+  "enName": "Chest Dip",
+  "part": "胸",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "双杠",
+  "enEquip": "Dip Bars",
+  "aliases": [
+   "双杠",
+   "双杠撑体",
+   "双臂屈伸",
+   "Dips",
+   "Parallel Bar Dip"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "cable-crossover",
+  "name": "绳索夹胸",
+  "enName": "Cable Crossover",
+  "part": "胸",
+  "assist": [
+   "肩"
+  ],
+  "equip": "龙门架",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "龙门架夹胸",
+   "绳索飞鸟",
+   "龙门架飞鸟",
+   "Cable Fly",
+   "Standing Cable Fly"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "push-up",
+  "name": "俯卧撑",
+  "enName": "Push-Up",
+  "part": "胸",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "徒手",
+  "enEquip": "Bodyweight",
+  "aliases": [
+   "标准俯卧撑",
+   "伏地挺身",
+   "Press-Up",
+   "直膝俯卧撑",
+   "Full Push-Up"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "standing-military-press",
+  "name": "推举",
+  "enName": "Overhead Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "杠铃推举",
+   "站姿推举",
+   "站姿杠铃推举",
+   "过头推举",
+   "实力推",
+   "Military Press",
+   "OHP",
+   "Shoulder Press"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "seated-dumbbell-shoulder-press",
+  "name": "哑铃推举",
+  "enName": "Dumbbell Shoulder Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "哑铃 · 凳子",
+  "enEquip": "Dumbbells · Bench",
+  "aliases": [
+   "坐姿哑铃推举",
+   "坐姿哑铃肩推",
+   "哑铃肩推",
+   "哑铃推肩",
+   "Seated Dumbbell Shoulder Press",
+   "坐姿哑铃过头推举",
+   "靠背哑铃推举",
+   "Seated Dumbbell Overhead Press",
+   "Dumbbell Seated Overhead Press",
+   "Seated DB Military Press",
+   "Seated Dumbbell Military Press",
+   "Seated DB Shoulder Press"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "dumbbell-lateral-raise",
+  "name": "侧平举",
+  "enName": "Lateral Raise",
+  "part": "肩",
+  "assist": [],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "哑铃侧平举",
+   "站姿侧平举",
+   "Dumbbell Lateral Raise",
+   "Side Raise",
+   "站姿哑铃侧平举",
+   "哑铃侧举",
+   "DB Lateral Raise",
+   "Standing Dumbbell Lateral Raise",
+   "Dumbbell Side Raise",
+   "Dumbbell Side Delt Raise"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "face-pull",
+  "name": "面拉",
+  "enName": "Face Pull",
+  "part": "肩",
+  "assist": [
+   "背"
+  ],
+  "equip": "绳索",
+  "enEquip": "Cable Rope",
+  "aliases": [
+   "绳索面拉",
+   "脸拉",
+   "Cable Face Pull",
+   "Rope Face Pull"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "seated-rear-delt-raise",
+  "name": "反向飞鸟",
+  "enName": "Reverse Fly",
+  "part": "肩",
+  "assist": [
+   "背"
+  ],
+  "equip": "哑铃/蝴蝶机",
+  "enEquip": "Dumbbells / Reverse Pec Deck",
+  "aliases": [
+   "俯身飞鸟",
+   "俯身侧平举",
+   "哑铃反向飞鸟",
+   "哑铃俯身飞鸟",
+   "Rear Delt Fly",
+   "Rear Delt Raise",
+   "Bent-Over Reverse Fly"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "dumbbell-front-raise",
+  "name": "前平举",
+  "enName": "Front Raise",
+  "part": "肩",
+  "assist": [],
+  "equip": "哑铃/杠铃片",
+  "enEquip": "Dumbbells / Weight Plate",
+  "aliases": [
+   "哑铃前平举",
+   "Dumbbell Front Raise",
+   "站姿哑铃前平举",
+   "哑铃前举",
+   "双臂哑铃前平举",
+   "DB Front Raise",
+   "Standing Dumbbell Front Raise",
+   "Dumbbell Front Delt Raise",
+   "Dumbbell Shoulder Front Raise"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "pull-up",
+  "name": "引体向上",
+  "enName": "Pull-Up",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "单杠",
+  "enEquip": "Pull-Up Bar",
+  "aliases": [
+   "正手引体向上",
+   "正握引体向上",
+   "引体",
+   "标准引体向上",
+   "Pull Ups",
+   "Strict Pull-Up",
+   "Overhand Pull-Up"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "wide-grip-lat-pulldown",
+  "name": "高位下拉",
+  "enName": "Lat Pulldown",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "下拉器械",
+  "enEquip": "Lat Pulldown Machine",
+  "aliases": [
+   "宽握高位下拉",
+   "坐姿高位下拉",
+   "宽握下拉",
+   "Wide-Grip Lat Pulldown",
+   "Pulldown",
+   "坐姿宽握高位下拉",
+   "颈前宽握下拉",
+   "Wide-Grip Cable Lat Pulldown",
+   "Wide-Grip Cable Pulldown",
+   "Wide-Bar Lat Pulldown",
+   "Wide-Bar Pulldown"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "bent-over-barbell-row",
+  "name": "杠铃划船",
+  "enName": "Barbell Row",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "俯身杠铃划船",
+   "杠铃俯身划船",
+   "Bent-Over Barbell Row",
+   "BB Row"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "seated-cable-row",
+  "name": "坐姿划船",
+  "enName": "Seated Cable Row",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "划船器械",
+  "enEquip": "Seated Cable Row",
+  "aliases": [
+   "坐姿绳索划船",
+   "绳索划船",
+   "Seated Row",
+   "Cable Row"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "barbell-deadlift",
+  "name": "硬拉",
+  "enName": "Deadlift",
+  "part": "背",
+  "assist": [
+   "腿"
+  ],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "杠铃硬拉",
+   "传统硬拉",
+   "Barbell Deadlift",
+   "Conventional Deadlift",
+   "常规硬拉",
+   "BB Deadlift",
+   "Conventional Barbell Deadlift"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "one-arm-dumbbell-row",
+  "name": "单臂哑铃划船",
+  "enName": "Single-Arm Dumbbell Row",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "哑铃 · 平凳",
+  "enEquip": "Dumbbell · Flat Bench",
+  "aliases": [
+   "单手哑铃划船",
+   "哑铃划船",
+   "One-Arm Dumbbell Row",
+   "DB Row",
+   "扶凳单臂哑铃划船",
+   "Dumbbell Single Arm Row",
+   "One-Arm DB Row",
+   "DB Single-Arm Row"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "one-arm-lat-pulldown",
+  "name": "单臂下拉",
+  "enName": "Single-Arm Lat Pulldown",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "绳索",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "单臂高位下拉",
+   "单手下拉",
+   "单臂绳索下拉",
+   "One-Arm Lat Pulldown"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "t-bar-row",
+  "name": "T杠划船",
+  "enName": "T-Bar Row",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "T 杠",
+  "enEquip": "T-Bar / Landmine",
+  "aliases": [
+   "T型杠划船",
+   "Landmine Row"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "barbell-back-squat",
+  "name": "深蹲",
+  "enName": "Squat",
+  "part": "腿",
+  "assist": [
+   "背"
+  ],
+  "equip": "杠铃 · 深蹲架",
+  "enEquip": "Barbell · Squat Rack",
+  "aliases": [
+   "杠铃深蹲",
+   "颈后深蹲",
+   "杠铃颈后深蹲",
+   "Back Squat",
+   "Barbell Squat",
+   "Barbell Back Squat",
+   "BB Squat"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "leg-press",
+  "name": "腿举",
+  "enName": "Leg Press",
+  "part": "腿",
+  "assist": [],
+  "equip": "腿举机",
+  "enEquip": "Leg Press Machine",
+  "aliases": [
+   "倒蹬",
+   "腿举机",
+   "蹬腿",
+   "45度腿举",
+   "Seated Leg Press"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "barbell-romanian-deadlift",
+  "name": "罗马尼亚硬拉",
+  "enName": "Romanian Deadlift",
+  "part": "腿",
+  "assist": [
+   "背"
+  ],
+  "equip": "杠铃/哑铃",
+  "enEquip": "Barbell / Dumbbells",
+  "aliases": [
+   "杠铃罗马尼亚硬拉",
+   "罗马尼亚式硬拉",
+   "RDL",
+   "Barbell RDL",
+   "Barbell Romanian Deadlift",
+   "BB Romanian Deadlift"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "barbell-hip-thrust",
+  "name": "臀推",
+  "enName": "Hip Thrust",
+  "part": "腿",
+  "assist": [],
+  "equip": "杠铃 · 平凳",
+  "enEquip": "Barbell · Flat Bench",
+  "aliases": [
+   "杠铃臀推",
+   "臀冲",
+   "Barbell Hip Thrust",
+   "杠铃负重臀推",
+   "训练凳杠铃臀推",
+   "BB Hip Thrust",
+   "Barbell Glute Thrust"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "lying-leg-curl",
+  "name": "腿弯举",
+  "enName": "Leg Curl",
+  "part": "腿",
+  "assist": [],
+  "equip": "腿弯举机",
+  "enEquip": "Leg Curl Machine",
+  "aliases": [
+   "俯卧腿弯举",
+   "勾腿",
+   "俯卧勾腿",
+   "Lying Leg Curl",
+   "Hamstring Curl",
+   "俯卧腘绳肌弯举",
+   "俯卧腿弯举机",
+   "Prone Leg Curl",
+   "Lying Hamstring Curl",
+   "Prone Leg Curl Machine"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "leg-extension",
+  "name": "腿屈伸",
+  "enName": "Leg Extension",
+  "part": "腿",
+  "assist": [],
+  "equip": "腿屈伸机",
+  "enEquip": "Leg Extension Machine",
+  "aliases": [
+   "坐姿腿屈伸",
+   "腿伸展",
+   "坐姿伸腿",
+   "Leg Extensions",
+   "Knee Extension"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "dumbbell-bulgarian-split-squat",
+  "name": "保加利亚分腿蹲",
+  "enName": "Bulgarian Split Squat",
+  "part": "腿",
+  "assist": [],
+  "equip": "哑铃 · 凳子",
+  "enEquip": "Dumbbells · Bench",
+  "aliases": [
+   "保加利亚蹲",
+   "哑铃保加利亚分腿蹲",
+   "保加利亚单腿蹲",
+   "Dumbbell Bulgarian Split Squat",
+   "双哑铃保加利亚分腿蹲",
+   "哑铃后脚垫高分腿蹲",
+   "哑铃保加利亚单腿蹲",
+   "DB Bulgarian Split Squat",
+   "Rear-Foot-Elevated Split Squat with Dumbbells",
+   "Dumbbell RFESS",
+   "Bulgarian Split Squat with Dumbbells"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "standing-calf-raise-machine",
+  "name": "提踵",
+  "enName": "Calf Raise",
+  "part": "腿",
+  "assist": [],
+  "equip": "器械/台阶",
+  "enEquip": "Machine / Step",
+  "aliases": [
+   "站姿提踵",
+   "器械提踵",
+   "小腿提踵",
+   "Standing Calf Raise",
+   "Calf Raises",
+   "站姿器械提踵",
+   "站姿提踵机",
+   "Standing Calf Raise Machine",
+   "Machine Standing Calf Raise",
+   "Machine Standing Calf Raises",
+   "Standing Calf Machine"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "dumbbell-biceps-curl",
+  "name": "二头弯举",
+  "enName": "Bicep Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "杠铃/哑铃",
+  "enEquip": "Barbell / Dumbbells",
+  "aliases": [
+   "哑铃弯举",
+   "弯举",
+   "哑铃二头弯举",
+   "Dumbbell Curl",
+   "Biceps Curl",
+   "站姿哑铃弯举",
+   "站姿哑铃二头弯举",
+   "DB Curl",
+   "Standing Dumbbell Curl",
+   "Bicep Curl with Dumbbells",
+   "Dumbbell Bicep Curl"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "hammer-curl",
+  "name": "锤式弯举",
+  "enName": "Hammer Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "哑铃锤式弯举",
+   "锤式哑铃弯举",
+   "Dumbbell Hammer Curl"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "triceps-pushdown",
+  "name": "三头下压",
+  "enName": "Triceps Pushdown",
+  "part": "手臂",
+  "assist": [],
+  "equip": "绳索",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "绳索下压",
+   "直杆下压",
+   "龙门架下压",
+   "Triceps Pressdown",
+   "Cable Pushdown"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "close-grip-barbell-bench-press",
+  "name": "窄距卧推",
+  "enName": "Close-Grip Bench Press",
+  "part": "手臂",
+  "assist": [
+   "胸"
+  ],
+  "equip": "杠铃 · 平凳",
+  "enEquip": "Barbell · Flat Bench",
+  "aliases": [
+   "窄握卧推",
+   "杠铃窄距卧推",
+   "杠铃窄握卧推",
+   "CGBP",
+   "Close-Grip Barbell Bench Press",
+   "平板杠铃窄握卧推",
+   "Barbell Close Grip Bench Press",
+   "Narrow-Grip Barbell Bench Press",
+   "Close Grip Barbell Press"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "standing-dumbbell-triceps-extension",
+  "name": "过头臂屈伸",
+  "enName": "Overhead Triceps Extension",
+  "part": "手臂",
+  "assist": [],
+  "equip": "哑铃/绳索",
+  "enEquip": "Dumbbell / Cable",
+  "aliases": [
+   "哑铃过头臂屈伸",
+   "颈后臂屈伸",
+   "哑铃颈后臂屈伸",
+   "Dumbbell Overhead Extension",
+   "French Press"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "crunch",
+  "name": "卷腹",
+  "enName": "Crunch",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "仰卧卷腹",
+   "地面卷腹",
+   "Crunches",
+   "Abdominal Crunch",
+   "腹肌卷腹",
+   "Flat Floor Crunch",
+   "Regular Crunch",
+   "Floor Crunch"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "hanging-leg-raise",
+  "name": "悬垂举腿",
+  "enName": "Hanging Leg Raise",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "单杠",
+  "enEquip": "Pull-Up Bar",
+  "aliases": [
+   "单杠举腿",
+   "吊杠举腿",
+   "悬挂举腿",
+   "Hanging Raise",
+   "单杠悬垂举腿",
+   "悬垂直腿举腿",
+   "Straight-Leg Hanging Raise",
+   "Bar Hanging Leg Raise"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "plank",
+  "name": "平板支撑",
+  "enName": "Plank",
+  "part": "腹肌",
+  "assist": [
+   "肩"
+  ],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "前臂平板支撑",
+   "肘撑平板支撑",
+   "Front Plank",
+   "Forearm Plank",
+   "Front Plank on Elbows",
+   "Forearm Plank on Elbows",
+   "Front Elbow Plank"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "ab-wheel-rollout",
+  "name": "健腹轮",
+  "enName": "Ab Wheel Rollout",
+  "part": "腹肌",
+  "assist": [
+   "背",
+   "肩"
+  ],
+  "equip": "健腹轮",
+  "enEquip": "Ab Wheel",
+  "aliases": [
+   "健腹轮前推",
+   "腹肌轮",
+   "跪姿健腹轮",
+   "Ab Rollout",
+   "Ab Roller"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "kneeling-cable-crunch",
+  "name": "绳索卷腹",
+  "enName": "Cable Crunch",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "绳索",
+  "enEquip": "Cable Rope",
+  "aliases": [
+   "跪姿绳索卷腹",
+   "龙门架卷腹",
+   "Kneeling Cable Crunch",
+   "Rope Crunch",
+   "跪姿三头绳卷腹",
+   "高位绳索卷腹",
+   "Cable Rope Kneeling Crunch",
+   "Kneeling Rope Crunch",
+   "High Cable Crunch"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "russian-twist",
+  "name": "俄罗斯转体",
+  "enName": "Russian Twist",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "徒手/哑铃",
+  "enEquip": "Bodyweight / Dumbbell",
+  "aliases": [
+   "俄罗斯扭转",
+   "坐姿转体",
+   "Russian Twists",
+   "Seated Twist"
+  ],
+  "steps": [],
+  "enSteps": [],
+  "tips": [],
+  "enTips": []
+ },
+ {
+  "id": "standing-dumbbell-calf-raise",
+  "name": "哑铃站姿提踵",
+  "enName": "Standing Dumbbell Calf Raise",
+  "part": "腿",
+  "assist": [],
+  "equip": "哑铃 · 台阶",
+  "enEquip": "Dumbbells · Step",
+  "aliases": [
+   "哑铃提踵",
+   "Dumbbell Calf Raise"
+  ],
+  "steps": [
+   "双手持哑铃，前脚掌踩在台阶边缘",
+   "脚跟往下放，小腿有拉伸感",
+   "踮到最高，停一下，慢慢放下"
+  ],
+  "enSteps": [
+   "Hold the dumbbells and stand with the balls of your feet on a step.",
+   "Lower your heels until your calves stretch.",
+   "Rise as high as you can, pause and lower slowly."
+  ],
+  "tips": [
+   "膝盖保持直但别锁死"
+  ],
+  "enTips": [
+   "Keep your knees straight but not locked."
+  ]
+ }
+]

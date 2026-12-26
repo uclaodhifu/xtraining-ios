@@ -75,13 +75,20 @@ enum InkStore {
 struct InkView: View {
     let id: String
     var height: CGFloat = 30
+    var tint: Color? = nil     // 放在有颜色的底上时统一成这个色（记录页绿色的组里用白色）
     @Environment(\.colorScheme) private var scheme
     @State private var img: UIImage? = nil
     var body: some View {
         let dark = scheme == .dark
         let ready = img ?? InkStore.cached(id, dark: dark)
         Group {
-            if let ready { Image(uiImage: ready).resizable().scaledToFit().frame(maxHeight: height) }
+            if let ready {
+                if let tint {
+                    Image(uiImage: ready).renderingMode(.template).resizable().scaledToFit().frame(maxHeight: height).foregroundStyle(tint)
+                } else {
+                    Image(uiImage: ready).resizable().scaledToFit().frame(maxHeight: height)
+                }
+            }
             else { Color.clear.frame(width: height, height: height) }
         }
         .task(id: "\(id)-\(dark)") {

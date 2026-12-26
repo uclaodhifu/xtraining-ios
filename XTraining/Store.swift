@@ -1258,6 +1258,7 @@ final class Store: ObservableObject {
             ud.removeObject(forKey: k)
         }
         EntryDraft.clear()
+        CustomExerciseStore.wipe()
         let fm = FileManager.default
         if let appSup = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
             try? fm.removeItem(at: appSup.appendingPathComponent("ink", isDirectory: true))

@@ -9,7 +9,7 @@ struct MeView: View {
     @AppStorage(InputMode.key) private var inputMode = 0
     @AppStorage("xt.entryLandscape") private var alwaysLand = false
     @AppStorage(AutoRest.enabledKey) private var autoRestOn = true
-    @AppStorage("restSec") private var restSec = 90
+    @AppStorage(RestPrefs.modeKey) private var restMode = 0
     @AppStorage(RestAlert.vibrateKey) private var restVibrate = true
     @AppStorage(RestAlert.voiceKey) private var restVoice = 1
     @AppStorage(HomeWeatherStore.enabledKey) private var showHomeWeather = true
@@ -204,8 +204,12 @@ struct MeView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Default Duration")
                                 .font(.system(size: 17))
-                            Picker("Default Rest Duration", selection: $restSec) {
-                                Text(AppLang.isChinese ? "1分" : "1m").tag(60)
+                            Text("Auto: 3 min for squat, bench and deadlift, 2 min for other compound lifts, 90 s for isolation. Change it once while training and that exercise keeps your time.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Picker("Default Rest Duration", selection: $restMode) {
+                                Text(AppLang.isChinese ? "自动" : "Auto").tag(0)
                                 Text(AppLang.isChinese ? "1分30" : "1:30").tag(90)
                                 Text(AppLang.isChinese ? "2分" : "2m").tag(120)
                                 Text(AppLang.isChinese ? "3分" : "3m").tag(180)

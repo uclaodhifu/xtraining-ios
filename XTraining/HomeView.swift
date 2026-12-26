@@ -1343,13 +1343,15 @@ struct HomeView: View {
 
     /// 首页大卡白色按钮是不是「开始训练 → 进二级页」：还没练、没草稿、不是休息日、没完成时才是；
     /// 练到一半是「继续训练」、休息日是「照常训练」、练完是「查看今天训练」，这些仍直接执行
+    /// 今天有写好的动作模板时点一下直接开始，不用再进二级页
     static func homeHeroOpensStartPage(
         hasDraft: Bool,
         trained: Bool,
         isRestOnly: Bool,
-        done: Bool = false
+        done: Bool = false,
+        hasPlan: Bool = false
     ) -> Bool {
-        !hasDraft && !trained && !isRestOnly && !done
+        !hasDraft && !trained && !isRestOnly && !done && !hasPlan
     }
 
     static func heroTitleText(
@@ -1451,7 +1453,8 @@ struct HomeView: View {
             }
             .overlay { if celebrate && !Motion.reduce { Confetti() } }
             .sheet(isPresented: $editTitle) { TitleEditor() }
-            .sheet(item: $editing, onDismiss: {
+            // 练的时候整屏；左上角往下的箭头收起，草稿留着
+            .fullScreenCover(item: $editing, onDismiss: {
                 entryScrollToExID = nil
                 refreshDraftState()
             }) { w in
@@ -1553,6 +1556,16 @@ struct HomeView: View {
             }
             .trackPerfPage("首页")
         }
+    }
+
+    /// 冷启动时有没练完的训练：直接回到记录页的当前组
+    private func resumeDraftOnLaunch() {
+        guard !DemoMode.active, !LaunchGate.shared.splashDone, !LaunchGate.shared.resumed, editing == nil,
+              let draft = draftSnapshot, draft.exercises.contains(where: { !$0.isCardio }) else { return }
+        LaunchGate.shared.resumed = true
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { editing = draft }
     }
 
     private func refreshDraftState() {
@@ -1822,6 +1835,14 @@ struct HomeView: View {
                     }
                 makeHomeHero(todays: todays)
                     .equatable()
+                    .background {
+                        // 开屏黑底要收到这张大卡的位置，先把位置报过去
+                        GeometryReader { g in
+                            Color.clear
+                                .onAppear { LaunchGate.shared.reportHero(g.frame(in: .global)) }
+                                .onChange(of: g.frame(in: .global)) { _, f in LaunchGate.shared.reportHero(f) }
+                        }
+                    }
                 if Self.shouldCollapseHomeModules(hasDraft: hasDraft) {
                     if visibleModules.contains(.musicGlobe) {
                         homeModule(.musicGlobe, phase: phase, todays: todays, scroll: scroll, proxy: proxy)
@@ -1877,6 +1898,7 @@ struct HomeView: View {
                 }
             }
             refreshDraftState()
+            resumeDraftOnLaunch()
             if DemoMode.screen == "home-start", !showStartPage {
                 if store.cycle.steps.count > 3, !store.cycle.plan(at: 3).isEmpty {
                     pickedDay = 3
@@ -2110,9 +2132,11 @@ struct HomeView: View {
             hasDraft: hasDraft,
             trained: trained,
             isRestOnly: isRestOnly,
-            done: isDone
+            done: isDone,
+            hasPlan: !activePlan.isEmpty
         )
-        let buttonTitle = opensStartPage
+        let oneTap = forHome && phase == .before && !opensStartPage
+        let buttonTitle = opensStartPage || oneTap
             ? (isZh ? "开始训练" : String(localized: "Start Workout"))
             : Self.startButtonTitle(
                 hasDraft: hasDraft,

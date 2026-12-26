@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var tab: Int = RootView.initialTab()
     @State private var demoLog: Workout? = nil
+    @State private var demoFocus: Workout? = nil
     @State private var demoGlobe = false
     @State private var demoResistance = false
     @State private var demoCoach = false
@@ -107,6 +108,7 @@ struct RootView: View {
         }
         .onAppear { openDemoOverlayIfNeeded() }
         .sheet(item: $demoLog) { w in EntryView(workout: w) }
+        .fullScreenCover(item: $demoFocus) { w in EntryView(workout: w) }
         .fullScreenCover(isPresented: $demoGlobe) { GlobeScreen() }
         .sheet(isPresented: $demoResistance) {
             ResistanceCurveFlow(
@@ -248,6 +250,19 @@ struct RootView: View {
         guard DemoMode.active, !demoOpened, let screen = DemoMode.screen else { return }
         demoOpened = true
         switch screen {
+        case "focus":
+            demoFocus = DemoData.tableLogWorkout()
+        case "focus-ink":
+            demoFocus = DemoData.focusInkWorkout()
+        case "focus-rest":
+            demoFocus = DemoData.tableLogWorkout()
+            // 记录页打开后再开始休息，圆环停在 1:28 左右
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                RestTimer.shared.seedDemo(
+                    remaining: 88, preset: 180, exercise: "深蹲", setIndex: 2, setTotal: 4,
+                    nextWeight: "130 kg", nextReps: 6, nextSetLabel: "3", nextIndex: 3, nextTotal: 4
+                )
+            }
         case "log":
             RestTimer.shared.seedDemo(
                 remaining: 72,
