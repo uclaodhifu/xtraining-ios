@@ -193,17 +193,17 @@ struct SleepDetailView: View {
                                     Text("\(h)")
                                         .font(.system(size: 34, weight: .bold))
                                         .monospacedDigit()
-                                        .foregroundStyle(TileColor.sleep)
+                                        .foregroundStyle(HomeChipColor.sleep)
                                     Text(AppLang.isChinese ? "小时" : "h")
                                         .font(.system(size: 17, weight: .bold))
-                                        .foregroundStyle(TileColor.sleep)
+                                        .foregroundStyle(HomeChipColor.sleep)
                                     Text("\(m)")
                                         .font(.system(size: 34, weight: .bold))
                                         .monospacedDigit()
-                                        .foregroundStyle(TileColor.sleep)
+                                        .foregroundStyle(HomeChipColor.sleep)
                                     Text(AppLang.isChinese ? "分" : "m")
                                         .font(.system(size: 17, weight: .bold))
-                                        .foregroundStyle(TileColor.sleep)
+                                        .foregroundStyle(HomeChipColor.sleep)
                                 }
                             } else {
                                 Text("—")
@@ -231,7 +231,7 @@ struct SleepDetailView: View {
                                         y: .value("Hours", hrs),
                                         width: .ratio(is30d ? 0.62 : 0.48)
                                     )
-                                    .foregroundStyle(hit ? TileColor.sleep : TileColor.sleep.opacity(0.45))
+                                    .foregroundStyle(hit ? HomeChipColor.sleep : HomeChipColor.sleep.opacity(0.45))
                                     .cornerRadius(4)
                                 }
                                 RuleMark(y: .value("Goal", goalHours))
@@ -337,7 +337,7 @@ struct SleepDetailView: View {
                                     Text(SleepTile.formatDuration(n.asleep))
                                         .font(.system(size: 16, weight: .semibold))
                                         .monospacedDigit()
-                                        .foregroundStyle(n.asleep >= Double(health.sleepGoalMin) * 60 ? TileColor.sleep : .primary)
+                                        .foregroundStyle(n.asleep >= Double(health.sleepGoalMin) * 60 ? HomeChipColor.sleep : .primary)
                                 }
                             }
                         }
@@ -363,7 +363,7 @@ struct SleepDetailView: View {
                     Text(Health.formatSleepGoal(health.sleepGoalMin))
                         .font(.system(size: 15, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(TileColor.sleep)
+                        .foregroundStyle(HomeChipColor.sleep)
                     Stepper(
                         "",
                         value: $health.sleepGoalMin,

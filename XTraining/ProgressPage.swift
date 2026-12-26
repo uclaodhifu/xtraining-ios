@@ -201,7 +201,7 @@ struct ProgressPage: View {
             return [
                 HealthTrendItem(id: "rhr", icon: "heart.fill", iconColor: Color(hex: 0xFF375F), value: "58", unit: AppLang.isChinese ? "静息 bpm" : "RHR bpm", values7d: [62, 61, 60, 59, 60, 59, 58], lowThreshold: 58.5, highThreshold: 68, footer: AppLang.isChinese ? "今日" : "Today"),
                 HealthTrendItem(id: "hrv", icon: "waveform.path.ecg", iconColor: Color(hex: 0x30D158), value: "36", unit: "HRV ms", values7d: [38, 49, 34, 48, 42, 46, 56], lowThreshold: 38, highThreshold: 52, footer: AppLang.isChinese ? "今日" : "Today"),
-                HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: Color(hex: 0xBF5AF2), value: "7:33", unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: [7.1, 7.6, 7.2, 7.8, 7.4, 7.5, 7.55], lowThreshold: 7.0, highThreshold: 8.5, footer: AppLang.isChinese ? "昨晚" : "Last night"),
+                HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: HomeChipColor.sleep, value: "7:33", unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: [7.1, 7.6, 7.2, 7.8, 7.4, 7.5, 7.55], lowThreshold: 7.0, highThreshold: 8.5, footer: AppLang.isChinese ? "昨晚" : "Last night"),
                 HealthTrendItem(id: "spo2", icon: "lungs.fill", iconColor: Color(hex: 0x38BDF8), value: "98%", unit: AppLang.isChinese ? "血氧" : "SpO₂", values7d: [98, 99, 98, 98, 99, 98, 98], lowThreshold: 95, highThreshold: 100, footer: AppLang.isChinese ? "今日" : "Today"),
                 HealthTrendItem(id: "weight", icon: "scalemass.fill", iconColor: TileColor.weight, value: "75.0", unit: AppLang.isChinese ? "体重 kg" : "Weight kg", values7d: [75.4, 75.3, 75.2, 75.2, 75.1, 75.1, 75.0], lowThreshold: 72, highThreshold: 78, footer: AppLang.isChinese ? "今日" : "Today"),
             ]
@@ -216,7 +216,7 @@ struct ProgressPage: View {
         let sleepHrs = health.recentNights.suffix(7).map { $0.asleep / 3600.0 }.filter { $0 > 0 }
         if let night = health.lastNight, night.asleep > 0 {
             let (h, m) = SleepTile.durationParts(night.asleep)
-            list.append(HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: Color(hex: 0xBF5AF2), value: String(format: "%d:%02d", h, m), unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: sleepHrs.isEmpty ? [night.asleep / 3600.0] : sleepHrs, lowThreshold: 7.0, highThreshold: 9.0, footer: AppLang.isChinese ? "昨晚" : "Last night"))
+            list.append(HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: HomeChipColor.sleep, value: String(format: "%d:%02d", h, m), unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: sleepHrs.isEmpty ? [night.asleep / 3600.0] : sleepHrs, lowThreshold: 7.0, highThreshold: 9.0, footer: AppLang.isChinese ? "昨晚" : "Last night"))
         }
         if !trendSpO2.isEmpty {
             let pcts = trendSpO2.map { $0 <= 1.0 ? $0 * 100.0 : $0 }
