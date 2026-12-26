@@ -10,12 +10,15 @@ struct ExerciseArtItem: Decodable, Hashable {
 }
 
 enum ExerciseArtLib {
+    private static let data: Data = Bundle.main.url(forResource: "ex3d", withExtension: "json").flatMap { try? Data(contentsOf: $0) } ?? Data()
+
     static let byName: [String: ExerciseArtItem] = {
-        guard let url = Bundle.main.url(forResource: "ex3d", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode([ExerciseArtItem].self, from: data) else { return [:] }
+        let list = (try? JSONDecoder().decode([ExerciseArtItem].self, from: data)) ?? []
         return Dictionary(list.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
     }()
+
+    /// 同一份 json 里的名字、部位、器械、要领、别名，给动作库用
+    static let library: [LibEx] = (try? JSONDecoder().decode([LibEx].self, from: data)) ?? []
 
     static func item(for name: String) -> ExerciseArtItem? {
         if let hit = byName[name] { return hit }
@@ -75,6 +78,8 @@ struct ExerciseLoop: View {
     /// 记录页里人直接站在页面上，不要方框
     var floating = false
     var playing = true
+    var rate: Float = 1
+    var fill = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -84,7 +89,7 @@ struct ExerciseLoop: View {
         let custom = CustomExerciseStore.videoURL(for: name) != nil
         Group {
             if let url, !Motion.reduce {
-                LoopPlayer(url: url, playing: playing, fill: custom)
+                LoopPlayer(url: url, playing: playing, fill: custom || fill, rate: rate)
                     .background { ExercisePoster(name: name, initialSize: 44) }
                     .id(url)
             } else {

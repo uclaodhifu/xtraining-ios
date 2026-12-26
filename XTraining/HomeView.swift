@@ -1684,19 +1684,9 @@ struct HomeView: View {
                             editing = draft
                         } label: {
                             HStack(spacing: 12) {
-                                if let lib = ExerciseLib.find(ex.name), let motion = ExerciseMotionLib.motion(for: lib) {
-                                    ExerciseThumb(motion: motion)
-                                        .frame(width: 44, height: 44)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                } else {
-                                    let p = Parts.of(ex.name)
-                                    let ch = p.map { String(DataVocab.part($0).prefix(1)) } ?? String(ex.displayName.prefix(1))
-                                    Text(ch)
-                                        .font(.system(size: 15, weight: .bold))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 44, height: 44)
-                                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(HomeChipColor.surface))
-                                }
+                                ExercisePoster(name: ex.name)
+                                    .frame(width: 44, height: 44)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(ex.displayName)

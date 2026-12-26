@@ -376,9 +376,11 @@ struct FocusRecordView: View {
         let w = (408 - gap * CGFloat(n - 1)) / CGFloat(n)
         return ZStack(alignment: .topLeading) {
             ForEach(Array(ex.sets.enumerated()), id: \.element.id) { i, s in
+                let slot: CGFloat = 16 + CGFloat(i) * (w + gap)
+                let shift = CGFloat(dx(i))
                 pill(ex, i, s, isCurrent: i == current, t: anim?.index == i ? anim?.t : nil, currentIn: anim.map { RecCurve.spring($0.t - 0.5, 0.4) } ?? 1, width: w * k, k: k)
                     .opacity(op(i))
-                    .offset(x: (16 + CGFloat(i) * (w + gap) + dx(i)) * k, y: 536 * k)
+                    .offset(x: (slot + shift) * k, y: 536 * k)
             }
         }
         .frame(width: 440 * k, height: 956 * k, alignment: .topLeading)
@@ -386,7 +388,7 @@ struct FocusRecordView: View {
 
     private func pill(_ ex: Exercise, _ i: Int, _ s: SetRow, isCurrent: Bool, t: Double?, currentIn: Double, width: CGFloat, k: CGFloat) -> some View {
         let fill = s.isDone ? (t.map { RecCurve.ease(($0 - 0.2) / 0.2) } ?? 1) : 0
-        let bounce = t.map { $0 < 0.26 ? 0 : 0.13 * exp(-($0 - 0.26) * 8) * sin(($0 - 0.26) * 13) } ?? 0
+        let bounce: Double = t.map { $0 < 0.26 ? 0 : 0.13 * exp(-($0 - 0.26) * 8) * sin(($0 - 0.26) * 13) } ?? 0
         let textIn = t.map { RecCurve.clamp(($0 - 0.36) / 0.08) } ?? 1
         let ord = SetRow.displayLabel(at: i, in: ex.sets)
         let compact = ex.sets.count > 5

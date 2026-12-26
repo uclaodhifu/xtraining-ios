@@ -41,7 +41,7 @@ struct RootView: View {
         switch screen {
         case "races": return FeatureFlags.racesTab ? Tag.races : Tag.home
         case "progress": return Tag.progress
-        case "exlib", "exlib-detail": return Tag.library
+        case "exlib", "exlib-detail", "exlib-new": return Tag.library
         case "me", "privacy", "me-unit", "ex-unit-me", "me-calendar", "me-rest": return Tag.me
         default: return Tag.home
         }

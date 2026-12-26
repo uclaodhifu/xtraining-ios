@@ -217,7 +217,7 @@ enum DataVocab {
     /// 返回动作的英文名（始终返回英文，供 YouTube 搜索与单元测试使用）
     static func exerciseEnglish(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let exact = exerciseEnglishMap[trimmed] { return exact }
+        if let exact = exerciseEnglishMap[trimmed] ?? ExerciseLib.englishByName[trimmed] { return exact }
         return trimmed
     }
 
@@ -225,7 +225,7 @@ enum DataVocab {
     static func exercise(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if AppLang.isChinese { return trimmed }
-        if let exact = exerciseEnglishMap[trimmed] { return exact }
+        if let exact = exerciseEnglishMap[trimmed] ?? ExerciseLib.englishByName[trimmed] { return exact }
         return trimmed
     }
 

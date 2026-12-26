@@ -11,6 +11,14 @@ struct CustomExercise: Codable, Identifiable, Hashable {
     var hasVideo = false
     var hasCover = false
     var createdAt = Date()
+
+    /// 当成动作库里的动作来显示
+    var libEx: LibEx {
+        let kinds = EquipKind.allCases.filter { $0.stored == equip }
+        let shown = kinds.first?.title ?? equip
+        return LibEx(name: name, enName: name, part: part, assist: [], equip: equip, enEquip: shown,
+                     steps: cues, enSteps: cues, tips: [], enTips: [])
+    }
 }
 
 enum CustomExerciseStore {

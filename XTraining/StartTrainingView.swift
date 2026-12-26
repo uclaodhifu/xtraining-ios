@@ -448,20 +448,9 @@ struct StartTrainingView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                if let lib, let motion = ExerciseMotionLib.motion(for: lib) {
-                    ExerciseThumb(motion: motion)
-                        .frame(width: 54, height: 54)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                } else {
-                    let initial = (lib?.part ?? Parts.of(lookupName))
-                        .map { String(DataVocab.part($0).prefix(1)) }
-                        ?? String(item.displayName.prefix(1))
-                    Text(initial)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 54, height: 54)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HomeChipColor.surface))
-                }
+                ExercisePoster(name: lookupName, initialSize: 18)
+                    .frame(width: 54, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.displayName)

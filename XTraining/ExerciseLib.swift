@@ -1,7 +1,7 @@
 import SwiftUI
 
 // MARK: 动作库：要领是自己写的，肌肉图用 App 自己画的人体图（不用来源不明的图片）
-struct LibEx: Identifiable, Hashable {
+struct LibEx: Identifiable, Hashable, Decodable {
     var id: String { name }
     let name: String
     let enName: String
@@ -13,6 +13,7 @@ struct LibEx: Identifiable, Hashable {
     let enSteps: [String]
     let tips: [String]
     let enTips: [String]
+    var aliases: [String] = []
 
     var displayName: String { AppLang.isChinese ? name : enName }
     var displayEquip: String { AppLang.isChinese ? equip : enEquip }
@@ -21,24 +22,43 @@ struct LibEx: Identifiable, Hashable {
 }
 
 enum ExerciseLib {
+    /// 内置动作 + 3D 素材带来的新动作（ex3d.json）。原来 40 个的名字和要领不变，只补上别名
+    static let all: [LibEx] = {
+        let extra = ExerciseArtLib.library
+        let alias = Dictionary(extra.map { ($0.name, $0.aliases) }, uniquingKeysWith: { a, _ in a })
+        let own = Set(builtIn.map(\.name))
+        return builtIn.map { var x = $0; x.aliases = alias[x.name] ?? []; return x }
+            + extra.filter { !own.contains($0.name) && !$0.steps.isEmpty }
+    }()
+
+    /// 名字、英文名、别名 → 动作。名字优先，别名不会盖住别的动作的正名
+    private static let index: [String: LibEx] = {
+        var m: [String: LibEx] = [:]
+        for x in all { for k in [x.name, x.enName] where m[k.lowercased()] == nil { m[k.lowercased()] = x } }
+        for x in all { for k in x.aliases where m[k.lowercased()] == nil { m[k.lowercased()] = x } }
+        return m
+    }()
+
+    /// 新动作的英文名（英文界面显示用）
+    static let englishByName: [String: String] = Dictionary(all.map { ($0.name, $0.enName) }, uniquingKeysWith: { a, _ in a })
+
+    /// 精确找：自己建的动作 → 正名 → 常用英文简写 → 别名。不做「包含」匹配，动作多了会认错
     static func find(_ name: String) -> LibEx? {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let lower = trimmed.lowercased()
-        if let zh = DataVocab.englishToChineseExercise[lower],
-           let exact = all.first(where: { $0.name == zh }) {
-            return exact
-        }
-        if let exact = all.first(where: { $0.name == trimmed || $0.enName.lowercased() == lower }) {
-            return exact
-        }
-        return all.first {
-            trimmed.contains($0.name) || $0.name.contains(trimmed)
-                || lower.contains($0.enName.lowercased()) || $0.enName.lowercased().contains(lower)
-        }
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return nil }
+        if let mine = CustomExerciseStore.find(key) { return mine.libEx }
+        if let zh = DataVocab.englishToChineseExercise[key], let hit = index[zh.lowercased()] { return hit }
+        return index[key]
     }
 
-    static let all: [LibEx] = [
+    /// 搜索：名字、英文名、别名、器械，都是包含就算
+    static func matches(_ x: LibEx, _ query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return true }
+        return ([x.name, x.enName, x.displayEquip] + x.aliases).contains { $0.localizedCaseInsensitiveContains(q) }
+    }
+
+    static let builtIn: [LibEx] = [
         // 胸 Chest
         LibEx(
             name: "卧推", enName: "Bench Press", part: "胸", assist: ["肩", "手臂"],
@@ -373,20 +393,68 @@ enum ExerciseLib {
     ]
 }
 
+/// 按器械筛选。动作自带的器械写法不一（「杠铃 · 平凳」「龙门架」），这里归成六类
+enum EquipKind: String, CaseIterable, Identifiable {
+    case barbell, dumbbell, cable, machine, smith, bodyweight
+    var id: String { rawValue }
+    static let key = "xt.libEquip"
+
+    var title: String {
+        switch self {
+        case .barbell: return String(localized: "Barbell")
+        case .dumbbell: return String(localized: "Dumbbell")
+        case .cable: return String(localized: "Cable")
+        case .machine: return String(localized: "Machine")
+        case .smith: return String(localized: "Smith")
+        case .bodyweight: return String(localized: "No Equipment")
+        }
+    }
+
+    /// 存进自建动作里的中文写法
+    var stored: String {
+        switch self {
+        case .barbell: return "杠铃"
+        case .dumbbell: return "哑铃"
+        case .cable: return "绳索"
+        case .machine: return "器械"
+        case .smith: return "史密斯"
+        case .bodyweight: return "徒手"
+        }
+    }
+
+    static func kinds(of equip: String) -> Set<EquipKind> {
+        var out = Set<EquipKind>()
+        if equip.contains("史密斯") { out.insert(.smith) }
+        if equip.contains("杠铃"), !equip.contains("杠铃片") || equip.contains("杠铃/") { out.insert(.barbell) }
+        if equip.contains("哑铃") { out.insert(.dumbbell) }
+        if equip.contains("绳索") || equip.contains("龙门架") { out.insert(.cable) }
+        if equip.contains("徒手") || equip.contains("单杠") || equip.contains("双杠") { out.insert(.bodyweight) }
+        if (equip.contains("机") && !equip.contains("史密斯")) || equip.contains("器械") { out.insert(.machine) }
+        return out.isEmpty ? [.machine] : out
+    }
+}
+
 // 动作库列表
 struct ExerciseLibView: View {
     @State private var q = ""
-    @State private var part: String? = nil
+    @State private var part = ""
+    @AppStorage(EquipKind.key) private var equip = ""
     @State private var path: [LibEx] = []
+    @State private var creating = false
+    @State private var mineTick = 0
     /// 作为底栏页面时自己带导航栈；从别处推进来时用外面的
     var standalone = false
 
     init(standalone: Bool = false) { self.standalone = standalone }
 
     private var shown: [LibEx] {
-        ExerciseLib.all.filter { x in
-            (part == nil || x.part == part)
-                && (q.isEmpty || x.name.localizedCaseInsensitiveContains(q) || x.enName.localizedCaseInsensitiveContains(q))
+        let _ = mineTick
+        let mine = CustomExerciseStore.all.reversed().map(\.libEx)
+        let own = Set(mine.map(\.name))
+        return (mine + ExerciseLib.all.filter { !own.contains($0.name) }).filter { x in
+            (part.isEmpty || x.part == part)
+                && (EquipKind(rawValue: equip).map { EquipKind.kinds(of: x.equip).contains($0) } ?? true)
+                && ExerciseLib.matches(x, q)
         }
     }
 
@@ -397,6 +465,7 @@ struct ExerciseLibView: View {
             }
             .onAppear {
                 if DemoMode.screen == "exlib-detail", path.isEmpty, let sq = ExerciseLib.find("深蹲") { path = [sq] }
+                if DemoMode.screen == "exlib-new" { creating = true }
             }
         } else {
             content
@@ -405,16 +474,21 @@ struct ExerciseLibView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("\(ExerciseLib.all.count) exercises · 3D demos")
-                    .font(.subheadline).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 14) {
+                Text("\(ExerciseLib.all.count) exercises in 3D")
+                    .font(.system(size: 15)).foregroundStyle(.secondary)
                     .padding(.horizontal, 16).padding(.top, -8)
+                GraySegments(
+                    options: [("", String(localized: "All"))] + Parts.strength.map { ($0, Parts.display($0)) },
+                    selection: $part
+                )
+                .padding(.horizontal, 16)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        chip(nil, String(localized: "All"))
-                        ForEach(Parts.strength, id: \.self) { p in chip(p, Parts.display(p)) }
+                    HStack(spacing: 18) {
+                        equipTab("", String(localized: "All Equipment"))
+                        ForEach(EquipKind.allCases) { equipTab($0.rawValue, $0.title) }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     ForEach(shown) { x in
@@ -427,69 +501,127 @@ struct ExerciseLibView: View {
                 }
                 .padding(.horizontal, 16)
                 if shown.isEmpty {
-                    Text("No matching exercises").font(.subheadline).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity).padding(.top, 40)
+                    VStack(spacing: 14) {
+                        Text("No matching exercises").font(.system(size: 15)).foregroundStyle(.secondary)
+                        Button("Create Your Own") { creating = true }
+                            .font(.system(size: 15, weight: .semibold)).tint(Theme.accent)
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 40)
                 }
+                ExerciseCredits().padding(.horizontal, 20).padding(.top, 12)
             }
             .padding(.bottom, 110)
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(PageBackground())
         .searchable(text: $q, prompt: "Search exercises")
         .navigationTitle("Exercise Library")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { Haptic.tap(); creating = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("New Exercise")
+                    .accessibilityIdentifier("exlibNewButton")
+            }
+        }
+        .sheet(isPresented: $creating) {
+            CustomExerciseEditor(suggestedName: q) { _ in mineTick += 1 }
+        }
+        .onAppear { mineTick += 1 }
         .trackPerfPage("动作库")
     }
 
-    private func chip(_ p: String?, _ title: String) -> some View {
-        let on = part == p
+    /// 上次选的器械会记住
+    private func equipTab(_ id: String, _ title: String) -> some View {
+        let on = equip == id
         return Button {
             Haptic.tap()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { part = p }
+            withAnimation(.snappy) { equip = id }
         } label: {
-            Text(verbatim: title).font(.subheadline.weight(.semibold))
-                .foregroundStyle(on ? Color.white : Color.primary)
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Capsule().fill(on ? Theme.accent : Color(.secondarySystemGroupedBackground)))
+            Text(verbatim: title)
+                .font(.system(size: 15, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? Color.primary : Color.secondary)
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-/// 动作库里的一张小卡：3D 小人 + 名字 + 部位 · 器械
+/// 数据和动画来源（CC BY 4.0 要求署名带链接）
+struct ExerciseCredits: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Exercise data by [MoveKit](https://movekit.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes were made.")
+            Text("3D animations: [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d) (CC0)")
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .tint(Color.secondary)
+    }
+}
+
+/// 动作库里的一张小卡：动作图 + 名字 + 器械
 struct ExerciseTile: View {
     let ex: LibEx
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let dark = scheme == .dark
         VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                RadialGradient(colors: dark ? [Color(white: 0.165), Color(white: 0.11)] : [.white, Color(red: 0.953, green: 0.949, blue: 0.961)],
-                               center: UnitPoint(x: 0.5, y: 0.7), startRadius: 4, endRadius: 140)
-                if let m = ExerciseMotionLib.motion(for: ex) {
-                    ExerciseThumb(motion: m).padding(-8)
-                    Label { Text(verbatim: "3D") } icon: { Image(systemName: "cube") }
-                        .font(.caption2.bold()).foregroundStyle(.secondary)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(10)
-                } else {
-                    Image(systemName: "figure.strengthtraining.traditional").font(.system(size: 44)).foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(height: 168)
-            .clipped()
-            Text(ex.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                .padding(.horizontal, 14).padding(.top, 8)
-            Text(verbatim: Parts.display(ex.part) + " · " + (ex.displayEquip.components(separatedBy: " · ").first ?? ex.displayEquip))
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { ExercisePoster(name: ex.name, initialSize: 34) }
+                .clipped()
+            Text(ex.displayName).font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary).lineLimit(1)
+                .padding(.horizontal, 14).padding(.top, 10)
+            Text(verbatim: ex.displayEquip.components(separatedBy: " · ").first ?? ex.displayEquip)
+                .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
                 .padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(scheme == .dark ? Color(hex: 0x1C1C1E) : .white)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("exerciseTile_\(ex.name)")
+    }
+}
+
+/// 详情页顶上的动画：循环播放，可以放慢、暂停。没有动画的动作显示占位图
+struct ExerciseLoopCard: View {
+    let name: String
+    @State private var playing = true
+    @State private var slow = false
+
+    var body: some View {
+        let custom = CustomExerciseStore.find(name) != nil
+        let hasVideo = custom ? CustomExerciseStore.videoURL(for: name) != nil : ExerciseArtLib.item(for: name) != nil
+        Color.clear
+            .aspectRatio(1.18, contentMode: .fit)
+            .overlay { ExerciseLoop(name: name, playing: playing, rate: slow ? 0.5 : 1, fill: true) }
+            .overlay(alignment: .bottom) {
+                if hasVideo {
+                    HStack(spacing: 8) {
+                        if !custom {
+                            Text("Red is the working muscle").font(.system(size: 13)).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button { Haptic.tap(); slow.toggle() } label: {
+                            Text(verbatim: slow ? "0.5×" : "1×").font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                                .frame(width: 48, height: 36).background(.ultraThinMaterial, in: Capsule())
+                        }
+                        .accessibilityIdentifier("exerciseStageSpeed")
+                        Button { Haptic.tap(); playing.toggle() } label: {
+                            Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .semibold))
+                                .frame(width: 36, height: 36).background(.ultraThinMaterial, in: Circle())
+                        }
+                        .accessibilityLabel(playing ? Text("Pause") : Text("Play"))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(14)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .accessibilityIdentifier("exerciseStage3D")
     }
 }
 
@@ -497,7 +629,15 @@ struct ExerciseTile: View {
 struct ExerciseDetail: View {
     @EnvironmentObject var store: Store
     @Environment(\.openURL) private var openURL
-    let ex: LibEx
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
+    @State private var tick = 0
+    private let given: LibEx
+
+    init(ex: LibEx) { given = ex }
+
+    /// 自己建的动作改完马上显示新内容
+    private var ex: LibEx { let _ = tick; return CustomExerciseStore.find(given.name)?.libEx ?? given }
 
     private var mine: [(String, Exercise)] {
         store.sorted.compactMap { w in
@@ -512,9 +652,9 @@ struct ExerciseDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let m = ExerciseMotionLib.motion(for: ex) { ExerciseStageCard(motion: m) }
+                ExerciseLoopCard(name: ex.name).id(tick)
                 muscleCard
-                howToCard
+                if !ex.displaySteps.isEmpty || !ex.displayTips.isEmpty { howToCard }
                 historyCard
                 formVideosCard
             }
@@ -523,6 +663,17 @@ struct ExerciseDetail: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(ex.displayName)
+        .toolbar {
+            if CustomExerciseStore.find(ex.name) != nil {
+                ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } }
+            }
+        }
+        .sheet(isPresented: $editing) {
+            CustomExerciseEditor(editing: CustomExerciseStore.find(ex.name)) { saved in
+                // 改了名字或删掉了：这一页对不上了，退回列表
+                if saved?.name == ex.name { tick += 1 } else { dismiss() }
+            }
+        }
         .trackPerfPage("动作详情")
     }
 

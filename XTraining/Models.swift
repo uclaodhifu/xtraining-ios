@@ -33,6 +33,7 @@ enum Parts {
             for p in all where library[p]?.contains(mappedZh) == true { return p }
         }
         for p in all where library[p]?.contains(trimmed) == true { return p }
+        if let known = ExerciseLib.find(trimmed) { return known.part }
         let words: [(String, [String])] = [
             ("有氧", ["跑", "单车", "骑行", "椭圆", "爬坡", "爬楼", "游泳", "跳绳", "划船机", "有氧", "快走",
                      "run", "jog", "walk", "bike", "cycl", "elliptical", "stair", "swim", "jump rope", "cardio", "treadmill", "rowing machine"]),

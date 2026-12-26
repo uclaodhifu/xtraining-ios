@@ -493,19 +493,9 @@ struct WorkoutSummaryView: View {
 
     @ViewBuilder
     private func summaryThumb(for name: String) -> some View {
-        if let lib = ExerciseLib.find(name), let motion = ExerciseMotionLib.motion(for: lib) {
-            ExerciseThumb(motion: motion)
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        } else {
-            let p = Parts.of(name)
-            let initial = p.map { String(DataVocab.part($0).prefix(1)) } ?? String(DataVocab.exercise(name).prefix(1))
-            Text(initial)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color.secondary)
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
-        }
+        ExercisePoster(name: name)
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func feelingCard(dark: Bool, isZh: Bool) -> some View {

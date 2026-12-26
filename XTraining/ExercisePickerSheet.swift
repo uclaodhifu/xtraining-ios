@@ -15,6 +15,7 @@ enum ExercisePickerLogic {
         library: [LibEx] = ExerciseLib.all,
         customNames: [String],
         partFilter: String?,
+        equip: EquipKind? = nil,
         query: String,
         isChinese: Bool = AppLang.isChinese
     ) -> [PickerExerciseItem] {
@@ -44,8 +45,8 @@ enum ExercisePickerLogic {
             all.append(PickerExerciseItem(
                 name: trimmed,
                 displayName: DataVocab.exercise(trimmed),
-                part: Parts.of(trimmed) ?? matchedThumbLib?.part,
-                equipText: nil,
+                part: matchedThumbLib?.name == trimmed ? matchedThumbLib?.part : (Parts.of(trimmed) ?? matchedThumbLib?.part),
+                equipText: matchedThumbLib?.name == trimmed ? matchedThumbLib?.displayEquip : nil,
                 libEx: matchedThumbLib
             ))
         }
@@ -55,11 +56,15 @@ enum ExercisePickerLogic {
             if let partFilter, !partFilter.isEmpty {
                 if item.part != partFilter { return false }
             }
+            if let equip {
+                guard let raw = item.libEx?.equip, EquipKind.kinds(of: raw).contains(equip) else { return false }
+            }
             if q.isEmpty { return true }
             if item.name.lowercased().contains(q) { return true }
             if item.displayName.lowercased().contains(q) { return true }
             if let en = item.libEx?.enName.lowercased(), en.contains(q) { return true }
             if DataVocab.exerciseEnglish(item.name).lowercased().contains(q) { return true }
+            if item.libEx?.aliases.contains(where: { $0.lowercased().contains(q) }) == true { return true }
             if let eq = item.equipText?.lowercased(), eq.contains(q) { return true }
             return false
         }
@@ -102,12 +107,15 @@ struct ExercisePickerSheet: View {
     @State private var query: String = ""
     @State private var selectedPart: String? = nil
     @State private var pickedOrder: [String] = []
+    @State private var creating = false
+    @AppStorage(EquipKind.key) private var equip = ""
 
     var body: some View {
         let isZh = AppLang.isChinese
         let items = ExercisePickerLogic.candidates(
-            customNames: store.allExerciseNames,
+            customNames: CustomExerciseStore.all.reversed().map(\.name) + store.allExerciseNames,
             partFilter: selectedPart,
+            equip: EquipKind(rawValue: equip),
             query: query,
             isChinese: isZh
         )
@@ -126,8 +134,7 @@ struct ExercisePickerSheet: View {
                         if let createName = customCreate {
                             Button {
                                 Haptic.tap(.medium)
-                                onAddExercises([createName])
-                                dismiss()
+                                creating = true
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "plus.circle.fill")
@@ -192,6 +199,13 @@ struct ExercisePickerSheet: View {
                     Button(String(localized: "Cancel")) { dismiss() }
                 }
             }
+            .sheet(isPresented: $creating) {
+                CustomExerciseEditor(suggestedName: customCreate ?? query, suggestedPart: selectedPart) { saved in
+                    guard let saved else { return }
+                    query = ""
+                    if !pickedOrder.contains(saved.name) { pickedOrder.append(saved.name) }
+                }
+            }
             .onAppear {
                 if selectedPart == nil, let initialPart, Parts.all.contains(initialPart) {
                     selectedPart = initialPart
@@ -249,9 +263,27 @@ struct ExercisePickerSheet: View {
                 }
                 .padding(.horizontal, 16)
             }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 18) {
+                    equipTab("", String(localized: "All Equipment"))
+                    ForEach(EquipKind.allCases) { equipTab($0.rawValue, $0.title) }
+                }
+                .padding(.horizontal, 20)
+            }
         }
         .padding(.top, 8)
         .padding(.bottom, 10)
+    }
+
+    private func equipTab(_ id: String, _ title: String) -> some View {
+        Button { Haptic.tap(); withAnimation(.snappy) { equip = id } } label: {
+            Text(verbatim: title)
+                .font(.system(size: 14, weight: equip == id ? .semibold : .regular))
+                .foregroundStyle(equip == id ? Color.primary : Color.secondary)
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func filterChip(title: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -295,19 +327,9 @@ struct ExercisePickerSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .topTrailing) {
                     Group {
-                        if let lib = item.libEx, let motion = ExerciseMotionLib.motion(for: lib) {
-                            ExerciseThumb(motion: motion)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 88)
-                        } else {
-                            let initial = item.part.map { String(DataVocab.part($0).prefix(1)) } ?? String(item.displayName.prefix(1))
-                            Text(initial)
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 88)
-                                .background(HomeChipColor.surface)
-                        }
+                        ExercisePoster(name: item.name, initialSize: 24)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 120)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 

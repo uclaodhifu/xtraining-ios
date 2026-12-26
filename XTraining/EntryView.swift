@@ -2046,18 +2046,9 @@ struct EntryView: View {
                                 newName = ""
                             } label: {
                                 HStack(spacing: 10) {
-                                    if let lib = ExerciseLib.find(n), let motion = ExerciseMotionLib.motion(for: lib) {
-                                        ExerciseThumb(motion: motion)
-                                            .frame(width: 42, height: 42)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    } else {
-                                        let ch = Parts.of(n).map { String(DataVocab.part($0).prefix(1)) } ?? String(DataVocab.exercise(n).prefix(1))
-                                        Text(ch)
-                                            .font(.system(size: 15, weight: .bold))
-                                            .foregroundStyle(.secondary)
-                                            .frame(width: 42, height: 42)
-                                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.tertiarySystemFill)))
-                                    }
+                                    ExercisePoster(name: n)
+                                        .frame(width: 42, height: 42)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     Text(DataVocab.exercise(n))
                                         .font(.system(size: 14, weight: .semibold))
                                         .foregroundStyle(.primary)
