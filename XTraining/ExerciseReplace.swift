@@ -81,25 +81,37 @@ enum ExerciseReplace {
         }
         let ta = tokens(a), tb = tokens(b)
         func hits(_ x: Set<String>, _ y: Set<String>) -> Int {
-            x.filter { a in y.contains { a == $0 || (min(a.count, $0.count) >= 3 && (a.hasPrefix($0) || $0.hasPrefix(a))) } }.count
+            func same(_ a: String, _ b: String) -> Bool {
+                if a == b { return true }
+                guard a.count >= 3, b.count >= 3 else { return false }
+                return a.hasPrefix(b) || b.hasPrefix(a)
+            }
+            return x.filter { a in y.contains { same(a, $0) } }.count
         }
         let sa = Set(ta), sb = Set(tb)
         guard !sa.isEmpty, !sb.isEmpty else { return 0 }
         let one = Double(hits(sa, sb) + hits(sb, sa)) / Double(sa.count + sb.count)
         guard ta.count > 1, tb.count > 1 else { return one }
-        return one * 0.6 + dice(Set(zip(ta, ta.dropFirst()).map { "\($0) \($1)" }), Set(zip(tb, tb.dropFirst()).map { "\($0) \($1)" })) * 0.4
+        func pairs(_ t: [String]) -> Set<String> {
+            var out = Set<String>()
+            for i in 1..<t.count { out.insert(t[i - 1] + " " + t[i]) }
+            return out
+        }
+        let two: Double = dice(pairs(ta), pairs(tb))
+        return one * 0.6 + two * 0.4
     }
 
     static func suggestions(for name: String, part: String?, library: [LibEx] = ExerciseLib.all, limit: Int = 5) -> [LibEx] {
-        library.enumerated()
-            .map { i, x -> (Int, LibEx, Double, Double) in
-                let raw = ([x.name, x.enName] + x.aliases).map { similarity(name, $0) }.max() ?? 0
-                return (i, x, raw, raw + (x.part == part ? 0.2 : 0))
-            }
-            .filter { $0.2 >= 0.3 && $0.1.part != "有氧" }
-            .sorted { $0.3 != $1.3 ? $0.3 > $1.3 : $0.0 < $1.0 }
-            .prefix(limit)
-            .map(\.1)
+        var scored: [(order: Int, ex: LibEx, score: Double)] = []
+        for (i, x) in library.enumerated() where x.part != "有氧" {
+            let names: [String] = [x.name, x.enName] + x.aliases
+            var best: Double = 0
+            for n in names { best = Swift.max(best, similarity(name, n)) }
+            guard best >= 0.3 else { continue }
+            scored.append((order: i, ex: x, score: x.part == part ? best + 0.2 : best))
+        }
+        scored.sort { a, b in a.score != b.score ? a.score > b.score : a.order < b.order }
+        return scored.prefix(limit).map { $0.ex }
     }
 
     // MARK: 改名（纯逻辑）
@@ -460,6 +472,16 @@ struct ReplaceExerciseSheet: View {
         .accessibilityIdentifier(id)
     }
 
+    private var confirmTitle: String {
+        guard let picked else { return String(localized: "Pick an Exercise") }
+        return zh ? "换成「\(picked.displayName)」" : "Replace with \(picked.displayName)"
+    }
+
+    private var confirmColor: Color {
+        guard picked != nil else { return .secondary }
+        return Skin.current == .x ? Color(.systemBackground) : .white
+    }
+
     private var confirmBar: some View {
         Button {
             guard let picked else { return }
@@ -468,10 +490,10 @@ struct ReplaceExerciseSheet: View {
             dismiss()
             onDone(r)
         } label: {
-            Text(verbatim: picked.map { zh ? "换成「\($0.displayName)」" : "Replace with \($0.displayName)" } ?? String(localized: "Pick an Exercise"))
+            Text(verbatim: confirmTitle)
                 .font(.system(size: 17, weight: .bold))
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(picked == nil ? Color.secondary : Skin.current == .x ? Color(.systemBackground) : Color.white)
+                .foregroundStyle(confirmColor)
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity).frame(height: 54)
                 .background { Capsule().fill(picked == nil ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Theme.accent)) }
