@@ -930,6 +930,2545 @@
   "enTips": []
  },
  {
+  "id": "incline-dumbbell-fly",
+  "name": "上斜哑铃飞鸟",
+  "enName": "Incline Dumbbell Fly",
+  "part": "胸",
+  "assist": [
+   "肩"
+  ],
+  "equip": "哑铃 · 上斜凳",
+  "enEquip": "Dumbbells · Incline Bench",
+  "aliases": [
+   "哑铃上斜飞鸟",
+   "上斜飞鸟",
+   "Incline Fly"
+  ],
+  "steps": [
+   "凳子调到 30–45°，哑铃举到胸上方，掌心相对",
+   "手肘微屈固定，沿大弧线向两侧打开",
+   "胸有拉伸感就停，再沿原路合拢"
+  ],
+  "enSteps": [
+   "Set the bench to 30–45° and hold the dumbbells above your chest, palms facing.",
+   "Keep a fixed soft bend in your elbows and open your arms in a wide arc.",
+   "Stop at a comfortable chest stretch, then bring them back along the same path."
+  ],
+  "tips": [
+   "重量比卧推轻很多，别变成推"
+  ],
+  "enTips": [
+   "Go much lighter than a press and don't turn it into one."
+  ]
+ },
+ {
+  "id": "dumbbell-fly",
+  "name": "哑铃飞鸟",
+  "enName": "Dumbbell Fly",
+  "part": "胸",
+  "assist": [
+   "肩"
+  ],
+  "equip": "哑铃 · 平凳",
+  "enEquip": "Dumbbells · Flat Bench",
+  "aliases": [
+   "平板哑铃飞鸟",
+   "哑铃夹胸",
+   "Flat Dumbbell Fly",
+   "DB Fly"
+  ],
+  "steps": [
+   "躺在平凳上，哑铃举到胸口上方，掌心相对",
+   "手肘微屈，沿大弧线慢慢打开",
+   "胸部有拉伸感就停，用胸发力合回上方"
+  ],
+  "enSteps": [
+   "Lie on a flat bench with the dumbbells above your chest, palms facing.",
+   "With a soft elbow bend, open your arms slowly in a wide arc.",
+   "Stop when your chest is stretched, then squeeze the weights back together."
+  ],
+  "tips": [
+   "手肘角度全程不变"
+  ],
+  "enTips": [
+   "Keep the same elbow angle throughout."
+  ]
+ },
+ {
+  "id": "incline-dumbbell-press",
+  "name": "上斜哑铃卧推",
+  "enName": "Incline Dumbbell Press",
+  "part": "胸",
+  "assist": [
+   "肩",
+   "手臂"
+  ],
+  "equip": "哑铃 · 上斜凳",
+  "enEquip": "Dumbbells · Incline Bench",
+  "aliases": [
+   "哑铃上斜卧推",
+   "上斜哑铃推胸",
+   "Dumbbell Incline Bench Press",
+   "DB Incline Bench Press",
+   "Incline DB Press"
+  ],
+  "steps": [
+   "凳子调到 30° 左右，哑铃放在上胸两侧",
+   "脚踩实，肩胛收紧，向上推到手臂接近伸直",
+   "慢慢放回上胸两侧"
+  ],
+  "enSteps": [
+   "Set the bench to about 30° and hold the dumbbells beside your upper chest.",
+   "Plant your feet, set your shoulder blades and press until your arms are nearly straight.",
+   "Lower slowly back beside your upper chest."
+  ],
+  "tips": [
+   "凳子太陡会变成练肩"
+  ],
+  "enTips": [
+   "Too steep an angle shifts the work to your shoulders."
+  ]
+ },
+ {
+  "id": "incline-hammer-grip-dumbbell-press",
+  "name": "上斜对握哑铃卧推",
+  "enName": "Incline Hammer-Grip Dumbbell Press",
+  "part": "胸",
+  "assist": [
+   "肩",
+   "手臂"
+  ],
+  "equip": "哑铃 · 上斜凳",
+  "enEquip": "Dumbbells · Incline Bench",
+  "aliases": [
+   "上斜对握推胸",
+   "对握哑铃卧推",
+   "Incline Neutral-Grip Dumbbell Press"
+  ],
+  "steps": [
+   "躺在上斜凳上，哑铃在胸两侧，掌心相对",
+   "手肘靠近身体，向上推起",
+   "慢慢放回，保持掌心相对"
+  ],
+  "enSteps": [
+   "Lie on an incline bench with the dumbbells beside your chest, palms facing.",
+   "Press up while keeping your elbows close to your body.",
+   "Lower slowly, keeping your palms facing each other."
+  ],
+  "tips": [
+   "肩不舒服的人可以用这个代替普通卧推"
+  ],
+  "enTips": [
+   "A good option if a regular press bothers your shoulders."
+  ]
+ },
+ {
+  "id": "incline-push-up",
+  "name": "上斜俯卧撑",
+  "enName": "Incline Push-Up",
+  "part": "胸",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "徒手 · 凳子",
+  "enEquip": "Bodyweight · Bench",
+  "aliases": [
+   "撑箱俯卧撑",
+   "手高脚低俯卧撑",
+   "Incline Pushups",
+   "Elevated-Hands Push-Up",
+   "Push-Up on a Box"
+  ],
+  "steps": [
+   "双手撑在凳子上，身体从头到脚一条直线",
+   "屈肘，胸口靠近凳子边缘",
+   "推回手臂伸直"
+  ],
+  "enSteps": [
+   "Place your hands on a bench with your body in a straight line.",
+   "Bend your elbows and bring your chest to the edge of the bench.",
+   "Push back until your arms are straight."
+  ],
+  "tips": [
+   "手的位置越高越轻松，适合新手"
+  ],
+  "enTips": [
+   "The higher your hands, the easier it gets—great for beginners."
+  ]
+ },
+ {
+  "id": "smith-machine-bench-press",
+  "name": "史密斯卧推",
+  "enName": "Smith Machine Bench Press",
+  "part": "胸",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "史密斯机 · 平凳",
+  "enEquip": "Smith Machine · Flat Bench",
+  "aliases": [
+   "史密斯平板卧推",
+   "Smith Bench Press",
+   "史密斯机卧推",
+   "平板史密斯卧推",
+   "Smith Machine Flat Bench",
+   "Guided Barbell Bench Press"
+  ],
+  "steps": [
+   "躺平，杠对准乳头下沿，握距比肩略宽",
+   "转开保险，慢慢把杠放到胸口",
+   "推回起点，做完把杠转回挂钩"
+  ],
+  "enSteps": [
+   "Lie flat with the bar over your lower chest and grip just outside shoulder width.",
+   "Unlock the bar and lower it slowly to your chest.",
+   "Press back up, then rotate the bar onto the hooks when finished."
+  ],
+  "tips": [
+   "先调好安全挡位再加重量"
+  ],
+  "enTips": [
+   "Set the safety stops before adding weight."
+  ]
+ },
+ {
+  "id": "smith-machine-incline-bench-press",
+  "name": "史密斯上斜卧推",
+  "enName": "Smith Machine Incline Bench Press",
+  "part": "胸",
+  "assist": [
+   "肩",
+   "手臂"
+  ],
+  "equip": "史密斯机 · 上斜凳",
+  "enEquip": "Smith Machine · Incline Bench",
+  "aliases": [
+   "上斜史密斯卧推",
+   "Smith Incline Press",
+   "史密斯机上斜推胸",
+   "Smith Incline Bench Press",
+   "Smith Machine Incline Press",
+   "Guided Incline Bench Press"
+  ],
+  "steps": [
+   "凳子调到 30° 左右，杠对准锁骨下方",
+   "转开保险，慢慢放到上胸",
+   "向上推到手臂接近伸直"
+  ],
+  "enSteps": [
+   "Set the bench to about 30° with the bar over your upper chest.",
+   "Unlock the bar and lower it slowly to your upper chest.",
+   "Press until your arms are nearly straight."
+  ],
+  "tips": [
+   "肩胛一直贴住凳子"
+  ],
+  "enTips": [
+   "Keep your shoulder blades pinned to the bench."
+  ]
+ },
+ {
+  "id": "seated-cable-chest-press",
+  "name": "坐姿绳索推胸",
+  "enName": "Seated Cable Chest Press",
+  "part": "胸",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "龙门架 · 靠背凳",
+  "enEquip": "Cable Machine · Upright Bench",
+  "aliases": [
+   "绳索推胸",
+   "龙门架推胸",
+   "Cable Chest Press",
+   "绳索卧推",
+   "Cable Bench Press",
+   "Bench Cable Press",
+   "Seated Cable Press"
+  ],
+  "steps": [
+   "坐直背靠凳，两手把手拉到胸两侧",
+   "向前推，双手稍微靠拢",
+   "慢慢收回到胸部有拉伸感"
+  ],
+  "enSteps": [
+   "Sit against the pad with a handle at each side of your chest.",
+   "Press forward and slightly inward.",
+   "Return slowly until you feel a chest stretch."
+  ],
+  "tips": [
+   "别让绳子把手臂猛地拉回去"
+  ],
+  "enTips": [
+   "Don't let the cables yank your arms back."
+  ]
+ },
+ {
+  "id": "machine-chest-press",
+  "name": "器械推胸",
+  "enName": "Machine Chest Press",
+  "part": "胸",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "推胸机",
+  "enEquip": "Chest Press Machine",
+  "aliases": [
+   "坐姿推胸",
+   "坐姿器械推胸",
+   "Seated Chest Press",
+   "推胸机",
+   "Chest Press Machine",
+   "Selectorized Chest Press",
+   "Flat Machine Press"
+  ],
+  "steps": [
+   "座椅调到把手与胸中部同高",
+   "背贴紧靠垫，向前推到手臂接近伸直",
+   "慢慢放回，配重片别砸下去"
+  ],
+  "enSteps": [
+   "Adjust the seat so the handles line up with mid-chest.",
+   "Keep your back on the pad and press until your arms are nearly straight.",
+   "Return slowly without letting the stack slam."
+  ],
+  "tips": [
+   "肩膀别往前耸"
+  ],
+  "enTips": [
+   "Don't let your shoulders roll forward."
+  ]
+ },
+ {
+  "id": "lever-chest-press",
+  "name": "悍马机推胸",
+  "enName": "Plate-Loaded Chest Press",
+  "part": "胸",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "悍马机",
+  "enEquip": "Plate-Loaded Machine",
+  "aliases": [
+   "挂片推胸",
+   "悍马推胸",
+   "Hammer Strength Chest Press",
+   "Leverage Chest Press"
+  ],
+  "steps": [
+   "两边挂一样重的片，把手与胸中部同高",
+   "背贴紧靠垫，向前推到手臂接近伸直",
+   "慢慢放回胸两侧"
+  ],
+  "enSteps": [
+   "Load both sides evenly and line the handles up with mid-chest.",
+   "Keep your back on the pad and press until your arms are nearly straight.",
+   "Lower slowly back beside your chest."
+  ],
+  "tips": [
+   "左右一起发力，别一边快一边慢"
+  ],
+  "enTips": [
+   "Push evenly with both sides."
+  ]
+ },
+ {
+  "id": "lever-incline-chest-press",
+  "name": "悍马机上斜推胸",
+  "enName": "Plate-Loaded Incline Chest Press",
+  "part": "胸",
+  "assist": [
+   "肩",
+   "手臂"
+  ],
+  "equip": "悍马机",
+  "enEquip": "Plate-Loaded Machine",
+  "aliases": [
+   "挂片上斜推胸",
+   "上斜推胸机",
+   "Hammer Strength Incline Press",
+   "Leverage Incline Chest Press"
+  ],
+  "steps": [
+   "调好座椅，把手在上胸两侧",
+   "背贴紧，向斜上方推起",
+   "慢慢放回上胸两侧"
+  ],
+  "enSteps": [
+   "Adjust the seat so the handles sit beside your upper chest.",
+   "Keep your back on the pad and press up and forward.",
+   "Lower slowly back to your upper chest."
+  ],
+  "tips": [
+   "手肘别完全锁死"
+  ],
+  "enTips": [
+   "Don't lock your elbows out hard."
+  ]
+ },
+ {
+  "id": "close-grip-push-up",
+  "name": "窄距俯卧撑",
+  "enName": "Close-Grip Push-Up",
+  "part": "手臂",
+  "assist": [
+   "胸",
+   "肩"
+  ],
+  "equip": "徒手",
+  "enEquip": "Bodyweight",
+  "aliases": [
+   "窄手俯卧撑",
+   "三头俯卧撑",
+   "Close-Hand Push-Up",
+   "Tricep Push-Up"
+  ],
+  "steps": [
+   "双手放在胸口下方，比肩窄",
+   "身体保持一条直线，手肘贴着身体下放",
+   "用手臂后侧发力推起"
+  ],
+  "enSteps": [
+   "Place your hands under your chest, narrower than your shoulders.",
+   "Keep a straight body and lower with your elbows close to your sides.",
+   "Push up using the back of your arms."
+  ],
+  "tips": [
+   "手腕不舒服就把手稍微分开一点"
+  ],
+  "enTips": [
+   "Widen your hands slightly if your wrists hurt."
+  ]
+ },
+ {
+  "id": "standing-dumbbell-shoulder-press",
+  "name": "站姿哑铃推举",
+  "enName": "Standing Dumbbell Shoulder Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "站姿哑铃过头推举",
+   "站姿双哑铃肩推",
+   "站姿正握哑铃推举",
+   "Standing Dumbbell Overhead Press",
+   "Standing Dumbbell Press",
+   "Standing Bilateral Dumbbell Overhead Press",
+   "DB Military Press",
+   "Two-Arm Standing Dumbbell Press"
+  ],
+  "steps": [
+   "站直，哑铃举到肩两侧，掌心朝前",
+   "收紧腹部和臀部，向上推过头顶",
+   "慢慢放回肩两侧"
+  ],
+  "enSteps": [
+   "Stand tall with the dumbbells at your shoulders, palms forward.",
+   "Brace your abs and glutes and press overhead.",
+   "Lower slowly back to your shoulders."
+  ],
+  "tips": [
+   "别用腿借力，也别后仰"
+  ],
+  "enTips": [
+   "Don't use your legs or lean back."
+  ]
+ },
+ {
+  "id": "seated-barbell-shoulder-press",
+  "name": "坐姿杠铃推举",
+  "enName": "Seated Barbell Shoulder Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "杠铃 · 靠背凳",
+  "enEquip": "Barbell · Upright Bench",
+  "aliases": [
+   "坐姿杠铃肩推",
+   "Seated Military Press"
+  ],
+  "steps": [
+   "背靠凳坐稳，杠放在锁骨前，握距略宽于肩",
+   "把杠垂直推过头顶",
+   "慢慢放回到下巴下方"
+  ],
+  "enSteps": [
+   "Sit against the pad with the bar in front of your collarbone, grip just outside your shoulders.",
+   "Press the bar straight overhead.",
+   "Lower slowly to just below your chin."
+  ],
+  "tips": [
+   "腰别离开靠垫太多"
+  ],
+  "enTips": [
+   "Avoid a big arch away from the pad."
+  ]
+ },
+ {
+  "id": "arnold-dumbbell-press",
+  "name": "阿诺德推举",
+  "enName": "Arnold Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "哑铃 · 靠背凳",
+  "enEquip": "Dumbbells · Upright Bench",
+  "aliases": [
+   "坐姿阿诺德推举",
+   "哑铃阿诺德推举",
+   "阿诺德肩推",
+   "Seated Arnold Press",
+   "Dumbbell Arnold Press",
+   "Rotational Dumbbell Press",
+   "Arnold Shoulder Press"
+  ],
+  "steps": [
+   "坐直，哑铃在下巴前，掌心朝自己",
+   "一边向上推一边转手腕，到顶时掌心朝前",
+   "按原路转回起点"
+  ],
+  "enSteps": [
+   "Sit tall with the dumbbells in front of your chin, palms facing you.",
+   "Rotate your palms forward as you press overhead.",
+   "Reverse the rotation on the way down."
+  ],
+  "tips": [
+   "转动要顺，不要急"
+  ],
+  "enTips": [
+   "Keep the rotation smooth and unhurried."
+  ]
+ },
+ {
+  "id": "smith-machine-shoulder-press",
+  "name": "史密斯推举",
+  "enName": "Smith Machine Shoulder Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "史密斯机 · 靠背凳",
+  "enEquip": "Smith Machine · Upright Bench",
+  "aliases": [
+   "史密斯肩推",
+   "史密斯坐姿推举",
+   "Smith Shoulder Press",
+   "靠背史密斯肩推",
+   "史密斯机靠背坐姿推举",
+   "Smith Machine Overhead Press"
+  ],
+  "steps": [
+   "背靠凳坐稳，杠在脸前方，握距略宽于肩",
+   "转开保险，慢慢放到下巴高度",
+   "向上推到手臂接近伸直"
+  ],
+  "enSteps": [
+   "Sit against the pad with the bar just in front of your face.",
+   "Unlock the bar and lower it to chin height.",
+   "Press until your arms are nearly straight."
+  ],
+  "tips": [
+   "凳子位置要让杠刚好从脸前经过"
+  ],
+  "enTips": [
+   "Place the bench so the bar just clears your face."
+  ]
+ },
+ {
+  "id": "lever-shoulder-press",
+  "name": "悍马机推肩",
+  "enName": "Plate-Loaded Shoulder Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "悍马机",
+  "enEquip": "Plate-Loaded Machine",
+  "aliases": [
+   "器械推肩",
+   "挂片推肩",
+   "Hammer Strength Shoulder Press",
+   "Leverage Shoulder Press"
+  ],
+  "steps": [
+   "座椅调到把手与肩同高",
+   "背贴紧靠垫，向上推到手臂接近伸直",
+   "慢慢放回肩的高度"
+  ],
+  "enSteps": [
+   "Adjust the seat so the handles sit at shoulder height.",
+   "Keep your back on the pad and press until your arms are nearly straight.",
+   "Lower slowly to shoulder height."
+  ],
+  "tips": [
+   "别耸肩去顶"
+  ],
+  "enTips": [
+   "Don't shrug the weight up."
+  ]
+ },
+ {
+  "id": "seated-cable-shoulder-press",
+  "name": "坐姿绳索推举",
+  "enName": "Seated Cable Shoulder Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "龙门架 · 靠背凳",
+  "enEquip": "Cable Machine · Upright Bench",
+  "aliases": [
+   "绳索推肩",
+   "Cable Shoulder Press"
+  ],
+  "steps": [
+   "滑轮调到低位，把手拉到肩两侧",
+   "背靠稳，向上推过头顶",
+   "慢慢放回肩两侧"
+  ],
+  "enSteps": [
+   "Set the pulleys low and bring the handles to your shoulders.",
+   "Keep your back supported and press overhead.",
+   "Lower slowly back to your shoulders."
+  ],
+  "tips": [
+   "绳子全程绷紧"
+  ],
+  "enTips": [
+   "Keep tension on the cables the whole time."
+  ]
+ },
+ {
+  "id": "two-arm-kettlebell-press",
+  "name": "双壶铃推举",
+  "enName": "Double Kettlebell Press",
+  "part": "肩",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "壶铃",
+  "enEquip": "Kettlebells",
+  "aliases": [
+   "壶铃推举",
+   "Two-Arm Kettlebell Press",
+   "Kettlebell Shoulder Press"
+  ],
+  "steps": [
+   "双手持壶铃放在肩前，壶身靠在小臂外侧",
+   "收紧腹部，向上推，手掌转向前方",
+   "慢慢放回肩前"
+  ],
+  "enSteps": [
+   "Hold two kettlebells at your shoulders, resting on your forearms.",
+   "Brace and press overhead as your palms turn forward.",
+   "Lower slowly to your shoulders."
+  ],
+  "tips": [
+   "手腕保持直，别往后折"
+  ],
+  "enTips": [
+   "Keep your wrists straight."
+  ]
+ },
+ {
+  "id": "cable-lateral-raise",
+  "name": "绳索侧平举",
+  "enName": "Cable Lateral Raise",
+  "part": "肩",
+  "assist": [],
+  "equip": "龙门架",
+  "enEquip": "Cable Machine",
+  "aliases": [],
+  "steps": [
+   "滑轮调到低位，站在中间，左手抓右边、右手抓左边的绳子",
+   "手肘微屈，向两侧抬到与肩同高",
+   "慢慢放下，绳子保持绷紧"
+  ],
+  "enSteps": [
+   "Set the pulleys low, stand between them and take the opposite cable in each hand.",
+   "With a soft elbow bend, raise your arms to shoulder height.",
+   "Lower slowly and keep tension on the cables."
+  ],
+  "tips": [
+   "别耸肩，用手肘带动"
+  ],
+  "enTips": [
+   "Lead with your elbows and don't shrug."
+  ]
+ },
+ {
+  "id": "alternating-dumbbell-front-raise",
+  "name": "交替哑铃前平举",
+  "enName": "Alternating Dumbbell Front Raise",
+  "part": "肩",
+  "assist": [],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "哑铃交替前平举",
+   "单臂哑铃前平举"
+  ],
+  "steps": [
+   "站直，哑铃放在大腿前",
+   "一只手臂向前抬到与肩同高",
+   "慢慢放下，再换另一边"
+  ],
+  "enSteps": [
+   "Stand with the dumbbells in front of your thighs.",
+   "Raise one arm forward to shoulder height.",
+   "Lower slowly, then switch sides."
+  ],
+  "tips": [
+   "身体别前后晃"
+  ],
+  "enTips": [
+   "Don't rock your body."
+  ]
+ },
+ {
+  "id": "barbell-upright-row",
+  "name": "杠铃直立划船",
+  "enName": "Barbell Upright Row",
+  "part": "肩",
+  "assist": [
+   "背",
+   "手臂"
+  ],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "站姿杠铃直立划船",
+   "杠铃直立提拉",
+   "杠铃提拉至下巴",
+   "BB Upright Row",
+   "Barbell Row to Chin",
+   "Standing Barbell Upright Row"
+  ],
+  "steps": [
+   "站直，双手握杠垂在大腿前",
+   "手肘带动，把杠贴着身体往上拉到胸口",
+   "慢慢放下"
+  ],
+  "enSteps": [
+   "Stand with the bar hanging in front of your thighs.",
+   "Lead with your elbows and pull the bar up along your body to chest height.",
+   "Lower slowly."
+  ],
+  "tips": [
+   "肩不舒服就别拉太高，握宽一点"
+  ],
+  "enTips": [
+   "Use a wider grip and stop lower if your shoulders hurt."
+  ]
+ },
+ {
+  "id": "dumbbell-upright-row",
+  "name": "哑铃直立划船",
+  "enName": "Dumbbell Upright Row",
+  "part": "肩",
+  "assist": [
+   "背",
+   "手臂"
+  ],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "双哑铃直立划船",
+   "站姿哑铃直立划船",
+   "哑铃直立提拉",
+   "DB Upright Row",
+   "Two-Arm Dumbbell Upright Row",
+   "Standing Dumbbell Upright Row",
+   "Bilateral Dumbbell Upright Row"
+  ],
+  "steps": [
+   "站直，哑铃垂在大腿前",
+   "手肘向上向外带，把哑铃拉到胸口高度",
+   "慢慢放下"
+  ],
+  "enSteps": [
+   "Stand with the dumbbells hanging in front of your thighs.",
+   "Drive your elbows up and out until the weights reach chest height.",
+   "Lower slowly."
+  ],
+  "tips": [
+   "手肘别高过肩太多"
+  ],
+  "enTips": [
+   "Don't take your elbows far above shoulder height."
+  ]
+ },
+ {
+  "id": "cable-rear-delt-fly",
+  "name": "绳索反向飞鸟",
+  "enName": "Cable Rear Delt Fly",
+  "part": "肩",
+  "assist": [
+   "背"
+  ],
+  "equip": "龙门架",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "绳索后束飞鸟",
+   "绳索后束",
+   "Cable Reverse Fly",
+   "Standing Cable Reverse Fly",
+   "Cable Cross Rear Delt Fly"
+  ],
+  "steps": [
+   "滑轮调到肩以上，左手抓右边、右手抓左边的绳子",
+   "手臂微屈，向两侧拉开到与身体平齐",
+   "慢慢回到胸前交叉"
+  ],
+  "enSteps": [
+   "Set the pulleys above shoulder height and take the opposite cable in each hand.",
+   "With soft elbows, pull your arms out until level with your body.",
+   "Return slowly to the crossed position."
+  ],
+  "tips": [
+   "感受肩后侧，别用背猛拉"
+  ],
+  "enTips": [
+   "Feel your rear delts and don't yank with your back."
+  ]
+ },
+ {
+  "id": "incline-reverse-fly",
+  "name": "上斜俯卧反向飞鸟",
+  "enName": "Incline Bench Reverse Fly",
+  "part": "肩",
+  "assist": [
+   "背"
+  ],
+  "equip": "哑铃 · 上斜凳",
+  "enEquip": "Dumbbells · Incline Bench",
+  "aliases": [
+   "俯卧反向飞鸟",
+   "俯卧哑铃飞鸟",
+   "Chest-Supported Reverse Fly"
+  ],
+  "steps": [
+   "胸口趴在上斜凳上，哑铃自然下垂",
+   "手肘微屈，向两侧抬到与身体平齐",
+   "慢慢放下"
+  ],
+  "enSteps": [
+   "Lie chest-down on an incline bench with the dumbbells hanging.",
+   "With soft elbows, raise your arms out until level with your body.",
+   "Lower slowly."
+  ],
+  "tips": [
+   "用小重量，顶端停一下"
+  ],
+  "enTips": [
+   "Go light and pause at the top."
+  ]
+ },
+ {
+  "id": "reverse-machine-fly",
+  "name": "蝴蝶机反向飞鸟",
+  "enName": "Reverse Pec Deck Fly",
+  "part": "肩",
+  "assist": [
+   "背"
+  ],
+  "equip": "蝴蝶机",
+  "enEquip": "Pec Deck Machine",
+  "aliases": [
+   "反向蝴蝶机",
+   "器械反向飞鸟",
+   "坐姿后束飞鸟",
+   "Reverse Machine Fly",
+   "Rear Delt Machine",
+   "器械三角肌后束飞鸟",
+   "Reverse Pec Deck",
+   "Rear Delt Fly Machine",
+   "Reverse Fly Machine",
+   "Pec Deck Rear Delt Fly"
+  ],
+  "steps": [
+   "面向机器坐，胸贴紧靠垫，把手与肩同高",
+   "手臂微屈，向两侧打开到与身体平齐",
+   "慢慢回到前方"
+  ],
+  "enSteps": [
+   "Sit facing the machine with your chest on the pad and handles at shoulder height.",
+   "With soft elbows, open your arms until level with your body.",
+   "Return slowly to the front."
+  ],
+  "tips": [
+   "胸别离开靠垫"
+  ],
+  "enTips": [
+   "Keep your chest on the pad."
+  ]
+ },
+ {
+  "id": "chin-up",
+  "name": "反手引体向上",
+  "enName": "Chin-Up",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "单杠",
+  "enEquip": "Pull-Up Bar",
+  "aliases": [
+   "反握引体向上",
+   "反手引体",
+   "Chin Ups",
+   "Underhand Pull-Up",
+   "Supinated Pull-Up"
+  ],
+  "steps": [
+   "掌心朝自己握杠，与肩同宽，身体悬垂",
+   "肩先往下沉，再把胸口拉向单杠",
+   "下巴过杠后慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Hang from the bar with palms facing you, hands shoulder-width.",
+   "Pull your shoulders down, then bring your chest toward the bar.",
+   "Clear the bar with your chin and lower to straight arms."
+  ],
+  "tips": [
+   "身体别前后甩"
+  ],
+  "enTips": [
+   "Don't swing."
+  ]
+ },
+ {
+  "id": "band-assisted-pull-up",
+  "name": "弹力带辅助引体向上",
+  "enName": "Band-Assisted Pull-Up",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "单杠 · 弹力带",
+  "enEquip": "Pull-Up Bar · Band",
+  "aliases": [
+   "弹力带引体向上",
+   "阻力带辅助引体",
+   "Banded Pull-Up",
+   "Assisted Pull-Up with Band",
+   "Band Pull-Up Assist"
+  ],
+  "steps": [
+   "弹力带挂在单杠上，脚或膝盖踩进去",
+   "肩下沉，把胸口拉向单杠",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Loop a band over the bar and place your foot or knee in it.",
+   "Set your shoulders down and pull your chest to the bar.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "力气上来后换更细的弹力带"
+  ],
+  "enTips": [
+   "Move to a thinner band as you get stronger."
+  ]
+ },
+ {
+  "id": "inverted-row",
+  "name": "反向划船",
+  "enName": "Inverted Row",
+  "part": "背",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "低位单杠",
+  "enEquip": "Low Bar",
+  "aliases": [
+   "澳式引体",
+   "斜身引体",
+   "Australian Pull-Up",
+   "Bodyweight Row",
+   "Inverted Rows",
+   "Fixed-Bar Inverted Row",
+   "Bar Inverted Row"
+  ],
+  "steps": [
+   "躺在杠下，握杠，脚跟着地，身体一条直线",
+   "把胸口拉向单杠，肩胛夹紧",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Hang under a low bar with heels on the floor and your body straight.",
+   "Pull your chest to the bar and squeeze your shoulder blades.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "杠越低越难"
+  ],
+  "enTips": [
+   "The lower the bar, the harder it gets."
+  ]
+ },
+ {
+  "id": "close-grip-lat-pulldown",
+  "name": "窄握高位下拉",
+  "enName": "Close-Grip Lat Pulldown",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "下拉器械",
+  "enEquip": "Lat Pulldown Machine",
+  "aliases": [],
+  "steps": [
+   "大腿固定在垫子下，双手窄握横杆",
+   "挺胸，把杆拉到上胸",
+   "慢慢放回手臂伸直"
+  ],
+  "enSteps": [
+   "Secure your thighs and take a narrow grip on the bar.",
+   "Lift your chest and pull the bar to your upper chest.",
+   "Return slowly to straight arms."
+  ],
+  "tips": [
+   "手肘往下往后走"
+  ],
+  "enTips": [
+   "Drive your elbows down and back."
+  ]
+ },
+ {
+  "id": "underhand-lat-pulldown",
+  "name": "反握高位下拉",
+  "enName": "Underhand Lat Pulldown",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "下拉器械",
+  "enEquip": "Lat Pulldown Machine",
+  "aliases": [
+   "反手高位下拉",
+   "反手下拉",
+   "Reverse-Grip Lat Pulldown"
+  ],
+  "steps": [
+   "大腿固定好，掌心朝自己，握距与肩同宽",
+   "挺胸，手肘贴着身体往下拉到上胸",
+   "慢慢放回手臂伸直"
+  ],
+  "enSteps": [
+   "Secure your thighs and grip the bar with palms facing you, shoulder-width.",
+   "Lift your chest and pull to your upper chest with elbows close.",
+   "Return slowly to straight arms."
+  ],
+  "tips": [
+   "别后仰太多"
+  ],
+  "enTips": [
+   "Don't lean back too far."
+  ]
+ },
+ {
+  "id": "v-bar-lat-pulldown",
+  "name": "对握高位下拉",
+  "enName": "V-Bar Lat Pulldown",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "下拉器械 · V 形把手",
+  "enEquip": "Lat Pulldown · V-Handle",
+  "aliases": [
+   "V形把高位下拉",
+   "中立握高位下拉",
+   "对握下拉",
+   "Neutral-Grip Lat Pulldown",
+   "Parallel-Grip Lat Pulldown",
+   "Neutral Grip Pulldown",
+   "Hammer-Grip Lat Pulldown"
+  ],
+  "steps": [
+   "换上 V 形把手，大腿固定好",
+   "挺胸，把把手拉到上胸",
+   "慢慢放回，感受背两侧拉长"
+  ],
+  "enSteps": [
+   "Attach a V-handle and secure your thighs.",
+   "Lift your chest and pull the handle to your upper chest.",
+   "Return slowly and feel your lats stretch."
+  ],
+  "tips": [
+   "先沉肩再拉"
+  ],
+  "enTips": [
+   "Set your shoulders down before you pull."
+  ]
+ },
+ {
+  "id": "straight-arm-pulldown",
+  "name": "绳索直臂下压",
+  "enName": "Straight-Arm Pulldown",
+  "part": "背",
+  "assist": [
+   "手臂"
+  ],
+  "equip": "绳索",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "站姿绳索直臂下压",
+   "站姿直臂下拉",
+   "龙门架直臂下压",
+   "Straight-Arm Lat Pulldown",
+   "Cable Straight Arm Pulldown",
+   "Standing Straight-Arm Pulldown"
+  ],
+  "steps": [
+   "面对高位滑轮站，身体略前倾，手臂接近伸直",
+   "用背发力，把杆压到大腿前",
+   "慢慢回到头前方"
+  ],
+  "enSteps": [
+   "Face a high pulley, lean slightly forward and keep your arms nearly straight.",
+   "Use your lats to sweep the bar to your thighs.",
+   "Return slowly to in front of your head."
+  ],
+  "tips": [
+   "手肘角度别变，不然变成练三头"
+  ],
+  "enTips": [
+   "Keep your elbow angle fixed or it becomes a triceps move."
+  ]
+ },
+ {
+  "id": "bent-over-dumbbell-row",
+  "name": "俯身哑铃划船",
+  "enName": "Bent-Over Dumbbell Row",
+  "part": "背",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "俯身双侧哑铃划船",
+   "俯身双哑铃划船",
+   "双臂哑铃划船",
+   "Dumbbell Bent-Over Row",
+   "Dumbbell Row Bilateral",
+   "Two-Arm Dumbbell Row",
+   "DB Bent-Over Row",
+   "Double Dumbbell Row"
+  ],
+  "steps": [
+   "膝微屈，俯身到上身接近平行地面，背保持平直",
+   "双手把哑铃拉向腰两侧",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Soften your knees and hinge until your torso is nearly parallel to the floor, back flat.",
+   "Row both dumbbells toward your waist.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "背别弓，头别抬"
+  ],
+  "enTips": [
+   "Keep your back flat and neck neutral."
+  ]
+ },
+ {
+  "id": "incline-dumbbell-row",
+  "name": "上斜俯卧哑铃划船",
+  "enName": "Incline Dumbbell Row",
+  "part": "背",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "哑铃 · 上斜凳",
+  "enEquip": "Dumbbells · Incline Bench",
+  "aliases": [
+   "俯卧哑铃划船",
+   "胸托哑铃划船",
+   "Chest-Supported Dumbbell Row",
+   "上斜哑铃划船",
+   "上斜凳胸托划船",
+   "Dumbbell Incline Row",
+   "DB Incline Row"
+  ],
+  "steps": [
+   "胸口趴在上斜凳上，哑铃自然下垂",
+   "把哑铃拉向腰两侧，肩胛夹紧",
+   "慢慢放下"
+  ],
+  "enSteps": [
+   "Lie chest-down on an incline bench with the dumbbells hanging.",
+   "Row toward your waist and squeeze your shoulder blades.",
+   "Lower slowly."
+  ],
+  "tips": [
+   "胸别离开凳子"
+  ],
+  "enTips": [
+   "Keep your chest on the bench."
+  ]
+ },
+ {
+  "id": "chest-supported-t-bar-row",
+  "name": "俯卧 T 杠划船",
+  "enName": "Chest-Supported T-Bar Row",
+  "part": "背",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "T 杠划船机",
+  "enEquip": "T-Bar Row Machine",
+  "aliases": [
+   "胸托T杠划船",
+   "胸托划船",
+   "Lying T-Bar Row",
+   "胸部支撑T杠划船",
+   "趴式T杠划船",
+   "胸部支撑T杠划船机",
+   "Prone T-Bar Row",
+   "Chest-Supported T-Bar Row Machine"
+  ],
+  "steps": [
+   "胸口趴在靠垫上，双手握住把手",
+   "把把手拉向身体，肩胛夹紧",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Lie with your chest on the pad and grip the handles.",
+   "Row toward your body and squeeze your shoulder blades.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "腰不好的人可以用这个代替俯身划船"
+  ],
+  "enTips": [
+   "A back-friendly alternative to bent-over rows."
+  ]
+ },
+ {
+  "id": "smith-machine-bent-over-row",
+  "name": "史密斯俯身划船",
+  "enName": "Smith Machine Bent-Over Row",
+  "part": "背",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "史密斯机",
+  "enEquip": "Smith Machine",
+  "aliases": [
+   "史密斯划船",
+   "Smith Row",
+   "俯身史密斯划船",
+   "史密斯机划船",
+   "固定轨迹俯身划船",
+   "Smith Bent-Over Row",
+   "Smith Machine Row",
+   "Guided Bent-Over Row"
+  ],
+  "steps": [
+   "站在杠后，俯身，背保持平直",
+   "转开保险，把杠拉向肚脐",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Stand behind the bar and hinge with a flat back.",
+   "Unlock the bar and row it toward your navel.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "上身角度全程不变"
+  ],
+  "enTips": [
+   "Keep your torso angle fixed."
+  ]
+ },
+ {
+  "id": "lever-seated-row",
+  "name": "悍马机坐姿划船",
+  "enName": "Plate-Loaded Seated Row",
+  "part": "背",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "悍马机",
+  "enEquip": "Plate-Loaded Machine",
+  "aliases": [
+   "器械划船",
+   "挂片划船",
+   "Hammer Strength Row",
+   "Leverage Iso Row"
+  ],
+  "steps": [
+   "胸贴靠垫，座椅调到把手与下胸同高",
+   "手肘往后拉，肩胛夹紧",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Set your chest on the pad with the handles at lower-chest height.",
+   "Pull your elbows back and squeeze your shoulder blades.",
+   "Return slowly to straight arms."
+  ],
+  "tips": [
+   "身体别往后仰借力"
+  ],
+  "enTips": [
+   "Don't lean back for momentum."
+  ]
+ },
+ {
+  "id": "lever-high-row",
+  "name": "悍马机高位划船",
+  "enName": "Plate-Loaded High Row",
+  "part": "背",
+  "assist": [
+   "手臂",
+   "肩"
+  ],
+  "equip": "悍马机",
+  "enEquip": "Plate-Loaded Machine",
+  "aliases": [
+   "高位划船",
+   "挂片高位划船",
+   "Hammer Strength High Row",
+   "Leverage High Row"
+  ],
+  "steps": [
+   "坐稳，大腿固定在垫子下，抓住上方把手",
+   "手肘往下往后拉到身体两侧",
+   "慢慢放回，感受背两侧拉长"
+  ],
+  "enSteps": [
+   "Sit with your thighs secured and reach for the high handles.",
+   "Drive your elbows down and back to your sides.",
+   "Return slowly and feel your lats stretch."
+  ],
+  "tips": [
+   "先沉肩，再弯手肘"
+  ],
+  "enTips": [
+   "Shoulders down first, then bend your elbows."
+  ]
+ },
+ {
+  "id": "barbell-shrug",
+  "name": "杠铃耸肩",
+  "enName": "Barbell Shrug",
+  "part": "背",
+  "assist": [],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "站姿杠铃耸肩",
+   "正握杠铃耸肩",
+   "BB Shrug",
+   "Standing Barbell Shrug",
+   "Barbell Trap Shrug",
+   "Barbell Shoulder Shrug"
+  ],
+  "steps": [
+   "站直，双手握杠垂在大腿前",
+   "肩膀垂直往上提，靠近耳朵",
+   "顶端停一下，慢慢放下"
+  ],
+  "enSteps": [
+   "Stand with the bar hanging in front of your thighs.",
+   "Lift your shoulders straight up toward your ears.",
+   "Pause at the top, then lower slowly."
+  ],
+  "tips": [
+   "别转肩，直上直下"
+  ],
+  "enTips": [
+   "Don't roll your shoulders—straight up and down."
+  ]
+ },
+ {
+  "id": "dumbbell-shrug",
+  "name": "哑铃耸肩",
+  "enName": "Dumbbell Shrug",
+  "part": "背",
+  "assist": [],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "站姿哑铃耸肩",
+   "双哑铃耸肩",
+   "DB Shrug",
+   "Standing Dumbbell Shrug",
+   "Dumbbell Trap Shrug",
+   "Two-Dumbbell Shrug"
+  ],
+  "steps": [
+   "站直，哑铃垂在身体两侧",
+   "肩膀垂直往上提",
+   "顶端停一下，慢慢放下"
+  ],
+  "enSteps": [
+   "Stand with the dumbbells at your sides.",
+   "Lift your shoulders straight up.",
+   "Pause at the top, then lower slowly."
+  ],
+  "tips": [
+   "手臂放松，别用手肘拉"
+  ],
+  "enTips": [
+   "Keep your arms relaxed and don't bend your elbows."
+  ]
+ },
+ {
+  "id": "sumo-deadlift",
+  "name": "相扑硬拉",
+  "enName": "Sumo Deadlift",
+  "part": "背",
+  "assist": [
+   "腿"
+  ],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "杠铃相扑硬拉",
+   "相扑式硬拉",
+   "宽站距杠铃硬拉",
+   "Barbell Sumo Deadlift",
+   "Sumo DL",
+   "Sumo Pull"
+  ],
+  "steps": [
+   "双脚站宽，脚尖朝外，手在膝盖内侧握杠",
+   "挺胸，背平直，膝盖朝脚尖方向打开",
+   "脚踩地站直，再控制着放回"
+  ],
+  "enSteps": [
+   "Take a wide stance with toes out and grip the bar inside your knees.",
+   "Chest up, back flat, knees tracking over your toes.",
+   "Push the floor away to stand, then lower under control."
+  ],
+  "tips": [
+   "杠全程贴着腿"
+  ],
+  "enTips": [
+   "Keep the bar close to your legs."
+  ]
+ },
+ {
+  "id": "back-extension",
+  "name": "罗马椅挺身",
+  "enName": "Back Extension",
+  "part": "背",
+  "assist": [
+   "腿"
+  ],
+  "equip": "罗马椅",
+  "enEquip": "Hyperextension Bench",
+  "aliases": [
+   "山羊挺身",
+   "背伸展",
+   "45° Back Extension",
+   "Hyperextension",
+   "背伸",
+   "自重背伸",
+   "Bodyweight Back Extension",
+   "45-Degree Back Extension",
+   "45-Degree Hyperextension"
+  ],
+  "steps": [
+   "脚跟固定，靠垫在髋部下方",
+   "背平直，从髋部向下弯",
+   "用臀和下背发力，抬到身体一条直线"
+  ],
+  "enSteps": [
+   "Hook your heels with the pad just below your hips.",
+   "Keep your back flat and hinge down from the hips.",
+   "Use your glutes and lower back to rise to a straight line."
+  ],
+  "tips": [
+   "顶端别过度后仰"
+  ],
+  "enTips": [
+   "Don't over-arch at the top."
+  ]
+ },
+ {
+  "id": "superman",
+  "name": "超人式",
+  "enName": "Superman",
+  "part": "背",
+  "assist": [
+   "腿"
+  ],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "超人飞",
+   "俯卧两头起",
+   "Supermans",
+   "Superman Raise",
+   "Superman Extension"
+  ],
+  "steps": [
+   "趴在垫子上，手臂向前伸直",
+   "同时抬起手臂、胸口和双腿",
+   "停 1–2 秒，慢慢放下"
+  ],
+  "enSteps": [
+   "Lie face down with your arms stretched forward.",
+   "Lift your arms, chest and legs together.",
+   "Hold for 1–2 seconds, then lower slowly."
+  ],
+  "tips": [
+   "脖子保持自然，别抬头"
+  ],
+  "enTips": [
+   "Keep your neck neutral."
+  ]
+ },
+ {
+  "id": "barbell-pullover",
+  "name": "杠铃仰卧上拉",
+  "enName": "Barbell Pullover",
+  "part": "背",
+  "assist": [
+   "胸",
+   "手臂"
+  ],
+  "equip": "杠铃 · 平凳",
+  "enEquip": "Barbell · Flat Bench",
+  "aliases": [
+   "仰卧杠铃直臂上拉",
+   "杠铃直臂上拉",
+   "杠铃仰卧屈臂上拉",
+   "BB Pullover",
+   "Straight-Bar Pullover",
+   "Lying Barbell Pullover"
+  ],
+  "steps": [
+   "躺在平凳上，杠举到胸上方，手肘微屈",
+   "沿弧线把杠放到头后，背两侧有拉伸感",
+   "沿原路拉回胸上方"
+  ],
+  "enSteps": [
+   "Lie on a flat bench with the bar above your chest, elbows slightly bent.",
+   "Lower the bar in an arc behind your head until your lats stretch.",
+   "Pull it back over your chest along the same path."
+  ],
+  "tips": [
+   "腰别拱太高，重量轻一点"
+  ],
+  "enTips": [
+   "Go light and don't over-arch your back."
+  ]
+ },
+ {
+  "id": "dumbbell-pullover",
+  "name": "哑铃仰卧上拉",
+  "enName": "Dumbbell Pullover",
+  "part": "背",
+  "assist": [
+   "胸",
+   "手臂"
+  ],
+  "equip": "哑铃 · 平凳",
+  "enEquip": "Dumbbell · Flat Bench",
+  "aliases": [
+   "仰卧哑铃直臂上拉",
+   "哑铃直臂上拉",
+   "哑铃过头上拉",
+   "DB Pullover",
+   "Flat Bench Dumbbell Pullover",
+   "Dumbbell Chest Pullover"
+  ],
+  "steps": [
+   "躺在平凳上，双手托住一只哑铃举到胸上方",
+   "手肘微屈，沿弧线放到头后",
+   "沿原路拉回胸上方"
+  ],
+  "enSteps": [
+   "Lie on a flat bench holding one dumbbell above your chest with both hands.",
+   "With soft elbows, lower it in an arc behind your head.",
+   "Pull it back over your chest along the same path."
+  ],
+  "tips": [
+   "手要托牢哑铃"
+  ],
+  "enTips": [
+   "Make sure your grip on the dumbbell is secure."
+  ]
+ },
+ {
+  "id": "bodyweight-squat",
+  "name": "徒手深蹲",
+  "enName": "Bodyweight Squat",
+  "part": "腿",
+  "assist": [],
+  "equip": "徒手",
+  "enEquip": "Bodyweight",
+  "aliases": [
+   "自重深蹲",
+   "空蹲",
+   "Air Squat",
+   "Bodyweight Squats",
+   "No-Equipment Squat"
+  ],
+  "steps": [
+   "双脚与肩同宽，脚尖略朝外",
+   "臀部往后往下坐，蹲到大腿接近平行地面",
+   "脚踩地站起"
+  ],
+  "enSteps": [
+   "Stand shoulder-width with your toes slightly out.",
+   "Sit back and down until your thighs are nearly parallel to the floor.",
+   "Push through your feet to stand."
+  ],
+  "tips": [
+   "膝盖朝脚尖方向走"
+  ],
+  "enTips": [
+   "Keep your knees tracking over your toes."
+  ]
+ },
+ {
+  "id": "dumbbell-squat",
+  "name": "哑铃深蹲",
+  "enName": "Dumbbell Squat",
+  "part": "腿",
+  "assist": [],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "双哑铃深蹲",
+   "体侧持哑铃深蹲",
+   "DB Squat",
+   "Standing Dumbbell Squat",
+   "Dumbbell Bilateral Squat",
+   "Two-Dumbbell Squat"
+  ],
+  "steps": [
+   "双手持哑铃垂在身体两侧，双脚与肩同宽",
+   "挺胸，蹲到大腿接近平行地面",
+   "脚踩地站起"
+  ],
+  "enSteps": [
+   "Hold the dumbbells at your sides with feet shoulder-width.",
+   "Chest up, squat until your thighs are nearly parallel to the floor.",
+   "Push through your feet to stand."
+  ],
+  "tips": [
+   "别弯腰去够地面"
+  ],
+  "enTips": [
+   "Don't round over to reach the floor."
+  ]
+ },
+ {
+  "id": "goblet-squat",
+  "name": "高脚杯深蹲",
+  "enName": "Goblet Squat",
+  "part": "腿",
+  "assist": [
+   "腹肌"
+  ],
+  "equip": "哑铃",
+  "enEquip": "Dumbbell",
+  "aliases": [
+   "哑铃高脚杯深蹲",
+   "杯式深蹲"
+  ],
+  "steps": [
+   "双手托住一只哑铃贴在胸前",
+   "挺胸，手肘在膝盖内侧，慢慢蹲下",
+   "脚踩地站起"
+  ],
+  "enSteps": [
+   "Hold one dumbbell vertically against your chest.",
+   "Chest up, squat down with your elbows inside your knees.",
+   "Push through your feet to stand."
+  ],
+  "tips": [
+   "新手学深蹲先练这个"
+  ],
+  "enTips": [
+   "A great way to learn the squat."
+  ]
+ },
+ {
+  "id": "barbell-front-squat",
+  "name": "杠铃前蹲",
+  "enName": "Barbell Front Squat",
+  "part": "腿",
+  "assist": [
+   "腹肌"
+  ],
+  "equip": "杠铃 · 深蹲架",
+  "enEquip": "Barbell · Squat Rack",
+  "aliases": [
+   "前蹲",
+   "颈前深蹲",
+   "杠铃颈前深蹲",
+   "Front Squat",
+   "BB Front Squat",
+   "Barbell Front-Rack Squat"
+  ],
+  "steps": [
+   "杠架在肩前，双手交叉扶住杠，手肘抬高",
+   "上身保持直立，往下蹲",
+   "脚踩地站起，手肘别掉"
+  ],
+  "enSteps": [
+   "Rest the bar on the front of your shoulders, cross your arms over it and keep your elbows high.",
+   "Stay upright as you squat down.",
+   "Drive up and keep your elbows from dropping."
+  ],
+  "tips": [
+   "手腕灵活的话，也可以用翻腕握法"
+  ],
+  "enTips": [
+   "A clean grip also works if your wrists are flexible."
+  ]
+ },
+ {
+  "id": "zercher-squat",
+  "name": "泽奇深蹲",
+  "enName": "Zercher Squat",
+  "part": "腿",
+  "assist": [
+   "腹肌"
+  ],
+  "equip": "杠铃 · 深蹲架",
+  "enEquip": "Barbell · Squat Rack",
+  "aliases": [
+   "杠铃泽奇深蹲",
+   "肘窝持杠深蹲",
+   "Zercher Squats",
+   "Elbow Squat",
+   "Barbell Zercher Squat"
+  ],
+  "steps": [
+   "把杠放在手肘弯里，双手握拳靠近胸前",
+   "挺胸收腹，慢慢蹲下",
+   "脚踩地站起"
+  ],
+  "enSteps": [
+   "Hold the bar in the crooks of your elbows with your fists near your chest.",
+   "Brace with your chest up and squat down.",
+   "Push through your feet to stand."
+  ],
+  "tips": [
+   "杠上垫块毛巾会舒服些"
+  ],
+  "enTips": [
+   "Pad the bar if it digs in."
+  ]
+ },
+ {
+  "id": "barbell-box-squat",
+  "name": "箱式深蹲",
+  "enName": "Barbell Box Squat",
+  "part": "腿",
+  "assist": [],
+  "equip": "杠铃 · 箱子",
+  "enEquip": "Barbell · Box",
+  "aliases": [
+   "杠铃箱式深蹲",
+   "坐箱深蹲",
+   "Box Squat",
+   "Box Squats",
+   "Back Squat to Box",
+   "BB Box Squat"
+  ],
+  "steps": [
+   "身后放一个箱子，杠放在上背",
+   "臀部往后坐，轻轻坐到箱子上",
+   "停一下，再发力站起"
+  ],
+  "enSteps": [
+   "Set a box behind you with the bar on your upper back.",
+   "Sit back until you touch the box lightly.",
+   "Pause, then drive up."
+  ],
+  "tips": [
+   "坐下时别放松，别砸下去"
+  ],
+  "enTips": [
+   "Stay tight and don't drop onto the box."
+  ]
+ },
+ {
+  "id": "smith-machine-squat",
+  "name": "史密斯深蹲",
+  "enName": "Smith Machine Squat",
+  "part": "腿",
+  "assist": [],
+  "equip": "史密斯机",
+  "enEquip": "Smith Machine",
+  "aliases": [
+   "Smith Squat",
+   "史密斯机深蹲",
+   "史密斯颈后深蹲",
+   "固定轨迹深蹲",
+   "Guided Back Squat",
+   "Smith Machine Back Squat"
+  ],
+  "steps": [
+   "杠放在上背，脚比身体稍微靠前",
+   "转开保险，慢慢蹲到大腿接近平行地面",
+   "脚踩地站起，做完转回挂钩"
+  ],
+  "enSteps": [
+   "Rest the bar on your upper back with your feet slightly forward.",
+   "Unlock the bar and squat until your thighs are nearly parallel.",
+   "Drive up and re-hook the bar when done."
+  ],
+  "tips": [
+   "先调好安全挡位"
+  ],
+  "enTips": [
+   "Set the safety stops first."
+  ]
+ },
+ {
+  "id": "smith-machine-bulgarian-split-squat",
+  "name": "史密斯保加利亚分腿蹲",
+  "enName": "Smith Machine Bulgarian Split Squat",
+  "part": "腿",
+  "assist": [],
+  "equip": "史密斯机 · 凳子",
+  "enEquip": "Smith Machine · Bench",
+  "aliases": [
+   "史密斯分腿蹲",
+   "Smith Split Squat",
+   "史密斯机保加利亚分腿蹲",
+   "史密斯后脚垫高分腿蹲",
+   "Smith Machine Rear-Foot-Elevated Split Squat",
+   "Smith Bulgarian Split Squat"
+  ],
+  "steps": [
+   "杠放在上背，后脚搭在凳子上",
+   "前腿屈膝，垂直往下蹲",
+   "前脚踩地站起，做完换边"
+  ],
+  "enSteps": [
+   "Rest the bar on your upper back and place your rear foot on a bench.",
+   "Bend your front knee and lower straight down.",
+   "Drive through your front foot, then switch sides."
+  ],
+  "tips": [
+   "重心放在前腿"
+  ],
+  "enTips": [
+   "Keep your weight on the front leg."
+  ]
+ },
+ {
+  "id": "hack-squat",
+  "name": "哈克深蹲",
+  "enName": "Hack Squat",
+  "part": "腿",
+  "assist": [],
+  "equip": "哈克深蹲机",
+  "enEquip": "Hack Squat Machine",
+  "aliases": [
+   "哈克机深蹲",
+   "器械哈克深蹲",
+   "Hack Squat Machine",
+   "哈克深蹲机",
+   "45度哈克深蹲",
+   "Machine Hack Squat",
+   "Sled Hack Squat",
+   "45-Degree Hack Squat"
+  ],
+  "steps": [
+   "背和肩贴紧靠垫，脚放在踏板中间",
+   "松开保险，慢慢蹲到大腿接近平行踏板",
+   "脚踩踏板推起，膝盖别锁死"
+  ],
+  "enSteps": [
+   "Set your back and shoulders on the pads with feet mid-platform.",
+   "Release the safety and lower until your thighs are parallel to the platform.",
+   "Push up without locking your knees."
+  ],
+  "tips": [
+   "腰全程贴住靠垫"
+  ],
+  "enTips": [
+   "Keep your lower back on the pad."
+  ]
+ },
+ {
+  "id": "dumbbell-forward-lunge",
+  "name": "哑铃箭步蹲",
+  "enName": "Dumbbell Forward Lunge",
+  "part": "腿",
+  "assist": [],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "哑铃弓步蹲",
+   "哑铃前弓步",
+   "箭步蹲",
+   "Dumbbell Lunge"
+  ],
+  "steps": [
+   "双手持哑铃，向前迈一大步",
+   "两膝弯曲，后膝靠近地面",
+   "前脚蹬地回到起点，换边"
+  ],
+  "enSteps": [
+   "Hold the dumbbells and take a long step forward.",
+   "Bend both knees until the rear knee is near the floor.",
+   "Push off your front foot to return, then switch sides."
+  ],
+  "tips": [
+   "步子大一点，上身保持直"
+  ],
+  "enTips": [
+   "Take a long step and stay upright."
+  ]
+ },
+ {
+  "id": "dumbbell-reverse-lunge",
+  "name": "哑铃后撤箭步蹲",
+  "enName": "Dumbbell Reverse Lunge",
+  "part": "腿",
+  "assist": [],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "哑铃后撤弓步蹲",
+   "哑铃反向弓步",
+   "DB Reverse Lunge",
+   "Dumbbell Rear Lunge",
+   "Dumbbell Backward Lunge",
+   "Rear-Step Dumbbell Lunge"
+  ],
+  "steps": [
+   "双手持哑铃，一条腿向后撤一大步",
+   "两膝弯曲，后膝靠近地面",
+   "前脚发力站回起点，换边"
+  ],
+  "enSteps": [
+   "Hold the dumbbells and step one leg back.",
+   "Bend both knees until the rear knee is near the floor.",
+   "Drive through the front foot to return, then switch sides."
+  ],
+  "tips": [
+   "比向前迈对膝盖更友好"
+  ],
+  "enTips": [
+   "Easier on the knees than stepping forward."
+  ]
+ },
+ {
+  "id": "bodyweight-walking-lunge",
+  "name": "徒手行走箭步蹲",
+  "enName": "Bodyweight Walking Lunge",
+  "part": "腿",
+  "assist": [],
+  "equip": "徒手",
+  "enEquip": "Bodyweight",
+  "aliases": [
+   "行走箭步蹲",
+   "行走弓步",
+   "Walking Lunge"
+  ],
+  "steps": [
+   "站直，向前迈一大步，两膝弯曲下蹲",
+   "后膝靠近地面后，前脚发力站起",
+   "后脚直接向前迈出下一步"
+  ],
+  "enSteps": [
+   "Step forward into a lunge, bending both knees.",
+   "With the rear knee near the floor, drive up through your front foot.",
+   "Bring the rear leg straight through into the next step."
+  ],
+  "tips": [
+   "走直线，身体别左右晃"
+  ],
+  "enTips": [
+   "Walk straight and don't sway."
+  ]
+ },
+ {
+  "id": "barbell-walking-lunge",
+  "name": "杠铃行走箭步蹲",
+  "enName": "Barbell Walking Lunge",
+  "part": "腿",
+  "assist": [],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "杠铃行走弓步",
+   "杠铃箭步蹲",
+   "杠铃行进弓步蹲",
+   "杠铃箭步走",
+   "杠铃行进箭步蹲",
+   "BB Walking Lunge",
+   "Barbell Walking Lunges",
+   "Walking Barbell Lunge"
+  ],
+  "steps": [
+   "杠放在上背，向前迈一大步",
+   "两膝弯曲，后膝靠近地面",
+   "前脚发力站起，接着迈下一步"
+  ],
+  "enSteps": [
+   "With the bar on your upper back, take a long step forward.",
+   "Bend both knees until the rear knee is near the floor.",
+   "Drive up and step straight into the next lunge."
+  ],
+  "tips": [
+   "先用空杠找平衡"
+  ],
+  "enTips": [
+   "Find your balance with an empty bar first."
+  ]
+ },
+ {
+  "id": "dumbbell-step-up",
+  "name": "哑铃登阶",
+  "enName": "Dumbbell Step-Up",
+  "part": "腿",
+  "assist": [],
+  "equip": "哑铃 · 箱子",
+  "enEquip": "Dumbbells · Box",
+  "aliases": [
+   "哑铃低箱登阶",
+   "哑铃上台阶",
+   "Dumbbell Step Ups",
+   "DB Step-Up",
+   "Low Box Dumbbell Step-Up"
+  ],
+  "steps": [
+   "双手持哑铃，一只脚整个踩在箱子上",
+   "用上面那条腿发力站上去",
+   "慢慢下来，做完换边"
+  ],
+  "enSteps": [
+   "Hold the dumbbells and place one whole foot on a box.",
+   "Drive through the top leg to stand up on it.",
+   "Step down slowly, then switch sides."
+  ],
+  "tips": [
+   "别用下面那条腿蹬地借力"
+  ],
+  "enTips": [
+   "Don't push off the bottom leg."
+  ]
+ },
+ {
+  "id": "split-squat-jump",
+  "name": "分腿蹲跳",
+  "enName": "Split Squat Jump",
+  "part": "腿",
+  "assist": [],
+  "equip": "徒手",
+  "enEquip": "Bodyweight",
+  "aliases": [
+   "箭步蹲跳",
+   "交替箭步跳",
+   "弓步跳",
+   "Jumping Lunge"
+  ],
+  "steps": [
+   "前后脚分开，往下蹲成箭步",
+   "用力跳起，在空中换腿",
+   "轻轻落地，直接进入下一次"
+  ],
+  "enSteps": [
+   "Start in a lunge position.",
+   "Jump up and switch legs in the air.",
+   "Land softly and go straight into the next rep."
+  ],
+  "tips": [
+   "膝盖不舒服就别做"
+  ],
+  "enTips": [
+   "Skip this one if your knees hurt."
+  ]
+ },
+ {
+  "id": "trap-bar-deadlift",
+  "name": "六角杠硬拉",
+  "enName": "Trap Bar Deadlift",
+  "part": "腿",
+  "assist": [
+   "背"
+  ],
+  "equip": "六角杠铃",
+  "enEquip": "Trap Bar",
+  "aliases": [
+   "六角杠铃硬拉",
+   "Hex Bar Deadlift",
+   "六角杆硬拉",
+   "六角杠铃高把手硬拉",
+   "Hex Bar DL",
+   "Trap Bar DL"
+  ],
+  "steps": [
+   "站在六角杠中间，双手握住两侧把手",
+   "挺胸，背平直，臀部往下坐",
+   "脚踩地站直，再控制着放回"
+  ],
+  "enSteps": [
+   "Stand inside the bar and grip the side handles.",
+   "Chest up, back flat, hips down.",
+   "Push the floor away to stand, then lower under control."
+  ],
+  "tips": [
+   "比普通硬拉对腰更友好"
+  ],
+  "enTips": [
+   "Easier on the lower back than a barbell deadlift."
+  ]
+ },
+ {
+  "id": "cable-deadlift",
+  "name": "绳索硬拉",
+  "enName": "Cable Deadlift",
+  "part": "腿",
+  "assist": [
+   "背"
+  ],
+  "equip": "龙门架",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "龙门架硬拉"
+  ],
+  "steps": [
+   "滑轮调到最低，双手各抓一个把手",
+   "臀部往后坐，背保持平直",
+   "脚踩地站直，再慢慢放下"
+  ],
+  "enSteps": [
+   "Set the pulleys at the bottom and take a handle in each hand.",
+   "Sit your hips back with a flat back.",
+   "Stand up tall, then lower slowly."
+  ],
+  "tips": [
+   "绳子全程绷紧"
+  ],
+  "enTips": [
+   "Keep tension on the cables."
+  ]
+ },
+ {
+  "id": "dumbbell-stiff-leg-deadlift",
+  "name": "哑铃直腿硬拉",
+  "enName": "Dumbbell Stiff-Leg Deadlift",
+  "part": "腿",
+  "assist": [
+   "背"
+  ],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "直腿哑铃硬拉",
+   "哑铃僵腿硬拉",
+   "Stiff-Legged Dumbbell Deadlift",
+   "Straight-Leg Dumbbell Deadlift",
+   "DB Stiff-Leg Deadlift",
+   "Dumbbell Straight-Leg Deadlift"
+  ],
+  "steps": [
+   "站直，哑铃放在大腿前，膝盖微屈",
+   "臀部往后推，哑铃沿着腿往下放",
+   "大腿后侧有拉伸感后，臀发力站直"
+  ],
+  "enSteps": [
+   "Stand with the dumbbells in front of your thighs, knees soft.",
+   "Push your hips back and lower the weights along your legs.",
+   "Once your hamstrings stretch, squeeze your glutes to stand."
+  ],
+  "tips": [
+   "背全程平直"
+  ],
+  "enTips": [
+   "Keep your back flat throughout."
+  ]
+ },
+ {
+  "id": "single-leg-dumbbell-deadlift",
+  "name": "单腿哑铃硬拉",
+  "enName": "Single-Leg Dumbbell Deadlift",
+  "part": "腿",
+  "assist": [
+   "背"
+  ],
+  "equip": "哑铃",
+  "enEquip": "Dumbbell",
+  "aliases": [
+   "哑铃单腿硬拉",
+   "单腿硬拉",
+   "Single-Leg Deadlift"
+  ],
+  "steps": [
+   "单脚站立，手持哑铃，膝盖微屈",
+   "上身前倾，后腿向后抬，身体成一条线",
+   "臀发力站直，做完换边"
+  ],
+  "enSteps": [
+   "Stand on one leg holding a dumbbell, knee soft.",
+   "Hinge forward as your other leg lifts behind you in one line.",
+   "Squeeze your glutes to stand, then switch sides."
+  ],
+  "tips": [
+   "站不稳可以扶墙"
+  ],
+  "enTips": [
+   "Hold a wall if you lose balance."
+  ]
+ },
+ {
+  "id": "good-morning",
+  "name": "杠铃早安式",
+  "enName": "Barbell Good Morning",
+  "part": "腿",
+  "assist": [
+   "背"
+  ],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "早安式",
+   "早安式体前屈",
+   "Good Morning"
+  ],
+  "steps": [
+   "杠放在上背，双脚与肩同宽，膝微屈",
+   "臀部往后推，上身前倾，背平直",
+   "臀和大腿后侧发力站直"
+  ],
+  "enSteps": [
+   "Rest the bar on your upper back, feet shoulder-width, knees soft.",
+   "Push your hips back and lean forward with a flat back.",
+   "Use your glutes and hamstrings to stand up."
+  ],
+  "tips": [
+   "重量要轻，先练熟动作"
+  ],
+  "enTips": [
+   "Go light and master the pattern first."
+  ]
+ },
+ {
+  "id": "one-arm-kettlebell-swing",
+  "name": "单手壶铃摆动",
+  "enName": "One-Arm Kettlebell Swing",
+  "part": "腿",
+  "assist": [
+   "背",
+   "肩"
+  ],
+  "equip": "壶铃",
+  "enEquip": "Kettlebell",
+  "aliases": [
+   "单臂壶铃摇摆",
+   "壶铃摇摆",
+   "壶铃甩摆",
+   "Kettlebell Swing"
+  ],
+  "steps": [
+   "单手握壶铃，臀部往后推，壶铃摆到两腿之间",
+   "臀部猛地向前顶，把壶铃甩到胸口高度",
+   "让它自然摆回，接着下一次"
+  ],
+  "enSteps": [
+   "Hold a kettlebell in one hand and hike it back between your legs.",
+   "Snap your hips forward to swing it to chest height.",
+   "Let it fall back and flow into the next rep."
+  ],
+  "tips": [
+   "用臀发力，不是用手臂提"
+  ],
+  "enTips": [
+   "Power comes from your hips, not your arm."
+  ]
+ },
+ {
+  "id": "glute-bridge",
+  "name": "臀桥",
+  "enName": "Glute Bridge",
+  "part": "腿",
+  "assist": [],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "自重臀桥",
+   "仰卧臀桥",
+   "Floor Hip Thrust",
+   "Hip Bridge",
+   "Glute Bridges"
+  ],
+  "steps": [
+   "躺平，屈膝，双脚踩地靠近臀部",
+   "臀发力，把髋部抬到身体一条直线",
+   "顶端夹紧 1 秒，慢慢放下"
+  ],
+  "enSteps": [
+   "Lie on your back with knees bent and feet close to your hips.",
+   "Squeeze your glutes and lift your hips to a straight line.",
+   "Hold for 1 second, then lower slowly."
+  ],
+  "tips": [
+   "别用腰去顶"
+  ],
+  "enTips": [
+   "Don't push up with your lower back."
+  ]
+ },
+ {
+  "id": "barbell-glute-bridge",
+  "name": "杠铃臀桥",
+  "enName": "Barbell Glute Bridge",
+  "part": "腿",
+  "assist": [],
+  "equip": "杠铃 · 垫子",
+  "enEquip": "Barbell · Mat",
+  "aliases": [
+   "地面杠铃臀桥",
+   "杠铃负重臀桥",
+   "Barbell Hip Bridge",
+   "BB Glute Bridge",
+   "Barbell Floor Glute Bridge"
+  ],
+  "steps": [
+   "躺平屈膝，杠放在髋部，垫上护垫",
+   "臀发力，把髋部抬到身体一条直线",
+   "顶端夹紧 1 秒，慢慢放下"
+  ],
+  "enSteps": [
+   "Lie with knees bent and a padded bar across your hips.",
+   "Squeeze your glutes and lift your hips to a straight line.",
+   "Hold for 1 second, then lower slowly."
+  ],
+  "tips": [
+   "双手扶稳杠"
+  ],
+  "enTips": [
+   "Hold the bar steady with both hands."
+  ]
+ },
+ {
+  "id": "single-leg-glute-bridge",
+  "name": "单腿臀桥",
+  "enName": "Single-Leg Glute Bridge",
+  "part": "腿",
+  "assist": [],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "单脚臀桥",
+   "单腿仰卧臀桥",
+   "One-Leg Glute Bridge",
+   "Unilateral Glute Bridge",
+   "Single-Leg Hip Bridge"
+  ],
+  "steps": [
+   "躺平屈膝，一只脚踩地，另一条腿抬起",
+   "踩地那侧臀发力，把髋部抬起",
+   "慢慢放下，做完换边"
+  ],
+  "enSteps": [
+   "Lie with one foot planted and the other leg raised.",
+   "Use the planted side's glute to lift your hips.",
+   "Lower slowly, then switch sides."
+  ],
+  "tips": [
+   "髋部保持水平，别歪"
+  ],
+  "enTips": [
+   "Keep your hips level."
+  ]
+ },
+ {
+  "id": "glute-kickback",
+  "name": "跪姿后踢腿",
+  "enName": "Glute Kickback",
+  "part": "腿",
+  "assist": [],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "跪姿后抬腿",
+   "驴踢",
+   "Donkey Kick"
+  ],
+  "steps": [
+   "双手双膝撑地，背保持平直",
+   "一条腿向后向上抬，臀部夹紧",
+   "慢慢放下，做完换边"
+  ],
+  "enSteps": [
+   "Start on hands and knees with a flat back.",
+   "Lift one leg back and up, squeezing your glute.",
+   "Lower slowly, then switch sides."
+  ],
+  "tips": [
+   "别塌腰"
+  ],
+  "enTips": [
+   "Don't let your lower back sag."
+  ]
+ },
+ {
+  "id": "hip-abduction-machine",
+  "name": "器械髋外展",
+  "enName": "Hip Abduction Machine",
+  "part": "腿",
+  "assist": [],
+  "equip": "髋外展机",
+  "enEquip": "Hip Abduction Machine",
+  "aliases": [
+   "坐姿髋外展",
+   "大腿外展机",
+   "Seated Hip Abduction",
+   "坐姿器械髋外展",
+   "坐姿外展机",
+   "Machine Hip Abduction",
+   "Abductor Machine",
+   "Outer Thigh Machine"
+  ],
+  "steps": [
+   "坐稳，靠垫贴在膝盖外侧",
+   "两腿向外打开，臀部外侧夹紧",
+   "慢慢合回来"
+  ],
+  "enSteps": [
+   "Sit with the pads against the outside of your knees.",
+   "Push your legs apart and squeeze your outer glutes.",
+   "Return slowly."
+  ],
+  "tips": [
+   "别让配重片砸下去"
+  ],
+  "enTips": [
+   "Don't let the stack slam."
+  ]
+ },
+ {
+  "id": "hip-adduction-machine",
+  "name": "器械髋内收",
+  "enName": "Hip Adduction Machine",
+  "part": "腿",
+  "assist": [],
+  "equip": "髋内收机",
+  "enEquip": "Hip Adduction Machine",
+  "aliases": [
+   "坐姿髋内收",
+   "大腿内收机",
+   "夹腿机",
+   "Seated Hip Adduction",
+   "坐姿器械髋内收",
+   "髋内收机",
+   "大腿内收器械",
+   "Adductor Machine",
+   "Machine Hip Adduction",
+   "Hip Adduction",
+   "Leg Adduction Machine",
+   "Inner Thigh Machine"
+  ],
+  "steps": [
+   "坐稳，靠垫贴在膝盖内侧",
+   "用大腿内侧发力，把两腿夹拢",
+   "慢慢打开"
+  ],
+  "enSteps": [
+   "Sit with the pads against the inside of your knees.",
+   "Squeeze your legs together with your inner thighs.",
+   "Open slowly."
+  ],
+  "tips": [
+   "打开的幅度以舒服为准"
+  ],
+  "enTips": [
+   "Only open as far as is comfortable."
+  ]
+ },
+ {
+  "id": "seated-leg-curl",
+  "name": "坐姿腿弯举",
+  "enName": "Seated Leg Curl",
+  "part": "腿",
+  "assist": [],
+  "equip": "坐姿腿弯举机",
+  "enEquip": "Seated Leg Curl Machine",
+  "aliases": [
+   "坐姿勾腿",
+   "坐姿腘绳肌弯举",
+   "坐姿腿弯举机",
+   "Seated Hamstring Curl",
+   "Seated Leg Curl Machine",
+   "Seated Knee Flexion Machine"
+  ],
+  "steps": [
+   "坐稳，膝盖对准机器转轴，垫子压在脚踝上方",
+   "大腿后侧发力，把小腿往下往后弯",
+   "慢慢放回伸直"
+  ],
+  "enSteps": [
+   "Sit with your knees lined up with the pivot and the pad above your ankles.",
+   "Use your hamstrings to curl your lower legs down and back.",
+   "Return slowly to straight legs."
+  ],
+  "tips": [
+   "大腿别离开座椅"
+  ],
+  "enTips": [
+   "Keep your thighs on the seat."
+  ]
+ },
+ {
+  "id": "seated-calf-raise",
+  "name": "坐姿提踵",
+  "enName": "Seated Calf Raise",
+  "part": "腿",
+  "assist": [],
+  "equip": "坐姿提踵机",
+  "enEquip": "Seated Calf Raise Machine",
+  "aliases": [
+   "坐姿器械提踵",
+   "器械坐姿提踵",
+   "坐姿小腿机提踵",
+   "Seated Calf Raise Machine",
+   "Machine Seated Calf Raise",
+   "Plate-Loaded Seated Calf Machine"
+  ],
+  "steps": [
+   "前脚掌踩踏板，垫子压在大腿上",
+   "脚跟往下放，小腿有拉伸感",
+   "踮到最高，停 1 秒，慢慢放下"
+  ],
+  "enSteps": [
+   "Place the balls of your feet on the platform with the pad on your thighs.",
+   "Lower your heels until your calves stretch.",
+   "Rise as high as you can, pause for 1 second and lower slowly."
+  ],
+  "tips": [
+   "别弹，慢慢做"
+  ],
+  "enTips": [
+   "Don't bounce—go slow."
+  ]
+ },
+ {
   "id": "standing-dumbbell-calf-raise",
   "name": "哑铃站姿提踵",
   "enName": "Standing Dumbbell Calf Raise",
@@ -956,6 +3495,893 @@
   ],
   "enTips": [
    "Keep your knees straight but not locked."
+  ]
+ },
+ {
+  "id": "leg-press-calf-raise",
+  "name": "腿举机提踵",
+  "enName": "Leg Press Calf Raise",
+  "part": "腿",
+  "assist": [],
+  "equip": "腿举机",
+  "enEquip": "Leg Press Machine",
+  "aliases": [
+   "腿举提踵",
+   "Calf Press",
+   "倒蹬机提踵",
+   "Calf Raise in the Leg Press",
+   "Leg Press Calf Raises"
+  ],
+  "steps": [
+   "坐在腿举机上，前脚掌踩在踏板下缘",
+   "脚尖向前推，把踏板顶出去",
+   "慢慢放回，小腿有拉伸感"
+  ],
+  "enSteps": [
+   "Sit in the leg press with the balls of your feet on the lower edge.",
+   "Push through your toes to move the platform.",
+   "Return slowly until your calves stretch."
+  ],
+  "tips": [
+   "保险别松开，膝盖别锁死"
+  ],
+  "enTips": [
+   "Keep the safeties on and don't lock your knees."
+  ]
+ },
+ {
+  "id": "barbell-curl",
+  "name": "杠铃弯举",
+  "enName": "Barbell Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "站姿杠铃弯举",
+   "杠铃二头弯举",
+   "直杆杠铃弯举",
+   "BB Curl",
+   "Standing Barbell Curl",
+   "Barbell Bicep Curl",
+   "Straight Bar Curl"
+  ],
+  "steps": [
+   "站直，掌心朝前握杠，手肘贴在身体两侧",
+   "把杠弯举到胸前",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Stand holding the bar with palms forward and elbows at your sides.",
+   "Curl the bar to your chest.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "身体别往后仰借力"
+  ],
+  "enTips": [
+   "Don't lean back for momentum."
+  ]
+ },
+ {
+  "id": "ez-bar-curl",
+  "name": "曲杆弯举",
+  "enName": "EZ-Bar Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "曲杆",
+  "enEquip": "EZ-Bar",
+  "aliases": [],
+  "steps": [
+   "站直，握住曲杆的斜把，手肘贴紧身体",
+   "弯举到胸前",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Stand and grip the angled part of the bar with elbows at your sides.",
+   "Curl to your chest.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "手腕不舒服就用曲杆代替直杆"
+  ],
+  "enTips": [
+   "Easier on the wrists than a straight bar."
+  ]
+ },
+ {
+  "id": "reverse-barbell-curl",
+  "name": "杠铃正握弯举",
+  "enName": "Reverse Barbell Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "杠铃",
+  "enEquip": "Barbell",
+  "aliases": [
+   "正握弯举",
+   "反向弯举",
+   "反握弯举",
+   "Reverse Curl"
+  ],
+  "steps": [
+   "站直，掌心朝下握杠，与肩同宽",
+   "手肘不动，把杠弯举到胸前",
+   "慢慢放下"
+  ],
+  "enSteps": [
+   "Stand and grip the bar with palms down, shoulder-width.",
+   "Keep your elbows still and curl to your chest.",
+   "Lower slowly."
+  ],
+  "tips": [
+   "练小臂，重量比普通弯举轻"
+  ],
+  "enTips": [
+   "Works the forearms—use less weight than a regular curl."
+  ]
+ },
+ {
+  "id": "preacher-curl",
+  "name": "牧师凳弯举",
+  "enName": "Preacher Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "曲杆 · 牧师凳",
+  "enEquip": "EZ-Bar · Preacher Bench",
+  "aliases": [
+   "曲杆牧师凳弯举",
+   "托臂弯举",
+   "斜托弯举",
+   "EZ-Bar Preacher Curl"
+  ],
+  "steps": [
+   "大臂平放在斜垫上，握住曲杆",
+   "弯举到小臂接近垂直",
+   "慢慢放下，手臂接近伸直"
+  ],
+  "enSteps": [
+   "Rest your upper arms on the pad and grip the bar.",
+   "Curl until your forearms are nearly vertical.",
+   "Lower slowly until your arms are almost straight."
+  ],
+  "tips": [
+   "最下面别猛地放直"
+  ],
+  "enTips": [
+   "Don't drop into full extension."
+  ]
+ },
+ {
+  "id": "machine-preacher-curl",
+  "name": "器械牧师凳弯举",
+  "enName": "Machine Preacher Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "牧师凳弯举机",
+  "enEquip": "Preacher Curl Machine",
+  "aliases": [
+   "器械弯举",
+   "二头弯举机",
+   "Machine Bicep Curl",
+   "坐姿器械牧师凳弯举",
+   "挂片式牧师凳弯举",
+   "Machine Seated Plate Loaded Preacher Curl",
+   "Preacher Curl Machine",
+   "Plate-Loaded Preacher Curl",
+   "Seated Machine Preacher Curl"
+  ],
+  "steps": [
+   "坐稳，大臂放在垫子上，手肘对准转轴",
+   "弯举把手到肩前",
+   "慢慢放回，手臂接近伸直"
+  ],
+  "enSteps": [
+   "Sit with your upper arms on the pad and elbows at the pivot.",
+   "Curl the handles toward your shoulders.",
+   "Lower slowly until your arms are almost straight."
+  ],
+  "tips": [
+   "大臂别离开垫子"
+  ],
+  "enTips": [
+   "Keep your upper arms on the pad."
+  ]
+ },
+ {
+  "id": "incline-dumbbell-curl",
+  "name": "上斜哑铃弯举",
+  "enName": "Incline Dumbbell Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "哑铃 · 上斜凳",
+  "enEquip": "Dumbbells · Incline Bench",
+  "aliases": [
+   "上斜弯举",
+   "上斜哑铃二头弯举",
+   "Dumbbell Incline Curl",
+   "Incline DB Curl",
+   "Seated Incline Dumbbell Curl"
+  ],
+  "steps": [
+   "躺在上斜凳上，手臂自然下垂",
+   "大臂不动，把哑铃弯举到肩前",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Lie back on an incline bench with your arms hanging.",
+   "Keep your upper arms still and curl to your shoulders.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "手肘别往前跑"
+  ],
+  "enTips": [
+   "Don't let your elbows drift forward."
+  ]
+ },
+ {
+  "id": "concentration-curl",
+  "name": "哑铃集中弯举",
+  "enName": "Concentration Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "哑铃 · 凳子",
+  "enEquip": "Dumbbell · Bench",
+  "aliases": [
+   "坐姿哑铃集中弯举",
+   "单臂哑铃集中弯举",
+   "Dumbbell Concentration Curl",
+   "Seated Concentration Curl",
+   "DB Concentration Curl",
+   "Seated Dumbbell Concentration Curl"
+  ],
+  "steps": [
+   "坐在凳子上，手肘抵住大腿内侧",
+   "把哑铃弯举到肩前，顶端夹紧",
+   "慢慢放下，做完换边"
+  ],
+  "enSteps": [
+   "Sit and brace your elbow against your inner thigh.",
+   "Curl the dumbbell to your shoulder and squeeze.",
+   "Lower slowly, then switch sides."
+  ],
+  "tips": [
+   "身体别跟着晃"
+  ],
+  "enTips": [
+   "Keep your body still."
+  ]
+ },
+ {
+  "id": "cable-curl",
+  "name": "绳索弯举",
+  "enName": "Cable Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "绳索",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "龙门架弯举",
+   "绳索二头弯举",
+   "Cable Bicep Curl"
+  ],
+  "steps": [
+   "滑轮调到低位，双手握短杆，手肘贴紧身体",
+   "弯举到胸前",
+   "慢慢放到手臂伸直"
+  ],
+  "enSteps": [
+   "Set the pulley low and hold a short bar with elbows at your sides.",
+   "Curl to your chest.",
+   "Lower slowly to straight arms."
+  ],
+  "tips": [
+   "绳子全程绷紧"
+  ],
+  "enTips": [
+   "Keep tension on the cable."
+  ]
+ },
+ {
+  "id": "cable-rope-hammer-curl",
+  "name": "绳索锤式弯举",
+  "enName": "Cable Rope Hammer Curl",
+  "part": "手臂",
+  "assist": [],
+  "equip": "绳索",
+  "enEquip": "Cable Rope",
+  "aliases": [
+   "三头绳锤式弯举",
+   "龙门架锤式弯举",
+   "Rope Hammer Curl",
+   "Cable Hammer Curl",
+   "Cable Rope Curl",
+   "Standing Cable Hammer Curl",
+   "Neutral-Grip Cable Curl"
+  ],
+  "steps": [
+   "滑轮调到低位，掌心相对握住绳头",
+   "手肘贴紧身体，弯举到肩前",
+   "慢慢放下"
+  ],
+  "enSteps": [
+   "Set the pulley low and hold the rope with palms facing.",
+   "Keep your elbows at your sides and curl to your shoulders.",
+   "Lower slowly."
+  ],
+  "tips": [
+   "手腕保持直"
+  ],
+  "enTips": [
+   "Keep your wrists straight."
+  ]
+ },
+ {
+  "id": "triceps-dip",
+  "name": "双杠臂屈伸（三头）",
+  "enName": "Triceps Dip",
+  "part": "手臂",
+  "assist": [
+   "胸",
+   "肩"
+  ],
+  "equip": "双杠",
+  "enEquip": "Dip Bars",
+  "aliases": [
+   "直立双杠臂屈伸",
+   "三头双杠臂屈伸"
+  ],
+  "steps": [
+   "撑起身体，手臂伸直，上身保持直立",
+   "手肘朝后，下放到大臂接近平行地面",
+   "用手臂后侧发力推起"
+  ],
+  "enSteps": [
+   "Support yourself with straight arms and an upright torso.",
+   "Bend your elbows straight back until your upper arms are nearly parallel to the floor.",
+   "Push up with the back of your arms."
+  ],
+  "tips": [
+   "身体越直越练三头"
+  ],
+  "enTips": [
+   "The more upright you are, the more your triceps work."
+  ]
+ },
+ {
+  "id": "bench-dip",
+  "name": "凳上臂屈伸",
+  "enName": "Bench Dip",
+  "part": "手臂",
+  "assist": [
+   "胸",
+   "肩"
+  ],
+  "equip": "徒手 · 凳子",
+  "enEquip": "Bodyweight · Bench",
+  "aliases": [
+   "训练凳臂屈伸",
+   "背撑臂屈伸",
+   "Bench Dips",
+   "Tricep Bench Dips"
+  ],
+  "steps": [
+   "双手撑在身后的凳子边缘，臀部离开凳子",
+   "屈肘，身体贴着凳子往下",
+   "推回手臂伸直"
+  ],
+  "enSteps": [
+   "Place your hands on a bench behind you with your hips off the edge.",
+   "Bend your elbows and lower close to the bench.",
+   "Push back to straight arms."
+  ],
+  "tips": [
+   "肩不舒服就别放太低"
+  ],
+  "enTips": [
+   "Don't go too low if your shoulders hurt."
+  ]
+ },
+ {
+  "id": "skull-crusher",
+  "name": "杠铃仰卧臂屈伸",
+  "enName": "Skull Crusher",
+  "part": "手臂",
+  "assist": [],
+  "equip": "杠铃 · 平凳",
+  "enEquip": "Barbell · Flat Bench",
+  "aliases": [
+   "碎颅者",
+   "仰卧臂屈伸",
+   "杠铃碎颅者",
+   "Lying Triceps Extension"
+  ],
+  "steps": [
+   "躺在平凳上，杠举到胸上方",
+   "大臂不动，屈肘把杠放向额头",
+   "用手臂后侧发力伸直"
+  ],
+  "enSteps": [
+   "Lie on a flat bench with the bar above your chest.",
+   "Keep your upper arms still and lower the bar toward your forehead.",
+   "Extend your elbows with your triceps."
+  ],
+  "tips": [
+   "慢慢放，注意头部安全"
+  ],
+  "enTips": [
+   "Lower slowly and mind your head."
+  ]
+ },
+ {
+  "id": "ez-bar-skull-crusher",
+  "name": "曲杆仰卧臂屈伸",
+  "enName": "EZ-Bar Skull Crusher",
+  "part": "手臂",
+  "assist": [],
+  "equip": "曲杆 · 平凳",
+  "enEquip": "EZ-Bar · Flat Bench",
+  "aliases": [
+   "仰卧曲杆臂屈伸",
+   "仰卧EZ杆臂屈伸",
+   "曲杆碎颅者",
+   "EZ-Bar Lying Triceps Extension",
+   "EZ Curl Bar Skullcrusher",
+   "Skull Crusher EZ Bar"
+  ],
+  "steps": [
+   "躺在平凳上，握住曲杆举到胸上方",
+   "大臂不动，屈肘把杠放向额头",
+   "用手臂后侧发力伸直"
+  ],
+  "enSteps": [
+   "Lie on a flat bench holding an EZ-bar above your chest.",
+   "Keep your upper arms still and lower the bar toward your forehead.",
+   "Extend your elbows with your triceps."
+  ],
+  "tips": [
+   "手肘别往两边打开"
+  ],
+  "enTips": [
+   "Don't let your elbows flare."
+  ]
+ },
+ {
+  "id": "dumbbell-triceps-kickback",
+  "name": "俯身哑铃臂屈伸",
+  "enName": "Dumbbell Triceps Kickback",
+  "part": "手臂",
+  "assist": [],
+  "equip": "哑铃",
+  "enEquip": "Dumbbells",
+  "aliases": [
+   "俯身双臂哑铃臂屈伸",
+   "双哑铃俯身三头臂屈伸",
+   "Dumbbell Tricep Kickback",
+   "Bent-Over Dumbbell Triceps Kickback",
+   "Two-Arm Dumbbell Tricep Kickback",
+   "DB Kickback"
+  ],
+  "steps": [
+   "俯身，背平直，大臂贴着身体与地面平行",
+   "大臂不动，把小臂向后伸直",
+   "停一下，慢慢弯回"
+  ],
+  "enSteps": [
+   "Hinge forward with a flat back and your upper arms parallel to the floor.",
+   "Keep your upper arms still and straighten your elbows back.",
+   "Pause, then bend slowly."
+  ],
+  "tips": [
+   "用小重量，别甩"
+  ],
+  "enTips": [
+   "Go light and don't swing."
+  ]
+ },
+ {
+  "id": "rope-triceps-pushdown",
+  "name": "绳索三头下压",
+  "enName": "Rope Triceps Pushdown",
+  "part": "手臂",
+  "assist": [],
+  "equip": "绳索",
+  "enEquip": "Cable Rope",
+  "aliases": [
+   "三头绳下压",
+   "龙门架绳索下压",
+   "Cable Rope Pushdown",
+   "Cable Rope Tricep Pushdown",
+   "Rope Pushdown",
+   "Rope Tricep Pushdown",
+   "Tricep Rope Pushdown",
+   "Cable Rope Triceps Pushdown"
+  ],
+  "steps": [
+   "滑轮调到高位，双手握绳，手肘贴紧身体",
+   "往下压到手臂伸直，两手向外分开",
+   "慢慢放回小臂接近平行地面"
+  ],
+  "enSteps": [
+   "Set the pulley high and grip the rope with elbows at your sides.",
+   "Push down to straight arms and spread the rope.",
+   "Return slowly until your forearms are about parallel to the floor."
+  ],
+  "tips": [
+   "大臂别跟着动"
+  ],
+  "enTips": [
+   "Keep your upper arms still."
+  ]
+ },
+ {
+  "id": "cable-rope-overhead-triceps-extension",
+  "name": "绳索过头臂屈伸",
+  "enName": "Cable Rope Overhead Extension",
+  "part": "手臂",
+  "assist": [],
+  "equip": "绳索",
+  "enEquip": "Cable Rope",
+  "aliases": [
+   "高位三头绳颈后臂屈伸",
+   "三头绳颈后臂屈伸",
+   "高位绳索过头臂屈伸",
+   "Cable Rope Overhead Tricep Extension",
+   "Overhead Rope Extension",
+   "Rope Overhead Triceps Extension",
+   "High-Pulley Rope Overhead Tricep Extension"
+  ],
+  "steps": [
+   "背对滑轮，双手握绳放在头后",
+   "大臂贴近耳朵，向前上方伸直手臂",
+   "慢慢弯回，手臂后侧有拉伸感"
+  ],
+  "enSteps": [
+   "Face away from the pulley with the rope behind your head.",
+   "Keep your upper arms by your ears and extend your arms.",
+   "Bend back slowly until your triceps stretch."
+  ],
+  "tips": [
+   "腰别往后弓"
+  ],
+  "enTips": [
+   "Don't arch your lower back."
+  ]
+ },
+ {
+  "id": "machine-triceps-extension",
+  "name": "器械臂屈伸",
+  "enName": "Machine Triceps Extension",
+  "part": "手臂",
+  "assist": [],
+  "equip": "三头训练机",
+  "enEquip": "Triceps Extension Machine",
+  "aliases": [
+   "器械三头伸展",
+   "三头机",
+   "坐姿器械臂屈伸",
+   "器械三头臂屈伸",
+   "肱三头肌训练机",
+   "Machine Tricep Extension",
+   "Tricep Extension Machine",
+   "Triceps Extension Machine",
+   "Seated Tricep Machine"
+  ],
+  "steps": [
+   "坐稳，大臂放在垫子上，手肘对准转轴",
+   "把把手往前往下压到手臂伸直",
+   "慢慢放回"
+  ],
+  "enSteps": [
+   "Sit with your upper arms on the pad and elbows at the pivot.",
+   "Push the handles down until your arms are straight.",
+   "Return slowly."
+  ],
+  "tips": [
+   "手肘别离开垫子"
+  ],
+  "enTips": [
+   "Keep your elbows on the pad."
+  ]
+ },
+ {
+  "id": "lying-leg-raise",
+  "name": "仰卧举腿",
+  "enName": "Lying Leg Raise",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "平凳",
+  "enEquip": "Flat Bench",
+  "aliases": [
+   "躺姿举腿",
+   "平凳举腿",
+   "Leg Raise"
+  ],
+  "steps": [
+   "躺在平凳上，双手抓住凳子，双腿伸直",
+   "腹部发力，把腿抬到与身体垂直",
+   "慢慢放下，别碰到凳子"
+  ],
+  "enSteps": [
+   "Lie on a bench, hold on and keep your legs straight.",
+   "Use your abs to raise your legs to vertical.",
+   "Lower slowly without resting them."
+  ],
+  "tips": [
+   "腰离开凳子就少放一点"
+  ],
+  "enTips": [
+   "Stop higher if your lower back lifts off."
+  ]
+ },
+ {
+  "id": "reverse-crunch",
+  "name": "反向卷腹",
+  "enName": "Reverse Crunch",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "反卷腹",
+   "仰卧卷臀",
+   "下腹卷腹",
+   "Reverse Crunches",
+   "Reverse Ab Curl",
+   "Hip Curl"
+  ],
+  "steps": [
+   "躺平，双膝弯曲抬起",
+   "腹部发力，把膝盖卷向胸口，臀部离地",
+   "慢慢放下"
+  ],
+  "enSteps": [
+   "Lie on your back with your knees bent and raised.",
+   "Use your abs to curl your knees to your chest, lifting your hips.",
+   "Lower slowly."
+  ],
+  "tips": [
+   "别靠甩腿"
+  ],
+  "enTips": [
+   "Don't swing your legs."
+  ]
+ },
+ {
+  "id": "bicycle-crunch",
+  "name": "自行车卷腹",
+  "enName": "Bicycle Crunch",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "单车卷腹",
+   "肘碰膝卷腹",
+   "交替转体卷腹",
+   "Bicycle Crunches",
+   "Bicycle Twisting Crunch",
+   "Elbow-to-Knee Crunch"
+  ],
+  "steps": [
+   "躺平，双手放在耳边，双腿抬起",
+   "一侧手肘靠向对侧膝盖，另一条腿伸直",
+   "左右交替，像踩自行车"
+  ],
+  "enSteps": [
+   "Lie with your hands by your ears and legs raised.",
+   "Bring one elbow toward the opposite knee as the other leg extends.",
+   "Alternate sides as if pedalling."
+  ],
+  "tips": [
+   "手别拉脖子"
+  ],
+  "enTips": [
+   "Don't pull on your neck."
+  ]
+ },
+ {
+  "id": "dead-bug",
+  "name": "死虫式",
+  "enName": "Dead Bug",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "死虫",
+   "仰卧对侧手脚伸展",
+   "Dead Bugs",
+   "Supine Dead Bug",
+   "Unweighted Dead Bug"
+  ],
+  "steps": [
+   "躺平，手臂朝上，双膝弯曲抬到 90°",
+   "一只手和对侧的腿慢慢放低",
+   "收回来，换另一边"
+  ],
+  "enSteps": [
+   "Lie with your arms up and knees raised to 90°.",
+   "Slowly lower one arm and the opposite leg.",
+   "Return and switch sides."
+  ],
+  "tips": [
+   "腰全程贴住地面"
+  ],
+  "enTips": [
+   "Keep your lower back pressed into the floor."
+  ]
+ },
+ {
+  "id": "mountain-climber",
+  "name": "登山跑",
+  "enName": "Mountain Climber",
+  "part": "腹肌",
+  "assist": [
+   "腿",
+   "肩"
+  ],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "登山者",
+   "平板登山跑",
+   "直臂平板提膝",
+   "Mountain Climbers",
+   "Running Plank",
+   "High Plank Knee Drives"
+  ],
+  "steps": [
+   "手臂伸直撑地，身体一条直线",
+   "一侧膝盖快速提向胸口",
+   "左右交替，保持节奏"
+  ],
+  "enSteps": [
+   "Start in a straight-arm plank.",
+   "Drive one knee toward your chest.",
+   "Switch legs quickly and keep a steady rhythm."
+  ],
+  "tips": [
+   "臀部别抬高"
+  ],
+  "enTips": [
+   "Don't let your hips rise."
+  ]
+ },
+ {
+  "id": "side-plank",
+  "name": "侧平板支撑",
+  "enName": "Side Plank",
+  "part": "腹肌",
+  "assist": [
+   "肩"
+  ],
+  "equip": "徒手 · 垫子",
+  "enEquip": "Bodyweight · Mat",
+  "aliases": [
+   "肘撑侧平板支撑",
+   "前臂侧平板支撑",
+   "侧桥",
+   "Elbow Side Plank",
+   "Forearm Side Plank",
+   "Side Bridge"
+  ],
+  "steps": [
+   "侧躺，用小臂撑地，手肘在肩正下方",
+   "把髋部抬起，身体成一条直线",
+   "保持住，正常呼吸，做完换边"
+  ],
+  "enSteps": [
+   "Lie on your side with your elbow under your shoulder.",
+   "Lift your hips so your body forms a straight line.",
+   "Hold and breathe, then switch sides."
+  ],
+  "tips": [
+   "髋部别往下掉"
+  ],
+  "enTips": [
+   "Don't let your hips drop."
+  ]
+ },
+ {
+  "id": "pallof-press",
+  "name": "绳索抗旋转推",
+  "enName": "Pallof Press",
+  "part": "腹肌",
+  "assist": [
+   "胸",
+   "肩"
+  ],
+  "equip": "绳索",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "绳索帕洛夫推",
+   "帕洛夫推",
+   "抗旋转推",
+   "Cable Pallof Press"
+  ],
+  "steps": [
+   "滑轮调到胸口高度，侧身站，双手把把手握在胸前",
+   "收紧腹部，向前推直手臂",
+   "停 1–2 秒，慢慢收回，做完换边"
+  ],
+  "enSteps": [
+   "Set the pulley at chest height, stand side-on and hold the handle at your chest.",
+   "Brace and press straight out.",
+   "Hold for 1–2 seconds, return slowly, then switch sides."
+  ],
+  "tips": [
+   "身体别被绳子带着转"
+  ],
+  "enTips": [
+   "Don't let the cable twist you."
+  ]
+ },
+ {
+  "id": "standing-cable-wood-chop",
+  "name": "绳索伐木",
+  "enName": "Cable Wood Chop",
+  "part": "腹肌",
+  "assist": [
+   "肩"
+  ],
+  "equip": "绳索",
+  "enEquip": "Cable Machine",
+  "aliases": [
+   "绳索砍伐",
+   "绳索转体下拉",
+   "伐木式",
+   "Standing Cable Wood Chop"
+  ],
+  "steps": [
+   "滑轮调到高位，侧身站，双手握住把手",
+   "转动身体，从高处斜着拉向对侧膝盖",
+   "慢慢回到起点，做完换边"
+  ],
+  "enSteps": [
+   "Set the pulley high, stand side-on and grip the handle with both hands.",
+   "Rotate and pull diagonally toward the opposite knee.",
+   "Return slowly, then switch sides."
+  ],
+  "tips": [
+   "用腰腹转，手臂只是跟着走"
+  ],
+  "enTips": [
+   "Turn with your core and let your arms follow."
+  ]
+ },
+ {
+  "id": "ab-crunch-machine",
+  "name": "器械卷腹",
+  "enName": "Ab Crunch Machine",
+  "part": "腹肌",
+  "assist": [],
+  "equip": "卷腹机",
+  "enEquip": "Ab Crunch Machine",
+  "aliases": [
+   "坐姿器械卷腹",
+   "卷腹机",
+   "Machine Crunch",
+   "腹肌器械卷腹",
+   "Seated Crunch Machine",
+   "Abdominal Crunch Machine",
+   "Crunch Machine"
+  ],
+  "steps": [
+   "坐稳，双手握住把手",
+   "腹部发力，上身往前往下卷",
+   "慢慢回到起点"
+  ],
+  "enSteps": [
+   "Sit in the machine and hold the handles.",
+   "Use your abs to curl your upper body down.",
+   "Return slowly to the start."
+  ],
+  "tips": [
+   "别用手臂拉"
+  ],
+  "enTips": [
+   "Don't pull with your arms."
   ]
  }
 ]
