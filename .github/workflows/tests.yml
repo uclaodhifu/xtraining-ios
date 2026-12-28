@@ -8,6 +8,10 @@ on:
         description: "用哪种云端 Mac（macos-15 / macos-26），一种排不到时换另一种"
         required: false
         default: "macos-15"
+      retries:
+        description: "排不到机器时自动重排几次（测试失败不会重跑）"
+        required: false
+        default: "0"
 
 jobs:
   test:
@@ -86,3 +90,20 @@ jobs:
             test.log
             test-internal.log
           retention-days: 3
+
+  # 云端 Mac 排不到时任务会被取消，这里自动重新排一次；测试失败（failure）不会进来
+  requeue:
+    needs: test
+    if: ${{ always() && needs.test.result == 'cancelled' && inputs.retries != '0' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: 重新排队
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER: ${{ inputs.runner }}
+          RETRIES: ${{ inputs.retries }}
+        run: |
+          gh workflow run tests.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f runner="$RUNNER" -f retries="$((RETRIES - 1))"
