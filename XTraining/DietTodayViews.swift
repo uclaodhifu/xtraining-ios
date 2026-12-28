@@ -10,7 +10,9 @@ struct DietTodayV4Tab: View {
     @Binding var expandedMeals: Set<DietMeal>
     let onOpenAdd: (DietMeal) -> Void
     let onEditEntry: (MealEntry) -> Void
+    let onOpenGoal: () -> Void
 
+    @State private var breakdownMacro: DietMacro? = nil
     @State private var dismissedSuggestionKeys: Set<String> = []
     @State private var undoCopiedToast: (meal: DietMeal, ids: [UUID], count: Int, kcal: Int)? = nil
     @State private var undoDismissTask: Task<Void, Never>? = nil
@@ -48,7 +50,15 @@ struct DietTodayV4Tab: View {
                     DietOverviewCard(
                         eaten: eaten,
                         target: target,
-                        badgeLabel: badge
+                        badgeLabel: badge,
+                        onTapMacro: { macro in
+                            Haptic.tap()
+                            breakdownMacro = macro
+                        },
+                        onOpenGoal: {
+                            Haptic.tap()
+                            onOpenGoal()
+                        }
                     )
                     .equatable()
 
@@ -84,6 +94,16 @@ struct DietTodayV4Tab: View {
             .padding(.bottom, 16)
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: undoCopiedToast != nil)
+        .sheet(item: $breakdownMacro) { macro in
+            DietMacroBreakdownSheet(
+                macro: macro,
+                entries: entriesToday,
+                goal: macro.value(in: target),
+                photoFile: { store.foodPhotoFile(foodId: $0.foodId, name: $0.name) }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .trackPerfPage("饮食-今日")
     }
 
@@ -281,14 +301,156 @@ struct DietTodayV4Tab: View {
     }
 }
 
+// MARK: - 圆环显示逻辑（数字和弧长说的是同一件事）
+
+struct DietRingState: Equatable {
+    /// 圆环中间的数字（已经是正数）
+    let number: Int
+    /// 弧长 0...1
+    let progress: Double
+    let isOver: Bool
+
+    /// showsEaten = false：数字是「还能吃」，弧长也是剩下的比例，越吃越短
+    /// showsEaten = true：数字是「已吃」，弧长是吃掉的比例，越吃越长
+    static func make(eaten: Double, goal: Double, showsEaten: Bool) -> DietRingState {
+        let g = max(1, goal)
+        let e = max(0, eaten)
+        let left = Int((g - e).rounded())
+        let isOver = left < 0
+        if showsEaten {
+            return DietRingState(number: Int(e.rounded()), progress: min(1, e / g), isOver: isOver)
+        }
+        return DietRingState(number: abs(left), progress: isOver ? 1 : max(0, 1 - e / g), isOver: isOver)
+    }
+}
+
+enum DietMacro: String, Identifiable, CaseIterable {
+    case protein, carb, fat
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .protein: return AppLang.isChinese ? "蛋白" : "Protein"
+        case .carb: return AppLang.isChinese ? "碳水" : "Carbs"
+        case .fat: return AppLang.isChinese ? "脂肪" : "Fat"
+        }
+    }
+
+    func value(in n: Nutrition) -> Double {
+        switch self {
+        case .protein: return n.protein
+        case .carb: return n.carb
+        case .fat: return n.fat
+        }
+    }
+
+    func value(in t: DietDayTarget) -> Double {
+        switch self {
+        case .protein: return t.protein
+        case .carb: return t.carb
+        case .fat: return t.fat
+        }
+    }
+
+    /// 含这种营养的条目，从多到少
+    func ranked(_ entries: [MealEntry]) -> [MealEntry] {
+        entries
+            .filter { value(in: $0.total) > 0 }
+            .sorted { value(in: $0.total) > value(in: $1.total) }
+    }
+}
+
+// MARK: - 营养来源（点蛋白 / 碳水 / 脂肪打开）
+
+struct DietMacroBreakdownSheet: View {
+    let macro: DietMacro
+    let entries: [MealEntry]
+    let goal: Double
+    let photoFile: (MealEntry) -> String?
+
+    var body: some View {
+        let ranked = macro.ranked(entries)
+        let total = entries.reduce(0.0) { $0 + macro.value(in: $1.total) }
+
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(AppLang.isChinese ? "\(macro.title)从哪来" : "Where your \(macro.title.lowercased()) came from")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.primary)
+                    Text(
+                        AppLang.isChinese
+                            ? "已吃 \(Int(total.rounded())) / \(Int(goal.rounded())) g"
+                            : "\(Int(total.rounded())) of \(Int(goal.rounded())) g"
+                    )
+                    .font(.system(size: 15))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                }
+
+                if ranked.isEmpty {
+                    Text(AppLang.isChinese ? "还没记到含\(macro.title)的食物" : "Nothing logged yet")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                } else {
+                    DietCard(cornerRadius: 28, padding: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(ranked.enumerated()), id: \.element.id) { idx, entry in
+                                if idx > 0 { GlassDivider(inset: 72) }
+                                row(entry)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
+            .padding(.bottom, 24)
+        }
+        .background(DietAmbientBackground())
+        .accessibilityIdentifier("dietMacroBreakdown")
+    }
+
+    private func row(_ entry: MealEntry) -> some View {
+        HStack(spacing: 12) {
+            FoodThumb(name: entry.name, photoFile: photoFile(entry), size: 44)
+                .equatable()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.name)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(verbatim: "\(entry.meal.title) · \(entry.unitLabel ?? "\(Int(entry.grams.rounded())) g")")
+                    .font(.system(size: 13))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(verbatim: "\(DietFmt.oneDecimal(macro.value(in: entry.total))) g")
+                .font(.system(size: 17, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - 总览卡（Equatable）
 
 struct DietOverviewCard: View, Equatable {
     let eaten: Nutrition
     let target: DietDayTarget
     let badgeLabel: String?
+    let onTapMacro: (DietMacro) -> Void
+    let onOpenGoal: () -> Void
 
     @Environment(\.colorScheme) private var scheme
+    /// 点圆环切换「还能吃 / 已吃」，记住上次的选择
+    @AppStorage("xt.dietRingShowsEaten") private var showsEaten = false
 
     static func == (lhs: DietOverviewCard, rhs: DietOverviewCard) -> Bool {
         lhs.eaten == rhs.eaten && lhs.target == rhs.target && lhs.badgeLabel == rhs.badgeLabel
@@ -296,9 +458,9 @@ struct DietOverviewCard: View, Equatable {
 
     var body: some View {
         let goalK = max(1, target.kcal)
-        let diffK = Int((goalK - eaten.kcal).rounded())
-        let isOver = diffK < 0
-        let ringProgress = isOver ? 1.0 : min(1.0, max(0.0, eaten.kcal / goalK))
+        let ring = DietRingState.make(eaten: eaten.kcal, goal: goalK, showsEaten: showsEaten)
+        let isOver = ring.isOver
+        let ringProgress = ring.progress
 
         let pGoal = max(1, target.protein)
         let cGoal = max(1, target.carb)
@@ -308,95 +470,102 @@ struct DietOverviewCard: View, Equatable {
         DietCard(cornerRadius: 28, padding: 18) {
             VStack(spacing: 16) {
                 HStack(alignment: .center, spacing: 18) {
-                    // 136pt 青色大圆环（线宽 14，圆头，无发光阴影）
-                    ZStack {
-                        Circle()
-                            .stroke(DietPalette.macroTrack(scheme), lineWidth: 14)
-                        Circle()
-                            .trim(from: 0, to: ringProgress)
-                            .stroke(
-                                isOver
-                                    ? AnyShapeStyle(Color(.systemRed))
-                                    : AnyShapeStyle(DietPalette.ringGradient(scheme)),
-                                style: StrokeStyle(lineWidth: 14, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .animation(.spring(response: 0.45, dampingFraction: 0.85), value: ringProgress)
+                    // 136pt 青色大圆环（线宽 14，圆头，无发光阴影）；点一下切换还能吃 / 已吃
+                    Button {
+                        Haptic.tap(.light)
+                        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .spring(response: 0.45, dampingFraction: 0.85)) {
+                            showsEaten.toggle()
+                        }
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .stroke(DietPalette.macroTrack(scheme), lineWidth: 14)
+                            Circle()
+                                .trim(from: 0, to: ringProgress)
+                                .stroke(
+                                    isOver
+                                        ? AnyShapeStyle(Color(.systemRed))
+                                        : AnyShapeStyle(DietPalette.ringGradient(scheme)),
+                                    style: StrokeStyle(lineWidth: 14, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
+                                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: ringProgress)
 
-                        VStack(spacing: 2) {
-                            if isOver {
-                                Text(AppLang.isChinese ? "超了 \(-diffK)" : "+\(-diffK)")
-                                    .font(.system(size: 23, weight: .bold))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
-                                    .foregroundStyle(Color(.systemRed))
-                                    .minimumScaleFactor(0.75)
-                                    .lineLimit(1)
-                                Text(AppLang.isChinese ? "超出 kcal" : "over kcal")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(Color(.systemRed).opacity(0.85))
-                            } else {
-                                Text(verbatim: "\(diffK)")
+                            VStack(spacing: 2) {
+                                Text(verbatim: "\(ring.number)")
                                     .font(.system(size: 32, weight: .bold))
                                     .monospacedDigit()
                                     .contentTransition(.numericText())
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(isOver ? Color(.systemRed) : .primary)
                                     .minimumScaleFactor(0.72)
                                     .lineLimit(1)
-                                Text(AppLang.isChinese ? "还能吃 kcal" : "kcal left")
+                                Text(ringCaption(isOver: isOver))
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }
+                            .padding(.horizontal, 12)
                         }
-                        .padding(.horizontal, 12)
+                        .frame(width: 136, height: 136)
+                        .contentShape(Circle())
                     }
-                    .frame(width: 136, height: 136)
+                    .buttonStyle(PressScale())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(Text(verbatim: "\(ringCaption(isOver: isOver)) \(ring.number)"))
+                    .accessibilityHint(AppLang.isChinese ? "点一下切换还能吃和已吃" : "Switches between left and eaten")
+                    .accessibilityIdentifier("dietRingButton")
 
                     // 右侧三行三大营养素
                     VStack(alignment: .leading, spacing: 11) {
                         // 蛋白（强调色）
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(AppLang.isChinese ? "蛋白" : "Protein")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
-                                Spacer()
-                                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                                    Text("\(Int(eaten.protein.rounded()))")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .monospacedDigit()
-                                        .contentTransition(.numericText())
-                                        .foregroundStyle(.primary)
-                                    Text("/ \(Int(pGoal.rounded())) g")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
+                        macroButton(.protein) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(AppLang.isChinese ? "蛋白" : "Protein")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                    Spacer()
+                                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                        Text("\(Int(eaten.protein.rounded()))")
+                                            .font(.system(size: 16, weight: .bold))
+                                            .monospacedDigit()
+                                            .contentTransition(.numericText())
+                                            .foregroundStyle(.primary)
+                                        Text("/ \(Int(pGoal.rounded())) g")
+                                            .font(.system(size: 12, weight: .medium))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
+                                macroBar(ratio: eaten.protein / pGoal, fill: Theme.accent)
+                                Text(
+                                    pRemain > 0
+                                        ? (AppLang.isChinese ? "还差 \(pRemain) g" : "\(pRemain) g to go")
+                                        : (AppLang.isChinese ? "已达标" : "Goal met")
+                                )
+                                .font(.system(size: 12, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(pRemain > 0 ? Theme.accent : .secondary)
                             }
-                            macroBar(ratio: eaten.protein / pGoal, fill: Theme.accent)
-                            Text(
-                                pRemain > 0
-                                    ? (AppLang.isChinese ? "还差 \(pRemain) g" : "\(pRemain) g to go")
-                                    : (AppLang.isChinese ? "已达标" : "Goal met")
-                            )
-                            .font(.system(size: 12, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(pRemain > 0 ? Theme.accent : .secondary)
                         }
 
                         // 碳水（主文字 75%）
-                        macroLine(
-                            label: AppLang.isChinese ? "碳水" : "Carbs",
-                            current: eaten.carb,
-                            goal: cGoal
-                        )
+                        macroButton(.carb) {
+                            macroLine(
+                                label: AppLang.isChinese ? "碳水" : "Carbs",
+                                current: eaten.carb,
+                                goal: cGoal
+                            )
+                        }
 
                         // 脂肪（主文字 75%）
-                        macroLine(
-                            label: AppLang.isChinese ? "脂肪" : "Fat",
-                            current: eaten.fat,
-                            goal: fGoal
-                        )
+                        macroButton(.fat) {
+                            macroLine(
+                                label: AppLang.isChinese ? "脂肪" : "Fat",
+                                current: eaten.fat,
+                                goal: fGoal
+                            )
+                        }
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -421,23 +590,52 @@ struct DietOverviewCard: View, Equatable {
 
                     Spacer(minLength: 4)
 
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(AppLang.isChinese ? "已吃" : "Eaten")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                        Text(verbatim: "\(Int(eaten.kcal.rounded()))")
-                            .font(.system(size: 14, weight: .bold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .foregroundStyle(.primary)
-                        Text(verbatim: "/ \(Int(goalK.rounded()))")
-                            .font(.system(size: 13))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                    Button(action: onOpenGoal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text(AppLang.isChinese ? "已吃" : "Eaten")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                            Text(verbatim: "\(Int(eaten.kcal.rounded()))")
+                                .font(.system(size: 14, weight: .bold))
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                                .foregroundStyle(.primary)
+                            Text(verbatim: "/ \(Int(goalK.rounded()))")
+                                .font(.system(size: 13))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(AppLang.isChinese ? "改饮食目标" : "Edit diet goals")
+                    .accessibilityIdentifier("dietOverviewGoalButton")
                 }
             }
         }
+    }
+
+    private func ringCaption(isOver: Bool) -> String {
+        if showsEaten { return AppLang.isChinese ? "已吃 kcal" : "kcal eaten" }
+        if isOver { return AppLang.isChinese ? "超出 kcal" : "kcal over" }
+        return AppLang.isChinese ? "还能吃 kcal" : "kcal left"
+    }
+
+    /// 点营养条看是哪些食物来的
+    private func macroButton<Label: View>(_ macro: DietMacro, @ViewBuilder label: () -> Label) -> some View {
+        Button {
+            onTapMacro(macro)
+        } label: {
+            label()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(AppLang.isChinese ? "看是哪些食物来的" : "Shows which foods it came from")
+        .accessibilityIdentifier("dietMacro_\(macro.rawValue)")
     }
 
     private func macroLine(label: String, current: Double, goal: Double) -> some View {

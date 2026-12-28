@@ -410,6 +410,9 @@ struct DietView: View {
                                     ?? store.foods.first(where: { DietFoodKey.normalizedName($0.name) == DietFoodKey.normalizedName(entry.name) })
                                 let lp = store.lastPortion(foodId: entry.foodId, name: entry.name)
                                 editingPortionSubject = .fromMealEntry(entry, linkedFood: linked, lastGrams: lp?.grams)
+                            },
+                            onOpenGoal: {
+                                flow.showGoalSheet = true
                             }
                         )
                     } else {
