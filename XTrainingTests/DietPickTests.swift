@@ -55,6 +55,7 @@ final class DietPickTests: XCTestCase {
         XCTAssertNil(DietCount.parse("150 g"))
         XCTAssertNil(DietCount.parse("1 勺 30 g"))
         XCTAssertNil(DietCount.parse(nil))
+        XCTAssertNil(DietCount.resolveUnit(label: nil, grams: 250, unit: "ml", unitGrams: 250).unit)
         XCTAssertEqual(DietUnit.display("个", isChinese: true), "个")
         XCTAssertEqual(DietUnit.display("个", isChinese: false), "pc")
         XCTAssertEqual(DietUnit.display("贯", isChinese: false), "serving")
@@ -66,6 +67,7 @@ final class DietPickTests: XCTestCase {
     func testFoodArtPicksSpecificFood() {
         XCTAssertEqual(FoodArt.assetName(for: "虾仁（煮熟）"), "foodart_shrimp")
         XCTAssertEqual(FoodArt.assetName(for: "牛油果"), "foodart_avocado")
+        XCTAssertEqual(FoodArt.assetName(for: "黄瓜", alias: "青瓜 水果黄瓜"), "foodart_cucumber")
         XCTAssertEqual(FoodArt.assetName(for: "馒头"), "foodart_mantou")
         XCTAssertEqual(FoodArt.assetName(for: "希腊酸奶（无糖低脂）"), "foodart_yogurt")
         XCTAssertEqual(FoodArt.assetName(for: "纯牛奶（全脂）"), "foodart_milk")

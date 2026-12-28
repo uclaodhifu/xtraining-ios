@@ -49,13 +49,18 @@ enum DietCount {
         return max(0, target)
     }
 
+    /// 克和毫升是计量，不是「几个」
+    private static func isMeasure(_ unit: String) -> Bool {
+        ["g", "ml", "克", "毫升"].contains(unit.lowercased())
+    }
+
     /// 「3 个」→ (3, 个)；「150 g」「1 勺 30 g」不算
     static func parse(_ label: String?) -> (n: Double, unit: String)? {
         guard let label else { return nil }
         let parts = label.split(separator: " ")
         guard parts.count == 2, let n = Double(parts[0]), n > 0 else { return nil }
         let unit = String(parts[1])
-        guard !["g", "ml", "克", "毫升"].contains(unit.lowercased()) else { return nil }
+        guard !isMeasure(unit) else { return nil }
         return (n, unit)
     }
 
@@ -70,7 +75,7 @@ enum DietCount {
            unit == nil || DietUnit.display(unit ?? "") == p.unit {
             return (unit ?? p.unit, grams / p.n)
         }
-        guard let unit, !unit.isEmpty, let unitGrams, unitGrams > 0 else { return (nil, nil) }
+        guard let unit, !unit.isEmpty, !isMeasure(unit), let unitGrams, unitGrams > 0 else { return (nil, nil) }
         return (unit, unitGrams)
     }
 }

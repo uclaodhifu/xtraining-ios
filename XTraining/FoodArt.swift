@@ -33,7 +33,9 @@ enum FoodArt {
         let s = name.lowercased()
         func has(_ keywords: String...) -> Bool { keywords.contains { s.contains($0) } }
         let art: String
-        switch category(for: name, alias: alias) {
+        // 先只看名字，认不出再看别名：「黄瓜」的别名里有「水果黄瓜」，一起看会画成苹果
+        let byName = category(for: name)
+        switch byName == .plate ? category(for: name, alias: alias) : byName {
         case .rice:
             if has("玉米", "corn") { art = "corn" }
             else if has("红薯", "地瓜", "紫薯", "sweet potato") { art = "sweetpotato" }
