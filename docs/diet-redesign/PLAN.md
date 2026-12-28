@@ -64,7 +64,7 @@ private var artView: some View {
 }
 ```
 
-选图分两步：先按具体食物，再按原来的 22 个分类。**`FoodArt.category(for:)` 的判断顺序和现有测试不动。** 具体食物只在对应分类里找，避免「苹果醋」「牛油果油」这类误配以外的新误配：
+选图分两步：先按具体食物，再按原来的 22 个分类。**`FoodArt.category(for:)` 的判断顺序和现有测试不动。** 具体食物只在对应分类里细分，不跨分类找：
 
 ```swift
 static func assetName(for name: String, alias: String? = nil) -> String {
