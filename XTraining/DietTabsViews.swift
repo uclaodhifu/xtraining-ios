@@ -96,7 +96,6 @@ struct DietLibraryTab: View {
             onBarcode: { flow.showBarcodeScanner = true },
             onCommitted: onLogged
         )
-        .accessibilityIdentifier("dietLibraryView")
         .trackPerfPage("饮食-食物库")
     }
 }
