@@ -226,6 +226,38 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
+                if screen == "diet-ring-flow" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "diet-v4-today"]
+                    if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
+                    if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
+                    if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
+                    app.launchArguments = args
+                    app.launch()
+
+                    let ring = app.buttons["dietRingButton"].firstMatch
+                    XCTAssertTrue(ring.waitForExistence(timeout: 10), "Missing dietRingButton")
+                    Thread.sleep(forTimeInterval: 1.5)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-ring-first")
+                    let before = ring.label
+                    ring.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    XCTAssertNotEqual(ring.label, before, "Tapping the ring should switch left / eaten")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-ring-tapped")
+                    ring.tap()
+
+                    app.buttons["dietMacro_protein"].firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-protein-foods")
+                    app.swipeDown(velocity: .fast)
+                    Thread.sleep(forTimeInterval: 1.0)
+
+                    app.buttons["dietOverviewGoalButton"].firstMatch.tap()
+                    XCTAssertTrue(app.buttons["dietGoalDoneButton"].waitForExistence(timeout: 5), "Goal row should open diet goals")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "04-goal")
+                    continue
+                }
+
                 if screen == "sleep-steps-flow" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "sleep-steps-flow"]
