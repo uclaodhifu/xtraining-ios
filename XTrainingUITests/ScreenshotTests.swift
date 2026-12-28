@@ -354,7 +354,7 @@ final class ScreenshotTests: XCTestCase {
                     Thread.sleep(forTimeInterval: 0.8)
                     XCTAssertNotEqual(quickEgg.label, first, "Second tap should add one more")
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "11-quick-logged")
-                    app.buttons["undoBarButton"].firstMatch.tap()
+                    app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'undoBar'")).firstMatch.tap()
                     Thread.sleep(forTimeInterval: 0.8)
                     XCTAssertEqual(quickEgg.label, first, "Undo should step back once")
                     app.buttons["dietMealPlus_dinner"].firstMatch.tap()
