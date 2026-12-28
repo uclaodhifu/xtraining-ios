@@ -408,6 +408,7 @@ struct DietMacroBreakdownSheet: View {
             .padding(.top, 28)
             .padding(.bottom, 24)
         }
+        .background(DietAmbientBackground())
         .accessibilityIdentifier("dietMacroBreakdown")
     }
 
