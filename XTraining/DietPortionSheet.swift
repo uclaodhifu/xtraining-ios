@@ -74,6 +74,8 @@ struct DietTrayItem: Identifiable, Equatable {
 struct DietPortionSubject: Identifiable, Equatable {
     enum Mode: Equatable {
         case addToTray
+        /// 不经过餐盘，确认后直接记
+        case logNow
         case editTrayItem(UUID)
         case editMealEntry(UUID)
     }
@@ -94,134 +96,11 @@ struct DietPortionSubject: Identifiable, Equatable {
     let initialTime: Date
     let photoFile: String?
     let rawSource: String
-
-    static func fromFood(
-        _ food: FoodItem,
-        lastPortion: LastPortion?,
-        meal: DietMeal,
-        mode: Mode = .addToTray
-    ) -> DietPortionSubject {
-        let key = DietFoodKey.make(foodId: food.id, name: food.name)
-        let defaultG: Double = lastPortion?.grams ?? food.unitGrams ?? 100
-        return DietPortionSubject(
-            mode: mode,
-            foodKey: key,
-            foodId: food.id,
-            name: food.name,
-            alias: nil,
-            sourceLabel: food.source,
-            per100: food.per,
-            unitName: food.unitName,
-            unitGrams: food.unitGrams,
-            lastGrams: lastPortion?.grams,
-            initialGrams: max(1, defaultG.rounded()),
-            initialMeal: meal,
-            initialTime: Date(),
-            photoFile: food.photoFile,
-            rawSource: food.source
-        )
-    }
-
-    static func fromBuiltin(
-        _ bf: BuiltinFood,
-        lastPortion: LastPortion?,
-        meal: DietMeal,
-        photoFile: String? = nil
-    ) -> DietPortionSubject {
-        let display = bf.displayName
-        let key = DietFoodKey.make(foodId: nil, name: display)
-        let defaultG: Double = lastPortion?.grams ?? bf.unitGrams ?? 100
-        return DietPortionSubject(
-            mode: .addToTray,
-            foodKey: key,
-            foodId: nil,
-            name: display,
-            alias: bf.alias?.joined(separator: " "),
-            sourceLabel: AppLang.isChinese ? "常见食物" : "Common food",
-            per100: bf.nutrition,
-            unitName: bf.unit,
-            unitGrams: bf.unitGrams,
-            lastGrams: lastPortion?.grams,
-            initialGrams: max(1, defaultG.rounded()),
-            initialMeal: meal,
-            initialTime: Date(),
-            photoFile: photoFile,
-            rawSource: AppLang.isChinese ? "常见食物" : "Common food"
-        )
-    }
-
-    static func fromFrequent(
-        _ item: DietFrequentItem,
-        linkedFood: FoodItem?,
-        meal: DietMeal
-    ) -> DietPortionSubject {
-        DietPortionSubject(
-            mode: .addToTray,
-            foodKey: item.id,
-            foodId: item.foodId ?? linkedFood?.id,
-            name: item.name,
-            alias: nil,
-            sourceLabel: linkedFood?.source ?? item.source,
-            per100: linkedFood?.per ?? item.lastPer100,
-            unitName: linkedFood?.unitName,
-            unitGrams: linkedFood?.unitGrams,
-            lastGrams: item.lastGrams,
-            initialGrams: max(1, item.lastGrams.rounded()),
-            initialMeal: meal,
-            initialTime: Date(),
-            photoFile: linkedFood?.photoFile,
-            rawSource: item.source
-        )
-    }
-
-    static func fromMealEntry(
-        _ entry: MealEntry,
-        linkedFood: FoodItem?,
-        lastGrams: Double?
-    ) -> DietPortionSubject {
-        let per100: Nutrition = linkedFood?.per ?? (entry.grams > 0 ? entry.total.normalizedPer100(fromGrams: entry.grams) : entry.total)
-        let key = DietFoodKey.make(foodId: entry.foodId, name: entry.name)
-        return DietPortionSubject(
-            mode: .editMealEntry(entry.id),
-            foodKey: key,
-            foodId: entry.foodId,
-            name: entry.name,
-            alias: nil,
-            sourceLabel: entry.isFromSupplement ? (AppLang.isChinese ? "补剂柜" : "Supplements") : entry.source,
-            per100: per100,
-            unitName: linkedFood?.unitName,
-            unitGrams: linkedFood?.unitGrams,
-            lastGrams: lastGrams,
-            initialGrams: max(1, entry.grams.rounded()),
-            initialMeal: entry.meal,
-            initialTime: entry.createdAt,
-            photoFile: linkedFood?.photoFile,
-            rawSource: entry.source
-        )
-    }
-
-    static func fromTrayItem(_ item: DietTrayItem, lastGrams: Double?) -> DietPortionSubject {
-        DietPortionSubject(
-            mode: .editTrayItem(item.id),
-            foodKey: item.foodKey,
-            foodId: item.foodId,
-            name: item.name,
-            alias: item.alias,
-            sourceLabel: item.source,
-            per100: item.per100,
-            unitName: item.unitName,
-            unitGrams: item.unitGrams,
-            lastGrams: lastGrams,
-            initialGrams: max(1, item.grams.rounded()),
-            initialMeal: item.meal,
-            initialTime: item.loggedAt,
-            photoFile: item.photoFile,
-            rawSource: item.source
-        )
-    }
+    var builtinId: String? = nil
+    var variants: [DietPickVariant] = []
 }
 
-// MARK: - 3. 份量页（对照 diet-v4-portion.png）
+// MARK: - 3. 份量页（先选几个，想更准再按克数填）
 
 struct DietPortionSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -230,7 +109,20 @@ struct DietPortionSheet: View {
     let subject: DietPortionSubject
     let onConfirm: (DietTrayItem) -> Void
 
-    @State private var grams: Int
+    /// 换做法时一起变的部分
+    private struct Choice: Equatable {
+        var builtinId: String?
+        var foodKey: String
+        var name: String
+        var alias: String?
+        var per100: Nutrition
+        var unitName: String?
+        var unitGrams: Double?
+    }
+
+    @State private var choice: Choice
+    @State private var grams: Double
+    @State private var byGrams: Bool
     @State private var meal: DietMeal
     @State private var loggedAt: Date
     @State private var showTimePicker = false
@@ -238,106 +130,58 @@ struct DietPortionSheet: View {
     init(subject: DietPortionSubject, onConfirm: @escaping (DietTrayItem) -> Void) {
         self.subject = subject
         self.onConfirm = onConfirm
-        _grams = State(initialValue: max(1, min(1000, Int(subject.initialGrams.rounded()))))
+        let g = max(1, min(DietCount.maxGrams, subject.initialGrams))
+        _choice = State(initialValue: Choice(
+            builtinId: subject.builtinId,
+            foodKey: subject.foodKey,
+            name: subject.name,
+            alias: subject.alias,
+            per100: subject.per100,
+            unitName: subject.unitName,
+            unitGrams: subject.unitGrams
+        ))
+        _grams = State(initialValue: g)
+        _byGrams = State(initialValue: subject.unitName == nil || DietCount.count(grams: g, unitGrams: subject.unitGrams) == nil)
         _meal = State(initialValue: subject.initialMeal)
         _loggedAt = State(initialValue: subject.initialTime)
     }
 
-    private var currentNutrition: Nutrition {
-        subject.per100.scaled(grams: Double(grams))
+    private var hasUnit: Bool {
+        !(choice.unitName ?? "").isEmpty && (choice.unitGrams ?? 0) > 0
+    }
+
+    private var unitText: String { DietUnit.display(choice.unitName ?? "") }
+
+    private var count: Double? {
+        byGrams ? nil : DietCount.count(grams: grams, unitGrams: choice.unitGrams)
+    }
+
+    private var currentNutrition: Nutrition { choice.per100.scaled(grams: grams) }
+
+    private var wholeGrams: Int { Int(grams.rounded()) }
+
+    private var gramsBinding: Binding<Int> {
+        Binding(get: { wholeGrams }, set: { grams = Double($0) })
+    }
+
+    private var title: String {
+        if let id = choice.builtinId, let common = DietCommonFoods.byFoodId[id] { return common.title }
+        return choice.name
+    }
+
+    private var spring: Animation {
+        Motion.reduce ? .easeOut(duration: 0.16) : .snappy(duration: 0.22)
     }
 
     private var primaryButtonTitle: String {
         switch subject.mode {
         case .addToTray:
             return AppLang.isChinese ? "放进餐盘" : "Add to Tray"
+        case .logNow:
+            return AppLang.isChinese ? "记入\(meal.title)" : "Log \(meal.title)"
         case .editTrayItem, .editMealEntry:
             return AppLang.isChinese ? "保存" : "Save"
         }
-    }
-
-    private var presetOptions: [DietPortionPreset] {
-        var list: [DietPortionPreset] = []
-        let zh = AppLang.isChinese
-
-        // 1. 100 g 常用
-        list.append(DietPortionPreset(
-            id: "common100",
-            title: "100 g",
-            subtitle: zh ? "常用" : "Std",
-            grams: 100,
-            unitLabel: nil
-        ))
-
-        // 2. 上次（没吃过则换 50 g）
-        if let lg = subject.lastGrams, lg >= 1 {
-            let lgInt = max(1, min(1000, Int(lg.rounded())))
-            if lgInt != 100 {
-                list.append(DietPortionPreset(
-                    id: "last",
-                    title: "\(lgInt) g",
-                    subtitle: zh ? "上次" : "Last",
-                    grams: lgInt,
-                    unitLabel: nil
-                ))
-            } else {
-                list[0] = DietPortionPreset(
-                    id: "last100",
-                    title: "100 g",
-                    subtitle: zh ? "上次" : "Last",
-                    grams: 100,
-                    unitLabel: nil
-                )
-                list.append(DietPortionPreset(
-                    id: "small50",
-                    title: "50 g",
-                    subtitle: zh ? "小份" : "Small",
-                    grams: 50,
-                    unitLabel: nil
-                ))
-            }
-        } else {
-            list.append(DietPortionPreset(
-                id: "small50",
-                title: "50 g",
-                subtitle: zh ? "小份" : "Small",
-                grams: 50,
-                unitLabel: nil
-            ))
-        }
-
-        // 3. 1 个单位（有 unitName 和 unitGrams 时显示）
-        if let uName = subject.unitName, !uName.isEmpty,
-           let uGrams = subject.unitGrams, uGrams >= 1 {
-            let ugInt = max(1, min(1000, Int(uGrams.rounded())))
-            list.append(DietPortionPreset(
-                id: "unit",
-                title: "1 \(uName)",
-                subtitle: zh ? "约 \(ugInt) g" : "~\(ugInt) g",
-                grams: ugInt,
-                unitLabel: "1 \(uName)"
-            ))
-        } else if !list.contains(where: { $0.grams == 150 }) {
-            list.append(DietPortionPreset(
-                id: "mid150",
-                title: "150 g",
-                subtitle: zh ? "中份" : "Med",
-                grams: 150,
-                unitLabel: nil
-            ))
-        }
-
-        // 4. 200 g 大份（如已占则用 250 g）
-        let largeG = list.contains(where: { $0.grams == 200 }) ? 250 : 200
-        list.append(DietPortionPreset(
-            id: "large",
-            title: "\(largeG) g",
-            subtitle: zh ? "大份" : "Large",
-            grams: largeG,
-            unitLabel: nil
-        ))
-
-        return Array(list.prefix(4))
     }
 
     private var timeText: String {
@@ -351,171 +195,29 @@ struct DietPortionSheet: View {
             DietAmbientBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     topBar
+                    hero
+                    kcalHeader
 
-                    // 顶部食物大插画 / 照片（88×88 圆角 26）
-                    VStack(spacing: 12) {
-                        FoodThumb(
-                            name: subject.name,
-                            alias: subject.alias,
-                            photoFile: subject.photoFile,
-                            size: 88,
-                            cornerRadius: 26
-                        )
-                        .equatable()
-
-                        Text(
-                            AppLang.isChinese
-                                ? "\(subject.sourceLabel) · 每 100 g \(Int(subject.per100.kcal.rounded())) kcal"
-                                : "\(subject.sourceLabel) · \(Int(subject.per100.kcal.rounded())) kcal / 100 g"
-                        )
-                        .font(.system(size: 13))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                    if byGrams {
+                        gramsSection
+                    } else {
+                        countCard
+                        if let sizes = sizeOptions { sizeCard(sizes) }
                     }
-                    .padding(.top, 4)
-
-                    // 大数字热量（56pt 粗体 + 单位灰）
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(Int(currentNutrition.kcal.rounded()))")
-                            .font(.system(size: 56, weight: .bold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .foregroundStyle(.primary)
-                        Text(verbatim: "kcal")
-                            .font(.system(size: 19, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .animation(.snappy(duration: 0.18), value: Int(currentNutrition.kcal.rounded()))
-
-                    // 三栏营养卡
-                    DietCard(cornerRadius: 24, padding: 14) {
-                        HStack(spacing: 0) {
-                            macroColumn(
-                                title: AppLang.isChinese ? "蛋白质" : "Protein",
-                                value: currentNutrition.protein
-                            )
-                            verticalRule
-                            macroColumn(
-                                title: AppLang.isChinese ? "碳水" : "Carbs",
-                                value: currentNutrition.carb
-                            )
-                            verticalRule
-                            macroColumn(
-                                title: AppLang.isChinese ? "脂肪" : "Fat",
-                                value: currentNutrition.fat
-                            )
-                        }
-                    }
-
-                    // 4 个份量按钮（Equatable）
-                    HStack(spacing: 8) {
-                        ForEach(presetOptions) { preset in
-                            DietPortionPresetButton(
-                                title: preset.title,
-                                subtitle: preset.subtitle,
-                                selected: grams == preset.grams
-                            ) {
-                                Haptic.tap(.light)
-                                withAnimation(.snappy(duration: 0.2)) {
-                                    grams = preset.grams
-                                }
-                            }
-                            .equatable()
-                        }
-                    }
-
-                    // 横向 Canvas 刻度尺
-                    DietGramsRuler(grams: $grams)
-                        .frame(height: 76)
-
-                    // 记到 + 时间卡片
-                    DietCard(cornerRadius: 24, padding: 0) {
-                        VStack(spacing: 0) {
-                            HStack {
-                                Text(AppLang.isChinese ? "记到" : "Meal")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Menu {
-                                    ForEach(DietMeal.allCases) { m in
-                                        Button {
-                                            Haptic.tap()
-                                            meal = m
-                                        } label: {
-                                            if m == meal {
-                                                Label(m.title, systemImage: "checkmark")
-                                            } else {
-                                                Text(m.title)
-                                            }
-                                        }
-                                    }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Text(meal.title)
-                                            .font(.system(size: 16, weight: .medium))
-                                            .foregroundStyle(.secondary)
-                                        Image(systemName: "chevron.down")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .tint(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 15)
-
-                            GlassDivider(inset: 16)
-
-                            Button {
-                                Haptic.tap()
-                                withAnimation(.snappy(duration: 0.2)) {
-                                    showTimePicker.toggle()
-                                }
-                            } label: {
-                                HStack {
-                                    Text(AppLang.isChinese ? "时间" : "Time")
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "clock")
-                                            .font(.system(size: 14))
-                                            .foregroundStyle(.secondary)
-                                        Text(timeText)
-                                            .font(.system(size: 16, weight: .medium))
-                                            .monospacedDigit()
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 15)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            if showTimePicker {
-                                GlassDivider(inset: 16)
-                                DatePicker(
-                                    "",
-                                    selection: $loggedAt,
-                                    displayedComponents: .hourAndMinute
-                                )
-                                .datePickerStyle(.wheel)
-                                .labelsHidden()
-                                .frame(height: 128)
-                                .padding(.horizontal, 16)
-                            }
-                        }
-                    }
+                    if !subject.variants.isEmpty { variantCard }
+                    if hasUnit { modeRow }
+                    macroCard
+                    mealTimeCard
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 116)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
 
-            // 底部浮动真玻璃条 + 整宽粉色按钮
             bottomBar
         }
         .trackPerfPage("饮食-份量")
@@ -531,13 +233,459 @@ struct DietPortionSheet: View {
                 .accessibilityIdentifier("portionCloseButton")
                 Spacer()
             }
-            Text(subject.name)
+            Text(title)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .padding(.horizontal, 52)
         }
         .padding(.top, 6)
+    }
+
+    // MARK: 顶部图：选几个就画几个
+
+    private var artName: String {
+        // 数个数时画单个鸡蛋，不画一对
+        if let id = choice.builtinId, DietCommonFoods.sized.contains(id) { return "foodart_egg1" }
+        return FoodArt.assetName(for: choice.name, alias: choice.alias)
+    }
+
+    @ViewBuilder
+    private var hero: some View {
+        if let photo = subject.photoFile, !photo.isEmpty {
+            FoodThumb(name: choice.name, alias: choice.alias, photoFile: photo, size: 104, cornerRadius: 28)
+                .equatable()
+                .frame(height: 112)
+        } else if let n = count, n <= 5 {
+            let whole = Int(n)
+            let hasHalf = n > Double(whole)
+            let shown = whole + (hasHalf ? 1 : 0)
+            let size: CGFloat = shown <= 2 ? 112 : (shown == 3 ? 100 : (shown == 4 ? 80 : 66))
+            HStack(spacing: 0) {
+                ForEach(0..<whole, id: \.self) { _ in
+                    art(size: size)
+                        .transition(Motion.reduce ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                }
+                if hasHalf {
+                    art(size: size)
+                        .frame(width: size / 2, alignment: .leading)
+                        .clipped()
+                        .transition(.opacity)
+                }
+            }
+            .frame(height: 112)
+            .accessibilityHidden(true)
+        } else {
+            HStack(spacing: 8) {
+                art(size: 104)
+                if let n = count {
+                    Text(verbatim: "×\(DietCount.text(n))")
+                        .font(.system(size: 24, weight: .semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(height: 112)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func art(size: CGFloat) -> some View {
+        Image(artName)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+    }
+
+    private var kcalHeader: some View {
+        VStack(spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: "\(Int(currentNutrition.kcal.rounded()))")
+                    .font(.system(size: 52, weight: .bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("portionKcal")
+                Text(verbatim: "kcal")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            Text(verbatim: subline)
+                .font(.system(size: 13))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var subline: String {
+        if let n = count, let unit = choice.unitName {
+            let label = DietCount.label(n, unit: unit)
+            return AppLang.isChinese ? "\(label)约 \(wholeGrams) g" : "\(label), about \(wholeGrams) g"
+        }
+        let k = Int(choice.per100.kcal.rounded())
+        return AppLang.isChinese ? "\(wholeGrams) g，每 100 g \(k) kcal" : "\(wholeGrams) g, \(k) kcal per 100 g"
+    }
+
+    // MARK: 个数
+
+    private var countCard: some View {
+        let ug = choice.unitGrams ?? 1
+        let step = DietCount.step(unitGrams: ug)
+        let n = count ?? step
+        let quick: [Double] = step == 1 ? [1, 2, 3, 4, 5] : [0.5, 1, 1.5, 2]
+        return DietCard(cornerRadius: 28, padding: 16) {
+            VStack(spacing: 14) {
+                HStack {
+                    stepButton("minus", enabled: n > step, id: "portionMinusButton") { setCount(n - step) }
+                    Spacer(minLength: 8)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verbatim: DietCount.text(n))
+                            .font(.system(size: 44, weight: .bold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text(verbatim: unitText)
+                            .font(.system(size: 20, weight: .semibold))
+                    }
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    Spacer(minLength: 8)
+                    stepButton("plus", enabled: (n + step) * ug <= DietCount.maxGrams, id: "portionPlusButton") { setCount(n + step) }
+                }
+                HStack(spacing: 8) {
+                    ForEach(quick, id: \.self) { value in
+                        optionButton(title: quickTitle(value), subtitle: nil, selected: abs(value - n) < 0.01) {
+                            setCount(value)
+                        }
+                        .accessibilityIdentifier("portionCount_\(DietCount.text(value))")
+                    }
+                }
+            }
+        }
+    }
+
+    private func quickTitle(_ value: Double) -> String {
+        if DietCount.step(unitGrams: choice.unitGrams ?? 1) == 1 { return DietCount.text(value) }
+        if value == 0.5 { return AppLang.isChinese ? "半\(unitText)" : "½" }
+        return AppLang.isChinese ? "\(DietCount.text(value)) \(unitText)" : DietCount.text(value)
+    }
+
+    private func setCount(_ n: Double) {
+        guard let ug = choice.unitGrams, n > 0, n * ug <= DietCount.maxGrams else { return }
+        Haptic.tap(.light)
+        withAnimation(spring) { grams = n * ug }
+    }
+
+    private func stepButton(_ icon: String, enabled: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.4))
+                .frame(width: 60, height: 60)
+                .background(Circle().fill(DietPalette.chipFill(scheme)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScale())
+        .disabled(!enabled)
+        .accessibilityLabel(icon == "plus" ? (AppLang.isChinese ? "加" : "More") : (AppLang.isChinese ? "减" : "Less"))
+        .accessibilityIdentifier(id)
+    }
+
+    private func optionButton(title: String, subtitle: String?, selected: Bool, action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return Button(action: action) {
+            VStack(spacing: 2) {
+                Text(verbatim: title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                if let subtitle {
+                    Text(verbatim: subtitle)
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: subtitle == nil ? 44 : 54)
+            .background(shape.fill(selected ? Theme.accent.opacity(0.12) : DietPalette.chipFill(scheme)))
+            .overlay(shape.strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1.5))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressScale())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // MARK: 个头（鸡蛋）
+
+    private struct SizeOption: Identifiable {
+        let id: String
+        let title: String
+        let grams: Double
+    }
+
+    private var sizeOptions: [SizeOption]? {
+        guard let id = choice.builtinId, DietCommonFoods.sized.contains(id),
+              let base = subject.variants.first(where: { $0.id == id })?.food.unitGrams else { return nil }
+        let zh = AppLang.isChinese
+        return [
+            SizeOption(id: "s", title: zh ? "小" : "Small", grams: base * 0.8),
+            SizeOption(id: "m", title: zh ? "中" : "Medium", grams: base),
+            SizeOption(id: "l", title: zh ? "大" : "Large", grams: base * 1.2),
+        ]
+    }
+
+    private func sizeCard(_ sizes: [SizeOption]) -> some View {
+        DietCard(cornerRadius: 28, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                CardTitle(title: AppLang.isChinese ? "个头" : "Size")
+                HStack(spacing: 8) {
+                    ForEach(sizes) { option in
+                        optionButton(
+                            title: option.title,
+                            subtitle: "\(Int(option.grams.rounded())) g",
+                            selected: abs((choice.unitGrams ?? 0) - option.grams) < 0.6
+                        ) {
+                            let n = count ?? 1
+                            Haptic.tap(.light)
+                            withAnimation(spring) {
+                                choice.unitGrams = option.grams
+                                grams = n * option.grams
+                            }
+                        }
+                        .accessibilityIdentifier("portionSize_\(option.id)")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: 做法
+
+    private var variantCard: some View {
+        DietCard(cornerRadius: 28, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                CardTitle(title: AppLang.isChinese ? "种类和做法" : "Type")
+                HStack(spacing: 8) {
+                    ForEach(subject.variants) { variant in
+                        optionButton(
+                            title: variant.label,
+                            subtitle: "\(Int(variant.food.kcal.rounded())) kcal",
+                            selected: choice.builtinId == variant.id
+                        ) {
+                            select(variant)
+                        }
+                        .accessibilityIdentifier("portionVariant_\(variant.id)")
+                    }
+                }
+                Text(AppLang.isChinese ? "每 100 g 的热量" : "Calories per 100 g")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// 换做法：个数不变，名称、营养、单位一起换
+    private func select(_ variant: DietPickVariant) {
+        guard choice.builtinId != variant.id else { return }
+        Haptic.tap(.light)
+        let n = count
+        // 鸡蛋选过大小的，换做法后保持同样的个头
+        var factor = 1.0
+        if let id = choice.builtinId, DietCommonFoods.sized.contains(id),
+           let base = subject.variants.first(where: { $0.id == id })?.food.unitGrams, base > 0,
+           let ug = choice.unitGrams {
+            factor = ug / base
+        }
+        let unitGrams = variant.food.unitGrams.map { $0 * factor }
+        withAnimation(spring) {
+            choice = Choice(
+                builtinId: variant.id,
+                foodKey: variant.foodKey,
+                name: variant.food.displayName,
+                alias: variant.food.alias?.joined(separator: " "),
+                per100: variant.food.nutrition,
+                unitName: variant.food.unit,
+                unitGrams: unitGrams
+            )
+            if let n {
+                if let unitGrams {
+                    let step = DietCount.step(unitGrams: unitGrams)
+                    let maxCount = (DietCount.maxGrams / unitGrams / step).rounded(.down) * step
+                    grams = min(max(step, (n / step).rounded() * step), maxCount) * unitGrams
+                } else {
+                    byGrams = true
+                }
+            }
+        }
+    }
+
+    // MARK: 按克数填
+
+    private var modeRow: some View {
+        HStack {
+            Text(byGrams
+                ? (AppLang.isChinese ? "不想称重" : "No scale?")
+                : (AppLang.isChinese ? "想更准" : "More precise"))
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                Haptic.tap()
+                withAnimation(spring) {
+                    if byGrams, let ug = choice.unitGrams {
+                        let step = DietCount.step(unitGrams: ug)
+                        grams = max(step, (grams / ug / step).rounded() * step) * ug
+                    }
+                    byGrams.toggle()
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(byGrams
+                        ? (AppLang.isChinese ? "按\(unitText)选" : "Pick by \(unitText)")
+                        : (AppLang.isChinese ? "按克数填" : "Enter grams"))
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                }
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("portionModeButton")
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var presetOptions: [DietPortionPreset] {
+        let zh = AppLang.isChinese
+        var list: [DietPortionPreset] = []
+        func add(_ grams: Int, _ subtitle: String) {
+            guard list.count < 4, !list.contains(where: { $0.grams == grams }) else { return }
+            list.append(DietPortionPreset(grams: grams, subtitle: subtitle))
+        }
+        if let last = subject.lastGrams, last >= 5 {
+            add(min(1000, Int(last.rounded())), zh ? "上次" : "Last")
+        }
+        add(50, zh ? "小份" : "Small")
+        add(100, zh ? "常用" : "Std")
+        add(150, zh ? "中份" : "Med")
+        add(200, zh ? "大份" : "Large")
+        return list.sorted { $0.grams < $1.grams }
+    }
+
+    private var gramsSection: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 8) {
+                ForEach(presetOptions) { preset in
+                    optionButton(title: "\(preset.grams) g", subtitle: preset.subtitle, selected: wholeGrams == preset.grams) {
+                        Haptic.tap(.light)
+                        withAnimation(spring) { grams = Double(preset.grams) }
+                    }
+                }
+            }
+            DietGramsRuler(grams: gramsBinding)
+                .frame(height: 76)
+        }
+    }
+
+    // MARK: 营养、餐次、时间
+
+    private var macroCard: some View {
+        DietCard(cornerRadius: 28, padding: 16) {
+            HStack(spacing: 0) {
+                macroColumn(title: AppLang.isChinese ? "蛋白" : "Protein", value: currentNutrition.protein)
+                verticalRule
+                macroColumn(title: AppLang.isChinese ? "碳水" : "Carbs", value: currentNutrition.carb)
+                verticalRule
+                macroColumn(title: AppLang.isChinese ? "脂肪" : "Fat", value: currentNutrition.fat)
+            }
+        }
+    }
+
+    private var mealTimeCard: some View {
+        DietCard(cornerRadius: 28, padding: 0) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(AppLang.isChinese ? "记到" : "Meal")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Menu {
+                        ForEach(DietMeal.allCases) { m in
+                            Button {
+                                Haptic.tap()
+                                meal = m
+                            } label: {
+                                if m == meal {
+                                    Label(m.title, systemImage: "checkmark")
+                                } else {
+                                    Text(m.title)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(meal.title)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 15)
+
+                GlassDivider(inset: 16)
+
+                Button {
+                    Haptic.tap()
+                    withAnimation(.snappy(duration: 0.2)) {
+                        showTimePicker.toggle()
+                    }
+                } label: {
+                    HStack {
+                        Text(AppLang.isChinese ? "时间" : "Time")
+                            .font(.system(size: 16))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        HStack(spacing: 5) {
+                            Image(systemName: "clock")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.secondary)
+                            Text(timeText)
+                                .font(.system(size: 16, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 15)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if showTimePicker {
+                    GlassDivider(inset: 16)
+                    DatePicker(
+                        "",
+                        selection: $loggedAt,
+                        displayedComponents: .hourAndMinute
+                    )
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .frame(height: 128)
+                    .padding(.horizontal, 16)
+                }
+            }
+        }
     }
 
     private var verticalRule: some View {
@@ -567,93 +715,47 @@ struct DietPortionSheet: View {
 
     private var bottomBar: some View {
         let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
-        return VStack(spacing: 0) {
-            DietAccentPillButton(title: primaryButtonTitle, height: 52) {
-                Haptic.success()
-                let matchedPreset = presetOptions.first(where: { $0.grams == grams })
-                let itemId: UUID = {
-                    if case .editTrayItem(let existingId) = subject.mode { return existingId }
-                    return UUID()
-                }()
-                let result = DietTrayItem(
-                    id: itemId,
-                    foodKey: subject.foodKey,
-                    foodId: subject.foodId,
-                    name: subject.name,
-                    alias: subject.alias,
-                    per100: subject.per100,
-                    grams: Double(grams),
-                    unitName: subject.unitName,
-                    unitGrams: subject.unitGrams,
-                    unitLabel: matchedPreset?.unitLabel,
-                    photoFile: subject.photoFile,
-                    source: subject.rawSource,
-                    meal: meal,
-                    loggedAt: loggedAt
-                )
-                onConfirm(result)
-                dismiss()
-            }
+        return DietAccentPillButton(title: primaryButtonTitle, height: 52, action: confirm)
             .accessibilityIdentifier("portionConfirmButton")
-        }
-        .padding(10)
-        .glassSurface(in: shape)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 10)
+            .padding(10)
+            .glassSurface(in: shape)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+    }
+
+    private func confirm() {
+        Haptic.success()
+        let itemId: UUID = {
+            if case .editTrayItem(let existing) = subject.mode { return existing }
+            return UUID()
+        }()
+        let label: String? = byGrams
+            ? nil
+            : DietCount.unitLabel(grams: grams, unit: choice.unitName, unitGrams: choice.unitGrams)
+        onConfirm(DietTrayItem(
+            id: itemId,
+            foodKey: choice.foodKey,
+            foodId: subject.foodId,
+            name: choice.name,
+            alias: choice.alias,
+            per100: choice.per100,
+            grams: grams,
+            unitName: choice.unitName,
+            unitGrams: choice.unitGrams,
+            unitLabel: label,
+            photoFile: subject.photoFile,
+            source: subject.rawSource,
+            meal: meal,
+            loggedAt: loggedAt
+        ))
+        dismiss()
     }
 }
 
 private struct DietPortionPreset: Identifiable, Equatable {
-    let id: String
-    let title: String
-    let subtitle: String
     let grams: Int
-    let unitLabel: String?
-}
-
-/// Equatable 份量预设按钮（避免拖动刻度尺时未改变选中态的按钮重算）
-struct DietPortionPresetButton: View, Equatable {
-    let title: String
     let subtitle: String
-    let selected: Bool
-    let action: () -> Void
-
-    static func == (lhs: DietPortionPresetButton, rhs: DietPortionPresetButton) -> Bool {
-        lhs.title == rhs.title && lhs.subtitle == rhs.subtitle && lhs.selected == rhs.selected
-    }
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Text(title)
-                    .font(.system(size: 15, weight: .bold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .opacity(selected ? 0.9 : 0.65)
-            }
-            .foregroundStyle(selected ? (Skin.current == .x ? Color(.systemBackground) : .white) : .primary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 60)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-                if selected {
-                    shape
-                        .fill(Theme.accent)
-                        .shadow(color: Theme.accent.opacity(0.28), radius: 10, x: 0, y: 5)
-                } else {
-                    Color.clear.dietCardSurface(cornerRadius: 18, shadowEnabled: false)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(PressScale())
-    }
+    var id: Int { grams }
 }
 
 // MARK: - 横向 Canvas 刻度尺（单张 Canvas 一次画完，每 1g 细格、每 5g 长格、每 5g 轻震、中间粉色竖针、两边渐隐）
@@ -745,7 +847,6 @@ struct DietGramsRuler: View {
             Capsule()
                 .fill(Theme.accent)
                 .frame(width: 3, height: 42)
-                .shadow(color: Theme.accent.opacity(0.35), radius: 4, x: 0, y: 0)
             Text("\(grams) g")
                 .font(.system(size: 14, weight: .semibold))
                 .monospacedDigit()
@@ -835,8 +936,7 @@ private struct DietGramsRulerScrollIOS18: View {
                     Capsule()
                         .fill(Theme.accent)
                         .frame(width: 3, height: 42)
-                        .shadow(color: Theme.accent.opacity(0.35), radius: 4, x: 0, y: 0)
-                    Text("\(grams) g")
+                            Text("\(grams) g")
                         .font(.system(size: 14, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.primary)

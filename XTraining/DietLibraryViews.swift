@@ -15,59 +15,6 @@ struct FoodThumbView: View, Equatable {
     }
 }
 
-// MARK: - FoodPickToMealSheet 顶部照片横幅（高 120、圆角 16；后台异步解码）
-
-struct FoodBannerPhotoView: View {
-    let photoFile: String?
-    let remoteImageURL: String?
-    @State private var localImage: UIImage? = nil
-
-    var body: some View {
-        let cached = FoodPhotoStore.shared.cachedThumbnail(photoFile, pixelSize: 720)
-        let img = cached ?? localImage
-
-        Group {
-            if let file = photoFile, !file.isEmpty {
-                Group {
-                    if let img {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 120)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .transition(.opacity)
-                    } else {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(.tertiarySystemFill))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 120)
-                    }
-                }
-                .task(id: file) {
-                    if FoodPhotoStore.shared.cachedThumbnail(file, pixelSize: 720) != nil { return }
-                    let decoded = await FoodPhotoStore.shared.thumbnail(file, pixelSize: 720)
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.easeIn(duration: 0.15)) {
-                        localImage = decoded
-                    }
-                }
-            } else if let urlStr = remoteImageURL, let url = URL(string: urlStr) {
-                CachedAsyncImage(url: url, maxPointSize: 360) { image in
-                    image
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 120)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                } placeholder: {
-                    EmptyView()
-                }
-            }
-        }
-    }
-}
-
 // MARK: - 添加 / 编辑食物带照片弹窗（照 food-photo.png）
 
 struct FoodEditorSheet: View {
@@ -929,14 +876,43 @@ struct BarcodeResultSheet: View {
 // MARK: - Demo 截图支持（用于 PR 白天/夜间 6 张效果图验收）
 
 enum DietFoodDBDemo {
+    /// 数值照 xtraining-events/public/foods/foods.json
     static func sampleBuiltinFoods() -> [BuiltinFood] {
         [
-            BuiltinFood(id: "cn-0101", name: "鸡胸肉（熟）", alias: ["水煮鸡胸","鸡胸"], en: "Chicken breast, cooked", kcal: 165, protein: 31.0, fat: 3.6, carb: 0.0, sodium: 74, unit: nil, unitGrams: nil, src: "cn"),
-            BuiltinFood(id: "cn-0136", name: "鸡蛋（煮）", alias: ["水煮蛋","鸡蛋"], en: "Boiled egg", kcal: 143, protein: 12.8, fat: 9.5, carb: 1.1, sodium: 131, unit: "个", unitGrams: 50, src: "cn"),
-            BuiltinFood(id: "cn-0104", name: "鸡腿肉（去皮）", alias: ["烤鸡腿去皮"], en: "Chicken thigh, skinless", kcal: 181, protein: 19.0, fat: 8.0, carb: 0.0, sodium: 95, unit: nil, unitGrams: nil, src: "cn"),
-            BuiltinFood(id: "cn-0280", name: "鸡肉丸", alias: ["低脂鸡肉丸"], en: "Chicken meatballs", kcal: 198, protein: 14.0, fat: 11.0, carb: 8.0, sodium: 520, unit: nil, unitGrams: nil, src: "cn"),
-            BuiltinFood(id: "cn-0220", name: "宫保鸡丁", alias: ["kung pao chicken"], en: "Kung Pao chicken", kcal: 172, protein: 14.5, fat: 9.2, carb: 8.2, sodium: 520, unit: "份", unitGrams: 220, src: "cn"),
-            BuiltinFood(id: "cn-0001", name: "米饭（蒸）", alias: ["白米饭","rice"], en: "Steamed white rice", kcal: 116, protein: 2.6, fat: 0.3, carb: 25.9, sodium: 2.5, unit: "碗", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0135", name: "鸡蛋（煮）", alias: ["水煮蛋", "白煮蛋", "鸡蛋", "boiled egg", "egg"], en: "Boiled egg", kcal: 143, protein: 12.8, fat: 9.5, carb: 1.1, sodium: 131, unit: "个", unitGrams: 50, src: "cn"),
+            BuiltinFood(id: "cn-0136", name: "鸡蛋（煎/荷包蛋）", alias: ["煎蛋", "荷包蛋", "fried egg"], en: "Fried egg", kcal: 196, protein: 12.6, fat: 15.2, carb: 1.5, sodium: 240, unit: "个", unitGrams: 55, src: "cn"),
+            BuiltinFood(id: "cn-0139", name: "茶叶蛋", alias: ["五香茶叶蛋", "卤蛋"], en: "Tea egg", kcal: 148, protein: 13, fat: 9.8, carb: 1.5, sodium: 420, unit: "个", unitGrams: 50, src: "cn"),
+            BuiltinFood(id: "cn-0096", name: "鸡胸肉（熟）", alias: ["水煮鸡胸", "白灼鸡胸", "即食鸡胸", "鸡胸", "chicken breast"], en: "Chicken breast, cooked", kcal: 165, protein: 31, fat: 3.6, carb: 0, sodium: 74, unit: "块", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0095", name: "鸡胸肉（生）", alias: ["生鸡胸", "鸡脯肉", "chicken breast raw"], en: "Chicken breast, raw", kcal: 118, protein: 24.6, fat: 1.9, carb: 0.6, sodium: 45, unit: "块", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0097", name: "香煎鸡胸肉", alias: ["煎鸡胸"], en: "Pan-seared chicken breast", kcal: 178, protein: 29.8, fat: 5.8, carb: 0.5, sodium: 280, unit: "块", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0545", name: "奥尔良烤鸡胸", alias: ["新奥尔良鸡胸"], en: "Orleans spiced roasted chicken breast", kcal: 156, protein: 27.5, fat: 3.6, carb: 3.2, sodium: 480, unit: "块", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0001", name: "米饭（蒸）", alias: ["白米饭", "大米饭", "蒸米饭", "米饭", "rice"], en: "Steamed white rice", kcal: 116, protein: 2.6, fat: 0.3, carb: 25.9, sodium: 2.5, unit: "碗", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0002", name: "糙米饭（蒸）", alias: ["糙米", "brown rice"], en: "Steamed brown rice", kcal: 111, protein: 2.6, fat: 0.9, carb: 23, sodium: 4, unit: "碗", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0112", name: "西冷牛排（熟）", alias: ["沙朗牛排", "sirloin steak"], en: "Sirloin steak, cooked", kcal: 212, protein: 26.8, fat: 11.2, carb: 0, sodium: 240, unit: "块", unitGrams: 180, src: "cn"),
+            BuiltinFood(id: "cn-0113", name: "眼肉牛排（熟）", alias: ["肉眼牛排", "肋眼牛排", "ribeye steak"], en: "Ribeye steak, cooked", kcal: 268, protein: 24.5, fat: 18.6, carb: 0, sodium: 240, unit: "块", unitGrams: 200, src: "cn"),
+            BuiltinFood(id: "cn-0179", name: "虾仁（煮熟）", alias: ["白灼虾", "基围虾", "大虾", "shrimp", "prawn"], en: "Boiled shrimp", kcal: 99, protein: 20.9, fat: 1.1, carb: 0.8, sodium: 165, unit: "份", unitGrams: 100, src: "cn"),
+            BuiltinFood(id: "cn-0163", name: "香煎三文鱼", alias: ["烤三文鱼", "cooked salmon"], en: "Cooked salmon", kcal: 226, protein: 22.1, fat: 14.8, carb: 0, sodium: 180, unit: "块", unitGrams: 120, src: "cn"),
+            BuiltinFood(id: "cn-0074", name: "红薯（蒸/烤）", alias: ["地瓜", "番薯", "白薯", "sweet potato"], en: "Steamed sweet potato", kcal: 86, protein: 1.4, fat: 0.2, carb: 20.1, sodium: 28, unit: "个", unitGrams: 200, src: "cn"),
+            BuiltinFood(id: "cn-0151", name: "希腊酸奶（无糖低脂）", alias: ["希腊酸奶", "脱乳清酸奶", "greek yogurt"], en: "Unsweetened low-fat Greek yogurt", kcal: 73, protein: 9.5, fat: 1.8, carb: 4.5, sodium: 40, unit: "杯", unitGrams: 100, src: "cn"),
+            BuiltinFood(id: "cn-0192", name: "北豆腐（老豆腐）", alias: ["卤水豆腐", "老豆腐", "firm tofu"], en: "Firm tofu", kcal: 98, protein: 10.5, fat: 4.8, carb: 3.2, sodium: 8, unit: "块", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0099", name: "鸡腿肉（去皮熟）", alias: ["烤鸡腿去皮", "卤鸡腿去皮", "chicken thigh"], en: "Chicken thigh, skinless, cooked", kcal: 179, protein: 25.2, fat: 8.2, carb: 0, sodium: 95, unit: "个", unitGrams: 120, src: "cn"),
+            BuiltinFood(id: "cn-0100", name: "鸡腿肉（带皮熟）", alias: ["烤鸡腿", "卤鸡腿", "炸鸡腿"], en: "Chicken thigh, with skin, cooked", kcal: 226, protein: 23.8, fat: 14.2, carb: 0, sodium: 110, unit: "个", unitGrams: 130, src: "cn"),
+            BuiltinFood(id: "cn-0019", name: "燕麦粥（水煮）", alias: ["熟燕麦", "cooked oats"], en: "Oatmeal, cooked with water", kcal: 68, protein: 2.5, fat: 1.4, carb: 12, sodium: 3, unit: "碗", unitGrams: 250, src: "cn"),
+            BuiltinFood(id: "cn-0069", name: "全麦吐司面包", alias: ["全麦面包", "whole wheat bread"], en: "Whole wheat toast bread", kcal: 246, protein: 9.6, fat: 3.4, carb: 44.2, sodium: 390, unit: "片", unitGrams: 35, src: "cn"),
+            BuiltinFood(id: "cn-0038", name: "馒头", alias: ["白馒头", "steamed bun"], en: "Steamed wheat bun", kcal: 223, protein: 7, fat: 1.1, carb: 47, sodium: 165, unit: "个", unitGrams: 100, src: "cn"),
+            BuiltinFood(id: "cn-0023", name: "面条（煮熟）", alias: ["白面条熟", "水煮面", "cooked noodles"], en: "Wheat noodles, cooked", kcal: 110, protein: 4, fat: 0.5, carb: 23, sodium: 120, unit: "碗", unitGrams: 200, src: "cn"),
+            BuiltinFood(id: "cn-0079", name: "玉米（鲜甜煮）", alias: ["甜玉米", "煮玉米", "sweet corn"], en: "Boiled sweet corn", kcal: 106, protein: 3.6, fat: 1.2, carb: 22.8, sodium: 5, unit: "根", unitGrams: 200, src: "cn"),
+            BuiltinFood(id: "cn-0145", name: "纯牛奶（全脂）", alias: ["牛奶", "鲜牛奶", "whole milk", "milk"], en: "Whole milk", kcal: 61, protein: 3.2, fat: 3.3, carb: 4.8, sodium: 42, unit: "盒", unitGrams: 250, src: "cn"),
+            BuiltinFood(id: "cn-0210", name: "西兰花（生/焯水）", alias: ["绿花菜", "broccoli"], en: "Broccoli", kcal: 34, protein: 2.8, fat: 0.4, carb: 6.6, sodium: 33, unit: "份", unitGrams: 150, src: "cn"),
+            BuiltinFood(id: "cn-0230", name: "西红柿（番茄）", alias: ["大番茄", "tomato"], en: "Tomato", kcal: 19, protein: 0.9, fat: 0.2, carb: 4, sodium: 5, unit: "个", unitGrams: 180, src: "cn"),
+            BuiltinFood(id: "cn-0229", name: "黄瓜", alias: ["青瓜", "水果黄瓜", "cucumber"], en: "Cucumber", kcal: 16, protein: 0.8, fat: 0.2, carb: 3, sodium: 4, unit: "根", unitGrams: 180, src: "cn"),
+            BuiltinFood(id: "cn-0267", name: "香蕉", alias: ["banana"], en: "Banana", kcal: 93, protein: 1.4, fat: 0.2, carb: 22, sodium: 1, unit: "根", unitGrams: 120, src: "cn"),
+            BuiltinFood(id: "cn-0266", name: "苹果", alias: ["红富士", "青苹果", "apple"], en: "Apple", kcal: 53, protein: 0.3, fat: 0.2, carb: 13.8, sodium: 1, unit: "个", unitGrams: 200, src: "cn"),
+            BuiltinFood(id: "cn-0293", name: "牛油果", alias: ["鳄梨", "avocado"], en: "Avocado", kcal: 160, protein: 2, fat: 14.7, carb: 8.5, sodium: 7, unit: "个", unitGrams: 130, src: "cn"),
+            BuiltinFood(id: "cn-0309", name: "巴旦木（原味烤）", alias: ["扁桃仁", "杏仁", "almonds"], en: "Roasted almonds", kcal: 579, protein: 21.2, fat: 49.9, carb: 21.6, sodium: 3, unit: "把", unitGrams: 25, src: "cn"),
+            BuiltinFood(id: "cn-0158", name: "乳清蛋白粉（浓缩）", alias: ["蛋白粉", "乳清蛋白", "whey protein"], en: "Whey protein concentrate", kcal: 392, protein: 78, fat: 6, carb: 6.5, sodium: 220, unit: "勺", unitGrams: 30, src: "cn"),
+            BuiltinFood(id: "cn-0416", name: "美式咖啡（无糖）", alias: ["冰美式", "黑咖啡", "americano", "black coffee"], en: "Unsweetened Americano", kcal: 3, protein: 0.2, fat: 0, carb: 0.5, sodium: 4, unit: "杯", unitGrams: 350, src: "cn"),
+            BuiltinFood(id: "cn-0351", name: "宫保鸡丁", alias: ["kung pao chicken"], en: "Kung Pao chicken", kcal: 172, protein: 14.5, fat: 9.2, carb: 8.2, sodium: 520, unit: "份", unitGrams: 220, src: "cn"),
         ]
     }
 

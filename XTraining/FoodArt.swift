@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - 食物分类扁平插画（22 类原创无描边扁平矢量风，放进 Assets.xcassets/FoodArt）
+// MARK: - 食物插画（原创，透明底，放进 Assets.xcassets/FoodArt）：先认具体食物，认不出再按 22 个分类
 
 enum FoodArtCategory: String, CaseIterable, Hashable {
     case rice
@@ -25,11 +25,47 @@ enum FoodArtCategory: String, CaseIterable, Hashable {
     case protein
     case capsule
     case plate
-
-    var assetName: String { "food_\(rawValue)" }
 }
 
 enum FoodArt {
+    /// 图片名：具体食物只在自己的分类里细分，不跨分类找
+    static func assetName(for name: String, alias: String? = nil) -> String {
+        let s = name.lowercased()
+        func has(_ keywords: String...) -> Bool { keywords.contains { s.contains($0) } }
+        let art: String
+        switch category(for: name, alias: alias) {
+        case .rice:
+            if has("玉米", "corn") { art = "corn" }
+            else if has("红薯", "地瓜", "紫薯", "sweet potato") { art = "sweetpotato" }
+            else { art = "rice" }
+        case .noodle: art = "noodle"
+        case .bread: art = has("馒头", "包子", "花卷", "小笼", "steamed") ? "mantou" : "toast"
+        case .oats: art = "oats"
+        case .chicken: art = "chicken"
+        case .beef: art = "steak"
+        case .pork: art = "pork"
+        case .seafood: art = has("虾", "shrimp", "prawn") ? "shrimp" : "salmon"
+        case .egg: art = "egg"
+        case .soy: art = has("豆浆", "soy milk") ? "milk" : "tofu"
+        case .dairy: art = has("酸奶", "发酵乳", "yogurt", "yoghurt", "skyr") ? "yogurt" : "milk"
+        case .cheese: art = "cheese"
+        case .leafy: art = "leafy"
+        case .cruciferous: art = "broccoli"
+        case .veggie: art = has("黄瓜", "青瓜", "cucumber") ? "cucumber" : "tomato"
+        case .fruit:
+            if has("香蕉", "banana") { art = "banana" }
+            else if has("牛油果", "鳄梨", "avocado") { art = "avocado" }
+            else { art = "apple" }
+        case .nuts: art = "almond"
+        case .drink: art = "coffee"
+        case .snack: art = "snack"
+        case .protein: art = "protein"
+        case .capsule: art = "capsule"
+        case .plate: art = "plate"
+        }
+        return "foodart_\(art)"
+    }
+
     /// 按食物名称与别名顺序匹配类别，匹配不到返回通用「餐盘」兜底
     static func category(for name: String, alias: String? = nil) -> FoodArtCategory {
         let raw = [name, alias ?? ""]
@@ -43,6 +79,13 @@ enum FoodArt {
                 raw.contains(kw) || lower.contains(kw)
             }
         }
+
+        // 0. 名字里带了别的食物的字，先认出来（牛油果不是牛肉，杏鲍菇不是水果）
+        if matches(["蛋白棒", "蛋黄酥", "牛奶巧克力", "红薯干", "山楂卷", "protein bar"]) { return .snack }
+        if matches(["牛角包", "菠萝包", "croissant"]) { return .bread }
+        if matches(["杏鲍菇", "海鲜菇", "鸡枞菌", "牛肝菌", "樱桃萝卜", "水果萝卜", "豆芽"]) { return .veggie }
+        if matches(["红牛", "电解质", "葡萄酒", "柠檬茶", "奶茶", "果茶"]) { return .drink }
+        if raw.hasPrefix("牛油果") || raw.hasPrefix("桂圆") || lower.hasPrefix("avocado") { return .fruit }
 
         // 1. 补剂 / 蛋白粉（优先，避免「蛋白粉」落入蛋或奶）
         if matches([
@@ -225,6 +268,8 @@ struct FoodThumb: View, Equatable {
     var photoFile: String? = nil
     var size: CGFloat = 44
     var cornerRadius: CGFloat? = nil
+    /// false：只画食物，不要灰底（放在白卡片里用）；自己拍的照片不受影响
+    var showsTile: Bool = true
 
     @Environment(\.colorScheme) private var scheme
 
@@ -234,15 +279,14 @@ struct FoodThumb: View, Equatable {
             && lhs.photoFile == rhs.photoFile
             && lhs.size == rhs.size
             && lhs.cornerRadius == rhs.cornerRadius
+            && lhs.showsTile == rhs.showsTile
     }
 
     private var resolvedRadius: CGFloat {
         cornerRadius ?? (size * 0.3)
     }
 
-    private var category: FoodArtCategory {
-        FoodArt.category(for: name, alias: alias)
-    }
+    private var hasPhoto: Bool { !(photoFile ?? "").isEmpty }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: resolvedRadius, style: .continuous)
@@ -258,16 +302,20 @@ struct FoodThumb: View, Equatable {
         .frame(width: size, height: size)
         .clipShape(shape)
         .overlay {
-            if scheme == .light {
+            if scheme == .light && (showsTile || hasPhoto) {
                 shape.strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5)
             }
         }
     }
 
     private var artView: some View {
-        Image(category.assetName)
-            .resizable()
-            .scaledToFill()
-            .frame(width: size, height: size)
+        ZStack {
+            if showsTile { DietPalette.artTile(scheme) }
+            Image(FoodArt.assetName(for: name, alias: alias))
+                .resizable()
+                .scaledToFit()
+                .padding(showsTile ? size * 0.08 : 0)
+        }
+        .frame(width: size, height: size)
     }
 }

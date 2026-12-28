@@ -42,6 +42,11 @@ enum DietPalette {
         scheme == .dark ? Color.white.opacity(0.75) : Color.black.opacity(0.75)
     }
 
+    /// 食物图的底色
+    static func artTile(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x29292C) : Color(hex: 0xF3F2F5)
+    }
+
     static func chipFill(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.05)
     }
@@ -147,7 +152,7 @@ struct DietAmbientBackground: View {
     }
 }
 
-/// 饮食强调色全圆主按钮（固定轻阴影，不在动画里改阴影）
+/// 饮食强调色全圆主按钮
 struct DietAccentPillButton: View {
     let title: String
     var height: CGFloat = 52
@@ -165,16 +170,7 @@ struct DietAccentPillButton: View {
                 .padding(.horizontal, horizontalPadding)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
                 .frame(height: height)
-                .background {
-                    Capsule()
-                        .fill(disabled ? Color.primary.opacity(0.18) : Theme.accent)
-                        .shadow(
-                            color: disabled ? .clear : Theme.accent.opacity(0.28),
-                            radius: 14,
-                            x: 0,
-                            y: 6
-                        )
-                }
+                .background(Capsule().fill(disabled ? Color.primary.opacity(0.18) : Theme.accent))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScale())

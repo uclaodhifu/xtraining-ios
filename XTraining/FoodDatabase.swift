@@ -64,7 +64,12 @@ struct FoodDBVersion: Codable, Equatable {
 final class FoodDatabase: ObservableObject {
     static let shared = FoodDatabase()
 
-    @Published private(set) var items: [BuiltinFood] = []
+    @Published private(set) var items: [BuiltinFood] = [] { didSet { reindex() } }
+    /// 食物库网格的分类（后台算好再显示，2,000 多条不在界面里现算）
+    @Published private(set) var groups: [DietFoodGroup: [BuiltinFood]] = [:]
+    private(set) var byId: [String: BuiltinFood] = [:]
+    private(set) var byName: [String: BuiltinFood] = [:]
+    private var groupTask: Task<Void, Never>? = nil
     @Published private(set) var cachedVersion: Int? = nil
     @Published private(set) var isRefreshing: Bool = false
     @Published private(set) var needsInitialNetwork: Bool = false
@@ -81,6 +86,23 @@ final class FoodDatabase: ObservableObject {
             let appSup = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             self.cacheDir = appSup.appendingPathComponent("foods", isDirectory: true)
+        }
+    }
+
+    private func reindex() {
+        byId = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        byName = Dictionary(
+            items.map { (DietFoodKey.normalizedName($0.displayName), $0) },
+            uniquingKeysWith: { a, _ in a }
+        )
+        let snapshot = items
+        groupTask?.cancel()
+        groupTask = Task { [weak self] in
+            let built = await Task.detached(priority: .userInitiated) {
+                DietFoodGroup.build(from: snapshot)
+            }.value
+            guard !Task.isCancelled else { return }
+            self?.groups = built
         }
     }
 

@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "foodart_avocado.png",
+      "idiom": "universal",
+      "scale": "3x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
