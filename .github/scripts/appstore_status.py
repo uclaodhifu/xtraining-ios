@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """只读：看 App Store 版本、商店资料、截图、审核备注和年龄分级填到哪一步。
 审核备注和演示账号可能有密钥，只打印填没填，不打印内容。"""
-import json, os, time, urllib.request, urllib.error
+import json, os, re, time, urllib.request, urllib.error
 import jwt  # PyJWT
 
 KEY = open(os.environ["ASC_KEY_PATH"]).read()
@@ -44,6 +44,9 @@ for v in get(f"/apps/{A}/appStoreVersions?limit=5")["data"]:
         x = d["attributes"]
         print("  审核信息已填:", {k: bool(x.get(k)) for k in ("contactFirstName", "contactPhone", "contactEmail", "demoAccountName", "demoAccountPassword", "notes")},
               "需要演示账号", x.get("demoAccountRequired"), "备注字数", len(x.get("notes") or ""))
+        for line in (x.get("notes") or "").splitlines():
+            secret = re.search(r"pass|key|code|token|密码|密钥|码|@|\d{6}|[A-Za-z0-9_-]{20}", line, re.I)
+            print("    |", "（这行可能有密钥，不显示）" if secret else line)
     else:
         print("  审核信息: 没有")
 

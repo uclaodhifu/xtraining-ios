@@ -1,0 +1,7 @@
+What's new in 1.0.1: four-tab redesign, one-set logging screen, food log, supplements and lab reports, Coach (AI chat), side-video bar path analysis.
+
+Coach: Profile > Workout Settings > Coach. It needs an AI provider API key. Please choose Google Gemini and use this key: [PASTE A TEST KEY HERE]. The app asks for permission before anything is sent to the provider, and asks separately before sending Apple Health data. Requests go directly from the device to the provider.
+
+Restore with Sync Code (Profile > Data) is only for existing users of our web app. Site password: [PASTE]. Test sync code: [PASTE].
+
+Lab reports and supplements are for reference only. The app does not diagnose.

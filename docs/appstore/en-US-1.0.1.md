@@ -7,7 +7,7 @@ App Store Connect → X Training → 新版本 → English (U.S.)。描述、关
 
 A big redesign of X Training.
 
-• Four clear tabs: Train, Library, Body and Progress.
+• Four clear tabs: Train, Exercises, Body and Progress.
 • Log one set at a time. Swipe the big numbers to change weight or reps, or tap to write them by hand, then tap Done to start your rest timer.
 • Weights and reps are filled in from your last session. Add warm-up sets or swap an exercise without leaving the workout.
 • New: Coach, an AI chat that knows your training log. Bring your own API key from Gemini, DeepSeek or OpenAI, and choose exactly what data it can see.
