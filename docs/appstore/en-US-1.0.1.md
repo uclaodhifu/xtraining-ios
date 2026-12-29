@@ -1,6 +1,6 @@
 # App Store 英文资料（1.0.1）
 
-提交用的原文在 `docs/appstore/1.0.1/`，由 `appstore_submit.py` 填进 App Store Connect。上架版先不带大队长，其他功能和测试版一样。
+提交用的原文在 `docs/appstore/1.0.1/`，由 `appstore_submit.py` 填进 App Store Connect。上架版先不带大队长和同步码找回，其他功能和测试版一样。
 
 ## What's New
 
@@ -65,9 +65,6 @@ No ads. No tracking. We never sell your data.
 What's new in 1.0.1: four-tab redesign, one-set logging screen, 3D exercise library, food log, supplements and lab reports, side-video bar path analysis. The Races tab from 1.0 is gone.
 
 No account or login is needed. Everything works right after launch.
-
-RESTORE WITH SYNC CODE
-Profile > Data. Only for existing users of our web app. Site password: [PASTE]  Test sync code: [PASTE]
 
 GYM GLOBE (user-generated content)
 Profile > Friends > Open Gym Globe. Users can check in at a gym and appear as a cartoon character. They must accept community rules first. Every user, photo and gym has Report and Block. Uploaded photos are reviewed by the developer before they become public, and reports are handled within 24 hours. Users can delete their server data in Profile > Privacy & Data.

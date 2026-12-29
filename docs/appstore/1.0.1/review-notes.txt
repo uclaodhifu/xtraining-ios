@@ -2,9 +2,6 @@ What's new in 1.0.1: four-tab redesign, one-set logging screen, 3D exercise libr
 
 No account or login is needed. Everything works right after launch.
 
-RESTORE WITH SYNC CODE
-Profile > Data. Only for existing users of our web app. Site password: [PASTE]  Test sync code: [PASTE]
-
 GYM GLOBE (user-generated content)
 Profile > Friends > Open Gym Globe. Users can check in at a gym and appear as a cartoon character. They must accept community rules first. Every user, photo and gym has Report and Block. Uploaded photos are reviewed by the developer before they become public, and reports are handled within 24 hours. Users can delete their server data in Profile > Privacy & Data.
 

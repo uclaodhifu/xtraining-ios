@@ -4,7 +4,7 @@ prepare  建新版本，填中英文资料、截图、审核备注、年龄分�
 attach   只挂构建，别的不动。
 submit   检查齐全后提交审核。审核备注里还有 [PASTE 就停下。
 审核备注由用户在网页上填密钥，已有内容时绝不覆盖，也不打印。"""
-import hashlib, json, os, pathlib, re, sys, time, urllib.request, urllib.error
+import hashlib, json, os, pathlib, sys, time, urllib.request, urllib.error
 import jwt  # PyJWT
 
 STEP = sys.argv[1]
@@ -128,13 +128,10 @@ def prepare():
     # 有备注而且不是上一版带过来的，就当用户改过，不覆盖
     old_notes = call("GET", f"/appStoreVersions/{next(x for x in versions() if x['id'] != vid)['id']}/appStoreReviewDetail")["data"]["attributes"].get("notes")
     now_notes = d["attributes"].get("notes") if d else None
-    if now_notes and "COACH (AI chat)" in now_notes:
-        # 这版先不带大队长：换成新备注，用户在同步码那行填过的内容原样留下
-        mine = re.search(r"Site password:[^\n]*", now_notes)
-        new = text("review-notes.txt")
-        if mine: new = re.sub(r"Site password:[^\n]*", lambda m: mine.group(0), new)
-        call("PATCH", f"/appStoreReviewDetails/{d['id']}", node("appStoreReviewDetails", {"notes": new}, id=d["id"]))
-        print("审核备注去掉大队长，同步码那行保留；还没填的地方:", new.count(MARK))
+    if now_notes and MARK in now_notes and ("COACH (AI chat)" in now_notes or "RESTORE WITH SYNC CODE" in now_notes):
+        # 这版不带大队长和同步码找回：还留着 [PASTE] 的旧备注整段换成新的
+        call("PATCH", f"/appStoreReviewDetails/{d['id']}", node("appStoreReviewDetails", {"notes": text("review-notes.txt")}, id=d["id"]))
+        print("审核备注换成不带大队长和同步码的版本")
     elif now_notes and now_notes != old_notes:
         print("审核备注已有，不动")
     elif d:

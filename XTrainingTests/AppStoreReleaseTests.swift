@@ -3,13 +3,13 @@ import XCTest
 
 final class AppStoreReleaseTests: XCTestCase {
 
-    /// 2026-12-29：上架版除了大队长，功能和测试版一样
-    func testAppStoreBuildHasSameFeaturesExceptCoach() {
+    /// 2026-12-29：上架版除了大队长和同步码找回，功能和测试版一样
+    func testAppStoreBuildHasSameFeaturesExceptCoachAndWebSync() {
         XCTAssertFalse(FeatureFlags.isInternal)
         XCTAssertFalse(FeatureFlags.hotTab)
         XCTAssertFalse(FeatureFlags.racesTab)
         XCTAssertFalse(FeatureFlags.coachChat)
-        XCTAssertTrue(FeatureFlags.webSync)
+        XCTAssertFalse(FeatureFlags.webSync)
         XCTAssertTrue(FeatureFlags.healthLab)
         XCTAssertTrue(FeatureFlags.diet)
     }
