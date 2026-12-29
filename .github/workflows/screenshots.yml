@@ -275,7 +275,7 @@ jobs:
           done
 
       - uses: actions/upload-artifact@v4
-        if: ${{ (github.event.inputs.custom_batches == '' && github.event.inputs.theme != 'internal-pr') || matrix.label == 'iphone-6.9' }}
+        if: ${{ !cancelled() && ((github.event.inputs.custom_batches == '' && github.event.inputs.theme != 'internal-pr') || matrix.label == 'iphone-6.9') }}
         with:
           name: shots-${{ matrix.label }}
           path: ${{ runner.temp }}/shots-${{ matrix.label }}

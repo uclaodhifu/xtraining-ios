@@ -271,6 +271,41 @@ final class DietV4Tests: XCTestCase {
         XCTAssertEqual(store.dietTotal(on: "2026-12-12").kcal, 0)
     }
 
+    // MARK: 圆环：数字和弧长一致
+
+    func testDietRingNumberMatchesArc() {
+        let left = DietRingState.make(eaten: 550, goal: 2200, showsEaten: false)
+        XCTAssertEqual(left.number, 1650)
+        XCTAssertEqual(left.progress, 0.75, accuracy: 0.001)
+
+        let eaten = DietRingState.make(eaten: 550, goal: 2200, showsEaten: true)
+        XCTAssertEqual(eaten.number, 550)
+        XCTAssertEqual(eaten.progress, 0.25, accuracy: 0.001)
+
+        // 还没吃：剩余是满圈，已吃是空圈
+        XCTAssertEqual(DietRingState.make(eaten: 0, goal: 2200, showsEaten: false).progress, 1)
+        XCTAssertEqual(DietRingState.make(eaten: 0, goal: 2200, showsEaten: true).progress, 0)
+
+        // 吃超：两种显示都标红、满圈
+        let over = DietRingState.make(eaten: 2500, goal: 2200, showsEaten: false)
+        XCTAssertTrue(over.isOver)
+        XCTAssertEqual(over.number, 300)
+        XCTAssertEqual(over.progress, 1)
+        let overEaten = DietRingState.make(eaten: 2500, goal: 2200, showsEaten: true)
+        XCTAssertTrue(overEaten.isOver)
+        XCTAssertEqual(overEaten.number, 2500)
+        XCTAssertEqual(overEaten.progress, 1)
+    }
+
+    func testDietMacroRankedByAmount() {
+        func entry(_ name: String, protein: Double) -> MealEntry {
+            MealEntry(day: "2026-12-12", meal: .lunch, name: name, grams: 100,
+                      total: Nutrition(kcal: 100, protein: protein, fat: 0, carb: 0), source: "常见食物")
+        }
+        let list = [entry("米饭", protein: 4), entry("油", protein: 0), entry("鸡胸肉", protein: 31)]
+        XCTAssertEqual(DietMacro.protein.ranked(list).map(\.name), ["鸡胸肉", "米饭"])
+    }
+
     // MARK: 5. FoodArt.category 分类映射
 
     func testFoodArtCategoryMapping() {

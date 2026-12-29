@@ -10,8 +10,16 @@ struct DietTodayV4Tab: View {
     @Binding var expandedMeals: Set<DietMeal>
     let onOpenAdd: (DietMeal) -> Void
     let onEditEntry: (MealEntry) -> Void
+    let onOpenGoal: () -> Void
+    let onOpenLibrary: () -> Void
+    /// 长按「点一下就记」里的食物，先选份量
+    let onOpenPick: (DietPickItem, DietMeal) -> Void
 
-    @State private var dismissedSuggestionKeys: Set<String> = []
+    @ObservedObject private var foodDB = FoodDatabase.shared
+    @State private var breakdownMacro: DietMacro? = nil
+    /// 进页面时排好，记的过程中不重排，免得手指下面的食物换了位置
+    @State private var quickPicks: [DietPickItem] = []
+    @State private var proteinPick: (id: String, protein: Int)? = nil
     @State private var undoCopiedToast: (meal: DietMeal, ids: [UUID], count: Int, kcal: Int)? = nil
     @State private var undoDismissTask: Task<Void, Never>? = nil
     @State private var openSwipeID: UUID? = nil
@@ -37,10 +45,6 @@ struct DietTodayV4Tab: View {
         let eaten = store.dietTotal(on: selectedDay)
         let target = store.dietTarget(on: selectedDay)
         let badge = store.dietBadgeLabel(on: selectedDay)
-        let suggestion = isToday
-            ? store.proteinSuggestion(on: selectedDay, meal: currentMeal, excludingKeys: dismissedSuggestionKeys)
-            : nil
-
         ZStack(alignment: .bottom) {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -48,20 +52,20 @@ struct DietTodayV4Tab: View {
                     DietOverviewCard(
                         eaten: eaten,
                         target: target,
-                        badgeLabel: badge
+                        badgeLabel: badge,
+                        onTapMacro: { macro in
+                            Haptic.tap()
+                            breakdownMacro = macro
+                        },
+                        onOpenGoal: {
+                            Haptic.tap()
+                            onOpenGoal()
+                        }
                     )
                     .equatable()
 
-                    // 2. 蛋白建议卡（满足条件才出现）
-                    if let suggestion {
-                        DietProteinSuggestionCard(
-                            suggestion: suggestion,
-                            onLog: {
-                                logSuggestion(suggestion)
-                            }
-                        )
-                        .equatable()
-                    }
+                    // 2. 点一下就记
+                    if !quickPicks.isEmpty { quickCard }
 
                     // 3. 四餐常驻大卡（早餐 / 午餐 / 晚餐 / 加餐）
                     mealsCard
@@ -83,8 +87,114 @@ struct DietTodayV4Tab: View {
             }
             .padding(.bottom, 16)
         }
+        .task(id: quickKey) { refreshQuickPicks() }
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: undoCopiedToast != nil)
+        .sheet(item: $breakdownMacro) { macro in
+            DietMacroBreakdownSheet(
+                macro: macro,
+                entries: entriesToday,
+                goal: macro.value(in: target),
+                photoFile: { store.foodPhotoFile(foodId: $0.foodId, name: $0.name) }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .trackPerfPage("饮食-今日")
+    }
+
+    // MARK: - 点一下就记
+
+    private var builder: DietPickBuilder { DietPickBuilder(store: store, db: foodDB) }
+
+    private var quickKey: String { "\(selectedDay)|\(currentMeal.rawValue)|\(foodDB.items.count)" }
+
+    private func refreshQuickPicks() {
+        var picks: [DietPickItem] = []
+        proteinPick = nil
+        // 蛋白还差得多时，把最合适的常吃食物放第一个
+        if isToday, let s = store.proteinSuggestion(on: selectedDay, meal: currentMeal),
+           let item = store.frequentDietFoods(for: currentMeal).first(where: { $0.id == s.foodKey }) {
+            let pick = builder.pick(history: item)
+            picks.append(pick)
+            proteinPick = (pick.id, Int(pick.per100.scaled(grams: pick.startGrams).protein.rounded()))
+        }
+        for pick in builder.usual(for: currentMeal, limit: 9) where !picks.contains(where: { !$0.keys.isDisjoint(with: pick.keys) }) {
+            picks.append(pick)
+        }
+        quickPicks = Array(picks.prefix(8))
+    }
+
+    private var quickTitle: String {
+        let meal = currentMeal.title
+        if isToday { return AppLang.isChinese ? "点一下，记到\(meal)" : "Tap to log \(meal)" }
+        let day = selectedDay == Day.add(store.todayProvider(), -1)
+            ? (AppLang.isChinese ? "昨天" : "Yesterday")
+            : Day.label(selectedDay)
+        return AppLang.isChinese ? "点一下，记到\(day)\(meal)" : "Tap to log \(day) \(meal)"
+    }
+
+    private var quickCard: some View {
+        let entries = entriesToday.filter { $0.meal == currentMeal }
+        return DietCard(cornerRadius: 28, padding: 0) {
+            VStack(spacing: 8) {
+                CardTitle(
+                    title: quickTitle,
+                    actionTitle: AppLang.isChinese ? "全部食物" : "All foods",
+                    identifier: "dietAllFoodsButton",
+                    action: onOpenLibrary
+                )
+                .padding(.horizontal, 16)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(quickPicks) { pick in
+                            let logged = entries.last(where: { pick.matches($0) })
+                            DietQuickTile(
+                                pick: pick,
+                                slot: quickKey,
+                                loggedText: logged.map { $0.unitLabel ?? "\(Int($0.grams.rounded())) g" },
+                                proteinHint: logged == nil && proteinPick?.id == pick.id ? proteinPick?.protein : nil,
+                                onTap: { quickLog(pick) }
+                            )
+                            .equatable()
+                            .contextMenu {
+                                Button {
+                                    Haptic.tap()
+                                    onOpenPick(pick, currentMeal)
+                                } label: {
+                                    Label(AppLang.isChinese ? "选几个再记" : "Choose amount", systemImage: "slider.horizontal.3")
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 14)
+        }
+    }
+
+    private func quickLog(_ pick: DietPickItem) {
+        Haptic.success()
+        let log = withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy(duration: 0.22)) {
+            store.quickLog(pick, day: selectedDay, meal: currentMeal)
+        }
+        let amount = log.entry.unitLabel ?? "\(Int(log.entry.grams.rounded())) g"
+        deleteUndo = UndoItem(message: AppLang.isChinese ? "已记\(pick.shortName) \(amount)" : "Logged \(pick.shortName), \(amount)") {
+            withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .snappy(duration: 0.22)) {
+                store.undoQuickLog(log)
+            }
+        }
+    }
+
+    /// 餐次那行：「鸡蛋 2 个、燕麦粥」，刚好 1 份的不写数量
+    private func previewText(_ items: [MealEntry]) -> String {
+        items.map { entry in
+            let name = builder.shortName(entry.name)
+            if let n = DietCount.parse(entry.unitLabel)?.n, n != 1 { return "\(name) \(entry.unitLabel ?? "")" }
+            return name
+        }
+        .joined(separator: AppLang.isChinese ? "、" : ", ")
     }
 
     // MARK: - 四餐常驻大卡
@@ -97,13 +207,13 @@ struct DietTodayV4Tab: View {
             VStack(spacing: 0) {
                 ForEach(Array(DietMeal.allCases.enumerated()), id: \.element.id) { idx, meal in
                     if idx > 0 {
-                        GlassDivider(inset: 72)
+                        GlassDivider(inset: 16)
                     }
                     let items = grouped[meal] ?? []
                     let prevItems = prevGrouped[meal] ?? []
                     let isExpanded = expandedMeals.contains(meal)
                     let isCurrentHighlight = isToday && items.isEmpty && meal == currentMeal
-                    let thumbPairs: [DietThumbSpec] = items.prefix(2).map { entry in
+                    let thumbPairs: [DietThumbSpec] = items.prefix(3).map { entry in
                         DietThumbSpec(
                             name: entry.name,
                             photoFile: store.foodPhotoFile(foodId: entry.foodId, name: entry.name)
@@ -111,11 +221,12 @@ struct DietTodayV4Tab: View {
                     }
                     let totalKcal = Int(items.reduce(0.0) { $0 + $1.total.kcal }.rounded())
                     let prevKcal = Int(prevItems.reduce(0.0) { $0 + $1.total.kcal }.rounded())
-                    let namesPreview = items.map(\.name).joined(separator: AppLang.isChinese ? "、" : ", ")
+                    let namesPreview = previewText(items)
 
                     VStack(spacing: 0) {
                         DietMealSummaryRow(
                             meal: meal,
+                            day: selectedDay,
                             hasEntries: !items.isEmpty,
                             namesPreview: namesPreview,
                             totalKcal: totalKcal,
@@ -240,27 +351,6 @@ struct DietTodayV4Tab: View {
         }
     }
 
-    private func logSuggestion(_ s: DietProteinSuggestion) {
-        Haptic.success()
-        let entry = MealEntry(
-            day: selectedDay,
-            meal: s.meal,
-            name: s.name,
-            grams: s.grams,
-            total: s.nutrition,
-            foodId: s.foodId,
-            source: s.source,
-            createdAt: Date(),
-            supplementId: nil,
-            unitLabel: s.unitLabel
-        )
-        store.addMealEntry(entry)
-        dismissedSuggestionKeys.insert(s.foodKey)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
-            _ = expandedMeals.insert(s.meal)
-        }
-    }
-
     private func copyYesterday(_ meal: DietMeal) {
         let created = store.copyYesterdayMeal(meal, to: selectedDay)
         guard !created.isEmpty else { return }
@@ -281,14 +371,156 @@ struct DietTodayV4Tab: View {
     }
 }
 
+// MARK: - 圆环显示逻辑（数字和弧长说的是同一件事）
+
+struct DietRingState: Equatable {
+    /// 圆环中间的数字（已经是正数）
+    let number: Int
+    /// 弧长 0...1
+    let progress: Double
+    let isOver: Bool
+
+    /// showsEaten = false：数字是「还能吃」，弧长也是剩下的比例，越吃越短
+    /// showsEaten = true：数字是「已吃」，弧长是吃掉的比例，越吃越长
+    static func make(eaten: Double, goal: Double, showsEaten: Bool) -> DietRingState {
+        let g = max(1, goal)
+        let e = max(0, eaten)
+        let left = Int((g - e).rounded())
+        let isOver = left < 0
+        if showsEaten {
+            return DietRingState(number: Int(e.rounded()), progress: min(1, e / g), isOver: isOver)
+        }
+        return DietRingState(number: abs(left), progress: isOver ? 1 : max(0, 1 - e / g), isOver: isOver)
+    }
+}
+
+enum DietMacro: String, Identifiable, CaseIterable {
+    case protein, carb, fat
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .protein: return AppLang.isChinese ? "蛋白" : "Protein"
+        case .carb: return AppLang.isChinese ? "碳水" : "Carbs"
+        case .fat: return AppLang.isChinese ? "脂肪" : "Fat"
+        }
+    }
+
+    func value(in n: Nutrition) -> Double {
+        switch self {
+        case .protein: return n.protein
+        case .carb: return n.carb
+        case .fat: return n.fat
+        }
+    }
+
+    func value(in t: DietDayTarget) -> Double {
+        switch self {
+        case .protein: return t.protein
+        case .carb: return t.carb
+        case .fat: return t.fat
+        }
+    }
+
+    /// 含这种营养的条目，从多到少
+    func ranked(_ entries: [MealEntry]) -> [MealEntry] {
+        entries
+            .filter { value(in: $0.total) > 0 }
+            .sorted { value(in: $0.total) > value(in: $1.total) }
+    }
+}
+
+// MARK: - 营养来源（点蛋白 / 碳水 / 脂肪打开）
+
+struct DietMacroBreakdownSheet: View {
+    let macro: DietMacro
+    let entries: [MealEntry]
+    let goal: Double
+    let photoFile: (MealEntry) -> String?
+
+    var body: some View {
+        let ranked = macro.ranked(entries)
+        let total = entries.reduce(0.0) { $0 + macro.value(in: $1.total) }
+
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(AppLang.isChinese ? "\(macro.title)从哪来" : "Where your \(macro.title.lowercased()) came from")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.primary)
+                    Text(
+                        AppLang.isChinese
+                            ? "已吃 \(Int(total.rounded())) / \(Int(goal.rounded())) g"
+                            : "\(Int(total.rounded())) of \(Int(goal.rounded())) g"
+                    )
+                    .font(.system(size: 15))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                }
+
+                if ranked.isEmpty {
+                    Text(AppLang.isChinese ? "还没记到含\(macro.title)的食物" : "Nothing logged yet")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                } else {
+                    DietCard(cornerRadius: 28, padding: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(ranked.enumerated()), id: \.element.id) { idx, entry in
+                                if idx > 0 { GlassDivider(inset: 72) }
+                                row(entry)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
+            .padding(.bottom, 24)
+        }
+        .background(DietAmbientBackground())
+        .accessibilityIdentifier("dietMacroBreakdown")
+    }
+
+    private func row(_ entry: MealEntry) -> some View {
+        HStack(spacing: 12) {
+            FoodThumb(name: entry.name, photoFile: photoFile(entry), size: 44)
+                .equatable()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.name)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(verbatim: "\(entry.meal.title) · \(entry.unitLabel ?? "\(Int(entry.grams.rounded())) g")")
+                    .font(.system(size: 13))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(verbatim: "\(DietFmt.oneDecimal(macro.value(in: entry.total))) g")
+                .font(.system(size: 17, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - 总览卡（Equatable）
 
 struct DietOverviewCard: View, Equatable {
     let eaten: Nutrition
     let target: DietDayTarget
     let badgeLabel: String?
+    let onTapMacro: (DietMacro) -> Void
+    let onOpenGoal: () -> Void
 
     @Environment(\.colorScheme) private var scheme
+    /// 点圆环切换「还能吃 / 已吃」，记住上次的选择
+    @AppStorage("xt.dietRingShowsEaten") private var showsEaten = false
 
     static func == (lhs: DietOverviewCard, rhs: DietOverviewCard) -> Bool {
         lhs.eaten == rhs.eaten && lhs.target == rhs.target && lhs.badgeLabel == rhs.badgeLabel
@@ -296,9 +528,9 @@ struct DietOverviewCard: View, Equatable {
 
     var body: some View {
         let goalK = max(1, target.kcal)
-        let diffK = Int((goalK - eaten.kcal).rounded())
-        let isOver = diffK < 0
-        let ringProgress = isOver ? 1.0 : min(1.0, max(0.0, eaten.kcal / goalK))
+        let ring = DietRingState.make(eaten: eaten.kcal, goal: goalK, showsEaten: showsEaten)
+        let isOver = ring.isOver
+        let ringProgress = ring.progress
 
         let pGoal = max(1, target.protein)
         let cGoal = max(1, target.carb)
@@ -308,95 +540,102 @@ struct DietOverviewCard: View, Equatable {
         DietCard(cornerRadius: 28, padding: 18) {
             VStack(spacing: 16) {
                 HStack(alignment: .center, spacing: 18) {
-                    // 136pt 青色大圆环（线宽 14，圆头，无发光阴影）
-                    ZStack {
-                        Circle()
-                            .stroke(DietPalette.macroTrack(scheme), lineWidth: 14)
-                        Circle()
-                            .trim(from: 0, to: ringProgress)
-                            .stroke(
-                                isOver
-                                    ? AnyShapeStyle(Color(.systemRed))
-                                    : AnyShapeStyle(DietPalette.ringGradient(scheme)),
-                                style: StrokeStyle(lineWidth: 14, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .animation(.spring(response: 0.45, dampingFraction: 0.85), value: ringProgress)
+                    // 136pt 青色大圆环（线宽 14，圆头，无发光阴影）；点一下切换还能吃 / 已吃
+                    Button {
+                        Haptic.tap(.light)
+                        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : .spring(response: 0.45, dampingFraction: 0.85)) {
+                            showsEaten.toggle()
+                        }
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .stroke(DietPalette.macroTrack(scheme), lineWidth: 14)
+                            Circle()
+                                .trim(from: 0, to: ringProgress)
+                                .stroke(
+                                    isOver
+                                        ? AnyShapeStyle(Color(.systemRed))
+                                        : AnyShapeStyle(DietPalette.ringGradient(scheme)),
+                                    style: StrokeStyle(lineWidth: 14, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
+                                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: ringProgress)
 
-                        VStack(spacing: 2) {
-                            if isOver {
-                                Text(AppLang.isChinese ? "超了 \(-diffK)" : "+\(-diffK)")
-                                    .font(.system(size: 23, weight: .bold))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
-                                    .foregroundStyle(Color(.systemRed))
-                                    .minimumScaleFactor(0.75)
-                                    .lineLimit(1)
-                                Text(AppLang.isChinese ? "超出 kcal" : "over kcal")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(Color(.systemRed).opacity(0.85))
-                            } else {
-                                Text(verbatim: "\(diffK)")
+                            VStack(spacing: 2) {
+                                Text(verbatim: "\(ring.number)")
                                     .font(.system(size: 32, weight: .bold))
                                     .monospacedDigit()
                                     .contentTransition(.numericText())
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(isOver ? Color(.systemRed) : .primary)
                                     .minimumScaleFactor(0.72)
                                     .lineLimit(1)
-                                Text(AppLang.isChinese ? "还能吃 kcal" : "kcal left")
+                                Text(ringCaption(isOver: isOver))
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }
+                            .padding(.horizontal, 12)
                         }
-                        .padding(.horizontal, 12)
+                        .frame(width: 136, height: 136)
+                        .contentShape(Circle())
                     }
-                    .frame(width: 136, height: 136)
+                    .buttonStyle(PressScale())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(Text(verbatim: "\(ringCaption(isOver: isOver)) \(ring.number)"))
+                    .accessibilityHint(AppLang.isChinese ? "点一下切换还能吃和已吃" : "Switches between left and eaten")
+                    .accessibilityIdentifier("dietRingButton")
 
                     // 右侧三行三大营养素
                     VStack(alignment: .leading, spacing: 11) {
                         // 蛋白（强调色）
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(AppLang.isChinese ? "蛋白" : "Protein")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
-                                Spacer()
-                                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                                    Text("\(Int(eaten.protein.rounded()))")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .monospacedDigit()
-                                        .contentTransition(.numericText())
-                                        .foregroundStyle(.primary)
-                                    Text("/ \(Int(pGoal.rounded())) g")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
+                        macroButton(.protein) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(AppLang.isChinese ? "蛋白" : "Protein")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                    Spacer()
+                                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                        Text("\(Int(eaten.protein.rounded()))")
+                                            .font(.system(size: 16, weight: .bold))
+                                            .monospacedDigit()
+                                            .contentTransition(.numericText())
+                                            .foregroundStyle(.primary)
+                                        Text("/ \(Int(pGoal.rounded())) g")
+                                            .font(.system(size: 12, weight: .medium))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
+                                macroBar(ratio: eaten.protein / pGoal, fill: Theme.accent)
+                                Text(
+                                    pRemain > 0
+                                        ? (AppLang.isChinese ? "还差 \(pRemain) g" : "\(pRemain) g to go")
+                                        : (AppLang.isChinese ? "已达标" : "Goal met")
+                                )
+                                .font(.system(size: 12, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(pRemain > 0 ? Theme.accent : .secondary)
                             }
-                            macroBar(ratio: eaten.protein / pGoal, fill: Theme.accent)
-                            Text(
-                                pRemain > 0
-                                    ? (AppLang.isChinese ? "还差 \(pRemain) g" : "\(pRemain) g to go")
-                                    : (AppLang.isChinese ? "已达标" : "Goal met")
-                            )
-                            .font(.system(size: 12, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(pRemain > 0 ? Theme.accent : .secondary)
                         }
 
                         // 碳水（主文字 75%）
-                        macroLine(
-                            label: AppLang.isChinese ? "碳水" : "Carbs",
-                            current: eaten.carb,
-                            goal: cGoal
-                        )
+                        macroButton(.carb) {
+                            macroLine(
+                                label: AppLang.isChinese ? "碳水" : "Carbs",
+                                current: eaten.carb,
+                                goal: cGoal
+                            )
+                        }
 
                         // 脂肪（主文字 75%）
-                        macroLine(
-                            label: AppLang.isChinese ? "脂肪" : "Fat",
-                            current: eaten.fat,
-                            goal: fGoal
-                        )
+                        macroButton(.fat) {
+                            macroLine(
+                                label: AppLang.isChinese ? "脂肪" : "Fat",
+                                current: eaten.fat,
+                                goal: fGoal
+                            )
+                        }
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -421,23 +660,52 @@ struct DietOverviewCard: View, Equatable {
 
                     Spacer(minLength: 4)
 
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(AppLang.isChinese ? "已吃" : "Eaten")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                        Text(verbatim: "\(Int(eaten.kcal.rounded()))")
-                            .font(.system(size: 14, weight: .bold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .foregroundStyle(.primary)
-                        Text(verbatim: "/ \(Int(goalK.rounded()))")
-                            .font(.system(size: 13))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                    Button(action: onOpenGoal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text(AppLang.isChinese ? "已吃" : "Eaten")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                            Text(verbatim: "\(Int(eaten.kcal.rounded()))")
+                                .font(.system(size: 14, weight: .bold))
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                                .foregroundStyle(.primary)
+                            Text(verbatim: "/ \(Int(goalK.rounded()))")
+                                .font(.system(size: 13))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(AppLang.isChinese ? "改饮食目标" : "Edit diet goals")
+                    .accessibilityIdentifier("dietOverviewGoalButton")
                 }
             }
         }
+    }
+
+    private func ringCaption(isOver: Bool) -> String {
+        if showsEaten { return AppLang.isChinese ? "已吃 kcal" : "kcal eaten" }
+        if isOver { return AppLang.isChinese ? "超出 kcal" : "kcal over" }
+        return AppLang.isChinese ? "还能吃 kcal" : "kcal left"
+    }
+
+    /// 点营养条看是哪些食物来的
+    private func macroButton<Label: View>(_ macro: DietMacro, @ViewBuilder label: () -> Label) -> some View {
+        Button {
+            onTapMacro(macro)
+        } label: {
+            label()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(AppLang.isChinese ? "看是哪些食物来的" : "Shows which foods it came from")
+        .accessibilityIdentifier("dietMacro_\(macro.rawValue)")
     }
 
     private func macroLine(label: String, current: Double, goal: Double) -> some View {
@@ -477,74 +745,79 @@ struct DietOverviewCard: View, Equatable {
     }
 }
 
-// MARK: - 蛋白建议卡（Equatable）
+// MARK: - 「点一下就记」的一格
 
-struct DietProteinSuggestionCard: View, Equatable {
-    let suggestion: DietProteinSuggestion
-    let onLog: () -> Void
+struct DietQuickTile: View, Equatable {
+    let pick: DietPickItem
+    /// 记到哪天哪餐；换了就要重画，不然点下去还记到原来那天
+    let slot: String
+    /// 这一餐已经记了多少，没记是 nil
+    let loggedText: String?
+    /// 补蛋白的建议，显示能补多少克
+    let proteinHint: Int?
+    let onTap: () -> Void
 
-    static func == (lhs: DietProteinSuggestionCard, rhs: DietProteinSuggestionCard) -> Bool {
-        lhs.suggestion == rhs.suggestion
+    @Environment(\.colorScheme) private var scheme
+
+    static func == (lhs: DietQuickTile, rhs: DietQuickTile) -> Bool {
+        lhs.pick == rhs.pick && lhs.slot == rhs.slot && lhs.loggedText == rhs.loggedText && lhs.proteinHint == rhs.proteinHint
     }
 
-    private var headline: String {
-        let rem = Int(suggestion.remainingProteinAfter.rounded())
-        if AppLang.isChinese {
-            return rem <= 5
-                ? "再来一份\(suggestion.name)就够了"
-                : "再来一份\(suggestion.name)，蛋白还差 \(rem) g"
-        } else {
-            return rem <= 5
-                ? "One more \(suggestion.name) hits your protein"
-                : "Add \(suggestion.name), \(rem) g protein left"
-        }
-    }
+    /// 角标：「3 个」只显示 3，按克数记的显示对勾
+    private var badge: String? { DietCount.parse(loggedText).map { DietCount.text($0.n) } }
 
-    private var subline: String {
-        let portion = suggestion.unitLabel ?? "\(Int(suggestion.grams.rounded())) g"
-        let p = Int(suggestion.nutrition.protein.rounded())
-        let k = Int(suggestion.nutrition.kcal.rounded())
-        return AppLang.isChinese
-            ? "\(portion) · 蛋白 \(p) g · \(k) kcal"
-            : "\(portion) · \(p) g protein · \(k) kcal"
+    private var subtitle: String {
+        if let loggedText { return AppLang.isChinese ? "已记 \(loggedText)" : loggedText }
+        if let proteinHint { return AppLang.isChinese ? "补蛋白 \(proteinHint) g" : "+\(proteinHint) g protein" }
+        return "\(pick.startText) · \(pick.startKcal)"
     }
 
     var body: some View {
-        DietCard(cornerRadius: 24, padding: 14) {
-            HStack(spacing: 12) {
-                FoodThumb(
-                    name: suggestion.name,
-                    photoFile: suggestion.photoFile,
-                    size: 44
-                )
-                .equatable()
+        Button(action: onTap) {
+            VStack(spacing: 3) {
+                FoodThumb(name: pick.name, alias: pick.alias, photoFile: pick.photoFile, size: 78, cornerRadius: 20)
+                    .equatable()
+                    .overlay(alignment: .bottomTrailing) { corner.offset(x: 4, y: 4) }
+                    .padding(.bottom, 5)
+                Text(verbatim: pick.shortName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(verbatim: subtitle)
+                    .font(.system(size: 13))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(loggedText == nil && proteinHint != nil ? Theme.accent : .secondary)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(width: 86)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(Text(verbatim: "\(pick.shortName)，\(subtitle)"))
+        .accessibilityHint(AppLang.isChinese ? "点一下记到这一餐" : "Logs to this meal")
+        .accessibilityIdentifier("dietQuick_\(pick.builtinId ?? pick.name)")
+    }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(headline)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    Text(subline)
-                        .font(.system(size: 13))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 6)
-
-                DietAccentPillButton(
-                    title: AppLang.isChinese ? "记一份" : "Log",
-                    height: 36,
-                    fontSize: 14,
-                    horizontalPadding: 14,
-                    fullWidth: false,
-                    action: onLog
-                )
-                .accessibilityIdentifier("dietProteinSuggestionLogButton")
+    private var corner: some View {
+        let on = loggedText != nil
+        return Group {
+            if let badge {
+                Text(verbatim: badge)
+                    .font(.system(size: 13, weight: .bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .padding(.horizontal, 6)
+            } else {
+                Image(systemName: on ? "checkmark" : "plus")
+                    .font(.system(size: 12, weight: .bold))
             }
         }
+        .foregroundStyle(on ? (Skin.current == .x ? Color(.systemBackground) : .white) : .primary)
+        .frame(minWidth: 26, minHeight: 26)
+        .background(Capsule().fill(on ? Theme.accent : (scheme == .dark ? Color(white: 0.25) : .white)))
     }
 }
 
@@ -557,6 +830,7 @@ struct DietThumbSpec: Equatable {
 
 struct DietMealSummaryRow: View, Equatable {
     let meal: DietMeal
+    let day: String
     let hasEntries: Bool
     let namesPreview: String
     let totalKcal: Int
@@ -573,6 +847,7 @@ struct DietMealSummaryRow: View, Equatable {
 
     static func == (lhs: DietMealSummaryRow, rhs: DietMealSummaryRow) -> Bool {
         lhs.meal == rhs.meal
+            && lhs.day == rhs.day
             && lhs.hasEntries == rhs.hasEntries
             && lhs.namesPreview == rhs.namesPreview
             && lhs.totalKcal == rhs.totalKcal
@@ -583,128 +858,98 @@ struct DietMealSummaryRow: View, Equatable {
             && lhs.yesterdayKcal == rhs.yesterdayKcal
     }
 
-    private var overlapStrokeColor: Color {
-        scheme == .dark ? Color(white: 0.13) : Color.white
+    private var cardColor: Color {
+        scheme == .dark ? Color(white: 0.11) : .white
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
                 Button(action: onToggleExpand) {
-                    HStack(spacing: 12) {
-                        leadingThumbnail
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(meal.title)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(.primary)
-                            Text(hasEntries ? namesPreview : (AppLang.isChinese ? "还没记" : "Not logged"))
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 6)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(meal.title)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.primary)
                         if hasEntries {
-                            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                Text("\(totalKcal)")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.primary)
-                                Text(verbatim: "kcal")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text(verbatim: "\(totalKcal) kcal")
+                                .font(.system(size: 15))
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(isExpanded ? 180 : 0))
                         }
+                        Spacer(minLength: 0)
                     }
+                    .frame(minHeight: 26)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("dietMealRow_\(meal.rawValue)")
 
-                Button(action: onTapPlus) {
-                    ZStack {
-                        Circle()
-                            .fill(isCurrentHighlight ? Theme.accent : DietPalette.chipFill(scheme))
-                            .frame(width: 34, height: 34)
-                            .shadow(
-                                color: isCurrentHighlight ? Theme.accent.opacity(0.32) : .clear,
-                                radius: isCurrentHighlight ? 8 : 0,
-                                x: 0,
-                                y: isCurrentHighlight ? 4 : 0
-                            )
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(isCurrentHighlight ? (Skin.current == .x ? Color(.systemBackground) : .white) : .primary)
-                    }
-                    .contentShape(Circle())
-                }
-                .buttonStyle(PressScale())
-                .accessibilityIdentifier("dietMealPlus_\(meal.rawValue)")
-            }
-
-            if !hasEntries && yesterdayCount > 0 {
-                Button(action: onCopyYesterday) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.accent)
-                        Text(
-                            AppLang.isChinese
-                                ? "照昨天\(meal.title)记一份"
-                                : "Copy yesterday's \(meal.title)"
-                        )
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Theme.accent)
-                        Text(
-                            AppLang.isChinese
-                                ? "· \(yesterdayCount) 样 \(yesterdayKcal) kcal"
-                                : "· \(yesterdayCount) items · \(yesterdayKcal) kcal"
-                        )
-                        .font(.system(size: 13))
-                        .monospacedDigit()
+                if hasEntries {
+                    Text(verbatim: namesPreview)
+                        .font(.system(size: 15))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onToggleExpand)
+                } else if yesterdayCount > 0 {
+                    Button(action: onCopyYesterday) {
+                        Text(
+                            AppLang.isChinese
+                                ? "照昨天记 · \(yesterdayCount) 样 \(yesterdayKcal) kcal"
+                                : "Same as yesterday · \(yesterdayKcal) kcal"
+                        )
+                        .font(.system(size: 15, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(minHeight: 32, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.leading, 56)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("dietCopyYesterday_\(meal.rawValue)")
+                } else {
+                    Text(AppLang.isChinese ? "还没记" : "Not logged")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("dietCopyYesterday_\(meal.rawValue)")
             }
+
+            if !thumbs.isEmpty { thumbStack }
+
+            Button(action: onTapPlus) {
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(isCurrentHighlight ? (Skin.current == .x ? Color(.systemBackground) : .white) : .primary)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(isCurrentHighlight ? Theme.accent : DietPalette.chipFill(scheme)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel(AppLang.isChinese ? "加到\(meal.title)" : "Add to \(meal.title)")
+            .accessibilityIdentifier("dietMealPlus_\(meal.rawValue)")
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
     }
 
-    @ViewBuilder
-    private var leadingThumbnail: some View {
-        if hasEntries {
-            if thumbs.count >= 2 {
-                // 叠放两张 36×36，后一张往左压 14pt，中间 2pt 卡片底色描边隔开
-                ZStack(alignment: .leading) {
-                    FoodThumb(name: thumbs[1].name, photoFile: thumbs[1].photoFile, size: 36, cornerRadius: 11)
-                        .equatable()
-                        .offset(x: 22)
-                    FoodThumb(name: thumbs[0].name, photoFile: thumbs[0].photoFile, size: 36, cornerRadius: 11)
-                        .equatable()
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .strokeBorder(overlapStrokeColor, lineWidth: 2)
-                        )
-                }
-                .frame(width: 58, height: 38, alignment: .leading)
-            } else if let first = thumbs.first {
-                FoodThumb(name: first.name, photoFile: first.photoFile, size: 42, cornerRadius: 13)
+    /// 最多 3 张图叠放，用卡片底色描边隔开
+    private var thumbStack: some View {
+        HStack(spacing: -12) {
+            ForEach(Array(thumbs.enumerated()), id: \.offset) { _, thumb in
+                FoodThumb(name: thumb.name, photoFile: thumb.photoFile, size: 40, cornerRadius: 12)
                     .equatable()
-                    .frame(width: 44, height: 44)
-            }
-        } else {
-            ZStack {
-                Circle()
-                    .fill(DietPalette.chipFill(scheme))
-                    .frame(width: 44, height: 44)
-                Image(systemName: meal.emptyIconName)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .padding(2)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(cardColor))
             }
         }
+        .accessibilityHidden(true)
     }
 }
 

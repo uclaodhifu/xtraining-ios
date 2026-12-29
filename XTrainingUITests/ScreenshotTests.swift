@@ -143,6 +143,7 @@ final class ScreenshotTests: XCTestCase {
             "diet-v4-portion": "03-diet-v4-portion",
             "diet-v4-supplement": "04-diet-v4-supplement",
             "diet-v4-goal": "05-diet-v4-goal",
+            "diet-library": "06-diet-library",
             "tpl-home": "01-tpl-home",
             "tpl-plan": "02-tpl-plan",
             "home-start": "01-home-start",
@@ -211,7 +212,7 @@ final class ScreenshotTests: XCTestCase {
                     // 2. 点饮食卡进饮食页（「今日」分栏）并截图
                     dietTile.tap()
                     Thread.sleep(forTimeInterval: 1.2)
-                    let seg = app.segmentedControls["dietSegmentPicker"].firstMatch
+                    let seg = app.descendants(matching: .any)["dietSegmentPicker"].firstMatch
                     XCTAssertTrue(seg.waitForExistence(timeout: 5), "Missing dietSegmentPicker in DietView")
                     XCTAssertTrue(seg.buttons.element(boundBy: 0).isSelected, "DietView should start on Today tab")
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "02-diet-today")
@@ -236,6 +237,130 @@ final class ScreenshotTests: XCTestCase {
                     backStart.press(forDuration: 0.02, thenDragTo: backEnd, withVelocity: .fast, thenHoldForDuration: 0)
                     Thread.sleep(forTimeInterval: 1.2)
                     XCTAssertTrue(dietTile.waitForExistence(timeout: 5), "Full-screen swipe back on Today tab should return to Home")
+                    continue
+                }
+
+                if screen == "diet-ring-flow" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "diet-v4-today"]
+                    if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
+                    if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
+                    if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
+                    app.launchArguments = args
+                    app.launch()
+
+                    let ring = app.buttons["dietRingButton"].firstMatch
+                    XCTAssertTrue(ring.waitForExistence(timeout: 10), "Missing dietRingButton")
+                    Thread.sleep(forTimeInterval: 1.5)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-ring-first")
+                    let before = ring.label
+                    ring.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    XCTAssertNotEqual(ring.label, before, "Tapping the ring should switch left / eaten")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-ring-tapped")
+                    ring.tap()
+
+                    app.buttons["dietMacro_protein"].firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-protein-foods")
+                    app.swipeDown(velocity: .fast)
+                    Thread.sleep(forTimeInterval: 1.0)
+
+                    app.buttons["dietOverviewGoalButton"].firstMatch.tap()
+                    XCTAssertTrue(app.buttons["dietGoalDoneButton"].waitForExistence(timeout: 5), "Goal row should open diet goals")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "04-goal")
+                    continue
+                }
+
+                if screen == "diet-pick-flow" {
+                    func launch(_ demoScreen: String) -> XCUIApplication {
+                        let app = XCUIApplication()
+                        var args = ["-demoData", "YES", "-demoScreen", demoScreen]
+                        if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
+                        if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
+                        if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
+                        app.launchArguments = args
+                        app.launch()
+                        return app
+                    }
+
+                    // 1. 食物库：不搜索就看得到食物，点加号选个数
+                    var app = launch("diet-library")
+                    let addEgg = app.buttons["dietAdd_cn-0135"].firstMatch
+                    XCTAssertTrue(addEgg.waitForExistence(timeout: 12), "Egg should be visible without searching")
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-library")
+                    addEgg.tap()
+                    app.buttons["dietAdd_cn-0096"].firstMatch.tap()
+                    XCTAssertTrue(app.buttons["dietTrayCommitButton"].waitForExistence(timeout: 4), "Tray bar should appear")
+                    let eggAmount = app.staticTexts["dietAmount_cn-0135"].firstMatch
+                    let before = eggAmount.label
+                    app.buttons["dietAdd_cn-0135"].firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    XCTAssertNotEqual(eggAmount.label, before, "Plus should add one more egg")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "02-library-picked")
+
+                    // 2. 点开鸡蛋和鸡胸肉的份量页
+                    app.buttons["dietTile_cn-0135"].firstMatch.tap()
+                    XCTAssertTrue(app.buttons["portionCount_3"].waitForExistence(timeout: 5), "Egg page should count by piece")
+                    app.buttons["portionCount_3"].tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    XCTAssertEqual(app.staticTexts["portionKcal"].label, "215")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-egg")
+                    app.buttons["portionConfirmButton"].tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+
+                    app.buttons["dietTile_cn-0096"].firstMatch.tap()
+                    XCTAssertTrue(app.buttons["portionCount_1.5"].waitForExistence(timeout: 5), "Chicken page should count by half pieces")
+                    app.buttons["portionCount_1.5"].tap()
+                    app.buttons["portionVariant_cn-0097"].tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "04-chicken")
+                    app.buttons["portionModeButton"].tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "05-chicken-grams")
+                    app.buttons["portionCloseButton"].tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+
+                    // 3. 其他分类和搜索
+                    app.buttons["dietChip_veggie"].tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "06-veggie")
+                    app.buttons["dietChip_mine"].tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "07-mine")
+                    app.textFields["dietFoodSearchField"].tap()
+                    app.textFields["dietFoodSearchField"].typeText("egg")
+                    XCTAssertTrue(app.buttons["dietRow_cn-0136"].waitForExistence(timeout: 5), "Search should find fried egg")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "08-search")
+
+                    // 4. 记入后回到今日，那一餐展开
+                    app.buttons["dietTrayCommitButton"].tap()
+                    XCTAssertTrue(app.buttons["dietRingButton"].waitForExistence(timeout: 6), "Logging should return to Today")
+                    Thread.sleep(forTimeInterval: 1.2)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "09-logged")
+
+                    // 5. 今日页点一下就记，再点加一个，撤销退回一步
+                    app = launch("diet-v4-today")
+                    let quickEgg = app.buttons["dietQuick_cn-0135"].firstMatch
+                    XCTAssertTrue(quickEgg.waitForExistence(timeout: 12), "Quick row should offer eggs")
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "10-today")
+                    if !quickEgg.isHittable { app.scrollViews.firstMatch.swipeLeft() }
+                    quickEgg.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    let first = quickEgg.label
+                    quickEgg.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    XCTAssertNotEqual(quickEgg.label, first, "Second tap should add one more")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "11-quick-logged")
+                    app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'undoBar'")).firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    XCTAssertEqual(quickEgg.label, first, "Undo should step back once")
+                    app.buttons["dietMealPlus_dinner"].firstMatch.tap()
+                    XCTAssertTrue(app.buttons["dietAddMealMenu"].waitForExistence(timeout: 5), "Plus should open the add sheet")
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "12-add-sheet")
                     continue
                 }
 

@@ -114,33 +114,6 @@ enum DietMeal: String, Codable, CaseIterable, Identifiable {
         if h >= 15 && h < 21 { return .dinner }
         return .snack
     }
-
-    var emptyIconName: String {
-        switch self {
-        case .breakfast: return "sunrise"
-        case .lunch: return "sun.max"
-        case .dinner: return "moon"
-        case .snack: return "cup.and.saucer"
-        }
-    }
-
-    var frequentTabTitle: String {
-        if AppLang.isChinese {
-            switch self {
-            case .breakfast: return "早上常吃"
-            case .lunch: return "中午常吃"
-            case .dinner: return "晚上常吃"
-            case .snack: return "加餐常吃"
-            }
-        } else {
-            switch self {
-            case .breakfast: return "Breakfast"
-            case .lunch: return "Lunch"
-            case .dinner: return "Dinner"
-            case .snack: return "Snacks"
-            }
-        }
-    }
 }
 
 struct MealEntry: Codable, Identifiable, Hashable {

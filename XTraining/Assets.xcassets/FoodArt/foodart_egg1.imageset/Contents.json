@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "foodart_egg1.png",
+      "idiom": "universal",
+      "scale": "3x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
