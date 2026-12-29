@@ -5,7 +5,13 @@ import WatchKit
 final class WatchAppDelegate: NSObject, WKApplicationDelegate {
     func applicationDidFinishLaunching() {
         Task { @MainActor in
-            _ = WatchWorkoutManager.shared
+            let mgr = WatchWorkoutManager.shared
+            #if DEBUG
+            // 商店截图用的示例数据，正式包里没有这段
+            if ProcessInfo.processInfo.environment["XT_WATCH_SHOT"] == "live" { mgr.showDemo() }
+            #else
+            _ = mgr
+            #endif
         }
     }
 

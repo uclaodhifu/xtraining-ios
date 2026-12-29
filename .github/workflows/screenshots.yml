@@ -28,9 +28,33 @@ on:
         description: "用哪种云端 Mac（macos-15 / macos-26），一种排不到时换另一种"
         required: false
         default: "macos-26"
+      watch_only:
+        description: "只截 Apple Watch 的商店截图（true / false）"
+        required: false
+        default: "false"
 
 jobs:
+  # 两种云端 Mac 各排一个，谁先排到用谁的
+  watch:
+    if: ${{ inputs.watch_only == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 截 Apple Watch 截图（中英文）
+        run: bash scripts/watch_shots.sh "$RUNNER_TEMP/shots-watch-46"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots-watch-46-${{ matrix.os }}
+          path: ${{ runner.temp }}/shots-watch-46
+          retention-days: 14
+
   capture:
+    if: ${{ inputs.watch_only != 'true' }}
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 35
     strategy:
