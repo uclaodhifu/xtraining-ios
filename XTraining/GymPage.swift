@@ -331,13 +331,13 @@ struct GymDouyinCard: View {
             HStack(spacing: 12) {
                 avatar
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: "抖音主页").font(.subheadline.bold()).foregroundStyle(.primary)
+                    Text(verbatim: AppLang.isChinese ? "抖音主页" : "Douyin profile").font(.subheadline.bold()).foregroundStyle(.primary)
                     Text(Self.subtitle(dyn: g.dyn, dyf: g.dyf))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 HStack(spacing: 3) {
-                    Text(verbatim: "打开")
+                    Text(verbatim: AppLang.isChinese ? "打开" : "Open")
                     Image(systemName: "chevron.right").font(.caption.bold())
                 }
                 .font(.subheadline.bold())
@@ -350,7 +350,7 @@ struct GymDouyinCard: View {
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
         }
         .buttonStyle(PressScale())
-        .accessibilityLabel(Text(verbatim: "抖音主页"))
+        .accessibilityLabel(Text(verbatim: AppLang.isChinese ? "抖音主页" : "Douyin profile"))
     }
 
     @ViewBuilder private var avatar: some View {
