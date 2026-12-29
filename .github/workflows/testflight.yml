@@ -21,7 +21,7 @@ on:
         type: string
         default: "macos-26"
       appstore_step:
-        description: "App Store 送审步骤，不打包：status 只看进度，prepare 填资料和截图，submit 提交审核（构建号写在 distribute_only_build）。留空则正常打包"
+        description: "App Store 送审步骤，不打包：status 只看进度，prepare 填资料和截图，attach 挂构建，submit 提交审核（构建号写在 distribute_only_build）。留空则正常打包"
         type: string
         default: ""
 
@@ -60,7 +60,7 @@ jobs:
             prepare)
               gh run download "$SHOTS_RUN" -D "$RUNNER_TEMP/shots" -p 'shots-*'
               SHOTS_DIR="$RUNNER_TEMP/shots" python3 .github/scripts/appstore_submit.py prepare ;;
-            submit) python3 .github/scripts/appstore_submit.py submit ;;
+            attach|submit) python3 .github/scripts/appstore_submit.py "$STEP" ;;
             *) echo "::error::不认识的步骤 $STEP"; exit 1 ;;
           esac
 

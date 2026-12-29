@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """App Store 送审：
 prepare  建新版本，填中英文资料、截图、审核备注、年龄分级；给了构建号就挂上。不提交，可以反复跑。
+attach   只挂构建，别的不动。
 submit   检查齐全后提交审核。审核备注里还有 [PASTE 就停下。
 审核备注由用户在网页上填密钥，已有内容时绝不覆盖，也不打印。"""
 import hashlib, json, os, pathlib, sys, time, urllib.request, urllib.error
@@ -124,7 +125,9 @@ def prepare():
             print("截图", lang, device, len(ids), "张")
 
     d = call("GET", f"/appStoreVersions/{vid}/appStoreReviewDetail").get("data")
-    if d and "What's new in " + VERSION in (d["attributes"].get("notes") or ""):
+    # 有备注而且不是上一版带过来的，就当用户改过，不覆盖
+    old_notes = call("GET", f"/appStoreVersions/{next(x for x in versions() if x['id'] != vid)['id']}/appStoreReviewDetail")["data"]["attributes"].get("notes")
+    if d and d["attributes"].get("notes") and d["attributes"]["notes"] != old_notes:
         print("审核备注已有，不动")
     elif d:
         call("PATCH", f"/appStoreReviewDetails/{d['id']}", node("appStoreReviewDetails",
@@ -175,4 +178,12 @@ def submit():
     print("已提交审核:", r["data"]["attributes"]["state"])
 
 
-{"prepare": prepare, "submit": submit}[STEP]()
+def attach_only():
+    v = current()
+    if not v or not BUILD_NO: stop("要先有这个版本，并写上构建号")
+    attach(v["id"])
+    notes = call("GET", f"/appStoreVersions/{v['id']}/appStoreReviewDetail")["data"]["attributes"].get("notes") or ""
+    print("审核备注还没填的地方:", notes.count(MARK))
+
+
+{"prepare": prepare, "attach": attach_only, "submit": submit}[STEP]()
