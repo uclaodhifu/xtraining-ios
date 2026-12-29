@@ -31,7 +31,7 @@ def stop(msg):
 def call(method, path, body=None):
     for attempt in range(4):
         now = int(time.time())
-        tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+        tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now - 30, "exp": now + 600, "aud": "appstoreconnect-v1"},
                          KEY, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
         req = urllib.request.Request(API + path, method=method,
                                      data=json.dumps(body).encode() if body is not None else None,
@@ -42,7 +42,8 @@ def call(method, path, body=None):
                 return json.loads(t) if t else {}
         except urllib.error.HTTPError as e:
             t = e.read().decode(errors="replace")
-            if e.code >= 500 and method == "GET" and attempt < 3:
+            # 苹果偶尔对有效的 token 回 401；401 的请求没有执行，重发是安全的
+            if (e.code == 401 or (e.code >= 500 and method == "GET")) and attempt < 3:
                 time.sleep(3 * (attempt + 1))
                 continue
             stop(f"{method} {path.split('?')[0]} 返回 {e.code}: {t[:900]}")
