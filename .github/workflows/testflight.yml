@@ -67,6 +67,12 @@ jobs:
               for os in macos-26 macos-15; do
                 gh run download "$WATCH_SHOTS_RUN" -D "$RUNNER_TEMP/shots/shots-watch-46" -n "shots-watch-46-$os" && break || true
               done
+              # 手表截图识别出文字打到日志里，确认拍到的是对的画面、没有系统弹窗
+              sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-sim imagemagick >/dev/null
+              for f in "$RUNNER_TEMP"/shots/shots-watch-46/*/watch-46/*.png; do
+                convert "$f" -colorspace Gray -negate -resize 300% "$RUNNER_TEMP/o.png"
+                echo "OCR ${f#*shots-watch-46/}: $(tesseract "$RUNNER_TEMP/o.png" - -l eng+chi_sim --psm 11 2>/dev/null | tr -s '\n' '|')"
+              done
               SHOTS_DIR="$RUNNER_TEMP/shots" python3 .github/scripts/appstore_submit.py prepare ;;
             attach|submit) python3 .github/scripts/appstore_submit.py "$STEP" ;;
             *) echo "::error::不认识的步骤 $STEP"; exit 1 ;;
