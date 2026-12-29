@@ -36,4 +36,4 @@ Coach: Profile > Workout Settings > Coach. It needs an AI provider API key. Plea
 
 Restore with Sync Code (Profile > Data) is only for existing users of our web app. Site password: [PASTE]. Test sync code: [PASTE].
 
-Lab reports and supplements are for reference only. The app does not diagnose, and each page says so and lists its sources.
+Lab reports and supplements are for reference only. The app does not diagnose.
