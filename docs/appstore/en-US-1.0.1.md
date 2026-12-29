@@ -30,10 +30,27 @@ workout,log,gym,tracker,strength,lifting,sets,reps,rest,timer,calorie,protein,fo
 
 ## Review Notes（审核备注，要写清新功能，密钥由你自己填）
 
-What's new in 1.0.1: four-tab redesign, one-set logging screen, food log, supplements and lab reports, Coach (AI chat), side-video bar path analysis.
+What's new in 1.0.1: four-tab redesign, one-set logging screen, 3D exercise library, food log, supplements and lab reports, Coach (AI chat), side-video bar path analysis. The Races tab from 1.0 is gone.
 
-Coach: Profile > Workout Settings > Coach. It needs an AI provider API key. Please choose Google Gemini and use this key: [PASTE A TEST KEY HERE]. The app asks for permission before anything is sent to the provider, and asks separately before sending Apple Health data. Requests go directly from the device to the provider.
+No account or login is needed. Everything except Coach works right after launch.
 
-Restore with Sync Code (Profile > Data) is only for existing users of our web app. Site password: [PASTE]. Test sync code: [PASTE].
+COACH (AI chat)
+Profile (top right) > Workout Settings > Coach. Coach needs an AI provider API key. Please choose Google Gemini and use this test key: [PASTE A TEST KEY HERE]
+The app asks for permission before anything is sent to the provider, and asks separately before sending Apple Health data. Requests go directly from the device to the provider, not through our server. Voice input is transcribed on the device.
 
-Lab reports and supplements are for reference only. The app does not diagnose.
+RESTORE WITH SYNC CODE
+Profile > Data. Only for existing users of our web app. Site password: [PASTE]  Test sync code: [PASTE]
+
+GYM GLOBE (user-generated content)
+Profile > Friends > Open Gym Globe. Users can check in at a gym and appear as a cartoon character. They must accept community rules first. Every user, photo and gym has Report and Block. Uploaded photos are reviewed by the developer before they become public, and reports are handled within 24 hours. Users can delete their server data in Profile > Privacy & Data.
+
+HEALTHKIT
+Reads workouts, active energy, steps, sleep and heart rate for the activity calendar, readiness score and rest-time recovery, and writes strength workouts back. Health data is not stored in iCloud or on our server. It leaves the device only if the user allows Coach to send it to the AI provider they chose.
+
+BLUETOOTH (bluetooth-central background mode)
+Keeps receiving heart rate from a chest strap or watch while the screen is locked during a workout, so the rest timer can alert when heart rate has recovered.
+
+CAMERA / PHOTOS
+Film a set from the side to see bar path and rep tempo. Analysis runs on the device and videos are not uploaded.
+
+Food, supplement and lab information is for reference only. The app does not diagnose or treat any condition.
