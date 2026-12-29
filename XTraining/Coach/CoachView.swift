@@ -517,6 +517,7 @@ struct CoachView: View {
     @State private var pendingQuestion: String? = nil
     @State private var showAIConsentAlert = false
     @State private var isHoldingMic = false
+    @GestureState private var micPressed = false
     @State private var scrollRequestID: UUID? = nil
     @FocusState private var focused: Bool
 
@@ -749,7 +750,15 @@ struct CoachView: View {
             }
             .onDisappear {
                 voice.stopSpeaking()
+                isHoldingMic = false
+                voice.abortRecording()
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                isHoldingMic = false
+                voice.abortRecording()
+            }
+            // 按住说话时往下拖，不能把页面拖走
+            .interactiveDismissDisabled(voice.state != .idle)
             .alert(
                 AppLang.isChinese ? "把数据发给 \(CoachConfig.load().provider.short)？" : String(localized: "Send data to \(CoachConfig.load().provider.short)?"),
                 isPresented: $showAIConsentAlert
@@ -1856,8 +1865,31 @@ struct CoachView: View {
                 .buttonStyle(.plain)
             }
 
+            if let notice = voice.notice {
+                Text(notice)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .accessibilityIdentifier("coachVoiceNotice")
+            }
+
             HStack(alignment: .bottom, spacing: 10) {
-                if voice.isRecording {
+                if voice.state == .finishing {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(AppLang.isChinese ? "正在识别…" : String(localized: "Transcribing…"))
+                            .font(.system(size: 15, weight: .medium))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 42)
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(pinkActionFill)
+                    )
+                } else if voice.isRecording {
                     HStack(spacing: 10) {
                         voiceWaveformBars(level: voice.audioLevel)
                         Text(
@@ -1935,9 +1967,12 @@ struct CoachView: View {
                     .contentShape(Circle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
+                            .updating($micPressed) { _, pressed, _ in pressed = true }
                             .onChanged { value in
                                 guard !voice.permissionDenied else { return }
                                 if !isHoldingMic {
+                                    // 上一句还在识别，先不开始新的
+                                    guard voice.state == .idle else { return }
                                     isHoldingMic = true
                                     Haptic.tap(.medium)
                                     voice.startRecording()
@@ -1945,14 +1980,13 @@ struct CoachView: View {
                                 voice.isCancelling = value.translation.height < -55
                             }
                             .onEnded { value in
-                                guard isHoldingMic else { return }
-                                isHoldingMic = false
-                                let cancelled = value.translation.height < -55
-                                voice.finishRecording(cancelled: cancelled) { spoken in
-                                    handleVoiceTranscript(spoken)
-                                }
+                                micReleased(cancelled: value.translation.height < -55)
                             }
                     )
+                    // 系统弹窗等会打断手势，这时没有 onEnded，靠这里收尾
+                    .onChange(of: micPressed) { _, pressed in
+                        if !pressed { micReleased(cancelled: voice.isCancelling) }
+                    }
                     .accessibilityLabel(AppLang.isChinese ? "按住说话" : String(localized: "Hold to Speak"))
                 }
             }
@@ -2210,6 +2244,14 @@ struct CoachView: View {
         }
     }
 
+    private func micReleased(cancelled: Bool) {
+        guard isHoldingMic else { return }
+        isHoldingMic = false
+        voice.finishRecording(cancelled: cancelled) { spoken in
+            handleVoiceTranscript(spoken)
+        }
+    }
+
     private func handleVoiceTranscript(_ spoken: String) {
         if CoachVoice.isVoiceConfirm(spoken) {
             if let lastPending = thread.items.last(where: {
@@ -2224,6 +2266,8 @@ struct CoachView: View {
                 return
             }
         }
+        // 还没填 key 会先打开设置，说的话留在输入框里，回来还能发
+        if !hasKey { text = spoken }
         send(spoken)
     }
 

@@ -1110,6 +1110,9 @@ final class CoachThreadStore: ObservableObject {
                 }
 
                 finalParsed = CoachAction.parseAll(reply.text, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
+                if finalParsed.fenceFallbacks > 0 {
+                    BugLog.add("Coach fence fallback n=\(finalParsed.fenceFallbacks) provider=\(cfg.provider.rawValue)")
+                }
 
                 if !finalParsed.queries.isEmpty {
                     let batch = Array(finalParsed.queries.prefix(CoachQuery.maxQueriesPerTurn))
