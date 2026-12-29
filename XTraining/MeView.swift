@@ -487,7 +487,7 @@ struct MeView: View {
             }
             .meRow()
             MeDivider()
-            LabeledContent("Version", value: "1.0").meRow()
+            LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0").meRow()
         }
     }
 

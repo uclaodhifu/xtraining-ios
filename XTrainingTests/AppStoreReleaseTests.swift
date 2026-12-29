@@ -97,6 +97,18 @@ final class AppStoreReleaseTests: XCTestCase {
         XCTAssertFalse(CoachKB.shared.search("卧推", topK: 3).isEmpty)
     }
 
+    /// 英文界面不能露出中文的参考来源
+    func testHealthSourcesHaveEnglishNames() {
+        let kb = HealthKB.shared
+        XCTAssertFalse(kb.indicators.isEmpty)
+        for meta in kb.indicators {
+            for src in meta.sources {
+                let en = src.nameEn ?? src.name
+                XCTAssertNil(en.range(of: "\\p{Han}", options: .regularExpression), en)
+            }
+        }
+    }
+
     func testDemoDataCompleteness() {
         let workouts = DemoData.buildWorkouts()
         XCTAssertGreaterThanOrEqual(workouts.count, 28, "应生成约 8 周的完整训练记录")

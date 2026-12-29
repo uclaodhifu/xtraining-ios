@@ -707,7 +707,7 @@ struct DietFoodPicker: View {
 
     private func pendingSubtitle(_ item: FoodItem) -> String {
         if let g = item.unitGrams, g > 0 {
-            let u = item.unitName ?? (AppLang.isChinese ? "份" : "serving")
+            let u = DietUnit.display(item.unitName ?? "份")
             return "1 \(u) · \(fmtNum(g)) g"
         }
         return AppLang.isChinese ? "每 100 g" : "per 100 g"

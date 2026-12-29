@@ -367,6 +367,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.1 临床常用生化检验项目参考区间",
+          "nameEn": "China NHC WS/T 404.1 Clinical Chemistry Reference Intervals",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -404,6 +405,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.1 临床常用生化检验项目参考区间",
+          "nameEn": "China NHC WS/T 404.1 Clinical Chemistry Reference Intervals",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -440,6 +442,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.1 临床常用生化检验项目参考区间",
+          "nameEn": "China NHC WS/T 404.1 Clinical Chemistry Reference Intervals",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -474,6 +477,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.1 临床常用生化检验项目参考区间",
+          "nameEn": "China NHC WS/T 404.1 Clinical Chemistry Reference Intervals",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -509,6 +513,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.4 总胆红素与直接胆红素参考区间",
+          "nameEn": "China NHC WS/T 404.4 Total and Direct Bilirubin",
           "year": "2018",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201805/2fa2b0f6c1134a628d70fd4ca70df246.shtml"
         }
@@ -543,6 +548,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.2 总蛋白与白蛋白参考区间",
+          "nameEn": "China NHC WS/T 404.2 Total Protein and Albumin",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -578,6 +584,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.9 肌酸激酶参考区间",
+          "nameEn": "China NHC WS/T 404.9 Creatine Kinase",
           "year": "2018",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201805/2fa2b0f6c1134a628d70fd4ca70df246.shtml"
         }
@@ -617,6 +624,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.5 尿素与肌酐参考区间",
+          "nameEn": "China NHC WS/T 404.5 Urea and Creatinine",
           "year": "2015",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201505/f4a7b5c5b4b24e5b9c0f1b5c1a2e3d4f.shtml"
         }
@@ -653,6 +661,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 404.5 尿素与肌酐参考区间",
+          "nameEn": "China NHC WS/T 404.5 Urea and Creatinine",
           "year": "2015",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201505/f4a7b5c5b4b24e5b9c0f1b5c1a2e3d4f.shtml"
         }
@@ -725,6 +734,7 @@
       "sources": [
         {
           "name": "中国高尿酸血症与痛风诊疗指南",
+          "nameEn": "Chinese Guideline for Hyperuricemia and Gout",
           "year": "2019",
           "url": "https://rs.yiigle.com/CN112182202001/1179628.htm"
         }
@@ -762,6 +772,7 @@
       "sources": [
         {
           "name": "中国血脂管理指南（2023 年）",
+          "nameEn": "Chinese Guideline for Lipid Management (2023)",
           "year": "2023",
           "url": "https://rs.yiigle.com/CN112148202303/1453184.htm"
         }
@@ -799,6 +810,7 @@
       "sources": [
         {
           "name": "中国血脂管理指南（2023 年）",
+          "nameEn": "Chinese Guideline for Lipid Management (2023)",
           "year": "2023",
           "url": "https://rs.yiigle.com/CN112148202303/1453184.htm"
         }
@@ -835,6 +847,7 @@
       "sources": [
         {
           "name": "中国血脂管理指南（2023 年）",
+          "nameEn": "Chinese Guideline for Lipid Management (2023)",
           "year": "2023",
           "url": "https://rs.yiigle.com/CN112148202303/1453184.htm"
         }
@@ -871,6 +884,7 @@
       "sources": [
         {
           "name": "中国血脂管理指南（2023 年）",
+          "nameEn": "Chinese Guideline for Lipid Management (2023)",
           "year": "2023",
           "url": "https://rs.yiigle.com/CN112148202303/1453184.htm"
         }
@@ -910,6 +924,7 @@
       "sources": [
         {
           "name": "中国 2 型糖尿病防治指南（2020 年版）",
+          "nameEn": "Chinese Guideline for Type 2 Diabetes (2020)",
           "year": "2020",
           "url": "https://rs.yiigle.com/CN115791202104/1315489.htm"
         }
@@ -945,6 +960,7 @@
       "sources": [
         {
           "name": "中国 2 型糖尿病防治指南（2020 年版）",
+          "nameEn": "Chinese Guideline for Type 2 Diabetes (2020)",
           "year": "2020",
           "url": "https://rs.yiigle.com/CN115791202104/1315489.htm"
         }
@@ -979,6 +995,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "nameEn": "China NHC WS/T 405 Blood Cell Analysis",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -1015,6 +1032,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "nameEn": "China NHC WS/T 405 Blood Cell Analysis",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -1049,6 +1067,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "nameEn": "China NHC WS/T 405 Blood Cell Analysis",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -1085,6 +1104,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "nameEn": "China NHC WS/T 405 Blood Cell Analysis",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -1119,6 +1139,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "nameEn": "China NHC WS/T 405 Blood Cell Analysis",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -1154,6 +1175,7 @@
       "sources": [
         {
           "name": "卫健委 WS/T 405 血细胞分析参考区间",
+          "nameEn": "China NHC WS/T 405 Blood Cell Analysis",
           "year": "2012",
           "url": "http://www.nhc.gov.cn/wjw/s9492/201301/9b2e49f924344e6aa21d1a901c87a989.shtml"
         }
@@ -1379,6 +1401,7 @@
       "sources": [
         {
           "name": "中国高血压防治指南（H 型高血压管理）",
+          "nameEn": "Chinese Hypertension Guideline (H-type hypertension)",
           "year": "2023",
           "url": "https://ods.od.nih.gov/factsheets/Folate-HealthProfessional/"
         }
@@ -1413,6 +1436,7 @@
       "sources": [
         {
           "name": "成人甲状腺功能减退症诊治指南",
+          "nameEn": "Chinese Guideline for Adult Hypothyroidism",
           "year": "2017",
           "url": "https://rs.yiigle.com/CN311282201703/973672.htm"
         }
@@ -1447,6 +1471,7 @@
       "sources": [
         {
           "name": "成人甲状腺功能减退症诊治指南",
+          "nameEn": "Chinese Guideline for Adult Hypothyroidism",
           "year": "2017",
           "url": "https://rs.yiigle.com/CN311282201703/973672.htm"
         }

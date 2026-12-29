@@ -415,13 +415,16 @@ enum DietScan {
             defaultSource = AppLang.isChinese ? "热量表" : "Menu Chart"
         }
 
+        // 英文界面要英文的食物名和单位，提示词本身不变
+        let languageRule = AppLang.isChinese ? "" : "\n- name、title、unitName 一律用英文填写（例如 unitName 填 serving / bowl / pc）。"
+
         // JSON 解析失败自动重试 1 次
         var lastError: Error = DietScanError.aiParseFailed
         for attempt in 0..<2 {
             let userPrompt = attempt == 0
                 ? "OCR 文本：\n\(ocrText)"
                 : "请只返回严格 JSON 对象（键名 items / name / per100 / kcal / protein / fat / carb / unitName / unitGrams / estimated），不要加任何解释：\n\(ocrText)"
-            let reply = try await CoachClient.complete(config: cfg, system: system, user: userPrompt)
+            let reply = try await CoachClient.complete(config: cfg, system: system + languageRule, user: userPrompt)
             do {
                 return try parseAIJSON(reply, defaultSource: defaultSource)
             } catch {

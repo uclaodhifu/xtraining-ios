@@ -5049,19 +5049,19 @@
         }
       }
     },
-    "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server.": {
+    "Apple Health data is never synced to iCloud or uploaded to our servers. It goes to your AI provider only if you allow it in Coach.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server."
+            "value": "Apple Health data is never synced to iCloud or uploaded to our servers. It goes to your AI provider only if you allow it in Coach."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "健康数据仅用于本机展示，不会同步到 iCloud，也不会上传到服务器。"
+            "value": "Apple 健康数据不会存进 iCloud，也不会上传到我们的服务器。只有你在大队长里同意，才会发给你选的 AI 服务商。"
           }
         }
       }
