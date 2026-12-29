@@ -1,33 +1,12 @@
 import SwiftUI
 import UIKit
 
-// MARK: - 斜体细 X 几何定义与指数放大曲线（与新图标 B2 / 系统启动屏 LaunchX 像素级一致）
+// MARK: - 斜体细 X 几何定义（与图标 / 系统启动屏 LaunchX 像素级一致）
 
 enum SplashXGeometry {
     static let refWidth: CGFloat = 1000.0
     static let refHeight: CGFloat = 983.0
     static let baseSize = CGSize(width: 150.0, height: 147.45)
-    static let windupScale: CGFloat = 0.88
-    static let maxExpandScale: CGFloat = 70.0
-
-    /// 指数缩放映射：scale = baseScale * pow(70 / 0.88, p)
-    /// 当 baseScale = 0.88 时即严格等价于 0.88 * pow(70 / 0.88, p)，放大视觉匀速不炸开
-    static func effectiveScale(baseScale: CGFloat, expandProgress: CGFloat) -> CGFloat {
-        let p = max(0, min(1, expandProgress))
-        guard p > 0 else { return baseScale }
-        return baseScale * CGFloat(pow(Double(maxExpandScale / windupScale), Double(p)))
-    }
-
-    static func expandScale(forProgress p: CGFloat) -> CGFloat {
-        effectiveScale(baseScale: windupScale, expandProgress: p)
-    }
-
-    /// 临界阻尼弹簧（response = 1.0, dampingFraction = 1.0）在时间 dt 时的理论进度 p(dt)
-    static func springProgress(elapsed dt: Double, response: Double = 1.0) -> Double {
-        guard dt > 0, response > 0 else { return 0 }
-        let omega = 2.0 * .pi / response
-        return 1.0 - (1.0 + omega * dt) * exp(-omega * dt)
-    }
 
     /// 两个斜体四边形在 1000×983 外框里的精确外轮廓（12 顶点无自交多边形）：
     /// Quad A: M245.1 0 L401.7 0 L754.9 983 L598.3 983 Z
@@ -76,100 +55,126 @@ enum SplashXGeometry {
         p.closeSubpath()
         return p
     }
-
-    /// 在全屏 rect 正中画出缩放后的 X 轮廓（基础大小 150×147.45 pt）
-    static func centeredXPath(in rect: CGRect, scale: CGFloat) -> Path {
-        let w = baseSize.width * scale
-        let h = baseSize.height * scale
-        let box = CGRect(
-            x: rect.midX - w * 0.5,
-            y: rect.midY - h * 0.5,
-            width: w,
-            height: h
-        )
-        return unitXPath(in: box)
-    }
-
-    /// 供单测与预览使用：判断全屏某点是否落在缩放后的 X 洞内部（射线法）
-    static func containsPoint(_ pt: CGPoint, in rect: CGRect, scale: CGFloat) -> Bool {
-        let w = baseSize.width * scale
-        let h = baseSize.height * scale
-        let ox = rect.midX - w * 0.5
-        let oy = rect.midY - h * 0.5
-        let poly = normalizedVertices.map { CGPoint(x: ox + $0.x * w, y: oy + $0.y * h) }
-        var inside = false
-        let n = poly.count
-        for i in 0..<n {
-            let a = poly[i]
-            let b = poly[(i + 1) % n]
-            if ((a.y > pt.y) != (b.y > pt.y)) &&
-                (pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) {
-                inside.toggle()
-            }
-        }
-        return inside
-    }
 }
 
-// MARK: - 动画时间线常量（总时长 1.18 s ≤ 1.2 s）
+// MARK: - 动画时间线常量（总时长 0.6 s）
 
 enum SplashTimeline {
-    static let holdSeconds: Double = 0.30              // 0–0.30 s 静止，与系统启动屏一致
-    static let windupDuration: Double = 0.18           // 0.30–0.48 s 回收到 0.88x 蓄力
-    static let xFadeDuration: Double = 0.10            // 0.48–0.58 s X 填充层透明度 1 → 0
-    static let expandWaitUntilOver90Pct: Double = 0.62 // 0.48 + 0.62 = 1.10 s（弹簧进度 p ≈ 0.9005 > 0.9）
-    static let maskFadeDuration: Double = 0.08         // 1.10–1.18 s 遮罩层整体淡出后移除
+    static let holdSeconds: Double = 0.10              // 0–0.10 s 静止，与系统启动屏一致
+    static let shrinkResponse: Double = 0.46           // 0.10 s 起整块黑底收成首页 X 大卡
+    static let shrinkDamping: Double = 0.92
+    static let contentFadeStart: Double = 0.36         // 真正的大卡（文字、按钮）从这里开始淡出来
+    static let contentFadeDuration: Double = 0.20
+    static let resumeFadeDuration: Double = 0.18       // 有没练完的训练：不播动画，直接淡出回到记录页
     static let reduceMotionFadeDuration: Double = 0.25 // 减弱动态效果直接 0.25 s 淡出
 
-    static var totalDuration: Double {
-        holdSeconds + windupDuration + expandWaitUntilOver90Pct + maskFadeDuration
+    static var totalDuration: Double { contentFadeStart + contentFadeDuration + 0.04 }
+
+    /// 欠阻尼弹簧在 dt 秒时的理论进度（截图定格和单测用；真正播放交给系统弹簧）
+    static func shrinkProgress(elapsed dt: Double) -> Double {
+        guard dt > 0 else { return 0 }
+        let w = 2 * Double.pi / shrinkResponse
+        let z = shrinkDamping
+        let wd = w * (1 - z * z).squareRoot()
+        return 1 - exp(-z * w * dt) * (cos(wd * dt) + z * w / wd * sin(wd * dt))
     }
 }
 
-// MARK: - 遮罩镂空形状 & 同步指数缩放修饰器
+// MARK: - 黑底收成首页大卡：几何插值（纯函数）
 
-struct SplashMaskCutoutShape: Shape {
-    var baseScale: CGFloat
-    var expandProgress: CGFloat
+enum SplashMorph {
+    static let screenCorner: CGFloat = 58
+    static let cardCorner: CGFloat = 28
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(baseScale, expandProgress) }
-        set {
-            baseScale = newValue.first
-            expandProgress = newValue.second
+    /// 首页还没量到大卡位置时的兜底：左右 16、高 281，贴在安全区下方
+    static func fallbackHeroRect(screen: CGSize, safeTop: CGFloat) -> CGRect {
+        let w = min(screen.width - 32, 688)
+        return CGRect(x: (screen.width - w) / 2, y: safeTop + 90, width: w, height: 281)
+    }
+
+    static func lerp(_ a: CGFloat, _ b: CGFloat, _ p: CGFloat) -> CGFloat { a + (b - a) * p }
+
+    static func rect(progress p: CGFloat, screen: CGSize, hero: CGRect) -> CGRect {
+        CGRect(
+            x: lerp(0, hero.minX, p),
+            y: lerp(0, hero.minY, p),
+            width: max(1, lerp(screen.width, hero.width, p)),
+            height: max(1, lerp(screen.height, hero.height, p))
+        )
+    }
+
+    static func corner(progress p: CGFloat) -> CGFloat {
+        lerp(screenCorner, cardCorner, max(0, min(1, p)))
+    }
+
+    /// 启动屏 X 的两条斜杠，每条 4 个点（和系统启动屏 LaunchX 像素级一致）
+    static func splashBars(screen: CGSize) -> [[CGPoint]] {
+        let w = SplashXGeometry.baseSize.width, h = SplashXGeometry.baseSize.height
+        let ox = (screen.width - w) / 2, oy = (screen.height - h) / 2
+        let q: [[(CGFloat, CGFloat)]] = [
+            [(245.1, 0), (401.7, 0), (754.9, 983), (598.3, 983)],
+            [(843.3, 0), (1000, 0), (156.7, 983), (0, 983)],
+        ]
+        return q.map { bar in
+            bar.map { CGPoint(x: ox + $0.0 / SplashXGeometry.refWidth * w, y: oy + $0.1 / SplashXGeometry.refHeight * h) }
         }
     }
 
-    func path(in rect: CGRect) -> Path {
-        let scale = SplashXGeometry.effectiveScale(baseScale: baseScale, expandProgress: expandProgress)
-        var p = Path()
-        p.addRect(rect)
-        p.addPath(SplashXGeometry.centeredXPath(in: rect, scale: scale))
-        return p
+    /// 首页大卡里 X 的两条斜杠（和 BrandXGraphic 同一套尺寸）
+    static func heroBars(_ r: CGRect) -> [[CGPoint]] {
+        let b = r.height * 0.24, cx = r.minX + r.width * 0.77, d = r.height * 0.42
+        let t = r.minY - 4, u = r.maxY + 4
+        return [
+            [CGPoint(x: cx - d - b / 2, y: t), CGPoint(x: cx - d + b / 2, y: t), CGPoint(x: cx + d + b / 2, y: u), CGPoint(x: cx + d - b / 2, y: u)],
+            [CGPoint(x: cx + d - b / 2, y: t), CGPoint(x: cx + d + b / 2, y: t), CGPoint(x: cx - d + b / 2, y: u), CGPoint(x: cx - d - b / 2, y: u)],
+        ]
     }
-}
 
-private struct SplashXUnitShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        SplashXGeometry.unitXPath(in: rect)
-    }
-}
-
-private struct SplashExponentialScaleModifier: ViewModifier, Animatable {
-    var baseScale: CGFloat
-    var expandProgress: CGFloat
-
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(baseScale, expandProgress) }
-        set {
-            baseScale = newValue.first
-            expandProgress = newValue.second
+    static func xPath(progress p: CGFloat, screen: CGSize, hero: CGRect) -> Path {
+        var path = Path()
+        for (a, b) in zip(splashBars(screen: screen), heroBars(hero)) {
+            for i in 0..<4 {
+                let pt = CGPoint(x: lerp(a[i].x, b[i].x, p), y: lerp(a[i].y, b[i].y, p))
+                if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+            }
+            path.closeSubpath()
         }
+        return path
+    }
+}
+
+/// 一帧：圆角黑底 + 渐变 X。progress 由系统弹簧驱动，只重画两条路径
+private struct SplashMorphLayer: View, Animatable {
+    var progress: CGFloat
+    let hero: CGRect
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
     }
 
-    func body(content: Content) -> some View {
-        let scale = SplashXGeometry.effectiveScale(baseScale: baseScale, expandProgress: expandProgress)
-        content.scaleEffect(scale)
+    var body: some View {
+        Canvas { g, size in
+            let p = progress
+            let box = SplashMorph.rect(progress: p, screen: size, hero: hero)
+            let card = Path(roundedRect: box, cornerRadius: SplashMorph.corner(progress: p), style: .continuous)
+            // 静止时铺满整屏（直角），不然四个圆角外会露出首页
+            let shape = p <= 0 ? Path(CGRect(origin: .zero, size: size)) : card
+            g.clip(to: shape)
+            g.fill(shape, with: .color(Color(hex: 0x121216)))
+            let w = SplashXGeometry.baseSize.width / 2, h = SplashXGeometry.baseSize.height / 2
+            func pt(_ ax: CGFloat, _ ay: CGFloat, _ bx: CGFloat, _ by: CGFloat) -> CGPoint {
+                CGPoint(x: SplashMorph.lerp(ax, bx, p), y: SplashMorph.lerp(ay, by, p))
+            }
+            g.fill(
+                SplashMorph.xPath(progress: p, screen: size, hero: hero),
+                with: .linearGradient(
+                    Gradient(colors: [Color(hex: 0x9B2C9B), Color(hex: 0xF43F6E), Color(hex: 0xFF7A2F)]),
+                    startPoint: pt(size.width / 2 - w, size.height / 2 + h, hero.maxX, hero.maxY),
+                    endPoint: pt(size.width / 2 + w, size.height / 2 - h, hero.minX, hero.minY)
+                )
+            )
+        }
     }
 }
 
@@ -179,6 +184,14 @@ private struct SplashExponentialScaleModifier: ViewModifier, Animatable {
 final class LaunchGate: ObservableObject {
     static let shared = LaunchGate()
     @Published private(set) var splashDone = false
+    /// 首页 X 大卡在屏幕上的位置：开屏黑底收到这里（首页在底层第 0 帧就排好版，直接量）
+    private(set) var heroFrame: CGRect = .zero
+    /// 这次启动已经把没练完的训练打开过了
+    var resumed = false
+
+    func reportHero(_ f: CGRect) {
+        if !splashDone, f.width > 1 { heroFrame = f }
+    }
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     func markSplashDone() {
@@ -205,7 +218,7 @@ final class LaunchGate: ObservableObject {
 // MARK: - 开屏宿主：RootView 从第 0 帧就在底层正常显示，绝不缩放/位移/加 mask
 
 struct SplashHost: View {
-    /// RootView（含系统 TabView 底栏）严禁参与 scale/offset 弹簧动画，防止液态玻璃底栏先上弹再下落
+    /// RootView（含系统 TabView 底栏）严禁参与 scale/offset 动画，防止液态玻璃底栏先上弹再下落
     static let rootUsesScaleTransition = false
 
     @State private var done: Bool = SplashHost.shouldSkipSplashOnLaunch()
@@ -238,172 +251,100 @@ struct SplashHost: View {
     }
 }
 
-// MARK: - 启动动画「X 放大露出 App」
+// MARK: - 启动动画「黑底 X 收成首页大卡」
 
 struct SplashView: View {
-    @Environment(\.colorScheme) private var colorScheme
     let demoFrozenScreen: String?
     let finish: () -> Void
 
-    @State private var baseScale: CGFloat
-    @State private var expandProgress: CGFloat
-    @State private var xFillOpacity: Double
-    @State private var maskOpacity: Double
-    @State private var haptic = UIImpactFeedbackGenerator(style: .light)
+    @State private var progress: CGFloat
+    @State private var opacity: Double
+    @State private var shrinking = false
+    @State private var hero: CGRect = .zero
 
     init(demoFrozenScreen: String? = nil, finish: @escaping () -> Void) {
         self.demoFrozenScreen = demoFrozenScreen
         self.finish = finish
-        if let screen = demoFrozenScreen, let kf = Self.frozenKeyframe(for: screen) {
-            _baseScale = State(initialValue: kf.baseScale)
-            _expandProgress = State(initialValue: kf.expandProgress)
-            _xFillOpacity = State(initialValue: kf.xFillOpacity)
-            _maskOpacity = State(initialValue: kf.maskOpacity)
-        } else {
-            _baseScale = State(initialValue: 1.0)
-            _expandProgress = State(initialValue: 0.0)
-            _xFillOpacity = State(initialValue: 1.0)
-            _maskOpacity = State(initialValue: 1.0)
-        }
+        let kf = demoFrozenScreen.flatMap { Self.frozenKeyframe(for: $0) }
+        _progress = State(initialValue: kf?.progress ?? 0)
+        _opacity = State(initialValue: kf?.opacity ?? 1)
     }
-
-    /// 品牌渐变（左下 → 右上，与新图标 B2 / 启动屏 LaunchX 一致）
-    private static let brandGradient = LinearGradient(
-        colors: [Color(hex: 0x9B2C9B), Color(hex: 0xF43F6E), Color(hex: 0xFF7A2F)],
-        startPoint: .bottomLeading,
-        endPoint: .topTrailing
-    )
-
-    private static let darkBackground = Color(hex: 0x141416)
 
     struct FrozenKeyframe: Equatable {
-        let baseScale: CGFloat
-        let expandProgress: CGFloat
-        let xFillOpacity: Double
-        let maskOpacity: Double
+        let progress: CGFloat
+        let opacity: Double
     }
 
-    /// 截图验收关键帧（0s / 0.56s / 0.72s）的精确状态
+    /// 截图验收关键帧（0 s / 0.2 s / 0.4 s）的精确状态
     static func frozenKeyframe(for screen: String) -> FrozenKeyframe? {
+        func at(_ t: Double) -> FrozenKeyframe {
+            let fade = max(0, min(1, (t - SplashTimeline.contentFadeStart) / SplashTimeline.contentFadeDuration))
+            return FrozenKeyframe(
+                progress: CGFloat(SplashTimeline.shrinkProgress(elapsed: t - SplashTimeline.holdSeconds)),
+                opacity: 1 - fade
+            )
+        }
         switch screen {
-        case "splash-t0":
-            return FrozenKeyframe(baseScale: 1.0, expandProgress: 0.0, xFillOpacity: 1.0, maskOpacity: 1.0)
-        case "splash-t56":
-            let p = CGFloat(SplashXGeometry.springProgress(elapsed: 0.08))
-            return FrozenKeyframe(baseScale: SplashXGeometry.windupScale, expandProgress: p, xFillOpacity: 0.20, maskOpacity: 1.0)
-        case "splash-t72":
-            let p = CGFloat(SplashXGeometry.springProgress(elapsed: 0.24))
-            return FrozenKeyframe(baseScale: SplashXGeometry.windupScale, expandProgress: p, xFillOpacity: 0.0, maskOpacity: 1.0)
-        default:
-            return nil
+        case "splash-t0": return at(0)
+        case "splash-t20": return at(0.20)
+        case "splash-t40": return at(0.40)
+        default: return nil
         }
     }
 
     var body: some View {
-        let dark = (colorScheme == .dark)
         GeometryReader { geo in
-            ZStack {
-                // 1. 开屏遮罩层：静态全屏背景 + 用 destinationOut 挖掉一个斜体 X。
-                //    X 只生成一次路径，放大只改变换矩阵；整层交给 Metal 合成（drawingGroup），不再每帧在 CPU 上重画整屏渐变
-                ZStack {
-                    if dark {
-                        Self.darkBackground
-                    } else {
-                        Self.brandGradient
-                    }
-                    SplashXUnitShape()
-                        .fill(Color.black)
-                        .frame(width: SplashXGeometry.baseSize.width, height: SplashXGeometry.baseSize.height)
-                        .modifier(SplashExponentialScaleModifier(baseScale: baseScale, expandProgress: expandProgress))
-                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
-                        .blendMode(.destinationOut)
-                }
-                .frame(width: geo.size.width, height: geo.size.height)
-                .compositingGroup()
-                .drawingGroup()
-                .opacity(maskOpacity)
-
-                // 2. X 填充层：与洞完全同形同缩放；白天纯白、夜间品牌渐变。
-                //    夜间辉光只在放大前出现（不随 70 倍放大一起被放大）；淡到 0 后整层移除
-                if xFillOpacity > 0 {
-                    Group {
-                        if dark {
-                            SplashXUnitShape()
-                                .fill(Self.brandGradient)
-                                .shadow(color: Brand.pink.opacity(expandProgress > 0 ? 0 : 0.45), radius: expandProgress > 0 ? 0 : 18)
-                        } else {
-                            SplashXUnitShape()
-                                .fill(Color.white)
-                        }
-                    }
-                    .frame(width: SplashXGeometry.baseSize.width, height: SplashXGeometry.baseSize.height)
-                    .modifier(SplashExponentialScaleModifier(baseScale: baseScale, expandProgress: expandProgress))
-                    .opacity(xFillOpacity)
-                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
+            let full = CGSize(
+                width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
+                height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            )
+            SplashMorphLayer(
+                progress: progress,
+                hero: hero == .zero
+                    ? SplashMorph.fallbackHeroRect(screen: full, safeTop: geo.safeAreaInsets.top)
+                    : hero
+            )
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
-        .allowsHitTesting(maskOpacity > 0.9)
-        .onAppear {
-            if let screen = demoFrozenScreen, let kf = Self.frozenKeyframe(for: screen) {
-                baseScale = kf.baseScale
-                expandProgress = kf.expandProgress
-                xFillOpacity = kf.xFillOpacity
-                maskOpacity = kf.maskOpacity
-            }
-        }
+        .opacity(opacity)
+        // 一开始收，下面的首页就能点了
+        .allowsHitTesting(!shrinking)
+        .accessibilityHidden(true)
         .task {
-            if let screen = demoFrozenScreen, let kf = Self.frozenKeyframe(for: screen) {
-                baseScale = kf.baseScale
-                expandProgress = kf.expandProgress
-                xFillOpacity = kf.xFillOpacity
-                maskOpacity = kf.maskOpacity
+            if demoFrozenScreen.flatMap({ Self.frozenKeyframe(for: $0) }) != nil {
+                try? await Task.sleep(for: .milliseconds(300))
+                hero = LaunchGate.shared.heroFrame
                 return
             }
 
-            haptic.prepare()
+            // 0–0.10 s：静止，与系统启动屏无缝衔接；顺便等首页排好版
+            try? await Task.sleep(for: .milliseconds(Int(SplashTimeline.holdSeconds * 1000)))
+            guard !Task.isCancelled else { return }
+            hero = LaunchGate.shared.heroFrame
+            shrinking = true
 
-            // 减弱动态效果：不缩放，直接 0.25 s 淡出
-            if Motion.reduce {
-                withAnimation(.easeOut(duration: SplashTimeline.reduceMotionFadeDuration)) {
-                    xFillOpacity = 0
-                    maskOpacity = 0
-                }
-                try? await Task.sleep(for: .milliseconds(260))
+            // 有没练完的训练：不播动画，直接回到记录页；减弱动态效果：只淡出
+            let resuming = EntryDraft.hasDraft && !DemoMode.active
+            if resuming || Motion.reduce {
+                let d = resuming ? SplashTimeline.resumeFadeDuration : SplashTimeline.reduceMotionFadeDuration
+                withAnimation(.easeOut(duration: d)) { opacity = 0 }
+                try? await Task.sleep(for: .milliseconds(Int(d * 1000) + 10))
                 guard !Task.isCancelled else { return }
                 finish()
                 return
             }
 
-            // 0–0.30 s：静止，与系统启动屏无缝衔接
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-
-            // 0.30 s：X 轻轻回收到 0.88x 蓄力
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
-                baseScale = SplashXGeometry.windupScale
+            withAnimation(.spring(response: SplashTimeline.shrinkResponse, dampingFraction: SplashTimeline.shrinkDamping)) {
+                progress = 1
             }
-            try? await Task.sleep(for: .milliseconds(180))
-            guard !Task.isCancelled else { return }
-
-            // 0.48 s：轻震动 + X 填充层 0.1s 淡出成透明窗口 + 洞按指数映射放大铺满全屏
-            haptic.impactOccurred()
-            withAnimation(.easeOut(duration: SplashTimeline.xFadeDuration)) {
-                xFillOpacity = 0
+            // 0.36 s 起黑底淡掉，底下真正的大卡正好在同一个位置
+            withAnimation(
+                .linear(duration: SplashTimeline.contentFadeDuration)
+                    .delay(SplashTimeline.contentFadeStart - SplashTimeline.holdSeconds)
+            ) {
+                opacity = 0
             }
-            withAnimation(.spring(response: 1.0, dampingFraction: 1.0)) {
-                expandProgress = 1.0
-            }
-
-            // 约 1.10 s（弹簧进度 p > 0.9，四个角已被完全打开）：遮罩层整体淡出并移除 Splash
-            try? await Task.sleep(for: .milliseconds(620))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: SplashTimeline.maskFadeDuration)) {
-                maskOpacity = 0
-            }
-            try? await Task.sleep(for: .milliseconds(80))
+            try? await Task.sleep(for: .milliseconds(Int((SplashTimeline.totalDuration - SplashTimeline.holdSeconds) * 1000)))
             guard !Task.isCancelled else { return }
             finish()
         }

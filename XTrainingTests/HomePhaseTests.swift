@@ -14,8 +14,11 @@ final class HomePhaseTests: XCTestCase {
         XCTAssertEqual(HomeView.homePhase(hasDraft: false, trained: true, isRestOnly: false, done: false), .during)
         XCTAssertEqual(HomeView.homePhase(hasDraft: false, trained: true, isRestOnly: false, done: true), .after)
 
-        // 有草稿始终优先判定为 .during（即使今天已标记 done 或 rest）
-        XCTAssertEqual(HomeView.homePhase(hasDraft: true, trained: false, isRestOnly: true, done: false), .during)
+        // 休息日最优先：有草稿、练过、练完了，点了休息都显示休息日
+        XCTAssertEqual(HomeView.homePhase(hasDraft: true, trained: false, isRestOnly: true, done: false), .rest)
+        XCTAssertEqual(HomeView.homePhase(hasDraft: false, trained: true, isRestOnly: true, done: false), .rest)
+        XCTAssertEqual(HomeView.homePhase(hasDraft: true, trained: true, isRestOnly: true, done: true), .rest)
+        // 没点休息时，有草稿优先判定为 .during（即使今天已标记 done）
         XCTAssertEqual(HomeView.homePhase(hasDraft: true, trained: true, isRestOnly: false, done: true), .during)
 
         // 草稿进度：已开始打勾时，未打勾但预填参考次数的组不算已完成
@@ -27,6 +30,52 @@ final class HomePhaseTests: XCTestCase {
         let dp = HomeView.draftProgress(in: [draftEx])
         XCTAssertEqual(dp.done, 1)
         XCTAssertEqual(dp.total, 3)
+    }
+
+    // MARK: - 点「今天休息」结束今天所有训练
+
+    func testRestTodayEndsDraftKeepsDoneSetsAndShowsRest() {
+        let store = Store()
+        let origWorkouts = store.workouts, origRest = store.restDays, origDraft = EntryDraft.load()
+        defer {
+            store.workouts = origWorkouts
+            store.restDays = origRest
+            if let origDraft { EntryDraft.save(origDraft) } else { EntryDraft.clear() }
+        }
+        store.workouts = []
+        store.restDays = []
+        var draft = Workout()
+        draft.id = "rest-ends-draft"
+        draft.date = Day.today
+        draft.exercises = [
+            Exercise(name: "卧推", sets: [SetRow(w: "90", r: "8", done: true), SetRow(w: "90", r: "8")]),
+            Exercise(name: "上斜卧推", sets: [SetRow(w: "60", r: "10")]),
+        ]
+        EntryDraft.save(draft)
+
+        HomeView.endTodayForRest(store: store)
+
+        XCTAssertFalse(EntryDraft.hasDraft)
+        XCTAssertEqual(store.restDays, [Day.today])
+        let saved = store.workouts.first { $0.id == "rest-ends-draft" }
+        XCTAssertEqual(saved?.exercises.map(\.name), ["卧推"])
+        XCTAssertEqual(saved?.exercises.first?.sets.count, 1)
+        XCTAssertEqual(HomeView.homePhase(hasDraft: EntryDraft.hasDraft, trained: !store.todays.isEmpty, isRestOnly: true, done: false), .rest)
+    }
+
+    func testRestTodayDropsUntouchedTemplateButKeepsTypedSets() {
+        let plan = [
+            PrepEx(name: "深蹲", rows: [SetRow(w: "100", r: "8"), SetRow(w: "100", r: "8")]),
+        ]
+        // 模板刚打开、什么都没做：不留空记录
+        let untouched = Cycle.workout(from: plan, parts: ["腿"])
+        XCTAssertNil(FocusLogic.closedForRest(untouched, plans: [plan]))
+
+        // 没打勾、但自己改过数字的组要留下
+        var typed = untouched
+        typed.exercises[0].sets[0] = SetRow(w: "110", r: "6")
+        let kept = FocusLogic.closedForRest(typed, plans: [plan])
+        XCTAssertEqual(kept?.exercises.first?.sets.map(\.w), ["110"])
     }
 
     // MARK: - 2. 首页大卡四种状态下高度严格等于 281

@@ -71,10 +71,10 @@ targets:
           - UTTypeIdentifier: com.kaigreen.xtraining.card
             UTTypeDescription: X Training Exercise Card
             UTTypeConformsTo: [public.data]
-        NSPhotoLibraryUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe, or add a photo of a food to your food library.
+        NSPhotoLibraryUsageDescription: Record or pick a video to add to your own exercise, track your bar path, or analyze a machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe, or add a photo of a food to your food library.
         NSLocationWhenInUseUsageDescription: Used to find gyms near you and check local outdoor workout weather using approximate location. Only the gym you pick is uploaded, never your own location.
         NSAppleMusicUsageDescription: Used to record tracks played during your workout and optionally save them as an Apple Music playlist.
-        NSCameraUsageDescription: Record or pick an exercise video to analyze the machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe, or add a photo of a food to your food library, or take a photo of a gym machine to recognize it on your device.
+        NSCameraUsageDescription: Record or pick a video to add to your own exercise, track your bar path, or analyze a machine's resistance curve on your device (videos are not uploaded), or add a photo of your gym to Gym Globe, or add a photo of a food to your food library, or take a photo of a gym machine to recognize it on your device.
         NSMicrophoneUsageDescription: Used for press-to-talk voice conversations with Coach on this device.
         NSSpeechRecognitionUsageDescription: Used to transcribe your voice locally on-device when talking to Coach.
         NSHealthShareUsageDescription: X Training reads workouts, active energy, steps, heart rate, daylight time, water intake, and sleep on your device to show your activity calendar, set recovery, and lab-report training insights.

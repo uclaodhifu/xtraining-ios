@@ -229,7 +229,7 @@ struct TodayTrainingCard: View {
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(TodayTraining.setsLine(it.ex))
+                    SetsInkLine(x: it.ex, text: TodayTraining.setsLine(it.ex))
                         .font(.system(size: 13, weight: .regular))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)

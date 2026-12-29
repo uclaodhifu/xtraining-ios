@@ -14,6 +14,7 @@ struct WorkoutSummary: Equatable {
         let exerciseName: String
         let displayName: String
         let bestText: String
+        var bestSet: SetRow? = nil       // 最好那组，写过笔迹就显示原样
         let deltaText: String?
         let trend: Trend
         let isPR: Bool
@@ -195,6 +196,7 @@ struct WorkoutSummary: Equatable {
                         exerciseName: ex.name,
                         displayName: ex.displayName,
                         bestText: bestText,
+                        bestSet: bestSet,
                         deltaText: isChinese ? "第一次练" : "First time",
                         trend: .none,
                         isPR: false
@@ -214,6 +216,7 @@ struct WorkoutSummary: Equatable {
                         exerciseName: ex.name,
                         displayName: ex.displayName,
                         bestText: bestText,
+                        bestSet: bestSet,
                         deltaText: isPR ? (isChinese ? "新纪录" : "PR") : d.text,
                         trend: trend,
                         isPR: isPR
@@ -224,6 +227,7 @@ struct WorkoutSummary: Equatable {
                         exerciseName: ex.name,
                         displayName: ex.displayName,
                         bestText: bestText,
+                        bestSet: bestSet,
                         deltaText: isChinese ? "持平" : "Even",
                         trend: .same,
                         isPR: false
@@ -328,6 +332,10 @@ struct WorkoutSummaryView: View {
     private func headerSection(isZh: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
+                DrawnX(animated: !readOnly)
+                    .frame(width: 58, height: 57)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
                 Text(summary.title)
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(Color.primary)
@@ -343,8 +351,8 @@ struct WorkoutSummaryView: View {
                     return d
                 }()
                 Text(subLine)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(summary.prCount > 0 ? Theme.accent : Color.secondary)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(summary.prCount > 0 ? ProgressColor.up : Color.secondary)
             }
 
             Spacer(minLength: 8)
@@ -352,7 +360,7 @@ struct WorkoutSummaryView: View {
             BodyFigure(back: summary.showBackFigure) { part in
                 summary.partLevel[part] ?? 0
             }
-            .frame(width: 52, height: 96)
+            .frame(width: 68, height: 126)
         }
         .padding(.horizontal, 4)
     }
@@ -445,7 +453,7 @@ struct WorkoutSummaryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(String(localized: "Compared to Last Time"))
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.primary)
                     Spacer()
                     if let pd = summary.prev?.date {
@@ -467,7 +475,14 @@ struct WorkoutSummaryView: View {
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Color.primary)
                                 .lineLimit(1)
-                            Text(isZh ? "最好一组 \(row.bestText)" : "Best \(row.bestText)")
+                            HStack(spacing: 6) {
+                                if let s = row.bestSet, InkStore.has(s.inkW) != nil || InkStore.has(s.inkR) != nil {
+                                    SetInkLabel(s: s, h: 26, font: .system(size: 15, weight: .semibold), inLb: WU.lb(for: row.exerciseName))
+                                        .foregroundStyle(Color.primary)
+                                        .accessibilityHidden(true)
+                                }
+                                Text(isZh ? "最好一组 \(row.bestText)" : "Best \(row.bestText)")
+                            }
                                 .font(.system(size: 13))
                                 .monospacedDigit()
                                 .foregroundStyle(Color.secondary)
@@ -493,26 +508,16 @@ struct WorkoutSummaryView: View {
 
     @ViewBuilder
     private func summaryThumb(for name: String) -> some View {
-        if let lib = ExerciseLib.find(name), let motion = ExerciseMotionLib.motion(for: lib) {
-            ExerciseThumb(motion: motion)
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        } else {
-            let p = Parts.of(name)
-            let initial = p.map { String(DataVocab.part($0).prefix(1)) } ?? String(DataVocab.exercise(name).prefix(1))
-            Text(initial)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color.secondary)
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
-        }
+        ExercisePoster(name: name)
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func feelingCard(dark: Bool, isZh: Bool) -> some View {
         GlassCard(cornerRadius: 28, padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(String(localized: "How did the workout feel?"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color.primary)
 
                 HStack(spacing: 8) {
@@ -577,7 +582,7 @@ struct WorkoutSummaryView: View {
             onConfirm()
         } label: {
             Text(readOnly ? String(localized: "Close") : String(localized: "Done"))
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : Color.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
@@ -589,5 +594,36 @@ struct WorkoutSummaryView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .accessibilityIdentifier("summaryConfirmButton")
+    }
+}
+
+/// 练完了：X 自己画出来。先沿轮廓走一圈，再填上颜色
+struct DrawnX: View {
+    var animated = true
+    @State private var drawn: CGFloat = 0
+    @State private var filled = false
+
+    private struct XShape: Shape {
+        func path(in rect: CGRect) -> Path { SplashXGeometry.unitXPath(in: rect) }
+    }
+
+    var body: some View {
+        ZStack {
+            XShape().fill(Theme.heroXGradient).opacity(filled ? 1 : 0)
+            XShape()
+                .trim(from: 0, to: drawn)
+                .stroke(Theme.heroXGradient, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        }
+        .accessibilityHidden(true)
+        .onAppear {
+            guard drawn == 0 else { return }
+            guard animated, !Motion.reduce, !DemoMode.active else {
+                drawn = 1
+                filled = true
+                return
+            }
+            withAnimation(.easeInOut(duration: 0.75).delay(0.15)) { drawn = 1 }
+            withAnimation(.easeOut(duration: 0.3).delay(0.75)) { filled = true }
+        }
     }
 }

@@ -35,8 +35,8 @@ enum DietScanError: LocalizedError {
         switch self {
         case .missingAPIKey:
             return AppLang.isChinese
-                ? "要用 AI 识别，先在 我 → 大队长设置 里填 Key"
-                : "To use AI recognition, add your API Key in Me → Coach Settings"
+                ? "要用 AI 识别，先在 头像 → 训练设置 → 大队长 里填 Key"
+                : "To use AI recognition, add your API Key in Profile → Workout Settings → Coach"
         case .emptyOCR:
             return AppLang.isChinese ? "照片里没有识别到文字，可以重拍或手动填" : "No text recognized in the photo. Retake or enter manually."
         case .aiParseFailed:

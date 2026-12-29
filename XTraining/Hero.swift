@@ -212,6 +212,7 @@ struct HeroEditor: View {
                 if let i = store.hero.firstIndex(where: { $0.id == s.id }) { HeroCardEditor(item: $store.hero[i]) }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func thumb(_ h: HeroItem) -> some View {
@@ -258,5 +259,6 @@ struct HeroCardEditor: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }

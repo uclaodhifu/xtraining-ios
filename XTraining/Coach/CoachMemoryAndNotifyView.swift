@@ -283,9 +283,11 @@ struct CoachMemoryAndNotifyView: View {
                         }
                     }
                 }
+                .toggleStyle(GreenSwitch())
                 .presentationDetents([.height(300)])
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func deleteMemoryWithUndo(_ item: CoachMemoryItem) {
@@ -454,6 +456,7 @@ struct CoachMemoryEditorSheet: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
         .presentationDetents([.medium])
     }
 }

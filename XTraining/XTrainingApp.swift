@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         Haptic.prepareAll()
+        InputMode.adoptAllInk()
         #if INTERNAL
         HitchMonitor.shared.start()
         #endif
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             CardioController.shared.installMirroringHandler()
         }
         CardioController.shared.cleanupOrphanWorkoutSessionIfNeeded()
+        CustomExerciseStore.sweep()
         Self.installLiveActivityIntentHandlers()
         return true
     }
@@ -225,6 +227,7 @@ struct XTrainingApp: App {
                 .preferredColorScheme(colorScheme)
                 .modifier(DemoDynamicTypeModifier())
                 .tint(Brand.pink)
+                .toggleStyle(GreenSwitch())
                 .fontDesign(.rounded)
                 .id(skin)
         }

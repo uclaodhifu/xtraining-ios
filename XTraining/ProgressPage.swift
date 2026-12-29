@@ -10,6 +10,8 @@ final class ChartPopup: ObservableObject {
 }
 
 struct ProgressPage: View {
+    /// 从大队长里弹出来看时不显示头像大标题，用系统标题
+    var embedded = false
     @EnvironmentObject var store: Store
     @ObservedObject private var popup = ChartPopup.shared
     @ObservedObject private var health = Health.shared
@@ -17,6 +19,10 @@ struct ProgressPage: View {
     @State private var selectedPetalPart: String? = nil
     @State private var showBodyAge = false
     @State private var editingWorkout: Workout? = nil
+    @State private var showCalendar = false
+    @State private var showRecords = false
+    @State private var showStreak = false
+    @State private var showCompare = false
     @State private var trendRHR: [Double] = []
     @State private var trendHRV: [Double] = []
     @State private var trendSpO2: [Double] = []
@@ -46,23 +52,43 @@ struct ProgressPage: View {
         let monthTitle = Self.formattedMonthTitle(Day.today)
 
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                HealthTrendsRow(
-                    bodyAgeReport: report,
-                    trends: trends,
-                    onTapBodyAge: { showBodyAge = true }
-                )
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if !embedded {
+                    PageHeader(kicker: monthTitle, title: AppLang.isChinese ? "进步" : "Progress")
+                }
+                if !petalLoading {
+                    ProgressHeadline(summary: petalSummary)
+                }
 
                 MonthlyPetalCard(
                     summary: petalSummary,
                     monthLabel: monthTitle,
                     onSelectPart: { p in selectedPetalPart = p },
-                    isLoading: petalLoading
+                    isLoading: petalLoading,
+                    plain: true
                 )
 
-                MonthlyWorkoutsSection { w in
+                MonthlyWorkoutsSection(onCalendar: { showCalendar = true }) { w in
                     editingWorkout = w
                 }
+
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    Button { Haptic.tap(); showRecords = true } label: { PRTile() }.buttonStyle(PressScale())
+                    Button { Haptic.tap(); selectedPetalPart = Parts.strength.first } label: { VolumeTile() }.buttonStyle(PressScale())
+                }
+                .environment(\.chipOnPage, true)
+
+                MeGroup {
+                    MeButton(AppLang.isChinese ? "坚持了多久" : "Streak", "flame") { showStreak = true }.buttonStyle(.plain)
+                    MeDivider(inset: 52)
+                    MeButton(String(localized: "Phase Comparison"), "scope") { showCompare = true }.buttonStyle(.plain)
+                }
+
+                HealthTrendsRow(
+                    bodyAgeReport: report,
+                    trends: trends,
+                    onTapBodyAge: { showBodyAge = true }
+                )
 
                 MuscleMapCard()
             }
@@ -74,7 +100,15 @@ struct ProgressPage: View {
         }
         .background(PageBackground())
         .navigationTitle("Progress")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showCalendar) { TrainingCalendarPage() }
+        .navigationDestination(isPresented: $showRecords) { PRListView() }
+        .navigationDestination(isPresented: $showStreak) { StreakDetailView() }
+        .navigationDestination(isPresented: $showCompare) { AnchorView() }
+        .onAppear {
+            if DemoMode.screen == "me-calendar" { showCalendar = true }
+        }
         .navigationDestination(isPresented: $showBodyAge) {
             BodyAgeDetailView(report: report)
         }
@@ -167,7 +201,7 @@ struct ProgressPage: View {
             return [
                 HealthTrendItem(id: "rhr", icon: "heart.fill", iconColor: Color(hex: 0xFF375F), value: "58", unit: AppLang.isChinese ? "静息 bpm" : "RHR bpm", values7d: [62, 61, 60, 59, 60, 59, 58], lowThreshold: 58.5, highThreshold: 68, footer: AppLang.isChinese ? "今日" : "Today"),
                 HealthTrendItem(id: "hrv", icon: "waveform.path.ecg", iconColor: Color(hex: 0x30D158), value: "36", unit: "HRV ms", values7d: [38, 49, 34, 48, 42, 46, 56], lowThreshold: 38, highThreshold: 52, footer: AppLang.isChinese ? "今日" : "Today"),
-                HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: Color(hex: 0xBF5AF2), value: "7:33", unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: [7.1, 7.6, 7.2, 7.8, 7.4, 7.5, 7.55], lowThreshold: 7.0, highThreshold: 8.5, footer: AppLang.isChinese ? "昨晚" : "Last night"),
+                HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: HomeChipColor.sleep, value: "7:33", unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: [7.1, 7.6, 7.2, 7.8, 7.4, 7.5, 7.55], lowThreshold: 7.0, highThreshold: 8.5, footer: AppLang.isChinese ? "昨晚" : "Last night"),
                 HealthTrendItem(id: "spo2", icon: "lungs.fill", iconColor: Color(hex: 0x38BDF8), value: "98%", unit: AppLang.isChinese ? "血氧" : "SpO₂", values7d: [98, 99, 98, 98, 99, 98, 98], lowThreshold: 95, highThreshold: 100, footer: AppLang.isChinese ? "今日" : "Today"),
                 HealthTrendItem(id: "weight", icon: "scalemass.fill", iconColor: TileColor.weight, value: "75.0", unit: AppLang.isChinese ? "体重 kg" : "Weight kg", values7d: [75.4, 75.3, 75.2, 75.2, 75.1, 75.1, 75.0], lowThreshold: 72, highThreshold: 78, footer: AppLang.isChinese ? "今日" : "Today"),
             ]
@@ -182,7 +216,7 @@ struct ProgressPage: View {
         let sleepHrs = health.recentNights.suffix(7).map { $0.asleep / 3600.0 }.filter { $0 > 0 }
         if let night = health.lastNight, night.asleep > 0 {
             let (h, m) = SleepTile.durationParts(night.asleep)
-            list.append(HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: Color(hex: 0xBF5AF2), value: String(format: "%d:%02d", h, m), unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: sleepHrs.isEmpty ? [night.asleep / 3600.0] : sleepHrs, lowThreshold: 7.0, highThreshold: 9.0, footer: AppLang.isChinese ? "昨晚" : "Last night"))
+            list.append(HealthTrendItem(id: "sleep", icon: "moon.fill", iconColor: HomeChipColor.sleep, value: String(format: "%d:%02d", h, m), unit: AppLang.isChinese ? "睡眠" : "Sleep", values7d: sleepHrs.isEmpty ? [night.asleep / 3600.0] : sleepHrs, lowThreshold: 7.0, highThreshold: 9.0, footer: AppLang.isChinese ? "昨晚" : "Last night"))
         }
         if !trendSpO2.isEmpty {
             let pcts = trendSpO2.map { $0 <= 1.0 ? $0 * 100.0 : $0 }
@@ -210,6 +244,72 @@ struct ProgressPage: View {
         if trendHRV != nh { trendHRV = nh }
         if trendSpO2 != ns { trendSpO2 = ns }
         if latestVO2 != nv { latestVO2 = nv }
+    }
+}
+
+/// 花瓣上面的一句结论：哪个部位进步最快，哪个可以多练一点
+struct ProgressHeadline: View {
+    let summary: MonthlyPetalSummary
+
+    /// 返回（黑字，灰字）；数据不够时只有一句
+    static func lines(for summary: MonthlyPetalSummary, isChinese zh: Bool = AppLang.isChinese) -> (String, String?) {
+        let trained = summary.parts.filter { $0.status != .untrained }
+        let measured = trained.filter { if case .measured = $0.status { return true } else { return false } }
+        guard let best = measured.max(by: { $0.status.fraction < $1.status.fraction }), best.status.fraction > 0 else {
+            return (trained.isEmpty
+                ? (zh ? "这个月还没练，先练一次。" : "No workouts yet this month.")
+                : (zh ? "这个月刚开始，再练几次就能看出进步。" : "Early days. A few more workouts will show progress."), nil)
+        }
+        func name(_ p: String) -> String { zh ? p : Parts.englishName(p) }
+        let first = zh ? "这个月\(name(best.part))进步最快，" : "\(name(best.part)) is improving fastest."
+        // 没练的部位最该练；都练了就挑进步最少的
+        let rest = summary.parts.filter { $0.part != best.part }
+        guard let weak = rest.first(where: { $0.status == .untrained && $0.part != "腹肌" })
+            ?? measured.filter({ $0.part != best.part }).min(by: { $0.status.fraction < $1.status.fraction }),
+              weak.status.fraction < best.status.fraction else {
+            return (zh ? "这个月\(name(best.part))进步最快。" : first, nil)
+        }
+        return (first, zh ? "\(name(weak.part))可以多练一点。" : "Give \(name(weak.part)) a bit more work.")
+    }
+
+    var body: some View {
+        let l = Self.lines(for: summary)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: l.0)
+            if let second = l.1 { Text(verbatim: second).foregroundStyle(.secondary) }
+        }
+        .font(.system(size: 26, weight: .bold))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("progressHeadline")
+    }
+}
+
+/// 进步 → 日历：每月训练日历、最近强度、按部位翻的训练记录
+struct TrainingCalendarPage: View {
+    @EnvironmentObject var store: Store
+    @State private var viewing: Workout? = nil
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                MeGroup { ActivityCard() }
+                if !store.workouts.isEmpty { MeRecentIntensityGroup() }
+                HomeLog { w in viewing = w }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 30)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .background(PageBackground())
+        .navigationTitle(Text(verbatim: AppLang.isChinese ? "训练日历" : "Calendar"))
+        .navigationBarTitleDisplayMode(.inline)
+        .fullSwipeBack()
+        .sheet(item: $viewing) { w in WorkoutEditor(workout: w) }
+        .trackPerfPage("训练日历")
     }
 }
 
@@ -332,7 +432,7 @@ struct PartProgress: View {
                         HStack(alignment: .firstTextBaseline) {
                             Text(x.displayName).font(.subheadline)
                             Spacer()
-                            Text(setsText(x)).font(.caption.bold()).foregroundStyle(Parts.color(part)).lineLimit(1)
+                            SetsInkLine(x: x, text: setsText(x)).font(.caption.bold()).foregroundStyle(Parts.color(part)).lineLimit(1)
                         }
                     }
                     let others = w.exercises.filter { (Parts.of($0.name) ?? w.parts.first ?? "") != part }

@@ -81,18 +81,29 @@ struct HomeChipGroup<Content: View>: View {
 
 // MARK: 小卡外壳
 
+private struct ChipOnPageKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// 小卡直接放在页面上（身体页、进步页）：卡片用白底 / 深灰底，标题黑字，只有图标带类别颜色
+    var chipOnPage: Bool {
+        get { self[ChipOnPageKey.self] }
+        set { self[ChipOnPageKey.self] = newValue }
+    }
+}
+
 struct HomeChipSurface: ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.chipOnPage) private var onPage
     var tint: Color = .primary
     var highlighted: Bool = false
     var cornerRadius: CGFloat = 20
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: onPage ? 24 : cornerRadius, style: .continuous)
         content
             .background {
                 ZStack {
-                    shape.fill(HomeChipColor.surface)
+                    shape.fill(onPage ? Color(.secondarySystemGroupedBackground) : HomeChipColor.surface)
                     if highlighted {
                         shape.fill(tint.opacity(scheme == .dark ? 0.20 : 0.10))
                     }
@@ -117,6 +128,7 @@ extension View {
 
 /// 小卡第一行：彩色图标 + 彩色标题，右边灰色时间或自定义按钮
 struct HomeChipHeader: View {
+    @Environment(\.chipOnPage) private var onPage
     let title: String
     var icon: String = ""
     var tint: Color = .primary
@@ -133,7 +145,7 @@ struct HomeChipHeader: View {
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(tint)
+                .foregroundStyle(onPage ? Color.primary : tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 4)

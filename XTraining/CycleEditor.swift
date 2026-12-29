@@ -94,6 +94,7 @@ struct CycleEditor: View {
                 today = cy.start.isEmpty ? 0 : cy.index()
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func deleteAction(for id: UUID) -> (() -> Void)? {

@@ -8,9 +8,11 @@ private struct ExerciseHistory: Equatable {
     let allBest: Double?
     /// 以前几次这个动作的组（旧 → 新，最多 6 次），算结论胶囊里的「减载」和今天目标
     var recentSets: [[SetRow]] = []
+    /// 今天每组的参考值（SetTargetPlanner）：灰色提示、打勾填入、休息条、锁屏卡都用它
+    var reference: Exercise? = nil
 }
 
-// 记录一次训练：训练本样式。左边动作和组，中间是以前几次，最右一列今天填
+// 记录一次训练：练的时候一屏一个动作（FocusRecordView），点「全部动作」是训练本样式的整张表。左边动作和组，中间是以前几次，最右一列今天填
 struct EntryView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
@@ -20,6 +22,7 @@ struct EntryView: View {
     @State private var original: Workout          // 打开时的样子，用来判断改没改
     @State private var closed = false            // 已经保存或删除了
     @State private var isNewAtOpen = true        // 进页面时算一次，保存后置 false
+    @State private var resumed: Bool             // 今天存过但还没练完，接着练：也用一屏一个动作
     @State private var history: [String: ExerciseHistory] = [:]
     @State private var draftSaveTask: Task<Void, Never>? = nil
     @State private var showMore = false
@@ -30,7 +33,7 @@ struct EntryView: View {
     @State private var addingByHand = false        // 全部手写模式：手写加动作
     @State private var nameInk: PKDrawing? = nil
     @State private var inkTick = 0
-    @AppStorage(InputMode.key) private var inputMode = 0
+    @AppStorage(InputMode.key) private var inputMode = InputMode.standard
     @State private var restored: Bool
     @Environment(\.scenePhase) private var phase
     @Environment(\.verticalSizeClass) private var vClass
@@ -65,6 +68,17 @@ struct EntryView: View {
     @State private var timedVersion = 0
     @State private var activeSummary: WorkoutSummary? = nil
     @State private var showExercisePicker = false
+    // 新记录页（一屏一个动作）
+    @State private var showList: Bool          // 点「全部动作」看整张表
+    @State private var focusEvent: FocusEvent? = nil
+    @State private var showSwap = false
+    @State private var replacingName: String? = nil   // 自己写的动作正在换成动作库的
+    @State private var barTarget: BarTarget? = nil   // 正在拍 / 看轨迹的那一组
+    @State private var swapPicking = false     // 动作库这次是用来换动作，不是加动作
+    @State private var confirmFinish = false
+    @State private var focusTyping: FocusField? = nil
+    @State private var typed = ""
+    enum FocusField: String, Identifiable { case weight, reps; var id: String { rawValue } }
     private let initialScrollToExerciseID: UUID?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -73,6 +87,9 @@ struct EntryView: View {
         _original = State(initialValue: workout)
         _restored = State(initialValue: !workout.exercises.isEmpty && EntryDraft.load()?.id == workout.id)
         self.initialScrollToExerciseID = initialScrollToExerciseID
+        _resumed = State(initialValue: Self.resumesToday(workout))
+        _showList = State(initialValue: Self.opensInList(workout, demoScreen: DemoMode.screen))
+        _lastDoneExerciseID = State(initialValue: initialScrollToExerciseID)
     }
 
     private var dateBinding: Binding<Date> {
@@ -117,7 +134,7 @@ struct EntryView: View {
                 .interactiveDismissDisabled(activeSummary != nil || (isNewAtOpen && !workout.exercises.isEmpty))
                 .navigationTitle(navTitleText)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar(activeSummary == nil ? .visible : .hidden, for: .navigationBar)
+                .toolbar(activeSummary == nil && !focusMode ? .visible : .hidden, for: .navigationBar)
                 .toolbar { entryToolbar }
                 .sheet(item: $infoFor) { ExerciseInfoSheet(ex: $0) }
                 .sheet(isPresented: $showExercisePicker) {
@@ -126,10 +143,37 @@ struct EntryView: View {
                         initialPart: workout.parts.first(where: { $0 != "有氧" }),
                         initialPicked: DemoMode.screen == "log-pr4-picker-selected" ? ["上斜卧推", "蝴蝶机夹胸"] : []
                     ) { picked in
+                        if swapPicking {
+                            swapPicking = false
+                            if let first = picked.first { swapCurrent(to: first) }
+                            for name in picked.dropFirst() { add(name) }
+                            return
+                        }
+                        let wasEmpty = workout.exercises.isEmpty
                         for name in picked {
                             add(name)
                         }
+                        // 刚选好今天练什么：直接进一屏一个动作
+                        if wasEmpty { withAnimation(.snappy) { showList = false } }
                     }
+                    .onDisappear { swapPicking = false }
+                }
+                .sheet(isPresented: $showSwap) { swapSheet }
+                .sheet(item: Binding(get: { replacingName.map(StrID.init) }, set: { replacingName = $0?.id })) { t in
+                    ReplaceExerciseSheet(from: t.id) { didReplace($0) }
+                }
+                .overlay(alignment: .top) {
+                    // 一屏一个动作时底部没有撤销条，放在顶上
+                    if focusMode, activeSummary == nil { UndoBar(item: $undo).padding(.top, 56) }
+                }
+                .confirmationDialog(finishPrompt, isPresented: $confirmFinish, titleVisibility: .visible) {
+                    Button("End Workout") { save() }
+                    Button("Keep Training", role: .cancel) {}
+                }
+                .alert(focusTyping == .weight ? Text("Weight") : Text("Reps"), isPresented: Binding(get: { focusTyping != nil }, set: { if !$0 { focusTyping = nil } })) {
+                    TextField("", text: $typed).keyboardType(.decimalPad)
+                    Button("Done") { commitTyped() }
+                    Button("Cancel", role: .cancel) { focusTyping = nil }
                 }
                 .sheet(item: Binding(get: { plateFor.map(StrID.init) }, set: { plateFor = $0?.id })) { m in
                     PlateSettings(name: m.id).presentationDetents([.medium])
@@ -151,6 +195,7 @@ struct EntryView: View {
                         }
                     }
                 }
+                .fullScreenCover(item: $barTarget) { barSheet($0) }
                 .alert("Add Exercise", isPresented: $askName) {
                     TextField("e.g. Bench Press", text: $newName)
                     Button("Add") { add(newName); newName = ""; focusFirstEmpty() }
@@ -185,6 +230,7 @@ struct EntryView: View {
                     )
                 }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private var entryWithLifecycle: some View {
@@ -201,6 +247,10 @@ struct EntryView: View {
             .onChange(of: workout.exercises.map(\.name)) { _, _ in refreshHistory() }
             .onChange(of: workout.date) { _, _ in refreshHistory() }
             .onChange(of: phase) { _, p in
+                // 接着练的训练已经在记录里，切到后台先存一次，免得被系统关掉丢了
+                if p != .active, !isNewAtOpen, resumed, !closed, workout != original, !workout.exercises.isEmpty {
+                    store.upsert(workout)
+                }
                 if p != .active, isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty {
                     draftSaveTask?.cancel()
                     EntryDraft.save(workout)
@@ -218,12 +268,14 @@ struct EntryView: View {
             Group {
                 if wide {
                     landBody
+                } else if focusMode {
+                    focusBody
                 } else {
                     portraitScrollBody
                 }
             }
             .overlay {
-                if petOn && !wide && !DemoMode.active { FloatingPet(topInset: 4, bottomInset: 8) }
+                if petOn && !wide && !focusMode && !DemoMode.active { FloatingPet(topInset: 4, bottomInset: 8) }
             }
             .safeAreaInset(edge: .bottom) {
                 bottomInsetBar
@@ -373,7 +425,7 @@ struct EntryView: View {
 
     @ViewBuilder
     private var bottomInsetBar: some View {
-        if wide {
+        if wide || (focusMode && writing == nil) {
             EmptyView()
         } else if addingByHand {
             HandPad(value: $newName, title: String(localized: "Handwrite Exercise"), textMode: true, nextLabel: String(localized: "Add Exercise"),
@@ -385,11 +437,16 @@ struct EntryView: View {
             HandPad(value: cellBinding(c), title: cellTitle(c), plus: !c.weight && !isTimedCell,
                     onInk: { saveInk(c, $0) },
                     onNext: {
+                        // 一屏一个动作时只有点「完成第 N 组」才算做完，写完数字不自动开始休息
+                        if focusMode {
+                            withAnimation(.snappy) { writing = c.weight ? WriteCell(ex: c.ex, set: c.set, weight: false) : nil }
+                            return
+                        }
                         if !c.weight { finishedEditing(exID: c.ex, setID: c.set) }
                         nextCell(c)
                     },
                     onClose: {
-                        finishedEditing(exID: c.ex, setID: c.set)
+                        if !focusMode { finishedEditing(exID: c.ex, setID: c.set) }
                         withAnimation(.snappy) { writing = nil }
                     })
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -427,6 +484,24 @@ struct EntryView: View {
 
     @ToolbarContentBuilder
     private var entryToolbar: some ToolbarContent {
+        if focusAvailable {
+            ToolbarItem(placement: .cancellationAction) {
+                Button {
+                    Haptic.tap()
+                    if !isNewAtOpen { resumed = true }
+                    withAnimation(.snappy) { showList = false }
+                } label: {
+                    // 系统会把工具栏里的 Label 压成一个箭头，看不出能回去，所以文字单独排
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.backward").font(.system(size: 15, weight: .semibold))
+                        Text("Current Set").font(.system(size: 17)).fixedSize()
+                    }
+                }
+                .accessibilityLabel("Back to Current Set")
+                .tint(Color.secondary)
+                .accessibilityIdentifier("entryBackToFocusButton")
+            }
+        } else {
         ToolbarItem(placement: .cancellationAction) {
             Button(Self.leadingButtonTitle(isNew: isNewAtOpen, hasExercises: !workout.exercises.isEmpty, note: workout.note)) {
                 dismiss()
@@ -434,6 +509,7 @@ struct EntryView: View {
             .foregroundStyle(Color.secondary)
             .tint(Color.secondary)
             .accessibilityIdentifier("entryCancelButton")
+        }
         }
         if UIDevice.current.userInterfaceIdiom == .phone {
             ToolbarItem(placement: .topBarTrailing) {
@@ -497,7 +573,7 @@ struct EntryView: View {
             justDoneExID: trigger.exID,
             excludingSetID: pending
         ) { name in
-            lookupHistory(for: name).prevExercise
+            lookupHistory(for: name).reference
         }
         let dayProgress = AutoRest.dayProgress(workout.exercises)
         RestTimer.shared.updateNext(
@@ -515,12 +591,14 @@ struct EntryView: View {
 
     private func handleAppear() {
         isNewAtOpen = !store.workouts.contains { $0.id == workout.id }
+        // 休息日又新开了训练：以刚点的为准
+        if isNewAtOpen, workout.date == Day.today, store.restDays.contains(Day.today) { store.setRest(false) }
         refreshHistory()
         BugLog.add("页面 " + (isNewAtOpen ? "开始训练" : "修改训练") + "，输入方式 \(inputMode)")
         prevLock = AppDelegate.lock
         doneSets = Self.filledSets(workout)
         prNames = currentPRs(workout)
-        if isNewAtOpen {
+        if isNewAtOpen || resumed {
             autoRestFired = Set(
                 workout.exercises
                     .filter { !$0.isCardio }
@@ -538,7 +616,7 @@ struct EntryView: View {
             WorkoutMusicRecorder.shared.start(workoutID: workout.id, title: workout.displayTitle, date: workout.date)
         }
         if alwaysLand && UIDevice.current.userInterfaceIdiom == .phone { setLand(true) }
-        if let targetExID = initialScrollToExerciseID,
+        if !focusMode, let targetExID = initialScrollToExerciseID,
            let targetSetID = workout.exercises.first(where: { $0.id == targetExID })?.sets.first?.id {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 scrollTarget = targetSetID
@@ -632,6 +710,340 @@ struct EntryView: View {
         if land { Orientation.set(prevLock) }
         autoSave()
         if isNewAtOpen, !closed, !workout.exercises.isEmpty || !workout.note.isEmpty { EntryDraft.save(workout) }
+    }
+
+    // MARK: 一屏一个动作
+
+    /// 空训练先进整张表（选动作）；截图用的旧页面也还是整张表
+    static func opensInList(_ w: Workout, demoScreen: String?) -> Bool {
+        if let s = demoScreen, s.hasPrefix("log") || s.hasPrefix("ex-unit") { return true }
+        return !w.exercises.contains { !$0.isCardio }
+    }
+
+    /// 今天的、还有力量组没做完的训练；以前的日期一律用整张表改
+    static func resumesToday(_ w: Workout, today: String = Day.today) -> Bool {
+        guard w.date == today else { return false }
+        let p = AutoRest.effectiveProgress(in: w.exercises)
+        return p.done < p.total
+    }
+
+    private var focusAvailable: Bool {
+        (isNewAtOpen || resumed || Self.resumesToday(workout)) && !wide && workout.exercises.contains { !$0.isCardio && !$0.sets.isEmpty }
+    }
+
+    private var focusMode: Bool { focusAvailable && !showList }
+
+    /// 现在这一组；都做完了就停在最后做的动作
+    private var focusPosition: (ex: Int, set: Int, allDone: Bool)? {
+        if let id = currentActiveSetID {
+            for (xi, ex) in workout.exercises.enumerated() {
+                if let si = ex.sets.firstIndex(where: { $0.id == id }) { return (xi, si, false) }
+            }
+        }
+        guard let xi = workout.exercises.firstIndex(where: { $0.id == lastDoneExerciseID })
+            ?? workout.exercises.lastIndex(where: { !$0.isCardio }) else { return nil }
+        return (xi, max(0, workout.exercises[xi].sets.count - 1), true)
+    }
+
+    private var focusModel: FocusModel? {
+        guard let at = focusPosition else { return nil }
+        let ex = workout.exercises[at.ex]
+        guard ex.sets.indices.contains(at.set) else { return nil }
+        let name = ex.name
+        let inLb = WU.lb(for: name)
+        let h = history[name]
+        let got = EntryFlowLogic.resolveTargetValues(for: ex, setIndex: at.set, historyPrevExercise: h?.reference)
+        let kg = Double(got.weightKg) ?? 0
+        let range = ProgressJudge.repRange(for: name, template: ProgressJudge.templateReps(for: name, cycle: store.cycle))
+        let prevSet = ProgressJudge.alignedPrevious(at: at.set, in: ex.sets, previous: h?.prevExercise?.sets) ?? h?.prevExercise?.sets.last
+        let lastLine: String? = {
+            guard let p = prevSet, !p.r.isEmpty else { return String(localized: "First time doing this") }
+            if ex.isTimed { return String(localized: "Last \(TimedExercise.setLabel(p, inLb: inLb))") }
+            let w = WU.displayString(fromStoredKg: p.w, inLb: inLb)
+            return w.isEmpty || w == "0" ? String(localized: "Last \(p.r) reps") : String(localized: "Last \(w) × \(p.r)")
+        }()
+        let strength = workout.exercises.filter { !$0.isCardio }
+        let timedTarget = TimedExercise.resolvedTargetSeconds(at: at.set, in: ex.sets, prevSet: prevSet)
+        return FocusModel(
+            exercise: ex,
+            exerciseNumber: (strength.firstIndex { $0.id == ex.id } ?? 0) + 1,
+            exerciseCount: strength.count,
+            setIndex: at.set,
+            weightKg: kg,
+            weightShown: WU.display(kg, inLb: inLb),
+            weightStep: ProgressJudge.step(for: name, inLb: inLb),
+            unit: WU.symbol(for: name),
+            inLb: inLb,
+            reps: ex.isTimed ? timedTarget : (got.repsInt ?? range.low),
+            lastLine: lastLine,
+            isTimed: ex.isTimed,
+            plateCfg: ex.isTimed ? nil : store.plateCfg[name],
+            canWarmUp: kg > 0 && WarmUp.canAdd(to: ex),
+            hasOpenWarmUp: ex.sets.contains { $0.normalizedTag == "W" && !$0.isDone },
+            canSwap: ex.sets.contains { !$0.isDone },
+            needsArt: ExerciseReplace.lacksArt(name),
+            canFilm: !ex.isTimed && ex.sets[at.set].normalizedTag != "W" && BarTrackMath.supports(name),
+            allDone: at.allDone,
+            handwriting: inputMode != 2,
+            inkTick: inkTick
+        )
+    }
+
+    @ViewBuilder
+    private var focusBody: some View {
+        if let m = focusModel {
+            FocusRecordView(
+                model: m,
+                event: focusEvent,
+                startedAt: DemoMode.active ? Date().addingTimeInterval(-23 * 60) : workout.createdAt > 0 ? Date(timeIntervalSince1970: workout.createdAt / 1000) : Date(),
+                timedStart: timedRun?.exID == m.exercise.id ? timedRun?.startedAt : nil,
+                lifted: writing != nil,
+                actions: focusActions(m)
+            )
+        }
+    }
+
+    private func focusActions(_ m: FocusModel) -> FocusActions {
+        let exID = m.exercise.id
+        return FocusActions(
+            minimize: { dismiss() },
+            finish: { endFocus() },
+            complete: { completeFocusSet(m) },
+            setWeight: { v in
+                edit(exID) { ex, ref in
+                    FocusLogic.setWeight(WU.storeKgString(WU.toKg(v, fromLb: m.inLb)), in: &ex, at: m.setIndex, reference: ref)
+                    ex.sets[m.setIndex].inkW = nil   // 改用刻度了，旧笔迹和数字对不上
+                }
+            },
+            setReps: { r in
+                edit(exID) { ex, _ in
+                    ex.sets[m.setIndex].r = "\(r)"
+                    ex.sets[m.setIndex].inkR = nil
+                }
+            },
+            tapWeight: { openInput(m, weight: true) },
+            tapReps: { openInput(m, weight: false) },
+            swap: { showSwap = true },
+            replace: { replacingName = m.exercise.name },
+            warmUp: { toggleWarmUp(m) },
+            film: { openBar(exID: exID, setIndex: m.setIndex) },
+            showAll: { withAnimation(.snappy) { showList = true } },
+            tapSet: { id in
+                withAnimation(.snappy) { showList = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scrollTarget = id }
+            },
+            bumpPlate: { peg, d in
+                guard let cfg = store.plateCfg[m.exercise.name], m.exercise.sets.indices.contains(m.setIndex) else { return }
+                bump(exBinding(exID), m.exercise.sets[m.setIndex].id, peg, d, cfg)
+            },
+            startTimed: {
+                guard m.exercise.sets.indices.contains(m.setIndex) else { return }
+                Haptic.tap(.medium)
+                startTimedSet(exID: exID, setID: m.exercise.sets[m.setIndex].id, target: m.reps)
+            },
+            stopTimed: {
+                Haptic.tap(.medium)
+                commitRunningTimedSetIfNeeded(triggerRest: true)
+                publishFocusEvent(exID: exID, index: m.setIndex, record: nil)
+            }
+        )
+    }
+
+    // MARK: 拍这一组
+
+    /// 拍过就看结果，没拍过就去拍
+    private func openBar(exID: UUID, setIndex: Int, refilm: Bool = false) {
+        guard let ex = workout.exercises.first(where: { $0.id == exID }), ex.sets.indices.contains(setIndex) else { return }
+        writing = nil
+        barTarget = BarTarget(exID: exID, setID: ex.sets[setIndex].id, film: refilm || ex.sets[setIndex].bar == nil)
+    }
+
+    @ViewBuilder
+    private func barSheet(_ target: BarTarget) -> some View {
+        if let ex = workout.exercises.first(where: { $0.id == target.exID }),
+           let i = ex.sets.firstIndex(where: { $0.id == target.setID }) {
+            let label = SetRow.displayLabel(at: i, in: ex.sets)
+            let inLb = WU.lb(for: ex.name)
+            // 还没打勾的组，重量可能还是「今天目标」，没写进格子
+            let kg = EntryFlowLogic.resolveTargetValues(for: ex, setIndex: i, historyPrevExercise: history[ex.name]?.reference).weightKg
+            let shown = WU.displayString(fromStoredKg: kg, inLb: inLb)
+            let weight: String? = shown.isEmpty || shown == "0" ? nil : "\(shown) \(WU.symbol(for: ex.name))"
+            let last = BarTrackMath.previous(exercise: ex.name, weightKg: Double(kg) ?? 0, excluding: workout.id, in: store.workouts)
+            if target.film {
+                BarTrackFlow(exercise: ex.name, setLabel: label, weightText: weight, previous: last) { bar in
+                    guard let xi = workout.exercises.firstIndex(where: { $0.id == target.exID }),
+                          let si = workout.exercises[xi].sets.firstIndex(where: { $0.id == target.setID }) else { return }
+                    workout.exercises[xi].sets[si].bar = bar
+                    // 次数替他填好；自己写过的不动
+                    if workout.exercises[xi].sets[si].r.trimmingCharacters(in: .whitespaces).isEmpty {
+                        workout.exercises[xi].sets[si].r = "\(bar.reps.count)"
+                    }
+                }
+            } else if let bar = ex.sets[i].bar {
+                BarSetResultView(exercise: ex.name, setLabel: label, weightText: weight, bar: bar, previous: last, onRefilm: {
+                    barTarget = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openBar(exID: target.exID, setIndex: i, refilm: true) }
+                }) { barTarget = nil }
+            }
+        }
+    }
+
+    private func edit(_ exID: UUID, _ change: (inout Exercise, Exercise?) -> Void) {
+        guard let xi = workout.exercises.firstIndex(where: { $0.id == exID }) else { return }
+        change(&workout.exercises[xi], history[workout.exercises[xi].name]?.reference)
+    }
+
+    private func completeFocusSet(_ m: FocusModel) {
+        guard let xi = workout.exercises.firstIndex(where: { $0.id == m.exercise.id }),
+              workout.exercises[xi].sets.indices.contains(m.setIndex),
+              !workout.exercises[xi].sets[m.setIndex].isDone else { return }
+        if m.weightKg > 0 { workout.exercises[xi].sets[m.setIndex].w = WU.storeKgString(m.weightKg) }
+        if workout.exercises[xi].sets[m.setIndex].r.trimmingCharacters(in: .whitespaces).isEmpty {
+            workout.exercises[xi].sets[m.setIndex].r = "\(m.reps)"
+        }
+        workout.exercises[xi].sets[m.setIndex].done = true
+        lastDoneExerciseID = m.exercise.id
+        writing = nil
+        Haptic.tap(.medium)
+        let isWorking = workout.exercises[xi].sets[m.setIndex].normalizedTag == nil
+        let h = history[m.exercise.name]
+        let record = isWorking ? FocusLogic.recordLine(
+            weightKg: m.weightKg,
+            allBest: h?.allBest,
+            lastBest: h?.prevExercise.flatMap { ProgressJudge.best($0.sets)?.weight },
+            unit: m.unit, inLb: m.inLb, isChinese: AppLang.isChinese
+        ) : nil
+        // 最后一组做完就不用再歇了
+        if AutoRest.nextUp(in: workout.exercises, anchor: m.exercise.id) != nil {
+            triggerRestAfterCheck(exID: m.exercise.id, setID: m.exercise.sets[m.setIndex].id)
+        } else {
+            RestTimer.shared.stop()
+            Haptic.success()
+        }
+        publishFocusEvent(exID: m.exercise.id, index: m.setIndex, record: record)
+    }
+
+    private func publishFocusEvent(exID: UUID, index: Int, record: String?) {
+        guard let ex = workout.exercises.first(where: { $0.id == exID }), ex.sets.indices.contains(index), ex.sets[index].isDone else { return }
+        let next = AutoRest.nextUp(in: workout.exercises, anchor: exID)
+        focusEvent = FocusEvent(
+            at: Date(), done: ex, doneIndex: index,
+            text: FocusRecordView.setText(ex.sets[index], ex),
+            record: record,
+            switches: next != nil && next?.exerciseID != exID
+        )
+    }
+
+    private func toggleWarmUp(_ m: FocusModel) {
+        Haptic.tap()
+        withAnimation(.snappy) {
+            edit(m.exercise.id) { ex, _ in
+                if ex.sets.contains(where: { $0.normalizedTag == "W" && !$0.isDone }) {
+                    ex.sets.removeAll { $0.normalizedTag == "W" && !$0.isDone }
+                } else {
+                    ex.sets.insert(contentsOf: WarmUp.sets(targetKg: m.weightKg, name: ex.name, inLb: m.inLb), at: 0)
+                }
+            }
+        }
+    }
+
+    /// 点大数字：手写就弹手写板，键盘就弹数字输入
+    private func openInput(_ m: FocusModel, weight: Bool) {
+        guard m.exercise.sets.indices.contains(m.setIndex) else { return }
+        if inputMode == 2 {
+            typed = ""
+            focusTyping = weight ? .weight : .reps
+        } else {
+            withAnimation(.snappy) { writing = WriteCell(ex: m.exercise.id, set: m.exercise.sets[m.setIndex].id, weight: weight) }
+        }
+    }
+
+    private func commitTyped() {
+        defer { focusTyping = nil }
+        guard let m = focusModel, let v = Double(typed.replacingOccurrences(of: ",", with: ".")), v > 0 else { return }
+        if focusTyping == .weight { focusActions(m).setWeight(v) } else { focusActions(m).setReps(Int(v)) }
+    }
+
+    private var finishPrompt: String {
+        let p = AutoRest.dayProgress(workout.exercises)
+        return String(localized: "\(max(0, p.total - p.done)) sets left. End anyway?")
+    }
+
+    private func endFocus() {
+        if focusPosition?.allDone == true || AutoRest.effectiveProgress(in: workout.exercises).done == 0 {
+            // 一组都没做就点结束：等于收起，草稿留着
+            if focusPosition?.allDone == true { save() } else { dismiss() }
+        } else {
+            confirmFinish = true
+        }
+    }
+
+    @ViewBuilder
+    private var swapSheet: some View {
+        if let m = focusModel {
+            let xi = workout.exercises.firstIndex { $0.id == m.exercise.id } ?? 0
+            let next = workout.exercises[(xi + 1)...].first { !$0.isCardio && $0.sets.contains { !$0.isDone } }
+            SwapExerciseSheet(
+                currentName: m.exercise.name,
+                nextName: next?.name,
+                alternatives: SwapExercise.alternatives(
+                    for: m.exercise.name, library: ExerciseLib.all,
+                    existing: Set(workout.exercises.map(\.name)), trained: Set(store.allExerciseNames)
+                ),
+                onDoNext: {
+                    withAnimation(.snappy) {
+                        lastDoneExerciseID = SwapExercise.doNextFirst(in: &workout.exercises, id: m.exercise.id) ?? lastDoneExerciseID
+                    }
+                },
+                onPick: { swapCurrent(to: $0) },
+                onBrowse: {
+                    swapPicking = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showExercisePicker = true }
+                },
+                onReplace: ExerciseReplace.isMine(m.exercise.name) ? {
+                    let name = m.exercise.name
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { replacingName = name }
+                } : nil
+            )
+        }
+    }
+
+    /// 自己写的动作换好了：存的记录已经改完，正在练的这次也改名
+    private func didReplace(_ r: ExerciseReplace.Result) {
+        let beforeLive = workout, beforeOriginal = original
+        func refresh() {
+            history[r.from] = nil
+            history[r.to] = nil
+            for x in workout.exercises where !x.name.isEmpty { history[x.name] = lookupHistory(for: x.name) }
+            timedVersion += 1
+        }
+        withAnimation(.snappy) {
+            original = r.apply(to: original)
+            workout = r.apply(to: workout)
+            focusEvent = nil
+            refresh()
+        }
+        undo = UndoItem(message: r.message) {
+            r.undo()
+            withAnimation(.snappy) {
+                original = beforeOriginal
+                workout = ExerciseReplace.restore(workout, to: beforeLive)
+                focusEvent = nil
+                refresh()
+            }
+        }
+    }
+
+    private func swapCurrent(to name: String) {
+        guard let m = focusModel else { return }
+        let h = lookupHistory(for: name)
+        withAnimation(.snappy) {
+            if let id = SwapExercise.replace(in: &workout.exercises, id: m.exercise.id, with: name, setup: h.lastSetup) {
+                history[name] = h
+                lastDoneExerciseID = id
+                focusEvent = nil
+            }
+        }
     }
 
     // 接着上次没保存的记录
@@ -983,6 +1395,18 @@ struct EntryView: View {
                                     Label(String(localized: "Exercise Guide"), systemImage: "info.circle")
                                 }
                             }
+                            if ExerciseReplace.isMine(name) {
+                                Button { Haptic.tap(); replacingName = name } label: {
+                                    Label(String(localized: "Replace with a Library Exercise"), systemImage: "arrow.triangle.2.circlepath")
+                                }
+                            }
+                            if BarTrackMath.supports(name) {
+                                ForEach(exVal.sets.indices.filter { exVal.sets[$0].bar != nil }, id: \.self) { i in
+                                    Button { openBar(exID: exVal.id, setIndex: i) } label: {
+                                        Label(String(localized: "Bar Path, Set \(SetRow.displayLabel(at: i, in: exVal.sets))"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                                    }
+                                }
+                            }
                             if !exVal.isCardio {
                                 Button {
                                     withAnimation(.snappy) {
@@ -1208,8 +1632,8 @@ struct EntryView: View {
                         let ps: SetRow? = ProgressJudge.alignedPrevious(at: si, in: exVal.sets, previous: lastSets)
                         let inkW = InkStore.has(s.inkW)
                         let inkR = InkStore.has(s.inkR)
-                        let wHint = prevHint(prev, si, in: exVal.sets, \.w, "0", inLb: exLb)
-                        let rHint = prevHint(prev, si, in: exVal.sets, \.r, "0", inLb: exLb)
+                        let wHint = prevHint(exHist?.reference, si, in: exVal.sets, \.w, "0", inLb: exLb)
+                        let rHint = prevHint(exHist?.reference, si, in: exVal.sets, \.r, "0", inLb: exLb)
                         let labelStr = SetRow.displayLabel(at: si, in: exVal.sets)
                         SetLineView(
                             index: si,
@@ -1384,10 +1808,21 @@ struct EntryView: View {
                 prevExercise: prevEx[name],
                 lastSetup: setupMap[name],
                 allBest: bestMap[name],
-                recentSets: recentMap[name] ?? []
+                recentSets: recentMap[name] ?? [],
+                reference: targetReference(for: name, previous: prevEx[name], recent: recentMap[name] ?? [])
             )
         }
         history = next
+    }
+
+    /// 今天每组的参考值：上次的数按「今天目标」往前推一步
+    private func targetReference(for name: String, previous: Exercise?, recent: [[SetRow]]) -> Exercise? {
+        SetTargetPlanner.reference(
+            previous: previous,
+            recent: recent,
+            range: ProgressJudge.repRange(for: name, template: ProgressJudge.templateReps(for: name, cycle: store.cycle)),
+            inLb: WU.lb(for: name)
+        )
     }
 
     private func lookupHistory(for name: String) -> ExerciseHistory {
@@ -1396,6 +1831,7 @@ struct EntryView: View {
         var prevEx: Exercise? = nil
         var setup: String? = nil
         var best: Double? = nil
+        var recent: [[SetRow]] = []
         for w in store.sorted where w.id != workout.id {
             if let x = w.exercises.first(where: { $0.name == name }) {
                 if setup == nil, let su = x.setup, !su.isEmpty { setup = su }
@@ -1404,12 +1840,16 @@ struct EntryView: View {
                         prevDate = w.date
                         prevEx = x
                     }
+                    if recent.count < 6, !ProgressJudge.scoredSets(x.sets).isEmpty { recent.insert(x.sets, at: 0) }
                     let b = x.best
                     if b > 0, b > (best ?? 0) { best = b }
                 }
             }
         }
-        return ExerciseHistory(prevWorkoutDate: prevDate, prevExercise: prevEx, lastSetup: setup, allBest: best)
+        return ExerciseHistory(
+            prevWorkoutDate: prevDate, prevExercise: prevEx, lastSetup: setup, allBest: best, recentSets: recent,
+            reference: targetReference(for: name, previous: prevEx, recent: recent)
+        )
     }
 
     // 重量和次数分别跟上次同一组比：多了绿，少了红，一样黑
@@ -1535,7 +1975,13 @@ struct EntryView: View {
             let cleaned = v.filter { (c.weight ? "0123456789." : "0123456789.+").contains($0) }
             if c.weight {
                 let exLb = WU.lb(for: workout.exercises[i].name)
-                workout.exercises[i].sets[k].w = WU.storedKgString(fromInput: cleaned, fromLb: exLb)
+                let kg = WU.storedKgString(fromInput: cleaned, fromLb: exLb)
+                if focusMode {
+                    // 手写改重量和滑刻度一样：后面同重量的组跟着改
+                    FocusLogic.setWeight(kg, in: &workout.exercises[i], at: k, reference: history[workout.exercises[i].name]?.reference)
+                } else {
+                    workout.exercises[i].sets[k].w = kg
+                }
             } else {
                 workout.exercises[i].sets[k].r = cleaned
                 if workout.exercises[i].isTimed {
@@ -1717,18 +2163,9 @@ struct EntryView: View {
                                 newName = ""
                             } label: {
                                 HStack(spacing: 10) {
-                                    if let lib = ExerciseLib.find(n), let motion = ExerciseMotionLib.motion(for: lib) {
-                                        ExerciseThumb(motion: motion)
-                                            .frame(width: 42, height: 42)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    } else {
-                                        let ch = Parts.of(n).map { String(DataVocab.part($0).prefix(1)) } ?? String(DataVocab.exercise(n).prefix(1))
-                                        Text(ch)
-                                            .font(.system(size: 15, weight: .bold))
-                                            .foregroundStyle(.secondary)
-                                            .frame(width: 42, height: 42)
-                                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.tertiarySystemFill)))
-                                    }
+                                    ExercisePoster(name: n)
+                                        .frame(width: 42, height: 42)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     Text(DataVocab.exercise(n))
                                         .font(.system(size: 14, weight: .semibold))
                                         .foregroundStyle(.primary)
@@ -1866,6 +2303,7 @@ struct EntryView: View {
     }
 
     private func finishFromSummary() {
+        if resumed { workout.exercises = FocusLogic.dropUntouched(workout.exercises) }
         commit()
         store.setDone(true)
         Haptic.success()
@@ -1924,6 +2362,11 @@ struct EntryView: View {
     // 修改以前的训练：关掉（下滑、点关闭）也自动保存，手写改的数字和笔迹不会丢
     private func autoSave() {
         guard !closed, !isNewAtOpen, workout != original else { return }
+        // 接着练时收起：只存数字，休息和锁屏卡继续走
+        if resumed, !workout.exercises.isEmpty {
+            store.upsert(workout)
+            return
+        }
         commit()
     }
     private func commit() {
@@ -1946,6 +2389,8 @@ struct EntryView: View {
             }
         }
         workout.exercises.removeAll { $0.name.isEmpty }
+        // 模板里没做的空组不留在记录里
+        if isNewAtOpen { workout.exercises = FocusLogic.dropUntouched(workout.exercises) }
         // 动作里认出来的部位也补进去
         for x in workout.exercises { if let p = Parts.of(x.name), !workout.parts.contains(p) { workout.parts.append(p) } }
         workout.parts = Parts.all.filter { workout.parts.contains($0) }
@@ -2142,11 +2587,11 @@ struct EntryView: View {
             justDoneExID: ex.id,
             excludingSetID: pending
         ) { name in
-            lookupHistory(for: name).prevExercise
+            lookupHistory(for: name).reference
         }
         let dayProgress = AutoRest.dayProgress(workout.exercises)
         RestTimer.shared.begin(
-            RestTimer.shared.preset,
+            RestPrefs.seconds(for: ex.name),
             exercise: ex.name,
             setIndex: si + 1,
             setTotal: ex.sets.count,
@@ -2209,7 +2654,7 @@ struct EntryView: View {
             fallbackWeight: RestTimer.shared.nextWeight,
             fallbackReps: RestTimer.shared.nextReps,
             historyPrevExercise: { name in
-                history[name]?.prevExercise ?? lookupHistory(for: name).prevExercise
+                lookupHistory(for: name).reference
             }
         ) else {
             return false
@@ -2343,6 +2788,7 @@ struct PlateSettings: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 
@@ -3055,10 +3501,10 @@ extension EntryView {
                             .frame(maxWidth: .infinity, minHeight: 38)
                             .onTapGesture { plateFor = name }
                     } else {
-                        cellField(prevHint(prev, si, in: x.wrappedValue.sets, \.w, exUnit, inLb: exLb), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
+                        cellField(prevHint(history[name]?.reference, si, in: x.wrappedValue.sets, \.w, exUnit, inLb: exLb), setBinding(x, s.id, \.w), WriteCell(ex: exID, set: s.id, weight: true), ink: InkStore.has(s.inkW))
                     }
                     Text("×").font(Paper.hand(16)).foregroundStyle(Paper.ink.opacity(0.6))
-                    cellField(prevHint(prev, si, in: x.wrappedValue.sets, \.r, String(localized: "Reps"), inLb: exLb), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
+                    cellField(prevHint(history[name]?.reference, si, in: x.wrappedValue.sets, \.r, String(localized: "Reps"), inLb: exLb), setBinding(x, s.id, \.r), WriteCell(ex: exID, set: s.id, weight: false), ink: InkStore.has(s.inkR))
                 }
                 Text(ps.map { String(localized: "Last \($0.w.isEmpty ? "—" : WU.displayString(fromStoredKg: $0.w, inLb: exLb))×\($0.r.isEmpty ? "—" : $0.r)") } ?? String(localized: "Set \(si + 1)"))
                     .font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()

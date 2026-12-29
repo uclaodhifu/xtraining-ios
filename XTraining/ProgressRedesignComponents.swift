@@ -542,19 +542,36 @@ struct MonthlyPetalCard: View {
     /// 数据还在后台算时为 true：花瓣先显示灰色轨道，算好后再一次性长出来
     var isLoading: Bool = false
 
+    /// 直接画在页面上，不要卡片和标题（进步页）
+    var plain: Bool = false
+
     @State private var grown: Bool = DemoMode.active || Motion.reduce
     @State private var prFlash = false
 
     var body: some View {
-        GlassCard(cornerRadius: 28, padding: 18) {
+        Group {
+            if plain {
+                content
+            } else {
+                GlassCard(cornerRadius: 28, padding: 18) { content }
+            }
+        }
+        // 花瓣只在本卡第一次出现、且数据已经算好时长一次；之后切回来不再重播动画
+        .onAppear { startGrowIfReady() }
+        .onChange(of: isLoading) { _, _ in startGrowIfReady() }
+    }
+
+    private var content: some View {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(AppLang.isChinese ? "本月进度" : "Monthly Progress")
-                        .font(.system(size: 18, weight: .bold))
-                    Spacer()
-                    Text("\(monthLabel) · \(AppLang.isChinese ? "点花瓣看详情" : "Tap petal")")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                if !plain {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(AppLang.isChinese ? "本月进度" : "Monthly Progress")
+                            .font(.system(size: 17, weight: .semibold))
+                        Spacer()
+                        Text("\(monthLabel) · \(AppLang.isChinese ? "点花瓣看详情" : "Tap petal")")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 // 花瓣主图 + 6 个外圈同色固定标签
@@ -598,7 +615,7 @@ struct MonthlyPetalCard: View {
 
                     // 圆心总百分比
                     Circle()
-                        .fill(scheme == .dark ? Theme.darkCardBase : Color.white)
+                        .fill(plain ? Color.clear : (scheme == .dark ? Theme.darkCardBase : Color.white))
                         .frame(width: 74, height: 74)
                         .overlay {
                             VStack(spacing: 1) {
@@ -642,7 +659,7 @@ struct MonthlyPetalCard: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 274)
 
-                GlassDivider()
+                if !plain { GlassDivider() }
 
                 // 底部 4 列汇总
                 HStack(spacing: 8) {
@@ -669,10 +686,6 @@ struct MonthlyPetalCard: View {
                     )
                 }
             }
-        }
-        // 花瓣只在本卡第一次出现、且数据已经算好时长一次；之后切回来不再重播动画
-        .onAppear { startGrowIfReady() }
-        .onChange(of: isLoading) { _, _ in startGrowIfReady() }
     }
 
     private func startGrowIfReady() {
@@ -704,46 +717,35 @@ struct MonthlyPetalCard: View {
     }
 }
 
-// MARK: - 本月训练列表（带心情小点 + 共享训练强度条）
+// MARK: - 练过的：动作小图 + 部位 + 组数时间，破纪录的写绿字
 
 struct MonthlyWorkoutsSection: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var moodStore = MoodStore.shared
+    var onCalendar: () -> Void = {}
     let onTapWorkout: (Workout) -> Void
 
     var body: some View {
-        let monthPrefix = String(Day.today.prefix(7))
-        let list = store.workouts
-            .filter { $0.date.hasPrefix(monthPrefix) }
-            .sorted { $0.date == $1.date ? $0.createdAt > $1.createdAt : $0.date > $1.date }
+        let list = Array(store.sorted.prefix(6))
+        let records = WorkoutRecords.counts(in: store.workouts, rev: store.rev)
 
-        let allStrength = store.workouts.filter { $0.setCount > 0 && $0.volume > 0 }
-        let avgVol = allStrength.isEmpty ? 3000 : allStrength.reduce(0.0) { $0 + $1.volume } / Double(allStrength.count)
-        let avgSets = allStrength.isEmpty ? 12 : Double(allStrength.reduce(0) { $0 + $1.setCount }) / Double(allStrength.count)
-
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(AppLang.isChinese ? "本月训练" : "Workouts This Month")
-                    .font(.system(size: 18, weight: .bold))
-                Spacer()
-                Text(AppLang.isChinese ? "共 \(list.count) 次" : "\(list.count) total")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-            }
-
-            if list.isEmpty {
-                GlassCard(cornerRadius: 24, padding: 20, alignment: .center) {
-                    Text(AppLang.isChinese ? "本月还没有训练记录，去首页开始练吧" : "No workouts logged this month yet")
-                        .font(.system(size: 14))
+        GlassCard(cornerRadius: 28, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                CardTitle(
+                    title: AppLang.isChinese ? "练过的" : "Workouts",
+                    actionTitle: AppLang.isChinese ? "日历" : "Calendar",
+                    identifier: "progressCalendar",
+                    action: onCalendar
+                )
+                if list.isEmpty {
+                    Text(verbatim: AppLang.isChinese ? "还没有训练，去「训练」开始第一次" : "No workouts yet. Start one in Train.")
+                        .font(.system(size: 15))
                         .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                }
-            } else {
-                GlassCard(cornerRadius: 24, padding: 14) {
+                } else {
                     VStack(spacing: 0) {
-                        ForEach(Array(list.prefix(8).enumerated()), id: \.element.id) { idx, w in
-                            if idx > 0 { GlassDivider().padding(.vertical, 12) }
-                            workoutRow(w, avgVol: avgVol, avgSets: avgSets)
+                        ForEach(Array(list.enumerated()), id: \.element.id) { idx, w in
+                            if idx > 0 { GlassDivider().padding(.vertical, 10) }
+                            workoutRow(w, records: records[w.id] ?? 0)
                         }
                     }
                 }
@@ -751,36 +753,39 @@ struct MonthlyWorkoutsSection: View {
         }
     }
 
-    private func workoutRow(_ w: Workout, avgVol: Double, avgSets: Double) -> some View {
+    private func workoutRow(_ w: Workout, records: Int) -> some View {
+        let zh = AppLang.isChinese
         let isCardio = w.parts == ["有氧"] || (!w.exercises.isEmpty && w.exercises.allSatisfy(\.isCardio))
-        let intensity = WorkoutIntensityTier.score(for: w, averageVolume: avgVol, averageSets: avgSets)
         let mood = moodStore.entry(on: w.date)
         let title = w.parts.isEmpty ? String(localized: "Workout") : DataVocab.partsJoined(w.parts, separator: " + ")
         let durMin = isCardio ? max(1, Int(w.cardioMin.rounded())) : max(10, w.setCount * 4)
         let detail = isCardio
-            ? (AppLang.isChinese ? "\(durMin) 分钟" : "\(durMin) min")
-            : (AppLang.isChinese
-                ? "\(w.setCount) 组 · \(Int(w.volume.rounded())) kg · \(durMin) 分钟"
-                : "\(w.setCount) sets · \(Int(w.volume.rounded())) kg · \(durMin)m")
+            ? (zh ? "\(Day.label(w.date)) · \(durMin) 分钟" : "\(Day.label(w.date)) · \(durMin) min")
+            : (zh ? "\(Day.label(w.date)) · \(w.setCount) 组 · 约 \(durMin) 分钟" : "\(Day.label(w.date)) · \(w.setCount) sets · ~\(durMin) min")
 
         return Button {
             Haptic.tap()
             onTapWorkout(w)
         } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Circle()
-                    .fill(isCardio ? Color(hex: 0x30D158) : Color(hex: 0xFF2D55))
-                    .frame(width: 38, height: 38)
-                    .overlay(
-                        Image(systemName: isCardio ? "figure.run" : "dumbbell.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                    )
+            HStack(spacing: 12) {
+                Group {
+                    if let first = w.exercises.first(where: { !$0.isCardio }) {
+                        ExercisePoster(name: first.name, initialSize: 16)
+                    } else {
+                        Image(systemName: "figure.run")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(HomeChipColor.surface)
+                    }
+                }
+                .frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(title)
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         if let mood {
@@ -789,23 +794,56 @@ struct MonthlyWorkoutsSection: View {
                                 .frame(width: 8, height: 8)
                                 .accessibilityLabel(mood.level.label)
                         }
-                        Spacer()
-                        Text(Day.label(w.date))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
                     }
-
-                    Text(detail)
+                    Text(verbatim: detail)
                         .font(.system(size: 13))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-
-                    WorkoutIntensityBar(tier: intensity.tier, position: intensity.position)
                 }
+                Spacer(minLength: 8)
+                if records > 0 {
+                    Text(verbatim: zh ? "\(records) 个纪录" : (records == 1 ? "1 record" : "\(records) records"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(ProgressColor.up)
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 每次训练破了几个动作的最大重量纪录。第一次练某个动作不算破纪录；数据没变就用上次的结果
+enum WorkoutRecords {
+    private static var cached: (rev: Int, counts: [String: Int])? = nil
+
+    @MainActor
+    static func counts(in workouts: [Workout], rev: Int) -> [String: Int] {
+        if let cached, cached.rev == rev { return cached.counts }
+        let out = compute(workouts)
+        cached = (rev, out)
+        return out
+    }
+
+    static func compute(_ workouts: [Workout]) -> [String: Int] {
+        var best: [String: Double] = [:]
+        var out: [String: Int] = [:]
+        for w in workouts.sorted(by: { ($0.date, $0.createdAt) < ($1.date, $1.createdAt) }) {
+            var top: [String: Double] = [:]
+            for x in w.exercises where !x.isCardio && x.best > 0 {
+                top[x.name] = max(top[x.name] ?? 0, x.best)
+            }
+            for (name, kg) in top {
+                if let old = best[name], kg > old + 0.001 { out[w.id, default: 0] += 1 }
+                best[name] = max(best[name] ?? 0, kg)
+            }
+        }
+        return out
     }
 }

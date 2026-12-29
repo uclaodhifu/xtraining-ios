@@ -11,7 +11,8 @@ final class RestTimer: ObservableObject {
     @Published private(set) var currentExercise: String = ""
     @Published private(set) var workoutActive: Bool = false
     @Published private(set) var phase: String = "rest"
-    @AppStorage("restSec") var preset = 90
+    /// 这次休息的时长（休息条高亮用）；每个动作默认歇多久看 RestPrefs
+    @Published var preset = 90
     private var activity: Activity<RestAttributes>?
     private var exercise = ""
     private(set) var setIndex: Int?
@@ -168,7 +169,7 @@ final class RestTimer: ObservableObject {
             return min(d + 1, t)
         }()
         begin(
-            preset,
+            RestPrefs.seconds(for: nextExercise ?? exercise),
             exercise: nextExercise ?? exercise,
             setIndex: nextIdx,
             setTotal: nextTotal ?? setTotal,
@@ -794,6 +795,7 @@ struct RestBar: View {
 
     private func start(_ p: Int) {
         Haptic.tap(.medium)
+        RestPrefs.remember(p, for: t.currentExercise.isEmpty ? exercise : t.currentExercise)   // 改过一次，这个动作以后都用它
         withAnimation(.spring(response: 0.24, dampingFraction: 0.6)) {
             t.preset = p
             tapped = p

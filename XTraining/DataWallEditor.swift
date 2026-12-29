@@ -166,6 +166,7 @@ struct DataWallEditor: View {
                 loadFromStore()
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func loadFromStore() {

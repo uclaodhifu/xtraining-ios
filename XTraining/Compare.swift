@@ -44,6 +44,7 @@ struct MonthPicker: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
         .onAppear {
             let p = month.split(separator: "-")
             if p.count == 2 { y = Int(p[0]) ?? thisYear; m = Int(p[1]) ?? 1 }
@@ -214,6 +215,7 @@ struct MonthCompare: View {
             .task(id: b) { if !b.isEmpty { hb = await Health.shared.fetch(month: Day.date(b + "-01")) } }
             .onAppear { if b.isEmpty { b = prevMonth(a) } }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     // 一个动作两个月最好的一组：上面小字是上个月，下面大字是这个月，再盖个涨跌小章
@@ -349,6 +351,7 @@ struct PRPicker: View {
             .navigationTitle("Personal Records").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 
@@ -566,6 +569,7 @@ struct PhaseEditor: View {
             }
             .onAppear { hasEnd = !p.end.isEmpty }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 
@@ -646,6 +650,7 @@ struct AnchorEditor: View {
                 weightInput = WU.displayString(fromStoredKg: a.kg, inLb: WU.lb(for: a.name))
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     // 选动作时，用最近一次最重的一组当默认锚点

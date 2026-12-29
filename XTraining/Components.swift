@@ -200,7 +200,7 @@ struct WorkoutCard: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(x.displayName).font(.system(size: 15))
                     Spacer()
-                    Text(setsText(x)).font(.system(size: 13)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    SetsInkLine(x: x, text: setsText(x)).font(.system(size: 13)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             if w.exercises.count > 6 {

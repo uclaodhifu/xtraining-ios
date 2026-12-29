@@ -220,6 +220,7 @@ struct PrepView: View {
                 CoachView(initialTemplateProgressDay: dayItem.id)
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private var weekText: String {
@@ -254,6 +255,7 @@ struct PrepInfoEditor: View {
                 if !ps.plan.contest.isEmpty { date = Day.date(ps.plan.contest) } else if !ps.plan.name.isEmpty { hasDate = false }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 }
 
@@ -399,6 +401,7 @@ struct PrepDayEditor: View {
                 }
             }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     // 一个动作一张卡片：按住空白处拖动换顺序
@@ -737,6 +740,7 @@ struct PrepLogView: View {
             .sheet(item: $editing) { w in WorkoutEditor(workout: w) }
             .sheet(isPresented: $showPlan) { PrepView() }
         }
+        .toggleStyle(GreenSwitch())
     }
 
     private func dayTable(_ d: PrepDay) -> some View {

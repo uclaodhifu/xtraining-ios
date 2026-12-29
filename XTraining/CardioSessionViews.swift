@@ -55,6 +55,10 @@ struct CardioWorkoutListView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     headerRow
+                        .task {
+                            if FeatureFlags.homeTopWeatherMood { await HomeWeatherStore.shared.refreshIfNeeded() }
+                        }
+                    if FeatureFlags.homeTopWeatherMood { CardioWeatherRow() }
                     modeSegmentedControl
                     if controller.cardioMode == .intervals {
                         intervalConfigCard
@@ -1222,5 +1226,46 @@ struct CardioLiveView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .solidCardSurface(in: shape)
+    }
+}
+
+/// 有氧页顶上的户外天气（原来在首页右上角）：能不能出去跑一眼看到
+private struct CardioWeatherRow: View {
+    @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var weather = HomeWeatherStore.shared
+    @State private var showSheet = false
+    @State private var showDenied = false
+
+    var body: some View {
+        Group {
+            if weather.shouldShowCapsule, let snap = weather.activeSnapshot(for: scheme) {
+                HomeWeatherCapsule(snapshot: snap) { showSheet = true }
+            } else if weather.shouldShowPlaceholder {
+                HomeWeatherPlaceholderCapsule(isLoading: weather.isLoading) {
+                    if weather.isLocationDenied {
+                        showDenied = true
+                    } else if weather.authorizationStatus == .notDetermined {
+                        weather.requestPermissionAndRefresh()
+                    } else {
+                        Task { await weather.refreshIfNeeded(force: true) }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showSheet) {
+            if let snap = weather.activeSnapshot(for: scheme) {
+                WeatherDetailSheet(snapshot: snap).presentationDetents([.medium, .large])
+            }
+        }
+        .alert(AppLang.isChinese ? "需要定位权限" : "Location Permission Needed", isPresented: $showDenied) {
+            Button(AppLang.isChinese ? "去设置" : "Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button(AppLang.isChinese ? "取消" : "Cancel", role: .cancel) {}
+        } message: {
+            Text(AppLang.isChinese
+                 ? "开启「使用 App 期间」大致定位后，有氧页才能显示当地户外天气。"
+                 : "Allow approximate location while using the app to show local outdoor workout weather.")
+        }
     }
 }
