@@ -1,4 +1,4 @@
-# 手动触发：3 台 macOS 模拟器并行截取英文（en_US / lb）与简体中文（zh_CN / kg）两套 3 尺寸 × 6 张无透明通道 App Store 截图，也支持按 custom_batches / internal 快速截取 PR 白天/夜间验收图
+# 手动触发：3 台 macOS 模拟器并行截取英文（en_US / lb）与简体中文（zh_CN / kg）两套 3 尺寸 × 8 张无透明通道 App Store 截图，也支持按 custom_batches / internal 快速截取 PR 白天/夜间验收图
 name: App Store 截图
 
 on:
@@ -24,10 +24,14 @@ on:
         description: "可选：自定义模拟器型号优先列表（竖线分隔，例如 iPhone SE (3rd generation)|iPhone 13 mini，仅配合 custom_batches 使用）"
         required: false
         default: ""
+      runner:
+        description: "用哪种云端 Mac（macos-15 / macos-26），一种排不到时换另一种"
+        required: false
+        default: "macos-26"
 
 jobs:
   capture:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -82,7 +86,7 @@ jobs:
           if [ -n "$CUSTOM_BATCHES" ]; then
             BATCHES="$CUSTOM_BATCHES"
           else
-            BATCHES="en/$LABEL|en|en_US|$THEME|home,log,progress,races,globe,resistance|NO;zh-Hans/$LABEL|zh-Hans|zh_CN|$THEME|home,log,progress,races,globe,resistance|NO"
+            BATCHES="en/$LABEL|en|en_US|$THEME|home,focus,exlib,diet-v4-today,coach-smart-chat,body,progress,bar-result|NO;zh-Hans/$LABEL|zh-Hans|zh_CN|$THEME|home,focus,exlib,diet-v4-today,coach-smart-chat,body,progress,bar-result|NO"
             if [ "$LABEL" = "iphone-6.9" ] && [ "$INCLUDE_PR" = "true" ]; then
               BATCHES="$BATCHES;pr-en-light|en|en_US|light|home,log,progress,races,me,privacy|NO;pr-en-dark|en|en_US|dark|home,log,progress,races,me,privacy|NO;pr-pseudolang|en|en_US|light|home,progress,races,me|YES"
             fi
@@ -170,11 +174,11 @@ jobs:
           PYCNT
             )
           else
-            EXPECTED=12
-            BATCHES="en/$LABEL|en|en_US|$THEME|home,log,progress,races,globe,resistance|NO;zh-Hans/$LABEL|zh-Hans|zh_CN|$THEME|home,log,progress,races,globe,resistance|NO"
+            EXPECTED=16
+            BATCHES="en/$LABEL|en|en_US|$THEME|home,focus,exlib,diet-v4-today,coach-smart-chat,body,progress,bar-result|NO;zh-Hans/$LABEL|zh-Hans|zh_CN|$THEME|home,focus,exlib,diet-v4-today,coach-smart-chat,body,progress,bar-result|NO"
             if [ "$LABEL" = "iphone-6.9" ] && [ "$INCLUDE_PR" = "true" ]; then
               BATCHES="$BATCHES;pr-en-light|en|en_US|light|home,log,progress,races,me,privacy|NO;pr-en-dark|en|en_US|dark|home,log,progress,races,me,privacy|NO;pr-pseudolang|en|en_US|light|home,progress,races,me|YES"
-              EXPECTED=28
+              EXPECTED=32
             fi
           fi
 

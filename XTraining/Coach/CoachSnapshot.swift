@@ -81,6 +81,20 @@ enum CoachPrivacy {
         return .unknown
     }
 
+    // 第一次把数据发给某家 AI 服务商前要用户点头，换一家要重新问（App Store 5.1.2）
+    static func aiConsentKey(_ cfg: CoachConfig) -> String {
+        let host = cfg.provider == .custom ? "." + (URL(string: cfg.baseURL)?.host ?? "") : ""
+        return "xt.coach.aiConsent." + cfg.provider.rawValue + host
+    }
+
+    static func hasAIConsent(_ cfg: CoachConfig, defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: aiConsentKey(cfg))
+    }
+
+    static func grantAIConsent(_ cfg: CoachConfig, defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: aiConsentKey(cfg))
+    }
+
     static func isHealthConsented(defaults: UserDefaults = .standard) -> Bool {
         healthConsent(defaults: defaults) == .granted
     }

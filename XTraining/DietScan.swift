@@ -28,6 +28,7 @@ struct DietParseResult {
 
 enum DietScanError: LocalizedError {
     case missingAPIKey
+    case needsAIConsent
     case emptyOCR
     case aiParseFailed
 
@@ -37,6 +38,10 @@ enum DietScanError: LocalizedError {
             return AppLang.isChinese
                 ? "要用 AI 识别，先在 头像 → 训练设置 → 大队长 里填 Key"
                 : "To use AI recognition, add your API Key in Profile → Workout Settings → Coach"
+        case .needsAIConsent:
+            return AppLang.isChinese
+                ? "先在大队长里问一句话，同意把数据发给你选的 AI 服务商，再回来识别"
+                : "Ask Coach a question first and allow sharing with your AI provider, then try again"
         case .emptyOCR:
             return AppLang.isChinese ? "照片里没有识别到文字，可以重拍或手动填" : "No text recognized in the photo. Retake or enter manually."
         case .aiParseFailed:
@@ -383,6 +388,9 @@ enum DietScan {
         let cfg = CoachConfig.load()
         guard cfg.ready else {
             throw DietScanError.missingAPIKey
+        }
+        guard CoachPrivacy.hasAIConsent(cfg) else {
+            throw DietScanError.needsAIConsent
         }
         let system: String
         let defaultSource: String

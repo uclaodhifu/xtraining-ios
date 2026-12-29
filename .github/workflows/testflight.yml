@@ -108,8 +108,9 @@ jobs:
           if [ "$INTERNAL" = "true" ]; then
             test -f "$APP/coach-kb-internal.json" || { echo "::error::内部版缺少完整知识库"; exit 1; }
           else
-            if [ -f "$APP/coach-kb-internal.json" ] || [ -f "$APP/coach-kb.json" ]; then
-              echo "::error::送审版不能打包大队长知识库"; exit 1; fi
+            test -f "$APP/coach-kb.json" || { echo "::error::送审版缺少原创知识库"; exit 1; }
+            if [ -f "$APP/coach-kb-internal.json" ]; then
+              echo "::error::送审版不能打包内部知识库"; exit 1; fi
             # 二进制和资源里都不能有这些词（赛事名 Steve Karr 除外）
             if grep -rIl -a -E "史蒂夫|狼窝|WOLF'S DEN|肌肉播客|Steve 张" "$APP"; then
               echo "::error::送审版里发现史蒂夫相关内容"; exit 1; fi

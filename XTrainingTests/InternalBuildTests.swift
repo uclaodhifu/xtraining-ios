@@ -9,7 +9,6 @@ final class InternalBuildTests: XCTestCase {
         XCTAssertFalse(FeatureFlags.racesTab) // 12-18 赛事页已关
         XCTAssertTrue(FeatureFlags.coachChat)
         XCTAssertTrue(FeatureFlags.webSync)
-        XCTAssertTrue(FeatureFlags.coach2)
         XCTAssertTrue(FeatureFlags.healthLab)
         XCTAssertTrue(FeatureFlags.diet)
     }

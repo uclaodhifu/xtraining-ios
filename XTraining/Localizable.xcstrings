@@ -36565,6 +36565,40 @@
           }
         }
       }
+    },
+    "Send data to %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send data to %@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把数据发给 %@？"
+          }
+        }
+      }
+    },
+    "Your questions and the data groups you turn on in Coach (such as workouts, diet, body weight, supplements and lab results) go directly to your chosen AI provider to answer you. They don't pass through our servers. You can turn data groups off anytime.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your questions and the data groups you turn on in Coach (such as workouts, diet, body weight, supplements and lab results) go directly to your chosen AI provider to answer you. They don't pass through our servers. You can turn data groups off anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的问题，和你在大队长里打开的数据分组（训练、饮食、体重、补剂、体检等），会直接发给你选的 AI 服务商来回答，不经过我们的服务器。数据分组随时可以关。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

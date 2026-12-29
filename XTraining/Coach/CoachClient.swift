@@ -169,6 +169,8 @@ struct CoachConfig: Equatable {
         return URL(string: baseURL) != nil && !baseURL.isEmpty && !model.isEmpty && (!apiKey.isEmpty || local)
     }
     static var hasKey: Bool { load().ready }
+    /// 填了 Key 并且同意过把数据发给这家服务商。后台自动发的请求都要先看这个
+    static var canSend: Bool { let c = load(); return c.ready && CoachPrivacy.hasAIConsent(c) }
 }
 
 enum CoachMode: String, CaseIterable, Identifiable {

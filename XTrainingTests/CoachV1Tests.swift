@@ -558,18 +558,11 @@ final class CoachV1Tests: XCTestCase {
         XCTAssertFalse(CoachVoice.isVoiceConfirm("不对，改成 85 公斤"))
     }
 
-    // MARK: - 7. 送审版隔离：FeatureFlags.coachChat == false 时首页不出现大队长卡
+    // MARK: - 7. 上架版和测试版一样，首页都有大队长卡
 
-    func testAppStoreBuildHidesCoachHomeModule() {
-        #if !INTERNAL
-        XCTAssertFalse(FeatureFlags.coachChat)
-        XCTAssertFalse(HomeModule.coach.available, "送审版首页模块不应包含大队长卡")
-        let visible = HomeLayout.visible(orderRaw: "", hiddenRaw: "")
-        XCTAssertFalse(visible.contains(.coach), "送审版首页可见列表不应包含 .coach")
-        #else
+    func testCoachHomeModuleAvailableInAllBuilds() {
         XCTAssertTrue(FeatureFlags.coachChat)
         XCTAssertTrue(HomeModule.coach.available)
-        #endif
     }
 
     // MARK: - 辅助夹具

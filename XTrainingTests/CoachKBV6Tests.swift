@@ -10,8 +10,8 @@ final class CoachKBV6Tests: XCTestCase {
         XCTAssertGreaterThanOrEqual(kb.chunkCount, 70)
         XCTAssertLessThan(kb.corePrompt.count, 2000)
         XCTAssertEqual(CoachKB.boost(for: "guide"), 1.4)
-        // 主 App 排除 coach-kb.json（只在测试 bundle 中可用）
-        XCTAssertNil(Bundle.main.url(forResource: "coach-kb", withExtension: "json"), "主 App 不应打包 coach-kb.json")
+        // 主 App 带原创知识库，上架版大队长用它
+        XCTAssertNotNil(Bundle.main.url(forResource: "coach-kb", withExtension: "json"))
     }
 
     func testNoThirdPartyPersonaOrVideoCommentChunks() throws {

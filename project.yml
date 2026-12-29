@@ -21,8 +21,6 @@ targets:
     platform: iOS
     sources:
       - path: XTraining
-        excludes:
-          - Coach/coach-kb.json
       - Shared
     dependencies:
       - target: XTrainingWidgets

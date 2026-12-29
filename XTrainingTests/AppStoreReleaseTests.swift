@@ -3,20 +3,36 @@ import XCTest
 
 final class AppStoreReleaseTests: XCTestCase {
 
-    func testFeatureFlagsDisabledForAppStoreRelease() {
+    /// 2026-12-29 起上架版和测试版功能一样，只有知识库内容不同
+    func testAppStoreBuildHasSameFeaturesAsTestFlight() {
         XCTAssertFalse(FeatureFlags.isInternal)
         XCTAssertFalse(FeatureFlags.hotTab)
         XCTAssertFalse(FeatureFlags.racesTab)
-        XCTAssertFalse(FeatureFlags.coachChat)
-        XCTAssertFalse(FeatureFlags.webSync)
-        XCTAssertFalse(FeatureFlags.coach2)
-        XCTAssertFalse(FeatureFlags.healthLab)
-        XCTAssertFalse(FeatureFlags.diet)
+        XCTAssertTrue(FeatureFlags.coachChat)
+        XCTAssertTrue(FeatureFlags.webSync)
+        XCTAssertTrue(FeatureFlags.healthLab)
+        XCTAssertTrue(FeatureFlags.diet)
+    }
+
+    func testAIConsentIsPerProviderAndOffByDefault() {
+        let name = "ai-consent-test"
+        let ud = UserDefaults(suiteName: name)!
+        ud.removePersistentDomain(forName: name)
+        defer { ud.removePersistentDomain(forName: name) }
+        func cfg(_ p: CoachProvider, _ base: String = "") -> CoachConfig {
+            CoachConfig(provider: p, baseURL: base, model: "m", apiKey: "k")
+        }
+        XCTAssertFalse(CoachPrivacy.hasAIConsent(cfg(.gemini), defaults: ud))
+        CoachPrivacy.grantAIConsent(cfg(.gemini), defaults: ud)
+        XCTAssertTrue(CoachPrivacy.hasAIConsent(cfg(.gemini), defaults: ud))
+        XCTAssertFalse(CoachPrivacy.hasAIConsent(cfg(.deepseek), defaults: ud))
+        CoachPrivacy.grantAIConsent(cfg(.custom, "https://a.example/v1"), defaults: ud)
+        XCTAssertFalse(CoachPrivacy.hasAIConsent(cfg(.custom, "https://b.example/v1"), defaults: ud))
     }
 
     func testDefaultBuildExcludesInternalKBAndRealPersonPrompt() {
         XCTAssertNil(Bundle.main.url(forResource: "coach-kb-internal", withExtension: "json"))
-        XCTAssertNil(Bundle.main.url(forResource: "coach-kb", withExtension: "json"))
+        XCTAssertNotNil(Bundle.main.url(forResource: "coach-kb", withExtension: "json"), "上架版要带原创知识库")
         let prompt = CoachClient.systemPrompt(mode: .coach, profile: [], hits: [])
         XCTAssertTrue(prompt.contains("不是真人"), "送审版 systemPrompt 应声明虚拟教练（不是真人）")
         for banned in ["史蒂夫", "Steve 张", "狼窝"] {
@@ -77,14 +93,8 @@ final class AppStoreReleaseTests: XCTestCase {
         }
     }
 
-    func testCoachKBExcludedFromMainAppBundleAndDoesNotCrash() {
-        XCTAssertNil(
-            Bundle.main.url(forResource: "coach-kb", withExtension: "json"),
-            "主 App bundle 不应打包 coach-kb.json"
-        )
-        // 即使主 App 找不到知识库文件，也不会崩溃
-        let hits = CoachKB.shared.search("卧推", topK: 3)
-        XCTAssertGreaterThanOrEqual(hits.count, 0)
+    func testCoachKBInAppFindsReferences() {
+        XCTAssertFalse(CoachKB.shared.search("卧推", topK: 3).isEmpty)
     }
 
     func testDemoDataCompleteness() {

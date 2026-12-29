@@ -1,7 +1,7 @@
 # App Store 英文资料（1.0.1）
 
 App Store Connect → X Training → 新版本 → English (U.S.)。描述、关键词要先和线上现有内容对一遍再替换，更新说明必填。
-只写了上架版里有的功能：饮食、补剂、体检、大队长在上架版里是关的，所以没提。
+上架版功能和测试版一样，所以大队长、饮食、补剂和体检都写进去了。
 
 ## What's New（必填，上限 4000）
 
@@ -10,6 +10,9 @@ A big redesign of X Training.
 • Four clear tabs: Train, Library, Body and Progress.
 • Log one set at a time. Swipe the big numbers to change weight or reps, or tap to write them by hand, then tap Done to start your rest timer.
 • Weights and reps are filled in from your last session. Add warm-up sets or swap an exercise without leaving the workout.
+• New: Coach, an AI chat that knows your training log. Bring your own API key from Gemini, DeepSeek or OpenAI, and choose exactly what data it can see.
+• New: food log. Tap to add foods by piece, bowl or gram, and see calories, protein, carbs and fat for the day.
+• New: supplements and lab reports. Track what you take, get reminders, and keep blood test results in one place. For reference only, not medical advice.
 • A bigger exercise library with 3D demos that highlight the muscles worked. Filter by body part or equipment, or search by nickname.
 • Swap an exercise you typed yourself for one from the library. Your history, templates and targets move with it, and you can undo.
 • Film a squat, bench, deadlift, overhead press or barbell row from the side to see your bar path and rep tempo. Videos are analyzed on your iPhone and never uploaded.
@@ -19,8 +22,18 @@ A big redesign of X Training.
 
 ## Promotional Text（上限 170，可随时改，不用送审）
 
-Redesigned for the gym floor: log one set at a time, write weights by hand, follow 3D exercise demos, and check your bar path from a side video.
+Redesigned for the gym floor: log one set at a time, track food by the piece, ask Coach about your own training log, and follow 3D exercise demos.
 
 ## Keywords（上限 100 字符）
 
-workout,log,gym,tracker,strength,lifting,barbell,sets,reps,rest,timer,bench,squat,deadlift,exercise
+workout,log,gym,tracker,strength,lifting,sets,reps,rest,timer,calorie,protein,food,macro,supplement
+
+## Review Notes（审核备注，要写清新功能，密钥由你自己填）
+
+What's new in 1.0.1: four-tab redesign, one-set logging screen, food log, supplements and lab reports, Coach (AI chat), side-video bar path analysis.
+
+Coach: Profile > Workout Settings > Coach. It needs an AI provider API key. Please choose Google Gemini and use this key: [PASTE A TEST KEY HERE]. The app asks for permission before anything is sent to the provider, and asks separately before sending Apple Health data. Requests go directly from the device to the provider.
+
+Restore with Sync Code (Profile > Data) is only for existing users of our web app. Site password: [PASTE]. Test sync code: [PASTE].
+
+Lab reports and supplements are for reference only. The app does not diagnose, and each page says so and lists its sources.

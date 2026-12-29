@@ -515,6 +515,7 @@ struct CoachView: View {
     @State private var liveCtx = CoachContext()
     @State private var showHealthConsentAlert = false
     @State private var pendingQuestion: String? = nil
+    @State private var showAIConsentAlert = false
     @State private var isHoldingMic = false
     @State private var scrollRequestID: UUID? = nil
     @FocusState private var focused: Bool
@@ -750,6 +751,25 @@ struct CoachView: View {
                 voice.stopSpeaking()
             }
             .alert(
+                AppLang.isChinese ? "把数据发给 \(CoachConfig.load().provider.short)？" : String(localized: "Send data to \(CoachConfig.load().provider.short)?"),
+                isPresented: $showAIConsentAlert
+            ) {
+                Button(AppLang.isChinese ? "同意" : String(localized: "Allow")) {
+                    CoachPrivacy.grantAIConsent(CoachConfig.load())
+                    guard let q = pendingQuestion else { return }
+                    pendingQuestion = nil
+                    // 等这个弹窗收起来，后面可能还要问健康数据
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { send(q) }
+                }
+                Button("Cancel", role: .cancel) { pendingQuestion = nil }
+            } message: {
+                Text(
+                    AppLang.isChinese
+                        ? "你的问题，和你在大队长里打开的数据分组（训练、饮食、体重、补剂、体检等），会直接发给你选的 AI 服务商来回答，不经过我们的服务器。数据分组随时可以关。"
+                        : String(localized: "Your questions and the data groups you turn on in Coach (such as workouts, diet, body weight, supplements and lab results) go directly to your chosen AI provider to answer you. They don't pass through our servers. You can turn data groups off anytime.")
+                )
+            }
+            .alert(
                 AppLang.isChinese ? "分享 Apple 健康数据？" : String(localized: "Share Apple Health Data?"),
                 isPresented: $showHealthConsentAlert
             ) {
@@ -834,7 +854,7 @@ struct CoachView: View {
             let prompt = AppLang.isChinese
                 ? "帮我复盘一下本周的训练、饮食和恢复情况，并给出下周重点建议。"
                 : "Review my training, diet, and recovery for this week and suggest priorities for next week."
-            dispatchSend(prompt)
+            send(prompt)
         }
 
         Task {
@@ -2228,6 +2248,11 @@ struct CoachView: View {
             showSettings = true
             return
         }
+        guard CoachPrivacy.hasAIConsent(CoachConfig.load()) else {
+            pendingQuestion = trimmed
+            showAIConsentAlert = true
+            return
+        }
         let hasRecovery = (liveCtx.snapshot?.recovery?.hasAnyMetric == true) || Health.shared.connected
         if useData && CoachPrivacy.needsHealthConsentPrompt(hasRecoveryData: hasRecovery) {
             pendingQuestion = trimmed
@@ -2921,7 +2946,7 @@ struct CoachHomeCard: View {
                         } label: {
                             Label(AppLang.isChinese ? "刷新今日处方" : String(localized: "Refresh Today's Plan"), systemImage: "arrow.clockwise")
                         }
-                        .disabled(isLoadingRx || !CoachConfig.hasKey)
+                        .disabled(isLoadingRx || !CoachConfig.canSend)
                     } label: {
                         if isLoadingRx {
                             ProgressView().controlSize(.small)
@@ -3183,7 +3208,7 @@ struct CoachHomeCard: View {
             rxText = cached
             return
         }
-        guard CoachConfig.hasKey else {
+        guard CoachConfig.canSend else {
             rxText = nil
             return
         }
