@@ -48,7 +48,7 @@ jobs:
           STEP: ${{ inputs.appstore_step }}
           BUILD_NO: ${{ inputs.distribute_only_build }}
           VERSION: "1.0.1"
-          SHOTS_RUN: "52427614610"
+          SHOTS_RUN: "52555757929"
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/k"; printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/k/key.p8"
