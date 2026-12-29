@@ -3,7 +3,6 @@ A big redesign of X Training.
 • Four clear tabs: Train, Exercises, Body and Progress.
 • Log one set at a time. Swipe the big numbers to change weight or reps, or tap to write them by hand, then tap Done to start your rest timer.
 • Weights and reps are filled in from your last session. Add warm-up sets or swap an exercise without leaving the workout.
-• New: Coach, an AI chat that knows your training log. Bring your own API key from Gemini, DeepSeek or OpenAI, and choose exactly what data it can see.
 • New: food log. Tap to add foods by piece, bowl or gram, and see calories, protein, carbs and fat for the day.
 • New: supplements and lab reports. Track what you take, get reminders, and keep blood test results in one place. For reference only, not medical advice.
 • A bigger exercise library with 3D demos that highlight the muscles worked. Filter by body part or equipment, or search by nickname.

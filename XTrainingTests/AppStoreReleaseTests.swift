@@ -3,12 +3,12 @@ import XCTest
 
 final class AppStoreReleaseTests: XCTestCase {
 
-    /// 2026-12-29 起上架版和测试版功能一样，只有知识库内容不同
-    func testAppStoreBuildHasSameFeaturesAsTestFlight() {
+    /// 2026-12-29：上架版除了大队长，功能和测试版一样
+    func testAppStoreBuildHasSameFeaturesExceptCoach() {
         XCTAssertFalse(FeatureFlags.isInternal)
         XCTAssertFalse(FeatureFlags.hotTab)
         XCTAssertFalse(FeatureFlags.racesTab)
-        XCTAssertTrue(FeatureFlags.coachChat)
+        XCTAssertFalse(FeatureFlags.coachChat)
         XCTAssertTrue(FeatureFlags.webSync)
         XCTAssertTrue(FeatureFlags.healthLab)
         XCTAssertTrue(FeatureFlags.diet)
@@ -32,7 +32,7 @@ final class AppStoreReleaseTests: XCTestCase {
 
     func testDefaultBuildExcludesInternalKBAndRealPersonPrompt() {
         XCTAssertNil(Bundle.main.url(forResource: "coach-kb-internal", withExtension: "json"))
-        XCTAssertNotNil(Bundle.main.url(forResource: "coach-kb", withExtension: "json"), "上架版要带原创知识库")
+        XCTAssertNil(Bundle.main.url(forResource: "coach-kb", withExtension: "json"))
         let prompt = CoachClient.systemPrompt(mode: .coach, profile: [], hits: [])
         XCTAssertTrue(prompt.contains("不是真人"), "送审版 systemPrompt 应声明虚拟教练（不是真人）")
         for banned in ["史蒂夫", "Steve 张", "狼窝"] {
@@ -93,8 +93,25 @@ final class AppStoreReleaseTests: XCTestCase {
         }
     }
 
-    func testCoachKBInAppFindsReferences() {
-        XCTAssertFalse(CoachKB.shared.search("卧推", topK: 3).isEmpty)
+    func testCoachKBExcludedFromMainAppBundleAndDoesNotCrash() {
+        XCTAssertNil(
+            Bundle.main.url(forResource: "coach-kb", withExtension: "json"),
+            "主 App bundle 不应打包 coach-kb.json"
+        )
+        // 即使主 App 找不到知识库文件，也不会崩溃
+        let hits = CoachKB.shared.search("卧推", topK: 3)
+        XCTAssertGreaterThanOrEqual(hits.count, 0)
+    }
+
+    /// 上架版没地方填 key：AI 识别要直接让用户手动填，不能提示去大队长
+    func testAIScanWithoutCoachFallsBackToManualEntry() async {
+        do {
+            _ = try await DietScan.analyzeWithAI(ocrText: "配料：燕麦", mode: .singleLabelOrIngredients)
+            XCTFail("不应该联网")
+        } catch {
+            guard case DietScanError.aiParseFailed = error else { return XCTFail("\(error)") }
+            XCTAssertFalse(error.localizedDescription.contains("大队长") || error.localizedDescription.contains("Coach"))
+        }
     }
 
     /// 英文界面不能露出中文的参考来源

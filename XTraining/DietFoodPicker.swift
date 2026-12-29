@@ -413,7 +413,8 @@ struct DietFoodPicker: View {
 
     private var mineList: some View {
         styled(List {
-            if isLibrary { importSections }
+            // 拆热量表要用 AI key，没有大队长的上架版不显示
+            if isLibrary && FeatureFlags.coachChat { importSections }
             Section {
                 if store.foods.isEmpty {
                     Text(AppLang.isChinese ? "拍过的、扫过的和自己加的食物都在这里" : "Foods you scan or add show up here")

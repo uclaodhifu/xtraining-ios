@@ -14,9 +14,6 @@ SEE REAL PROGRESS
 EXERCISES IN 3D
 Browse 3D demos that highlight the muscles worked. Filter by body part or equipment.
 
-COACH
-Chat with an AI coach that knows your training log. Ask why your bench is stuck, plan next week, or log a meal in one sentence. Coach uses your own API key from Gemini, DeepSeek or OpenAI, and you choose what data it can see.
-
 FOOD, SUPPLEMENTS AND LAB REPORTS
 • Tap to add foods by piece, bowl or gram, and see calories, protein, carbs and fat
 • Track supplements with reminders, and keep blood test results in one place
@@ -29,6 +26,6 @@ GYM GLOBE
 Check in at your gym and your little lifter appears on a 3D globe. See who else is training there today.
 
 WORKS WITH APPLE HEALTH
-Reads workouts, sleep, heart rate and steps, and saves your strength workouts back to Health. Health data stays on your device unless you allow Coach to send it to your AI provider.
+Reads workouts, sleep, heart rate and steps, and saves your strength workouts back to Health. Health data stays on your device.
 
 No ads. No tracking. We never sell your data.

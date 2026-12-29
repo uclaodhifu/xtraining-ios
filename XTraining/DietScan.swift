@@ -385,6 +385,8 @@ enum DietScan {
     }
 
     static func analyzeWithAI(ocrText: String, mode: AIScanMode) async throws -> (items: [FoodItem], estimated: Bool, title: String?) {
+        // 上架版没有大队长，也就没有地方填 key：不提示去填，直接让用户手动填
+        guard FeatureFlags.coachChat else { throw DietScanError.aiParseFailed }
         let cfg = CoachConfig.load()
         guard cfg.ready else {
             throw DietScanError.missingAPIKey

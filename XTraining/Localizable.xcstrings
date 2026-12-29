@@ -36667,6 +36667,23 @@
           }
         }
       }
+    },
+    "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "健康数据仅用于本机展示，不会同步到 iCloud，也不会上传到服务器。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
