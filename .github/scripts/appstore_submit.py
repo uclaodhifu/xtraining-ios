@@ -19,6 +19,8 @@ EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADAT
 DEVICES = {"iphone-6.9": "APP_IPHONE_67", "iphone-6.3": "APP_IPHONE_61", "ipad-13": "APP_IPAD_PRO_3GEN_129"}
 LANGS = {"en-US": "en", "zh-Hans": "zh-Hans"}
 SCREENS = ["01-home", "02x-focus", "01-diet-v4-today", "10-supplements", "05-body", "03-progress", "03-exlib"]
+# iPad 用的是大队长关掉之前拍的图：首页和补剂页等重拍后再加回来
+SCREENS_IPAD = ["02x-focus", "01-diet-v4-today", "05-body", "03-progress", "03-exlib"]
 
 
 def stop(msg):
@@ -106,7 +108,7 @@ def prepare():
         sets = {s["attributes"]["screenshotDisplayType"]: s["id"]
                 for s in call("GET", f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")["data"]}
         for device, kind in DEVICES.items():
-            files = [SHOTS / f"shots-{device}" / folder / device / f"{n}.png" for n in SCREENS]
+            files = [SHOTS / f"shots-{device}" / folder / device / f"{n}.png" for n in (SCREENS_IPAD if device == "ipad-13" else SCREENS)]
             missing = [str(f) for f in files if not f.exists()]
             if missing: stop(f"少截图 {missing}")
             sid = sets.get(kind) or call("POST", "/appScreenshotSets", node("appScreenshotSets",
