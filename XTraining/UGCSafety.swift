@@ -332,8 +332,14 @@ struct PrivacyDataSection: View {
     @State private var busy = false
     @State private var alertMsg: String? = nil
 
+    private var healthNote: String {
+        FeatureFlags.coachChat
+            ? String(localized: "Apple Health data is never synced to iCloud or uploaded to our servers. It goes to your AI provider only if you allow it in Coach.")
+            : String(localized: "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server.")
+    }
+
     var body: some View {
-        MeGroup(header: String(localized: "Privacy & Data"), footer: String(localized: "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server.")) {
+        MeGroup(header: String(localized: "Privacy & Data"), footer: healthNote) {
             Button { safariURL = LegalLinks.privacyURL } label: {
                 HStack {
                     Label("Privacy Policy", systemImage: "hand.raised.fill").foregroundStyle(.primary)

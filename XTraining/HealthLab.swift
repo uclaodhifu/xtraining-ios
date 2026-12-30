@@ -581,7 +581,7 @@ enum LabReportParser {
         if let meta = matched, let pLo = stdLow, let pHi = stdHigh {
             let g = meta.guidelineRange(sex: sex)
             if abs(pLo - g.low) > 0.5 || abs(pHi - g.high) > 0.5 {
-                let srcName = meta.sources.first?.name ?? "国家标准/指南"
+                let srcName = meta.sources.first?.displayName ?? "国家标准/指南"
                 diffNote = AppLang.isChinese
                     ? "报告参考区间 \(fmtNum(pLo))–\(fmtNum(pHi)) \(targetUnit)，\(srcName) 成人区间为 \(fmtNum(g.low))–\(fmtNum(g.high)) \(targetUnit)"
                     : "Report range \(fmtNum(pLo))–\(fmtNum(pHi)) \(targetUnit) differs from guideline \(fmtNum(g.low))–\(fmtNum(g.high)) \(targetUnit)"

@@ -126,6 +126,18 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// 商店截图：显示训练中的界面，不开真的体能训练
+    func showDemo() {
+        sport = .outdoorRun
+        elapsedSeconds = 24 * 60 + 36.42
+        heartRateBPM = 142
+        distanceMeters = 4120
+        activeEnergyKcal = 268
+        isRunning = true
+    }
+    #endif
+
     func togglePause() {
         guard let session else { return }
         if isPaused {

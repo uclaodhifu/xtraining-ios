@@ -5049,19 +5049,19 @@
         }
       }
     },
-    "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server.": {
+    "Apple Health data is never synced to iCloud or uploaded to our servers. It goes to your AI provider only if you allow it in Coach.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server."
+            "value": "Apple Health data is never synced to iCloud or uploaded to our servers. It goes to your AI provider only if you allow it in Coach."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "健康数据仅用于本机展示，不会同步到 iCloud，也不会上传到服务器。"
+            "value": "Apple 健康数据不会存进 iCloud，也不会上传到我们的服务器。只有你在大队长里同意，才会发给你选的 AI 服务商。"
           }
         }
       }
@@ -36562,6 +36562,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "换成动作库的，有动画"
+          }
+        }
+      }
+    },
+    "Send data to %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send data to %@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把数据发给 %@？"
+          }
+        }
+      }
+    },
+    "Your questions and the data groups you turn on in Coach (such as workouts, diet, body weight, supplements and lab results) go directly to your chosen AI provider to answer you. They don't pass through our servers. You can turn data groups off anytime.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your questions and the data groups you turn on in Coach (such as workouts, diet, body weight, supplements and lab results) go directly to your chosen AI provider to answer you. They don't pass through our servers. You can turn data groups off anytime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的问题，和你在大队长里打开的数据分组（训练、饮食、体重、补剂、体检等），会直接发给你选的 AI 服务商来回答，不经过我们的服务器。数据分组随时可以关。"
+          }
+        }
+      }
+    },
+    "Didn't catch that. Hold and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Didn't catch that. Hold and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没听清，按住再说一次"
+          }
+        }
+      }
+    },
+    "Speech recognition isn't available right now. You can type instead.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech recognition isn't available right now. You can type instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别暂时用不了，可以先打字"
+          }
+        }
+      }
+    },
+    "Microphone is on. Hold to speak again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone is on. Hold to speak again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启，再按住说一次"
+          }
+        }
+      }
+    },
+    "Transcribing…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在识别…"
+          }
+        }
+      }
+    },
+    "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Health data is only used on this device and is never synced to iCloud or uploaded to any server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "健康数据仅用于本机展示，不会同步到 iCloud，也不会上传到服务器。"
           }
         }
       }

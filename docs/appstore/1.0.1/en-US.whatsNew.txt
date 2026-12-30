@@ -1,0 +1,13 @@
+A big redesign of X Training.
+
+• Four clear tabs: Train, Exercises, Body and Progress.
+• Log one set at a time. Swipe the big numbers to change weight or reps, or tap to write them by hand, then tap Done to start your rest timer.
+• Weights and reps are filled in from your last session. Add warm-up sets or swap an exercise without leaving the workout.
+• New: food log. Tap to add foods by piece, bowl or gram, and see calories, protein, carbs and fat for the day.
+• New: supplements and lab reports. Track what you take, get reminders, and keep blood test results in one place. For reference only, not medical advice.
+• A bigger exercise library with 3D demos that highlight the muscles worked. Filter by body part or equipment, or search by nickname.
+• Swap an exercise you typed yourself for one from the library. Your history, templates and targets move with it, and you can undo.
+• Film a squat, bench, deadlift, overhead press or barbell row from the side to see your bar path and rep tempo. Videos are analyzed on your iPhone and never uploaded.
+• The Body page now shows a daily readiness score from your sleep, resting heart rate and recent training days.
+• Choosing Rest Day now always ends the current workout and saves the sets you finished.
+• Rest timer fixes, smoother screens and other improvements.

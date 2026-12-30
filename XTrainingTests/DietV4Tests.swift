@@ -88,7 +88,9 @@ final class DietV4Tests: XCTestCase {
         XCTAssertEqual(legFlat.deltaFromRest, 0)
         XCTAssertEqual(legFlat.protein, 150)
         XCTAssertEqual(legFlat.fat, 65)
-        XCTAssertEqual(legFlat.carb, ((2200 - 150 * 4 - 65 * 9) / 4.0).rounded())
+        let kcalLeftForCarb: Double = 2200.0 - 150.0 * 4.0 - 65.0 * 9.0
+        let expectedCarb: Double = (kcalLeftForCarb / 4.0).rounded()
+        XCTAssertEqual(legFlat.carb, expectedCarb)
 
         // 打开分开但手动填了蛋白和脂肪：保留手动值，碳水随当天热量变化
         let splitManual = DietGoal(

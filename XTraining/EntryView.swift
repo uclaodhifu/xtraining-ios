@@ -275,7 +275,7 @@ struct EntryView: View {
                 }
             }
             .overlay {
-                if petOn && !wide && !focusMode && !DemoMode.active { FloatingPet(topInset: 4, bottomInset: 8) }
+                if FeatureFlags.coachChat && petOn && !wide && !focusMode && !DemoMode.active { FloatingPet(topInset: 4, bottomInset: 8) }
             }
             .safeAreaInset(edge: .bottom) {
                 bottomInsetBar
@@ -2106,7 +2106,7 @@ struct EntryView: View {
             WorkoutMusicRecorder.shared.markSetActivity(exerciseName: exName, setCount: exSets, isPR: newPRName != nil)
         }
         defer { doneSets = n; prNames = prNames.union(prs) }
-        guard petOn else { return }
+        guard FeatureFlags.coachChat, petOn else { return }
         if let name = prs.subtracting(prNames).first {
             let top = w.exercises.first { $0.name == name }?.sets.filter { !$0.r.isEmpty }.map(\.weight).max() ?? 0
             Haptic.success()

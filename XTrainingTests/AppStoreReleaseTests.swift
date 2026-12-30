@@ -3,15 +3,31 @@ import XCTest
 
 final class AppStoreReleaseTests: XCTestCase {
 
-    func testFeatureFlagsDisabledForAppStoreRelease() {
+    /// 2026-12-29：上架版除了大队长和同步码找回，功能和测试版一样
+    func testAppStoreBuildHasSameFeaturesExceptCoachAndWebSync() {
         XCTAssertFalse(FeatureFlags.isInternal)
         XCTAssertFalse(FeatureFlags.hotTab)
         XCTAssertFalse(FeatureFlags.racesTab)
         XCTAssertFalse(FeatureFlags.coachChat)
         XCTAssertFalse(FeatureFlags.webSync)
-        XCTAssertFalse(FeatureFlags.coach2)
-        XCTAssertFalse(FeatureFlags.healthLab)
-        XCTAssertFalse(FeatureFlags.diet)
+        XCTAssertTrue(FeatureFlags.healthLab)
+        XCTAssertTrue(FeatureFlags.diet)
+    }
+
+    func testAIConsentIsPerProviderAndOffByDefault() {
+        let name = "ai-consent-test"
+        let ud = UserDefaults(suiteName: name)!
+        ud.removePersistentDomain(forName: name)
+        defer { ud.removePersistentDomain(forName: name) }
+        func cfg(_ p: CoachProvider, _ base: String = "") -> CoachConfig {
+            CoachConfig(provider: p, baseURL: base, model: "m", apiKey: "k")
+        }
+        XCTAssertFalse(CoachPrivacy.hasAIConsent(cfg(.gemini), defaults: ud))
+        CoachPrivacy.grantAIConsent(cfg(.gemini), defaults: ud)
+        XCTAssertTrue(CoachPrivacy.hasAIConsent(cfg(.gemini), defaults: ud))
+        XCTAssertFalse(CoachPrivacy.hasAIConsent(cfg(.deepseek), defaults: ud))
+        CoachPrivacy.grantAIConsent(cfg(.custom, "https://a.example/v1"), defaults: ud)
+        XCTAssertFalse(CoachPrivacy.hasAIConsent(cfg(.custom, "https://b.example/v1"), defaults: ud))
     }
 
     func testDefaultBuildExcludesInternalKBAndRealPersonPrompt() {
@@ -85,6 +101,29 @@ final class AppStoreReleaseTests: XCTestCase {
         // 即使主 App 找不到知识库文件，也不会崩溃
         let hits = CoachKB.shared.search("卧推", topK: 3)
         XCTAssertGreaterThanOrEqual(hits.count, 0)
+    }
+
+    /// 上架版没地方填 key：AI 识别要直接让用户手动填，不能提示去大队长
+    func testAIScanWithoutCoachFallsBackToManualEntry() async {
+        do {
+            _ = try await DietScan.analyzeWithAI(ocrText: "配料：燕麦", mode: .singleLabelOrIngredients)
+            XCTFail("不应该联网")
+        } catch {
+            guard case DietScanError.aiParseFailed = error else { return XCTFail("\(error)") }
+            XCTAssertFalse(error.localizedDescription.contains("大队长") || error.localizedDescription.contains("Coach"))
+        }
+    }
+
+    /// 英文界面不能露出中文的参考来源
+    func testHealthSourcesHaveEnglishNames() {
+        let kb = HealthKB.shared
+        XCTAssertFalse(kb.indicators.isEmpty)
+        for meta in kb.indicators {
+            for src in meta.sources {
+                let en = src.nameEn ?? src.name
+                XCTAssertNil(en.range(of: "\\p{Han}", options: .regularExpression), en)
+            }
+        }
     }
 
     func testDemoDataCompleteness() {

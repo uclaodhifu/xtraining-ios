@@ -20,13 +20,66 @@ on:
         description: "用哪种云端 Mac：默认 macos-26；一直排不到机器时用 macos-15"
         type: string
         default: "macos-26"
+      appstore_step:
+        description: "App Store 送审步骤，不打包：status 只看进度，prepare 填资料和截图，attach 挂构建，submit 提交审核（构建号写在 distribute_only_build）。留空则正常打包"
+        type: string
+        default: ""
 
 concurrency:
   group: testflight
   cancel-in-progress: false
 
 jobs:
+  appstore:
+    if: ${{ inputs.appstore_step != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: App Store 送审
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APP_BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.kaigreen.xtraining' }}
+          STEP: ${{ inputs.appstore_step }}
+          BUILD_NO: ${{ inputs.distribute_only_build }}
+          VERSION: "1.0.1"
+          SHOTS_RUN: "52555757929"
+          IPAD_SHOTS_RUN: "52427614610"   # iPad 重拍一直排不到机器，先用上一次的，去掉带大队长的两张
+          WATCH_SHOTS_RUN: "52588688089"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/k"; printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/k/key.p8"
+          trap 'rm -rf "$RUNNER_TEMP/k"' EXIT
+          export ASC_KEY_PATH="$RUNNER_TEMP/k/key.p8"
+          pip install --quiet pyjwt cryptography
+          case "$STEP" in
+            status) python3 .github/scripts/appstore_status.py ;;
+            prepare)
+              gh run download "$SHOTS_RUN" -D "$RUNNER_TEMP/shots" -p 'shots-iphone-*'
+              mkdir -p "$RUNNER_TEMP/shots/shots-ipad-13"
+              gh run download "$IPAD_SHOTS_RUN" -D "$RUNNER_TEMP/shots/shots-ipad-13" -n shots-ipad-13
+              # 两种云端 Mac 各截了一份，用先成功的那份
+              for os in macos-26 macos-15; do
+                gh run download "$WATCH_SHOTS_RUN" -D "$RUNNER_TEMP/shots/shots-watch-46" -n "shots-watch-46-$os" && break || true
+              done
+              # 手表截图识别出文字打到日志里，确认拍到的是对的画面、没有系统弹窗
+              sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-sim imagemagick >/dev/null
+              for f in "$RUNNER_TEMP"/shots/shots-watch-46/*/watch-46/*.png; do
+                convert "$f" -colorspace Gray -negate -resize 300% "$RUNNER_TEMP/o.png"
+                echo "OCR ${f#*shots-watch-46/}: $(tesseract "$RUNNER_TEMP/o.png" - -l eng+chi_sim --psm 11 2>/dev/null | tr -s '\n' '|')"
+              done
+              SHOTS_DIR="$RUNNER_TEMP/shots" python3 .github/scripts/appstore_submit.py prepare ;;
+            attach|submit) python3 .github/scripts/appstore_submit.py "$STEP" ;;
+            *) echo "::error::不认识的步骤 $STEP"; exit 1 ;;
+          esac
+
   build:
+    if: ${{ inputs.appstore_step == '' }}
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 90
     env:

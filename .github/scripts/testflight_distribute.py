@@ -10,7 +10,8 @@ BUNDLE = os.environ["APP_BUNDLE_ID"]; BUILD_NO = os.environ["BUILD_NO"]
 NOTES = (os.environ.get("NOTES") or "").strip()[:3900] or "日常更新与修复"
 INTERNAL = os.environ.get("INTERNAL") == "true"
 EXTERNAL = os.environ.get("EXTERNAL") == "true"
-ALLOW_EXTERNAL = EXTERNAL or (not INTERNAL)
+# 只有 external=true 才发外部组。送审 App Store 的包（两个都关）没有饮食、大队长等功能，不能推给外部测试者。
+ALLOW_EXTERNAL = EXTERNAL
 API = "https://api.appstoreconnect.apple.com/v1"
 
 def token():
@@ -94,7 +95,7 @@ for g in groups:
     a = g["attributes"]; name = a.get("name") or g["id"]
     is_internal_group = bool(a.get("isInternalGroup"))
     if not ALLOW_EXTERNAL and not is_internal_group:
-        print(f"仅内部版模式，跳过外部群组 {name}")
+        print(f"external=false，跳过外部群组 {name}")
         continue
     if a.get("publicLinkEnabled") and a.get("publicLink"):
         print(f"公开测试链接 {name}: {a['publicLink']}")
@@ -129,7 +130,7 @@ if ALLOW_EXTERNAL and external_groups:
             # 同样检查 build 的 betaAppReviewSubmission 详情或 buildAudienceType
             review_state = f"HTTP_{s}"
 elif not ALLOW_EXTERNAL:
-    print("内部版（external=false）：只发内部测试组，未送审")
+    print("external=false：没有发给外部测试组，也没有提交外部测试审核")
 else:
     print("未找到外部测试组（isInternalGroup=false）")
 

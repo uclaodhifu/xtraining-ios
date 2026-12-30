@@ -128,8 +128,9 @@ struct BandPage: View {
 
     private func load() async {
         if DemoMode.active {
-            heart = HealthSourceStatus(source: "小米运动健康", at: Date().addingTimeInterval(-600))
-            sleep = HealthSourceStatus(source: "小米运动健康", at: Date().addingTimeInterval(-7200))
+            let band = AppLang.isChinese ? "小米运动健康" : "Mi Fitness"
+            heart = HealthSourceStatus(source: band, at: Date().addingTimeInterval(-600))
+            sleep = HealthSourceStatus(source: band, at: Date().addingTimeInterval(-7200))
             steps = HealthSourceStatus(source: "iPhone", at: Date().addingTimeInterval(-300))
             loaded = true
             return

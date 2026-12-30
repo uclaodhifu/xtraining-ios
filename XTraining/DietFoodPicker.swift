@@ -413,7 +413,8 @@ struct DietFoodPicker: View {
 
     private var mineList: some View {
         styled(List {
-            if isLibrary { importSections }
+            // 拆热量表要用 AI key，没有大队长的上架版不显示
+            if isLibrary && FeatureFlags.coachChat { importSections }
             Section {
                 if store.foods.isEmpty {
                     Text(AppLang.isChinese ? "拍过的、扫过的和自己加的食物都在这里" : "Foods you scan or add show up here")
@@ -707,7 +708,7 @@ struct DietFoodPicker: View {
 
     private func pendingSubtitle(_ item: FoodItem) -> String {
         if let g = item.unitGrams, g > 0 {
-            let u = item.unitName ?? (AppLang.isChinese ? "份" : "serving")
+            let u = DietUnit.display(item.unitName ?? "份")
             return "1 \(u) · \(fmtNum(g)) g"
         }
         return AppLang.isChinese ? "每 100 g" : "per 100 g"

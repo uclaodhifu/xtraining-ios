@@ -169,6 +169,8 @@ struct CoachConfig: Equatable {
         return URL(string: baseURL) != nil && !baseURL.isEmpty && !model.isEmpty && (!apiKey.isEmpty || local)
     }
     static var hasKey: Bool { load().ready }
+    /// 填了 Key 并且同意过把数据发给这家服务商。后台自动发的请求都要先看这个
+    static var canSend: Bool { let c = load(); return c.ready && CoachPrivacy.hasAIConsent(c) }
 }
 
 enum CoachMode: String, CaseIterable, Identifiable {
@@ -346,13 +348,14 @@ enum CoachClient {
         if includeCoachChat {
             var rows: [String] = [
                 "【你能做的】需要记录、查库、出卡片或改计划时，在回复末尾输出对应代码块（合法 JSON）：",
+                "代码块第一行必须是标签本身（xt-action、xt-quick 等），不要写 ```json，也不要不写标签；块里只放 JSON，不加解释。",
             ]
             if allowDiet {
                 rows.append("- xt-action(记饮食): 说了吃了啥 → {\"type\":\"log_meal\",\"meal\":\"lunch\",\"items\":[{\"name\":\"牛肉面\",\"qty\":\"1碗\",\"grams\":500,\"kcal\":560,\"protein\":28,\"carb\":75,\"fat\":15}]}")
             }
             rows.append("- xt-action(记训练): 说了动作组数 → {\"type\":\"log_sets\",\"exercise\":\"卧推\",\"sets\":[{\"w\":80,\"r\":8}],\"unit\":\"kg\"}")
             rows.append("- xt-action(记体重): 称了体重 → {\"type\":\"log_weight\",\"kg\":72.4}")
-            rows.append("- xt-action(改模板/确认卡): 改训练日 → {\"type\":\"edit_template\",\"day\":\"thu\",\"summary\":\"周四加胸\",\"exercises\":[{\"name\":\"上斜卧推\",\"sets\":4,\"reps\":\"8-10\"}]}")
+            rows.append("- xt-action(改模板/确认卡): 改训练日 → edit_template，写法见下面的完整示例")
             if allowDiet {
                 rows.append("- xt-action(改饮食目标/确认卡): 调目标 → {\"type\":\"set_diet_goal\",\"protein\":150,\"summary\":\"蛋白调到150g\"}")
             }
@@ -367,6 +370,8 @@ enum CoachClient {
             } else {
                 rows.append("- xt-query(按需查库，最多3个): workout_log(from:\"\(dc.lastMonthStart)\",to:\"\(dc.lastMonthEnd)\")、exercise_history(exercise)、template")
             }
+
+            rows.append("完整示例：\n```xt-action\n{\"type\":\"edit_template\",\"day\":\"thu\",\"summary\":\"周四加胸\",\"exercises\":[{\"name\":\"上斜卧推\",\"sets\":4,\"reps\":\"8-10\"}]}\n```\n```xt-quick\n[\"好，就这么办\",\"先不用\"]\n```")
 
             var examples: [String] = [
                 "【口语示例】",

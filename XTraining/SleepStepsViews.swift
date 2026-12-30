@@ -292,13 +292,13 @@ struct SleepDetailView: View {
                                 if idx > 0 { GlassDivider().padding(.vertical, 10) }
                                 HStack {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("12月8日")
+                                        Text(verbatim: AppLang.isChinese ? "12月8日" : "Dec 8")
                                             .font(.system(size: 15, weight: .medium))
                                         Text("23:30 – 07:10")
                                             .font(.system(size: 13))
                                     }
                                     Spacer()
-                                    Text("7小时40分")
+                                    Text(verbatim: AppLang.isChinese ? "7小时40分" : "7h 40m")
                                         .font(.system(size: 16, weight: .semibold))
                                 }
                                 .redacted(reason: .placeholder)
@@ -617,10 +617,10 @@ struct StepsDetailView: View {
                             ForEach(0..<4, id: \.self) { idx in
                                 if idx > 0 { GlassDivider().padding(.vertical, 10) }
                                 HStack {
-                                    Text("12月8日")
+                                    Text(verbatim: AppLang.isChinese ? "12月8日" : "Dec 8")
                                         .font(.system(size: 15, weight: .medium))
                                     Spacer()
-                                    Text("8,432 步")
+                                    Text(verbatim: AppLang.isChinese ? "8,432 步" : "8,432 steps")
                                         .font(.system(size: 16, weight: .semibold))
                                 }
                                 .redacted(reason: .placeholder)

@@ -246,6 +246,8 @@ struct SupplementReminderConfig: Codable, Hashable {
 
 struct KBSupplementSource: Codable, Hashable {
     let name: String
+    var nameEn: String? = nil
+    var displayName: String { AppLang.isChinese ? name : (nameEn ?? name) }
     let year: String
     let url: String
 }

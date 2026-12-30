@@ -762,7 +762,7 @@ struct HealthIndicatorsTab: View {
             }
             return ""
         }()
-        let sourceTitle = meta?.sources.first?.name ?? (AppLang.isChinese ? "报告印制参考范围" : "Report Reference Range")
+        let sourceTitle = meta?.sources.first?.displayName ?? (AppLang.isChinese ? "报告印制参考范围" : "Report Reference Range")
 
         return VStack(alignment: .leading, spacing: 10) {
             Button {

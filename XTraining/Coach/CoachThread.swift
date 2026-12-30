@@ -873,7 +873,7 @@ final class CoachThreadStore: ObservableObject {
 
     /// 如果今天晨报还没有 AI 标题且已配好 Key，异步补齐一句 ≤30 字标题并缓存
     func populateTodayBriefTitleIfNeeded(defaults: UserDefaults = .standard) async {
-        guard !DemoMode.active, CoachConfig.hasKey else { return }
+        guard !DemoMode.active, CoachConfig.canSend else { return }
         let today = Day.today
         guard let idx = items.firstIndex(where: {
             if case .brief(_, let b, _) = $0 { return b.date == today }
@@ -1041,7 +1041,7 @@ final class CoachThreadStore: ObservableObject {
             CoachKB.shared.search(q + " " + String(extra.prefix(60)), topK: 5)
         }.value
         let sys = CoachClient.systemPrompt(mode: mode, profile: freshCtx?.items ?? [], hits: hits, webEnabled: webOn, intent: intent)
-        let hitRefs = hits.map { CoachHitRef(id: $0.id, title: $0.title) }
+        let hitRefs = hits.map { CoachHitRef(id: $0.id, title: AppLang.isChinese ? $0.title : ($0.source?.citation ?? $0.title)) }
         self.updateAssistant(id: assistantID) { $0.hits = hitRefs }
 
         do {
@@ -1110,6 +1110,9 @@ final class CoachThreadStore: ObservableObject {
                 }
 
                 finalParsed = CoachAction.parseAll(reply.text, allowDiet: allowDiet, allowHealthLab: allowHealthLab)
+                if finalParsed.fenceFallbacks > 0 {
+                    BugLog.add("Coach fence fallback n=\(finalParsed.fenceFallbacks) provider=\(cfg.provider.rawValue)")
+                }
 
                 if !finalParsed.queries.isEmpty {
                     let batch = Array(finalParsed.queries.prefix(CoachQuery.maxQueriesPerTurn))
@@ -1413,7 +1416,7 @@ final class CoachThreadStore: ObservableObject {
 
     /// App 重新回到前台时，自动恢复被后台中断的「回来接着做」任务
     func resumePausedTasksIfNeeded(store: Store) {
-        guard FeatureFlags.coachChat, !DemoMode.active, CoachConfig.hasKey else { return }
+        guard FeatureFlags.coachChat, !DemoMode.active, CoachConfig.canSend else { return }
         for item in items {
             if case .task(let id, var task, let createdAt) = item, task.status == .paused {
                 task.status = .running

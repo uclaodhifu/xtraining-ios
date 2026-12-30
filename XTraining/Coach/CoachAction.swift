@@ -198,6 +198,8 @@ enum CoachAction: Codable, Equatable {
         var memoryOps: [CoachMemoryOp] = []
         var usedMemories: [String] = []
         var queries: [CoachQuery] = []
+        /// 模型没写 xt- 标签、靠内容认出来的块数（只用来记日志）
+        var fenceFallbacks = 0
     }
 
     var oneLineSummary: String {
@@ -234,6 +236,7 @@ enum CoachAction: Codable, Equatable {
         var memoryOps: [CoachMemoryOp] = []
         var usedMemories: [String] = []
         var queries: [CoachQuery] = []
+        var fenceFallbacks = 0
         var out = ""
         var idx = text.startIndex
 
@@ -241,6 +244,8 @@ enum CoachAction: Codable, Equatable {
             "xt-action", "xt-quick", "xt-card", "xt-jump",
             "xt-task", "xt-memory", "xt-used", "xt-query",
         ]
+        // 模型有时不写 xt- 标签，写成 ```json 或者干脆不写
+        let jsonTags = ["json", "jsonc", "javascript"]
 
         while idx < text.endIndex {
             guard let fenceStart = text[idx...].range(of: "```") else {
@@ -253,45 +258,54 @@ enum CoachAction: Codable, Equatable {
             let afterFence = fenceStart.upperBound
             let rest = text[afterFence...]
 
-            let tagLineEnd = rest.firstIndex(of: "\n") ?? text.endIndex
-            let rawTag = String(rest[..<tagLineEnd]).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            // 标签：``` 后面紧跟的字母、数字、横线；JSON 写在同一行也认
+            let tagStart = rest.firstIndex { $0 != " " } ?? text.endIndex
+            let tagEnd = text[tagStart...].firstIndex { !($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+                ?? text.endIndex
+            let rawTag = text[tagStart..<tagEnd].lowercased()
 
-            let isActionBlock = rawTag == "xt-action"
-            let isQuickBlock = rawTag == "xt-quick"
-            let isCardBlock = rawTag == "xt-card"
-            let isJumpBlock = rawTag == "xt-jump"
-            let isTaskBlock = rawTag == "xt-task"
-            let isMemoryBlock = rawTag == "xt-memory"
-            let isUsedBlock = rawTag == "xt-used"
-            let isQueryBlock = rawTag == "xt-query"
-            let isSpecialBlock = isActionBlock || isQuickBlock || isCardBlock || isJumpBlock
-                || isTaskBlock || isMemoryBlock || isUsedBlock || isQueryBlock
-            let isPartialSpecialTag: Bool = {
-                guard tagLineEnd == text.endIndex, !rawTag.isEmpty else { return false }
-                return knownTags.contains { $0.hasPrefix(rawTag) }
-            }()
-
-            if isPartialSpecialTag {
+            // 流式：标签还没写完，可能是我们的块，先不显示
+            if tagEnd == text.endIndex, !rawTag.isEmpty,
+               (knownTags + jsonTags).contains(where: { $0.hasPrefix(rawTag) }) {
                 break
             }
 
-            if !isSpecialBlock {
-                out += "```"
-                idx = afterFence
-                continue
-            }
-
-            if tagLineEnd == text.endIndex {
-                break
-            }
-
-            let bodyStart = text.index(after: tagLineEnd)
-            guard let closeRange = text[bodyStart...].range(of: "```") else {
-                break
-            }
-
-            let payload = String(text[bodyStart..<closeRange.lowerBound])
+            let closing = text[tagEnd...].range(of: "```")
+            let payload = text[tagEnd..<(closing?.lowerBound ?? text.endIndex)]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
+
+            let blockTag: String
+            if knownTags.contains(rawTag) {
+                guard closing != nil else { break }
+                blockTag = rawTag
+            } else {
+                let mayBeJSON = rawTag.isEmpty || jsonTags.contains(rawTag)
+                if closing == nil {
+                    // 半截的 JSON 块先藏着，免得闪一下；别的代码块照常显示
+                    if !(mayBeJSON && (payload.isEmpty || payload.hasPrefix("{"))) {
+                        out += text[fenceStart.lowerBound...]
+                    }
+                    break
+                }
+                guard mayBeJSON, let guessed = inferTag(payload) else {
+                    let end = closing?.upperBound ?? text.endIndex
+                    out += text[fenceStart.lowerBound..<end]
+                    idx = end
+                    continue
+                }
+                blockTag = guessed
+                fenceFallbacks += 1
+            }
+            guard let closeRange = closing else { break }
+
+            let isActionBlock = blockTag == "xt-action"
+            let isQuickBlock = blockTag == "xt-quick"
+            let isCardBlock = blockTag == "xt-card"
+            let isJumpBlock = blockTag == "xt-jump"
+            let isTaskBlock = blockTag == "xt-task"
+            let isMemoryBlock = blockTag == "xt-memory"
+            let isUsedBlock = blockTag == "xt-used"
+            let isQueryBlock = blockTag == "xt-query"
 
             if isActionBlock {
                 if let parsed = decodeAction(payload, allowDiet: allowDiet) {
@@ -358,8 +372,38 @@ enum CoachAction: Codable, Equatable {
             tasks: tasks,
             memoryOps: memoryOps,
             usedMemories: usedMemories,
-            queries: queries
+            queries: queries,
+            fenceFallbacks: fenceFallbacks
         )
+    }
+
+    /// 没写 xt- 标签的 JSON 块，按内容判断是哪一种；认不出返回 nil，照原样显示
+    private static func inferTag(_ payload: String) -> String? {
+        guard payload.hasPrefix("{"),
+              let data = payload.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        if let type = (obj["type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            switch type {
+            case "log_meal", "log_sets", "log_weight", "edit_template", "set_diet_goal":
+                return "xt-action"
+            case "diet_log", "diet_stats", "food_search", "food_frequent", "workout_log",
+                 "exercise_history", "template", "diet_plan":
+                return "xt-query"
+            case "plan_week":
+                return "xt-task"
+            case "lift_trend", "volume_week", "diet_today", "template_progress":
+                return "xt-card"
+            default:
+                return nil
+            }
+        }
+        if let op = (obj["op"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           ["add", "update", "remove", "delete"].contains(op) {
+            return "xt-memory"
+        }
+        return nil
     }
 
     // MARK: - JSON 解析（容错：坏 JSON 返回 nil，不崩不报错）

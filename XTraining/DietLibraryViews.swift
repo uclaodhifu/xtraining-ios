@@ -539,7 +539,7 @@ struct BarcodeResultSheet: View {
         }
         parts.append(AppLang.isChinese ? "条码 \(formattedBarcode)" : "Barcode \(product.barcode)")
         if let ug = product.unitGrams, ug > 0 {
-            let u = product.unitName ?? (AppLang.isChinese ? "份" : "serving")
+            let u = DietUnit.display(product.unitName ?? "份")
             parts.append("1 \(u) \(fmtNum(ug))g")
         } else {
             parts.append(AppLang.isChinese ? "每 100g" : "per 100g")
@@ -548,7 +548,7 @@ struct BarcodeResultSheet: View {
     }
 
     private var portionHeading: String {
-        if byServing, let u = product.unitName {
+        if byServing, let u = product.unitName.map({ DietUnit.display($0) }) {
             if abs(servings - 1) < 0.01 {
                 return AppLang.isChinese ? "这一\(u)" : "1 \(u)"
             }
@@ -652,7 +652,7 @@ struct BarcodeResultSheet: View {
                             let item = buildFoodItem()
                             let src: String
                             if byServing, let ug = item.unitGrams, ug > 0 {
-                                let u = item.unitName ?? (AppLang.isChinese ? "份" : "sv")
+                                let u = DietUnit.display(item.unitName ?? "份")
                                 src = "\(item.source) · \(fmtNum(servings)) \(u)"
                             } else {
                                 src = item.source

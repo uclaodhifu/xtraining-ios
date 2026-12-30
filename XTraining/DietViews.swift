@@ -599,6 +599,11 @@ struct DietView: View {
         .accessibilityIdentifier("dietSegmentPicker")
     }
 
+    /// 演示数据按界面语言取字（写成函数，免得大数组里的三元表达式拖慢编译）
+    private func demoText(_ zh: String, _ en: String) -> String {
+        AppLang.isChinese ? zh : en
+    }
+
     private func setupDemoIfNeeded() {
         switch DemoMode.screen {
         case "diet-search":
@@ -651,7 +656,7 @@ struct DietView: View {
                 per: Nutrition(kcal: 129, protein: 11.2, fat: 5.4, carb: 8.5),
                 unitName: "碗",
                 unitGrams: 320,
-                source: "拍照"
+                source: AppLang.isChinese ? "拍照" : "Scan"
             )
             store.upsertFood(sample)
             if let pf = FoodPhotoStore.shared.save(saladImg, for: sample.id) {
@@ -686,25 +691,25 @@ struct DietView: View {
             let ricePer = Nutrition(kcal: 116, protein: 2.6, fat: 0.3, carb: 25.9)
             demoTrayItems = [
                 DietTrayItem(
-                    foodKey: DietFoodKey.make(foodId: nil, name: "鸡胸肉（熟）"),
-                    name: "鸡胸肉（熟）",
+                    foodKey: DietFoodKey.make(foodId: nil, name: AppLang.isChinese ? "鸡胸肉（熟）" : "Chicken breast, cooked"),
+                    name: AppLang.isChinese ? "鸡胸肉（熟）" : "Chicken breast, cooked",
                     per100: chickenPer,
                     grams: 150,
                     unitName: "块",
                     unitGrams: 150,
-                    unitLabel: "1 块",
-                    source: "常见食物",
+                    unitLabel: DietCount.label(1, unit: "块"),
+                    source: AppLang.isChinese ? "常见食物" : "Common food",
                     meal: .dinner
                 ),
                 DietTrayItem(
-                    foodKey: DietFoodKey.make(foodId: nil, name: "米饭（蒸）"),
-                    name: "米饭（蒸）",
+                    foodKey: DietFoodKey.make(foodId: nil, name: AppLang.isChinese ? "米饭（蒸）" : "Steamed white rice"),
+                    name: AppLang.isChinese ? "米饭（蒸）" : "Steamed white rice",
                     per100: ricePer,
                     grams: 150,
                     unitName: "碗",
                     unitGrams: 150,
-                    unitLabel: "1 碗",
-                    source: "常见食物",
+                    unitLabel: DietCount.label(1, unit: "碗"),
+                    source: AppLang.isChinese ? "常见食物" : "Common food",
                     meal: .dinner
                 ),
             ]
@@ -780,24 +785,24 @@ struct DietView: View {
         let suppId = UUID()
         store.mealLog = [
             // 今天早餐 460 kcal
-            MealEntry(day: today, meal: .breakfast, name: "燕麦牛奶", grams: 250, total: Nutrition(kcal: 317, protein: 12, fat: 8, carb: 48), source: "常见食物", createdAt: now.addingTimeInterval(-36000)),
-            MealEntry(day: today, meal: .breakfast, name: "鸡蛋（煮）", grams: 100, total: Nutrition(kcal: 143, protein: 12.8, fat: 9.5, carb: 1.1), source: "常见食物", createdAt: now.addingTimeInterval(-35900), unitLabel: "2 个"),
+            MealEntry(day: today, meal: .breakfast, name: demoText("燕麦牛奶", "Oat Milk"), grams: 250, total: Nutrition(kcal: 317, protein: 12, fat: 8, carb: 48), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-36000)),
+            MealEntry(day: today, meal: .breakfast, name: demoText("鸡蛋（煮）", "Boiled egg"), grams: 100, total: Nutrition(kcal: 143, protein: 12.8, fat: 9.5, carb: 1.1), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-35900), unitLabel: DietCount.label(2, unit: "个")),
             // 今天午餐 960 kcal
-            MealEntry(day: today, meal: .lunch, name: "鸡胸肉饭", grams: 380, total: Nutrition(kcal: 779, protein: 55.8, fat: 12.5, carb: 98.0), source: "常见食物", createdAt: now.addingTimeInterval(-21600), unitLabel: "1 份"),
-            MealEntry(day: today, meal: .lunch, name: "全麦苏打饼干", grams: 45, total: Nutrition(kcal: 181, protein: 5.4, fat: 12.0, carb: 12.9), source: "拍照", createdAt: now.addingTimeInterval(-21500)),
+            MealEntry(day: today, meal: .lunch, name: demoText("鸡胸肉饭", "Chicken Breast Bowl"), grams: 380, total: Nutrition(kcal: 779, protein: 55.8, fat: 12.5, carb: 98.0), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-21600), unitLabel: DietCount.label(1, unit: "份")),
+            MealEntry(day: today, meal: .lunch, name: demoText("全麦苏打饼干", "Whole Wheat Crackers"), grams: 45, total: Nutrition(kcal: 181, protein: 5.4, fat: 12.0, carb: 12.9), source: demoText("拍照", "Scan"), createdAt: now.addingTimeInterval(-21500)),
             // 昨天晚餐 3 样 640 kcal（供「照昨天晚餐记一份」显示）
-            MealEntry(day: yest, meal: .dinner, name: "鸡胸肉（熟）", grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: "常见食物", createdAt: now.addingTimeInterval(-86400), unitLabel: "1 块"),
-            MealEntry(day: yest, meal: .dinner, name: "米饭（蒸）", grams: 150, total: Nutrition(kcal: 174, protein: 3.9, fat: 0.5, carb: 38.9), source: "常见食物", createdAt: now.addingTimeInterval(-86300), unitLabel: "1 碗"),
-            MealEntry(day: yest, meal: .dinner, name: "西兰花（炒）", grams: 120, total: Nutrition(kcal: 64, protein: 4.2, fat: 2.0, carb: 7.2), source: "常见食物", createdAt: now.addingTimeInterval(-86200)),
-            MealEntry(day: yest, meal: .dinner, name: "希腊酸奶", grams: 120, total: Nutrition(kcal: 96, protein: 10.0, fat: 2.0, carb: 8.0), source: "常见食物", createdAt: now.addingTimeInterval(-86100), unitLabel: "1 杯"),
+            MealEntry(day: yest, meal: .dinner, name: demoText("鸡胸肉（熟）", "Chicken breast, cooked"), grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-86400), unitLabel: DietCount.label(1, unit: "块")),
+            MealEntry(day: yest, meal: .dinner, name: demoText("米饭（蒸）", "Steamed white rice"), grams: 150, total: Nutrition(kcal: 174, protein: 3.9, fat: 0.5, carb: 38.9), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-86300), unitLabel: DietCount.label(1, unit: "碗")),
+            MealEntry(day: yest, meal: .dinner, name: demoText("西兰花（炒）", "Broccoli"), grams: 120, total: Nutrition(kcal: 64, protein: 4.2, fat: 2.0, carb: 7.2), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-86200)),
+            MealEntry(day: yest, meal: .dinner, name: demoText("希腊酸奶", "Unsweetened low-fat Greek yogurt"), grams: 120, total: Nutrition(kcal: 96, protein: 10.0, fat: 2.0, carb: 8.0), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-86100), unitLabel: DietCount.label(1, unit: "杯")),
             // 前天/大前天晚餐常吃记录（满足近 30 天 ≥ 2 次，触发蛋白建议卡「再来一份鸡胸肉就够了」）
-            MealEntry(day: d2, meal: .dinner, name: "鸡胸肉（熟）", grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: "常见食物", createdAt: now.addingTimeInterval(-172800), unitLabel: "1 块"),
-            MealEntry(day: d2, meal: .dinner, name: "米饭（蒸）", grams: 150, total: Nutrition(kcal: 174, protein: 3.9, fat: 0.5, carb: 38.9), source: "常见食物", createdAt: now.addingTimeInterval(-172700), unitLabel: "1 碗"),
-            MealEntry(day: d3, meal: .dinner, name: "鸡胸肉（熟）", grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: "常见食物", createdAt: now.addingTimeInterval(-259200), unitLabel: "1 块"),
-            MealEntry(day: d3, meal: .dinner, name: "西兰花（炒）", grams: 120, total: Nutrition(kcal: 64, protein: 4.2, fat: 2.0, carb: 7.2), source: "常见食物", createdAt: now.addingTimeInterval(-259100)),
-            MealEntry(day: d3, meal: .dinner, name: "鸡蛋（煮）", grams: 100, total: Nutrition(kcal: 143, protein: 12.8, fat: 9.5, carb: 1.1), source: "常见食物", createdAt: now.addingTimeInterval(-259000), unitLabel: "2 个"),
+            MealEntry(day: d2, meal: .dinner, name: demoText("鸡胸肉（熟）", "Chicken breast, cooked"), grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-172800), unitLabel: DietCount.label(1, unit: "块")),
+            MealEntry(day: d2, meal: .dinner, name: demoText("米饭（蒸）", "Steamed white rice"), grams: 150, total: Nutrition(kcal: 174, protein: 3.9, fat: 0.5, carb: 38.9), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-172700), unitLabel: DietCount.label(1, unit: "碗")),
+            MealEntry(day: d3, meal: .dinner, name: demoText("鸡胸肉（熟）", "Chicken breast, cooked"), grams: 150, total: Nutrition(kcal: 248, protein: 46.5, fat: 5.4, carb: 0), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-259200), unitLabel: DietCount.label(1, unit: "块")),
+            MealEntry(day: d3, meal: .dinner, name: demoText("西兰花（炒）", "Broccoli"), grams: 120, total: Nutrition(kcal: 64, protein: 4.2, fat: 2.0, carb: 7.2), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-259100)),
+            MealEntry(day: d3, meal: .dinner, name: demoText("鸡蛋（煮）", "Boiled egg"), grams: 100, total: Nutrition(kcal: 143, protein: 12.8, fat: 9.5, carb: 1.1), source: demoText("常见食物", "Common food"), createdAt: now.addingTimeInterval(-259000), unitLabel: DietCount.label(2, unit: "个")),
             // 今天加餐：补剂柜同步的乳清蛋白粉（展示「补剂柜」描边标签）
-            MealEntry(day: today, meal: .snack, name: "乳清蛋白粉", grams: 30, total: Nutrition(kcal: 120, protein: 24, fat: 1.5, carb: 3), source: "supplement", createdAt: now.addingTimeInterval(-3600), supplementId: suppId, unitLabel: "1 勺 30 g"),
+            MealEntry(day: today, meal: .snack, name: demoText("乳清蛋白粉", "Whey Protein"), grams: 30, total: Nutrition(kcal: 120, protein: 24, fat: 1.5, carb: 3), source: "supplement", createdAt: now.addingTimeInterval(-3600), supplementId: suppId, unitLabel: demoText("1 勺 30 g", "1 scoop 30 g")),
         ]
 
         // 若是目标页截图，权重/蛋白质设为自动 120g（75 × 1.6）以完美贴合效果图 diet-v4-goal.png

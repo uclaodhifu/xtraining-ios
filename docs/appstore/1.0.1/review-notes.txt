@@ -1,0 +1,17 @@
+What's new in 1.0.1: four-tab redesign, one-set logging screen, 3D exercise library, food log, supplements and lab reports, side-video bar path analysis. The Races tab from 1.0 is gone.
+
+No account or login is needed. Everything works right after launch.
+
+GYM GLOBE (user-generated content)
+Profile > Friends > Open Gym Globe. Users can check in at a gym and appear as a cartoon character. They must accept community rules first. Every user, photo and gym has Report and Block. Uploaded photos are reviewed by the developer before they become public, and reports are handled within 24 hours. Users can delete their server data in Profile > Privacy & Data.
+
+HEALTHKIT
+Reads workouts, active energy, steps, sleep and heart rate for the activity calendar, readiness score and rest-time recovery, and writes strength workouts back. Health data is not stored in iCloud or on our server. It never leaves the device.
+
+BLUETOOTH (bluetooth-central background mode)
+Keeps receiving heart rate from a chest strap or watch while the screen is locked during a workout, so the rest timer can alert when heart rate has recovered.
+
+CAMERA / PHOTOS
+Film a set from the side to see bar path and rep tempo. Analysis runs on the device and videos are not uploaded.
+
+Food, supplement and lab information is for reference only. The app does not diagnose or treat any condition.
