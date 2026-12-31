@@ -104,7 +104,6 @@ struct HomePlanStrip: View {
                 HStack(spacing: 8) {
                     Text(verbatim: item.target.text)
                         .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
                     if let d = item.target.delta {
                         Text(verbatim: d)
                             .fontWeight(.semibold)
@@ -471,8 +470,8 @@ struct HomeRecordMonthRow: View {
         let name = DataVocab.exercise(r.name)
         let label = r.name == pinned ? (zh ? "最好成绩" : "Best") : (zh ? "最近纪录" : "Latest PR")
         return ZStack(alignment: .bottomLeading) {
-            ExerciseCutout(name: r.name, size: 156)
-                .offset(x: 12, y: -28)
+            ExerciseCutout(name: r.name, size: 134)
+                .offset(x: 14, y: -26)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             LinearGradient(
                 stops: [
@@ -533,10 +532,10 @@ struct HomeRecordMonthRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(verbatim: "\(m.trained.count)")
                     .font(.system(size: 24, weight: .bold))
-                Text(verbatim: zh ? "天" : (m.trained.count == 1 ? "day" : "days"))
+                Text(verbatim: (zh ? "天" : (m.trained.count == 1 ? "day" : "days")) + (m.weeks >= 2 ? (zh ? "，" : ",") : ""))
                     .font(.system(size: 14))
                 if m.weeks >= 2 {
-                    Text(verbatim: zh ? "，连续 \(m.weeks) 周" : ", \(m.weeks) wks in a row")
+                    Text(verbatim: zh ? "连续 \(m.weeks) 周" : "\(m.weeks) wks in a row")
                         .font(.system(size: 13))
                         .opacity(0.6)
                 }
@@ -609,8 +608,11 @@ struct HeroReadinessLine: View {
                         .font(.system(size: 13, weight: .semibold))
                     Text(verbatim: AppLang.isChinese ? "状态 \(score)" : "Readiness \(score)")
                         .fontWeight(.semibold)
-                    Text(verbatim: advice)
-                        .foregroundStyle(.white.opacity(0.7))
+                    // 英文太长会压到 X 的斜杠上，只留分数；完整的话在「身体」页
+                    if AppLang.isChinese {
+                        Text(verbatim: advice)
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
                 }
                 .font(.system(size: 14))
                 .monospacedDigit()
