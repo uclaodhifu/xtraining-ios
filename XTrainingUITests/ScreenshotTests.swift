@@ -572,6 +572,28 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
+                // 练完后点「今日训练」：点动作打开只读小结
+                if screen == "home-today-summary" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "home-pr3-after"]
+                    if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
+                    if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
+                    if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+                    let row = app.buttons["homeTodayRow"].firstMatch
+                    XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing homeTodayRow")
+                    row.tap()
+                    let close = app.buttons["summaryConfirmButton"].firstMatch
+                    XCTAssertTrue(close.waitForExistence(timeout: 5), "Tapping a finished exercise should open the workout summary")
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-today-summary")
+                    close.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    continue
+                }
+
                 if screen == "home-done-flow" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "home"]
@@ -605,16 +627,6 @@ final class ScreenshotTests: XCTestCase {
                     Thread.sleep(forTimeInterval: 1.0)
                     let closeSummaryBtn = app.buttons["summaryConfirmButton"].firstMatch
                     XCTAssertTrue(closeSummaryBtn.waitForExistence(timeout: 5), "Tapping done hero button should open workout summary")
-                    closeSummaryBtn.tap()
-                    Thread.sleep(forTimeInterval: 0.8)
-
-                    // 练完后点「今日训练」里的动作，也是打开小结
-                    let todayRow = app.buttons["homeTodayRow"].firstMatch
-                    XCTAssertTrue(todayRow.waitForExistence(timeout: 5), "Missing homeTodayRow")
-                    todayRow.tap()
-                    Thread.sleep(forTimeInterval: 1.0)
-                    XCTAssertTrue(closeSummaryBtn.waitForExistence(timeout: 5), "Tapping today row after finishing should open workout summary")
-                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-home-today-summary")
                     closeSummaryBtn.tap()
                     Thread.sleep(forTimeInterval: 0.8)
 
