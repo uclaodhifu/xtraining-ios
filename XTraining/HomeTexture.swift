@@ -108,6 +108,8 @@ struct HomeSectionTitle: View {
     var actionTitle: String? = nil
     var identifier: String = "homeSectionAction"
     let action: () -> Void
+    /// 右边灰字单独的动作，不给就和点标题一样
+    var onAction: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -133,7 +135,7 @@ struct HomeSectionTitle: View {
             if let actionTitle {
                 Button {
                     Haptic.tap()
-                    action()
+                    (onAction ?? action)()
                 } label: {
                     Text(verbatim: actionTitle)
                         .font(.system(size: 15))

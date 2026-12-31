@@ -1140,6 +1140,11 @@ struct HomeView: View {
         return .before
     }
 
+    /// 点「今日训练」：练完了看训练小结（要改再点左上角「编辑」），没练完接着练。纯有氧还是开有氧详情
+    static func todayCardOpensSummary(_ w: Workout, phase: HomePhase) -> Bool {
+        (phase == .after || phase == .rest) && w.exercises.contains { !$0.isCardio }
+    }
+
     /// 草稿进度：与小结共用 `AutoRest.effectiveProgress` 同一口径
     static func draftProgress(in exercises: [Exercise]) -> (done: Int, total: Int) {
         AutoRest.effectiveProgress(in: exercises)
@@ -1543,7 +1548,9 @@ struct HomeView: View {
             if phase == .before { beforeCards(todays: todays) }
         case .today:
             if !todays.isEmpty {
-                TodayTrainingCard { w in open(w) }
+                TodayTrainingCard { w in
+                    if Self.todayCardOpensSummary(w, phase: phase) { summaryWorkout = w } else { open(w) }
+                }
             }
         case .coach:
             if FeatureFlags.coachChat {

@@ -185,14 +185,16 @@ struct TodayTrainingCard: View {
             HomeSectionTitle(
                 title: AppLang.isChinese ? "今日训练" : String(localized: "Today's Workout"),
                 actionTitle: all.count > 3 && expanded ? String(localized: "Collapse") : String(localized: "All"),
-                identifier: "homeTodayAll"
-            ) {
-                if all.count > 3 {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
-                } else if let w = ws.last {
-                    onOpen(w)
+                identifier: "homeTodayAll",
+                action: { if let w = ws.last { onOpen(w) } },
+                onAction: {
+                    if all.count > 3 {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
+                    } else if let w = ws.last {
+                        onOpen(w)
+                    }
                 }
-            }
+            )
 
             VStack(spacing: 10) {
                 ForEach(shown) { row($0) }
@@ -263,6 +265,7 @@ struct TodayTrainingCard: View {
             .contentShape(shape)
         }
         .buttonStyle(PressScale())
+        .accessibilityIdentifier("homeTodayRow")
     }
 }
 

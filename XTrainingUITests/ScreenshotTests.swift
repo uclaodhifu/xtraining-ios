@@ -608,6 +608,16 @@ final class ScreenshotTests: XCTestCase {
                     closeSummaryBtn.tap()
                     Thread.sleep(forTimeInterval: 0.8)
 
+                    // 练完后点「今日训练」里的动作，也是打开小结
+                    let todayRow = app.buttons["homeTodayRow"].firstMatch
+                    XCTAssertTrue(todayRow.waitForExistence(timeout: 5), "Missing homeTodayRow")
+                    todayRow.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    XCTAssertTrue(closeSummaryBtn.waitForExistence(timeout: 5), "Tapping today row after finishing should open workout summary")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "03-home-today-summary")
+                    closeSummaryBtn.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+
                     // ④ 点「还要继续练」恢复为「▶ 继续训练」
                     let keepBtn = app.buttons["homeKeepTrainingButton"].firstMatch
                     XCTAssertTrue(keepBtn.waitForExistence(timeout: 5), "Missing homeKeepTrainingButton")
