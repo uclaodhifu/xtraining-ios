@@ -585,7 +585,10 @@ final class ScreenshotTests: XCTestCase {
                     let row = app.buttons["homeTodayRow"].firstMatch
                     XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing homeTodayRow")
                     row.tap()
-                    let close = app.buttons["summaryConfirmButton"].firstMatch
+                    // 小结页外层的标识会盖住里面按钮的标识，按文字找
+                    let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["关闭", "Close"])).firstMatch
+                    _ = close.waitForExistence(timeout: 5)
+                    print("TODAY-SUMMARY-BUTTONS: " + app.buttons.allElementsBoundByIndex.prefix(30).map { "\($0.identifier)|\($0.label)" }.joined(separator: " ; "))
                     XCTAssertTrue(close.waitForExistence(timeout: 5), "Tapping a finished exercise should open the workout summary")
                     Thread.sleep(forTimeInterval: 1.0)
                     saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-today-summary")
