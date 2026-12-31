@@ -107,17 +107,22 @@ struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
 /// 内容卡片统一实色表面（白天白底或指定淡色、夜间深灰 #1C1C1E、0.5pt 细描边、无阴影，避免列表滚动时逐卡离屏模糊）
 struct SolidCardModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.richCards) private var rich
     let shape: S
     var customFill: Color? = nil
 
     func body(content: Content) -> some View {
-        content
-            .background(
-                shape.fill(customFill ?? (scheme == .dark ? Theme.darkCardBase : Color(.secondarySystemGroupedBackground)))
-            )
-            .overlay(
-                shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.08 : 0.05), lineWidth: 0.5)
-            )
+        if rich, customFill == nil {
+            content.richCardSurface(in: shape)   // 首页
+        } else {
+            content
+                .background(
+                    shape.fill(customFill ?? (scheme == .dark ? Theme.darkCardBase : Color(.secondarySystemGroupedBackground)))
+                )
+                .overlay(
+                    shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.08 : 0.05), lineWidth: 0.5)
+                )
+        }
     }
 }
 

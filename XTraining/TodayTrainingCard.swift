@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 首页「今日训练」：一张液态玻璃卡，每个动作一行（动作名 17 + 下方灰色组数据），右侧仅用彩色文字显示涨跌/PR，去掉红橙方块与图例行
+// 首页「今日训练」：一个动作一张卡（名字 + 彩色文字涨跌，下面灰色组数据，右边动作图），不用红橙方块和图例行
 enum TodayCompare: Equatable {
     case up(Double)       // 最大重量比上次重
     case moreSets(Int)    // 重量一样，组数更多
@@ -182,70 +182,85 @@ struct TodayTrainingCard: View {
         let all = items
         let shown = expanded ? all : Array(all.prefix(3))
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderRow(
+            HomeSectionTitle(
                 title: AppLang.isChinese ? "今日训练" : String(localized: "Today's Workout"),
-                actionTitle: all.count > 3
-                    ? (expanded ? String(localized: "Collapse") : String(localized: "All"))
-                    : String(localized: "All"),
-                action: {
-                    Haptic.tap()
-                    if all.count > 3 {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
-                    } else if let w = ws.last {
-                        onOpen(w)
-                    }
+                actionTitle: all.count > 3 && expanded ? String(localized: "Collapse") : String(localized: "All"),
+                identifier: "homeTodayAll"
+            ) {
+                if all.count > 3 {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
+                } else if let w = ws.last {
+                    onOpen(w)
                 }
-            )
+            }
 
-            GlassCard(cornerRadius: 28, padding: 16) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { idx, it in
-                        if idx > 0 {
-                            GlassDivider().padding(.vertical, 12)
-                        }
-                        row(it)
-                    }
-                    if FeatureFlags.progressRedesign, let latestToday = ws.last, latestToday.setCount > 0 {
-                        GlassDivider().padding(.vertical, 12)
-                        let allStrength = store.workouts.filter { $0.setCount > 0 && $0.volume > 0 }
-                        let avgVol = allStrength.isEmpty ? 3000 : allStrength.reduce(0.0) { $0 + $1.volume } / Double(allStrength.count)
-                        let avgSets = allStrength.isEmpty ? 12 : Double(allStrength.reduce(0) { $0 + $1.setCount }) / Double(allStrength.count)
-                        let intensity = WorkoutIntensityTier.score(for: latestToday, averageVolume: avgVol, averageSets: avgSets)
-                        WorkoutIntensityBar(tier: intensity.tier, position: intensity.position)
-                    }
+            VStack(spacing: 10) {
+                ForEach(shown) { row($0) }
+                if FeatureFlags.progressRedesign, let latestToday = ws.last, latestToday.setCount > 0 {
+                    let allStrength = store.workouts.filter { $0.setCount > 0 && $0.volume > 0 }
+                    let avgVol = allStrength.isEmpty ? 3000 : allStrength.reduce(0.0) { $0 + $1.volume } / Double(allStrength.count)
+                    let avgSets = allStrength.isEmpty ? 12 : Double(allStrength.reduce(0) { $0 + $1.setCount }) / Double(allStrength.count)
+                    let intensity = WorkoutIntensityTier.score(for: latestToday, averageVolume: avgVol, averageSets: avgSets)
+                    WorkoutIntensityBar(tier: intensity.tier, position: intensity.position)
+                        .padding(.horizontal, 18)
+                        .frame(height: 52)
+                        .richCardSurface(in: Capsule())
                 }
             }
         }
     }
 
+    /// 一个动作一张卡：左边名字、涨跌和组数据，右边动作图淡出到卡片里
     private func row(_ it: Item) -> some View {
-        Button {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        let hasArt = ExerciseCutout.exists(it.ex.name)
+        return Button {
             Haptic.tap()
             onOpen(it.workout)
         } label: {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Text(it.ex.name.isEmpty ? String(localized: "Untitled Exercise") : it.ex.displayName)
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    SetsInkLine(x: it.ex, text: TodayTraining.setsLine(it.ex))
-                        .font(.system(size: 13, weight: .regular))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    if let d = it.delta {
+                        Text(d.text)
+                            .font(.system(size: 14, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(d.color)
+                            .layoutPriority(1)
+                    }
                 }
-                Spacer(minLength: 8)
-                if let d = it.delta {
-                    Text(d.text)
-                        .font(.system(size: 15, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(d.color)
-                        .lineLimit(1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                SetsInkLine(x: it.ex, text: TodayTraining.setsLine(it.ex))
+                    .font(.system(size: 13, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, hasArt ? 104 : 18)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
+            .background(alignment: .trailing) {
+                if hasArt {
+                    ExercisePoster(name: it.ex.name)
+                        .frame(width: 152, height: 152)
+                        .mask {
+                            LinearGradient(
+                                stops: [.init(color: .clear, location: 0.02), .init(color: .black, location: 0.42)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        }
+                        .offset(x: 8)
+                        .accessibilityHidden(true)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .clipShape(shape)
+            .richCardSurface(in: shape)
+            .contentShape(shape)
         }
         .buttonStyle(PressScale())
     }

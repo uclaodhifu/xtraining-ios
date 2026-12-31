@@ -180,12 +180,12 @@ private struct HomeTopFade: View {
     @ViewBuilder
     private var topFill: some View {
         if #available(iOS 26.0, *) {
-            Theme.bg(colorScheme).opacity(0.96)
+            HomeBackdrop.top(colorScheme).opacity(0.96)
         } else {
             ZStack {
                 Rectangle()
                     .fill(.ultraThinMaterial)
-                Theme.bg(colorScheme)
+                HomeBackdrop.top(colorScheme)
                     .opacity(0.88)
             }
         }
@@ -1423,7 +1423,7 @@ struct HomeView: View {
             .overlay {
                 HomeTopFade(scroll: scroll)
             }
-            .background(PageBackground())
+            .background(HomeBackdrop())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 Self.destinationView(for: route)
@@ -1540,7 +1540,7 @@ struct HomeView: View {
         switch m {
         case .week:
             weekStrip
-            if phase == .before { planCard(todays: todays) }
+            if phase == .before { beforeCards(todays: todays) }
         case .today:
             if !todays.isEmpty {
                 TodayTrainingCard { w in open(w) }
@@ -1728,6 +1728,27 @@ struct HomeView: View {
                     }
                 makeHomeHero(todays: todays)
                     .equatable()
+                    .overlay(alignment: .topLeading) {
+                        if phase == .before {
+                            HeroReadinessLine()
+                                .padding(.leading, 20)
+                                .padding(.top, 20)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom),
+                                lineWidth: 0.7
+                            )
+                            .allowsHitTesting(false)
+                    }
+                    .background {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(Color(hex: 0x121216))
+                            .shadow(color: Theme.accent.opacity(0.26), radius: 20, y: 12)
+                    }
                     .background {
                         // 开屏黑底要收到这张大卡的位置，先把位置报过去
                         GeometryReader { g in
@@ -1752,6 +1773,7 @@ struct HomeView: View {
                     }
                 }
             }
+            .environment(\.richCards, true)
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 20)
@@ -1934,58 +1956,47 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - 今天的动作：四张 3D 小图，「改一改」进开始训练页
+    // MARK: - 练之前：今天的动作、肌肉恢复、最近纪录和这个月
     @ViewBuilder
-    private func planCard(todays: [Workout]) -> some View {
-        let plan = activePlan
+    private func beforeCards(todays: [Workout]) -> some View {
         let parts = Self.resolvedChosen(
             picked: picked, cycleOn: cycleOn, cycleStep: cycleStep,
             todaysParts: Array(Set(todays.flatMap(\.parts)))
         )
-        let names = plan.isEmpty ? makeIdeaItems(for: parts).map(\.rawName) : plan.map(\.name)
-        if !names.isEmpty {
+        planCard(parts: parts)
+        MuscleRecoveryCard(todayParts: parts) { onSelectProgressTab?() }
+        HomeRecordMonthRow(
+            onRecord: { path.append(.prList) },
+            onMonth: { path.append(.streak) }
+        )
+    }
+
+    /// 今天的动作：横着滑的大图卡，点哪里都进开始训练页
+    @ViewBuilder
+    private func planCard(parts: [String]) -> some View {
+        let plan = activePlan
+        let exercises = plan.isEmpty ? makeIdeaItems(for: parts).map { PrepEx(name: $0.rawName) } : plan
+        if !exercises.isEmpty {
+            let zh = AppLang.isChinese
             let title = plan.isEmpty
-                ? (AppLang.isChinese ? "可以练这些" : "Suggested")
-                : (AppLang.isChinese ? "\(names.count) 个动作" : "\(names.count) exercises")
-            GlassCard(cornerRadius: 28, padding: 16) {
-                VStack(alignment: .leading, spacing: 10) {
-                    CardTitle(title: title, actionTitle: AppLang.isChinese ? "改一改" : "Edit", identifier: "homePlanEdit") {
-                        showStartPage = true
+                ? (zh ? "可以练这些" : "Suggested")
+                : (zh ? "今天 \(plan.count) 个动作" : "\(plan.count) Exercises Today")
+            VStack(alignment: .leading, spacing: 12) {
+                HomeSectionTitle(title: title, actionTitle: zh ? "改一改" : "Edit", identifier: "homePlanEdit") {
+                    showStartPage = true
+                }
+                HomePlanStrip(
+                    items: exercises.enumerated().map { i, x in
+                        HomePlanStrip.Item(
+                            id: i,
+                            name: x.name,
+                            target: HomePlanTarget.make(x, previous: store.previousSets(x.name))
+                        )
                     }
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(names.prefix(4).enumerated()), id: \.offset) { i, name in
-                            VStack(spacing: 6) {
-                                ExercisePoster(name: name, initialSize: 20)
-                                    .aspectRatio(1, contentMode: .fit)
-                                    .frame(maxWidth: 88)
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                    .overlay {
-                                        if i == 3, names.count > 4 {
-                                            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black.opacity(0.45))
-                                            Text(verbatim: "+\(names.count - 3)")
-                                                .font(.system(size: 20, weight: .bold))
-                                                .foregroundStyle(.white)
-                                        }
-                                    }
-                                Text(verbatim: i == 3 && names.count > 4 ? (AppLang.isChinese ? "更多" : "More") : DataVocab.exercise(name))
-                                    .font(.system(size: 13))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        if names.count < 4 {
-                            ForEach(names.count..<4, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
-                        }
-                    }
+                ) {
+                    showStartPage = true
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                Haptic.tap()
-                showStartPage = true
-            }
-            .accessibilityIdentifier("homePlanCard")
         }
     }
 

@@ -196,7 +196,7 @@ struct HomeWeekPlan: Equatable {
     }
 }
 
-/// 训练页的一周圆圈，直接放在页面上：练过绿底，今天粉圈，计划灰底，休息写「休」
+/// 训练页的一周圆圈，直接放在页面上：练过绿底，今天粉底白圈，计划灰底，休息写「休」
 struct TrainWeekStrip: View {
     @Environment(\.colorScheme) private var scheme
     let plan: HomeWeekPlan
@@ -242,18 +242,24 @@ struct TrainWeekStrip: View {
         let text = resting
             ? (AppLang.isChinese ? "休" : "R")
             : isToday && !trained && !todayParts.isEmpty ? HomeWeekPlan.shortPartText(todayParts) : cell.shortText
-        let ink: Color = trained ? .white : (isToday ? Theme.accent : (planned ? .primary : .secondary))
-        let fill: Color = trained
-            ? HomeChipColor.nutrition
-            : (isToday ? Theme.accent.opacity(dark ? 0.18 : 0.10) : Color.primary.opacity(dark ? 0.16 : 0.08))
+        let filled = trained || isToday
+        let ink: Color = filled ? .white : (planned ? .primary : .secondary)
+        let colors: [Color] = trained
+            ? [Color(hex: 0x4CD471), Color(hex: 0x27B04C)]
+            : (isToday
+                ? [Theme.accent.blended(with: .white, 0.18), Theme.accent.blended(with: .black, 0.06)]
+                : (dark ? [.white.opacity(0.17), .white.opacity(0.09)] : [Color(hex: 0xF5F1F5), Color(hex: 0xE0DBE1)]))
         return VStack(spacing: 6) {
             Text(verbatim: cell.weekdayLabel)
                 .font(.system(size: 12, weight: isToday ? .bold : .medium))
                 .foregroundStyle(isToday ? Color.primary : Color.secondary)
             ZStack {
-                Circle().fill(fill)
+                Circle().fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+                Circle().strokeBorder(.white.opacity(dark && !filled ? 0.12 : 0.35), lineWidth: 0.7)
                 if isToday {
-                    Circle().strokeBorder(trained ? Color.primary.opacity(0.55) : Theme.accent, lineWidth: 1.8)
+                    Circle()
+                        .strokeBorder(.white.opacity(dark ? 0.85 : 1), lineWidth: 2.5)
+                        .padding(-2.5)
                 } else if cell.date == pickedDate {
                     Circle().strokeBorder(Theme.accent.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                 }

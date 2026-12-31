@@ -38,15 +38,7 @@ struct BodyPage: View {
     private var restingHR: Double? { DemoMode.active ? 58 : baseline.latestRHR }
 
     private var readiness: Readiness {
-        let today = Day.today
-        let days = Set(store.workouts.lazy.filter { $0.setCount > 0 }.map { Day.between($0.date, today) }.filter { (0...7).contains($0) })
-        return Readiness.compute(
-            sleepMin: sleepMin,
-            sleepGoalMin: Double(health.sleepGoalMin),
-            restingHR: restingHR,
-            baselineHR: DemoMode.active ? 59 : baseline.avg30RHR,
-            trainedDays: DemoMode.active ? [2, 4] : days
-        )
+        Readiness.current(store: store, health: health, baseline: baseline, manualSleepRaw: manualSleepRaw)
     }
 
     var body: some View {

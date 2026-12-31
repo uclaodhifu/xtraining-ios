@@ -716,9 +716,10 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
-                if screen == "home-pr3-after-scroll" {
+                if screen == "home-pr3-after-scroll" || screen == "home-pr3-before-scroll" {
+                    let before = screen == "home-pr3-before-scroll"
                     let app = XCUIApplication()
-                    var args = ["-demoData", "YES", "-demoScreen", "home-pr3-after-scroll"]
+                    var args = ["-demoData", "YES", "-demoScreen", screen]
                     if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
                     if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
                     if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
@@ -732,10 +733,10 @@ final class ScreenshotTests: XCTestCase {
                     app.launch()
                     Thread.sleep(forTimeInterval: 2.0)
 
-                    let tomorrowCard = app.descendants(matching: .any)["homeTomorrowCard"].firstMatch
+                    let target = app.descendants(matching: .any)[before ? "homeMonthCard" : "homeTomorrowCard"].firstMatch
                     let screenH = app.frame.height
                     for _ in 0..<8 {
-                        if tomorrowCard.exists && tomorrowCard.frame.maxY > 0 && tomorrowCard.frame.maxY <= screenH - 70 {
+                        if target.exists && target.frame.maxY > 0 && target.frame.maxY <= screenH - 70 {
                             break
                         }
                         let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.76))
@@ -743,7 +744,7 @@ final class ScreenshotTests: XCTestCase {
                         s.press(forDuration: 0.02, thenDragTo: e)
                         Thread.sleep(forTimeInterval: 0.65)
                     }
-                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-after-todo-tomorrow")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: before ? "01-home-before-bottom" : "01-home-after-todo-tomorrow")
                     continue
                 }
 
