@@ -6,6 +6,20 @@ import XCTest
 @MainActor
 final class HomePhaseTests: XCTestCase {
 
+    // MARK: - 点「今日训练」打开哪一页
+
+    func testTodayCardOpensSummaryOnlyWhenFinished() {
+        var strength = Workout()
+        strength.exercises = [Exercise(name: "卧推", sets: [SetRow(w: "80", r: "8")])]
+        XCTAssertTrue(HomeView.todayCardOpensSummary(strength, phase: .after))
+        XCTAssertTrue(HomeView.todayCardOpensSummary(strength, phase: .rest))
+        XCTAssertFalse(HomeView.todayCardOpensSummary(strength, phase: .during), "没练完接着练")
+
+        var cardio = Workout()
+        cardio.exercises = [Exercise(name: "跑步机", sets: [SetRow(min: "20")])]
+        XCTAssertFalse(HomeView.todayCardOpensSummary(cardio, phase: .after), "纯有氧还是开有氧详情")
+    }
+
     // MARK: - 1. HomePhase 状态机
 
     func testHomePhaseCombinationsAndDraftPriority() {

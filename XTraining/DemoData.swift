@@ -335,7 +335,7 @@ enum DemoData {
             WU.setUnit("lb", for: "蝴蝶机夹胸")
         }
         var workouts = buildWorkouts(today: today)
-        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-pr3-before" || DemoMode.screen == "home-pr3-during" || DemoMode.screen == "home-pr3-habits" || DemoMode.screen == "home-pr3-rest" {
+        if DemoMode.screen == "home-untrained" || DemoMode.screen == "log-empty" || DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen == "home-pr3-before" || DemoMode.screen == "home-pr3-before-scroll" || DemoMode.screen == "home-pr3-during" || DemoMode.screen == "home-pr3-habits" || DemoMode.screen == "home-pr3-rest" {
             workouts.removeAll { $0.date == today }
         }
         if let s = DemoMode.screen, ["exlib-own", "exlib-mine", "exlib-replace", "focus-mine"].contains(s) {
@@ -404,6 +404,9 @@ enum DemoData {
         if DemoMode.screen == "tpl-home" || DemoMode.screen == "tpl-plan" || DemoMode.screen == "home-start" || DemoMode.screen?.hasPrefix("home-pr3-") == true {
             var walk = PrepEx(name: "快走", sets: 1, reps: "")
             walk.rows = [SetRow(min: "20")]
+            // 写了重量的模板：首页动作卡会显示比上次多多少
+            var barbellRow = PrepEx(name: "杠铃划船", sets: 4, reps: "8-10")
+            barbellRow.rows = (0..<4).map { _ in SetRow(w: "85", r: "8") }
             var cy = Cycle(
                 on: true,
                 steps: [["胸", "手臂"], ["背"], [], ["腿"], ["肩"], [], []],
@@ -420,7 +423,7 @@ enum DemoData {
                 ],
                 [
                     PrepEx(name: "引体向上", sets: 4, reps: "8-10"),
-                    PrepEx(name: "杠铃划船", sets: 4, reps: "8-10"),
+                    barbellRow,
                     PrepEx(name: "高位下拉", sets: 3, reps: "10-12"),
                     PrepEx(name: "坐姿划船", sets: 3, reps: "12"),
                 ],

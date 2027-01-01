@@ -572,6 +572,31 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
+                // 练完后点「今日训练」：点动作打开只读小结
+                if screen == "home-today-summary" {
+                    let app = XCUIApplication()
+                    var args = ["-demoData", "YES", "-demoScreen", "home-pr3-after"]
+                    if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
+                    if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
+                    if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
+                    app.launchArguments = args
+                    app.launch()
+                    Thread.sleep(forTimeInterval: 2.0)
+                    let row = app.buttons["homeTodayRow"].firstMatch
+                    XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing homeTodayRow")
+                    row.tap()
+                    // 小结页外层的标识会盖住里面按钮的标识，按文字找
+                    let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["关闭", "Close"])).firstMatch
+                    _ = close.waitForExistence(timeout: 5)
+                    print("TODAY-SUMMARY-BUTTONS: " + app.buttons.allElementsBoundByIndex.prefix(30).map { "\($0.identifier)|\($0.label)" }.joined(separator: " ; "))
+                    XCTAssertTrue(close.waitForExistence(timeout: 5), "Tapping a finished exercise should open the workout summary")
+                    Thread.sleep(forTimeInterval: 1.0)
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-today-summary")
+                    close.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    continue
+                }
+
                 if screen == "home-done-flow" {
                     let app = XCUIApplication()
                     var args = ["-demoData", "YES", "-demoScreen", "home"]
@@ -716,9 +741,10 @@ final class ScreenshotTests: XCTestCase {
                     continue
                 }
 
-                if screen == "home-pr3-after-scroll" {
+                if screen == "home-pr3-after-scroll" || screen == "home-pr3-before-scroll" {
+                    let before = screen == "home-pr3-before-scroll"
                     let app = XCUIApplication()
-                    var args = ["-demoData", "YES", "-demoScreen", "home-pr3-after-scroll"]
+                    var args = ["-demoData", "YES", "-demoScreen", screen]
                     if let theme = batch.theme, !theme.isEmpty { args += ["-demoTheme", theme] }
                     if let lang = batch.lang, !lang.isEmpty { args += ["-AppleLanguages", "(\(lang))"] }
                     if let locale = batch.locale, !locale.isEmpty { args += ["-AppleLocale", locale] }
@@ -732,10 +758,10 @@ final class ScreenshotTests: XCTestCase {
                     app.launch()
                     Thread.sleep(forTimeInterval: 2.0)
 
-                    let tomorrowCard = app.descendants(matching: .any)["homeTomorrowCard"].firstMatch
+                    let target = app.descendants(matching: .any)[before ? "homeMonthCard" : "homeTomorrowCard"].firstMatch
                     let screenH = app.frame.height
                     for _ in 0..<8 {
-                        if tomorrowCard.exists && tomorrowCard.frame.maxY > 0 && tomorrowCard.frame.maxY <= screenH - 70 {
+                        if target.exists && target.frame.maxY > 0 && target.frame.maxY <= screenH - 70 {
                             break
                         }
                         let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.76))
@@ -743,7 +769,7 @@ final class ScreenshotTests: XCTestCase {
                         s.press(forDuration: 0.02, thenDragTo: e)
                         Thread.sleep(forTimeInterval: 0.65)
                     }
-                    saveShot(XCUIScreen.main.screenshot(), fileBase: "01-home-after-todo-tomorrow")
+                    saveShot(XCUIScreen.main.screenshot(), fileBase: before ? "01-home-before-bottom" : "01-home-after-todo-tomorrow")
                     continue
                 }
 

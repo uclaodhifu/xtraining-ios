@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 底部页面：训练 / 动作库 / 身体 / 进步，头像在各页右上角（iOS 26 以上是液态玻璃底栏，往下滑会自动收起）
+// 底部页面：训练 / 身体 / 动作库 / 进步，头像在各页右上角（iOS 26 以上是液态玻璃底栏，往下滑会自动收起）
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var phase
@@ -66,12 +66,12 @@ struct RootView: View {
                     .tint(Theme.accent)
                     .tabItem { Label("Trending", systemImage: "flame.fill") }.tag(Tag.hot)
             }
-            TabPage { ExerciseLibView(standalone: true) }.equatable()
-                .tint(Theme.accent)
-                .tabItem { Label { Text(verbatim: AppLang.isChinese ? "动作库" : "Exercises") } icon: { Image(systemName: "square.grid.2x2.fill") } }.tag(Tag.library)
             TabPage { BodyPage() }.equatable()
                 .tint(Theme.accent)
                 .tabItem { Label { Text(verbatim: AppLang.isChinese ? "身体" : "Body") } icon: { Image(systemName: "heart.fill") } }.tag(Tag.body)
+            TabPage { ExerciseLibView(standalone: true) }.equatable()
+                .tint(Theme.accent)
+                .tabItem { Label { Text(verbatim: AppLang.isChinese ? "动作库" : "Exercises") } icon: { Image(systemName: "square.grid.2x2.fill") } }.tag(Tag.library)
             TabPage { ProgressPage() }.equatable()
                 .tint(Theme.accent)
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tag.progress)
