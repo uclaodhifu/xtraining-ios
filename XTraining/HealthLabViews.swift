@@ -1666,7 +1666,7 @@ struct ImprovementPlanView: View {
                                                 if checked {
                                                     Image(systemName: "checkmark")
                                                         .font(.system(size: 13, weight: .bold))
-                                                        .foregroundStyleHomeChipColor.ink
+                                                        .foregroundStyle(HomeChipColor.ink)
                                                 }
                                             }
                                         }

@@ -260,8 +260,8 @@ struct WaterWave: View {
 /// 水滴从「+ 一杯」飞进喝水卡：两头的位置
 struct WaterDropKey: PreferenceKey {
     enum End { case from, to }
-    static var defaultValue: [End: Anchor<CGPoint>] = [:]
-    static func reduce(value: inout [End: Anchor<CGPoint>], nextValue: () -> [End: Anchor<CGPoint>]) {
+    static var defaultValue: [End: SwiftUI.Anchor<CGPoint>] = [:]
+    static func reduce(value: inout [End: SwiftUI.Anchor<CGPoint>], nextValue: () -> [End: SwiftUI.Anchor<CGPoint>]) {
         value.merge(nextValue()) { _, new in new }
     }
 }

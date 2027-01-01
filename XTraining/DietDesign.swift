@@ -136,7 +136,7 @@ struct DietAccentPillButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: fontSize, weight: .semibold))
-                .foregroundStyleHomeChipColor.ink
+                .foregroundStyle(HomeChipColor.ink)
                 .padding(.horizontal, horizontalPadding)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
                 .frame(height: height)

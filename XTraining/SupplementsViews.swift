@@ -621,7 +621,7 @@ struct SupplementsCabinetView: View {
                     if status == .taken {
                         Image(systemName: "checkmark")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyleHomeChipColor.ink
+                            .foregroundStyle(HomeChipColor.ink)
                     } else if status == .skipped {
                         Image(systemName: "minus")
                             .font(.system(size: 12, weight: .semibold))

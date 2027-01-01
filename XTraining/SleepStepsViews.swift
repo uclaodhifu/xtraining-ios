@@ -12,6 +12,8 @@ struct SleepTile: View {
 
     static func formatDuration(_ seconds: TimeInterval, isChinese: Bool = AppLang.isChinese) -> String {
         let (h, m) = durationParts(seconds)
+        // 不到一小时就不写「0小时」
+        if h == 0, m > 0 { return isChinese ? "\(m)分" : "\(m)m" }
         if isChinese {
             return m == 0 ? "\(h)小时" : "\(h)小时\(m)分"
         }
