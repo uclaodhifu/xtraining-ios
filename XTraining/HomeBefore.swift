@@ -567,7 +567,6 @@ extension Readiness {
     static func current(store: Store, health: Health, baseline: RecoveryBaselineMetrics, manualSleepRaw: String) -> Readiness {
         let today = Day.today
         let demo = DemoMode.active
-        let days = Set(store.workouts.lazy.filter { $0.setCount > 0 }.map { Day.between($0.date, today) }.filter { (0...7).contains($0) })
         let slept: Double? = demo
             ? 453
             : (health.lastNight.map { $0.asleep / 60 }.flatMap { $0 > 0 ? $0 : nil } ?? manualSleep(manualSleepRaw, today: today))
@@ -576,8 +575,16 @@ extension Readiness {
             sleepGoalMin: Double(health.sleepGoalMin),
             restingHR: demo ? 58 : baseline.latestRHR,
             baselineHR: demo ? 59 : baseline.avg30RHR,
-            trainedDays: demo ? [2, 4] : days
+            trainedDays: trainedDays(store: store)
         )
+    }
+
+    /// 最近 7 天哪几天练过（0 = 今天）
+    @MainActor
+    static func trainedDays(store: Store) -> Set<Int> {
+        if DemoMode.active { return [2, 4] }
+        let today = Day.today
+        return Set(store.workouts.lazy.filter { $0.setCount > 0 }.map { Day.between($0.date, today) }.filter { (0...7).contains($0) })
     }
 
     /// 大卡上的短句

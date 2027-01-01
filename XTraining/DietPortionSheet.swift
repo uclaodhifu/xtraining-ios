@@ -412,8 +412,8 @@ struct DietPortionSheet: View {
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity)
             .frame(height: subtitle == nil ? 44 : 54)
-            .background(shape.fill(selected ? Theme.accent.opacity(0.12) : DietPalette.chipFill(scheme)))
-            .overlay(shape.strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1.5))
+            .background(shape.fill(selected ? HomeChipColor.nutrition.opacity(0.12) : DietPalette.chipFill(scheme)))
+            .overlay(shape.strokeBorder(selected ? HomeChipColor.nutrition : Color.clear, lineWidth: 1.5))
             .contentShape(shape)
         }
         .buttonStyle(PressScale())
@@ -551,7 +551,7 @@ struct DietPortionSheet: View {
                     Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
                 }
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(HomeChipColor.nutrition)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -845,7 +845,7 @@ struct DietGramsRuler: View {
     private var centerIndicator: some View {
         VStack(spacing: 6) {
             Capsule()
-                .fill(Theme.accent)
+                .fill(HomeChipColor.nutrition)
                 .frame(width: 3, height: 42)
             Text("\(grams) g")
                 .font(.system(size: 14, weight: .semibold))
@@ -934,7 +934,7 @@ private struct DietGramsRulerScrollIOS18: View {
                 // 中央固定粉色竖针 + 当前值
                 VStack(spacing: 6) {
                     Capsule()
-                        .fill(Theme.accent)
+                        .fill(HomeChipColor.nutrition)
                         .frame(width: 3, height: 42)
                             Text("\(grams) g")
                         .font(.system(size: 14, weight: .semibold))

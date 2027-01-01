@@ -3,32 +3,10 @@ import SwiftUI
 // MARK: - 饮食改版视觉基础（静态渐变表面，严禁使用动态材质或高斯模糊）
 
 enum DietPalette {
-    /// 热量青色主色：夜间 #5AC8FA，白天 #0A84C6
-    static func teal(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: 0x5AC8FA) : Color(hex: 0x0A84C6)
-    }
-
-    /// 热量青色浅端（圆环/柱图渐变起点）
-    static func tealLight(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: 0x8CE0FF) : Color(hex: 0x38BDF8)
-    }
-
-    /// 热量青色深端（圆环/柱图渐变终点）
-    static func tealDeep(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: 0x25A6F0) : Color(hex: 0x0369A1)
-    }
-
-    static func ringGradient(_ scheme: ColorScheme) -> LinearGradient {
-        LinearGradient(
-            colors: [tealLight(scheme), teal(scheme), tealDeep(scheme)],
-            startPoint: .topTrailing,
-            endPoint: .bottomLeading
-        )
-    }
-
+    /// 热量用饮食绿，和身体页的饮食卡同一个颜色
     static func barGradient(_ scheme: ColorScheme) -> LinearGradient {
         LinearGradient(
-            colors: [tealLight(scheme), teal(scheme)],
+            colors: [HomeChipColor.nutrition.opacity(0.75), HomeChipColor.nutrition],
             startPoint: .top,
             endPoint: .bottom
         )
@@ -36,10 +14,6 @@ enum DietPalette {
 
     static func macroTrack(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.08)
-    }
-
-    static func macroSecondaryFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.75) : Color.black.opacity(0.75)
     }
 
     /// 食物图的底色
@@ -128,7 +102,7 @@ struct DietCard<Content: View>: View {
     }
 }
 
-/// 静态顶部粉色环境光背景（仅放 .background 层并忽略安全区，不随 ScrollView 重绘）
+/// 静态顶部淡绿环境光背景（仅放 .background 层并忽略安全区，不随 ScrollView 重绘）
 struct DietAmbientBackground: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -136,11 +110,7 @@ struct DietAmbientBackground: View {
         ZStack(alignment: .top) {
             Theme.bg(scheme)
             RadialGradient(
-                colors: [
-                    Theme.accent.opacity(scheme == .dark ? 0.22 : 0.12),
-                    Theme.accent.opacity(scheme == .dark ? 0.08 : 0.04),
-                    .clear,
-                ],
+                colors: [HomeChipColor.nutrition.opacity(scheme == .dark ? 0.17 : 0.10), .clear],
                 center: UnitPoint(x: 0.5, y: 0.0),
                 startRadius: 12,
                 endRadius: 340
@@ -166,11 +136,11 @@ struct DietAccentPillButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: fontSize, weight: .semibold))
-                .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : .white)
+                .foregroundStyleHomeChipColor.ink
                 .padding(.horizontal, horizontalPadding)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
                 .frame(height: height)
-                .background(Capsule().fill(disabled ? Color.primary.opacity(0.18) : Theme.accent))
+                .background(Capsule().fill(disabled ? Color.primary.opacity(0.18) : HomeChipColor.nutrition))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScale())

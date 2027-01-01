@@ -145,7 +145,7 @@ struct HomeLayoutEditor: View {
                 }
 
                 Section {
-                    ForEach(order.filter { $0.available && $0.page != .elsewhere }) { m in
+                    ForEach(order.filter { $0.available && $0.page == .train }) { m in
                         HStack(spacing: 12) {
                             icon(m.symbol)
                             VStack(alignment: .leading, spacing: 2) {
@@ -167,14 +167,16 @@ struct HomeLayoutEditor: View {
                         }
                     }
                     .onMove { from, to in
-                        var shown = order.filter { $0.available && $0.page != .elsewhere }
+                        var shown = order.filter { $0.available && $0.page == .train }
                         shown.move(fromOffsets: from, toOffset: to)
                         // 这个版本没有的模块留在原来的相对位置（放到最后）
-                        order = shown + order.filter { !$0.available || $0.page == .elsewhere }
+                        order = shown + order.filter { !$0.available || $0.page != .train }
                         save()
                     }
                 } header: {
                     Text(zh ? "模块 · 按住右边拖动排序" : "Modules · Drag to Reorder")
+                } footer: {
+                    Text(zh ? "身体页的卡片直接在身体页长按排列、隐藏。" : "To rearrange Body cards, touch and hold one on the Body page.")
                 }
 
                 Section(zh ? "好友卡显示内容" : "Friends Card") {
@@ -191,7 +193,7 @@ struct HomeLayoutEditor: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle(zh ? "训练页和身体页" : "Train & Body").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(zh ? "训练页" : "Train Page").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(zh ? "恢复默认" : "Reset") {

@@ -199,7 +199,7 @@ struct FoodEditorSheet: View {
                     Button(AppLang.isChinese ? "取消" : "Cancel") {
                         dismiss()
                     }
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(HomeChipColor.nutrition)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(AppLang.isChinese ? "保存" : "Save") {
@@ -207,7 +207,7 @@ struct FoodEditorSheet: View {
                     }
                     .disabled(!canSave)
                     .fontWeight(.semibold)
-                    .foregroundStyle(canSave ? Theme.accent : .secondary)
+                    .foregroundStyle(canSave ? HomeChipColor.nutrition : .secondary)
                     .accessibilityIdentifier("foodEditorSaveButton")
                 }
             }
@@ -676,7 +676,7 @@ struct BarcodeResultSheet: View {
                     Button(AppLang.isChinese ? "取消" : "Cancel") {
                         dismiss()
                     }
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(HomeChipColor.nutrition)
                 }
             }
             .confirmationDialog(

@@ -315,7 +315,7 @@ struct DietPendingFoodEditSheet: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(HomeChipColor.nutrition)
                 }
             }
         }
