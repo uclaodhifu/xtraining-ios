@@ -95,7 +95,7 @@ final class BodyPageTests: XCTestCase {
     func testHeroCopy() {
         XCTAssertEqual(HeroCopy.steps(today: 2645, goal: 8000, isChinese: true), .init(title: "再走 5,355 步达标", detail: "大约走 54 分钟。"))
         XCTAssertEqual(HeroCopy.steps(today: 9000, goal: 8000, isChinese: true).title, "今天走够了")
-        XCTAssertEqual(HeroCopy.sleep(lastMin: 444, previousMin: 492, goalMin: 480, isChinese: true), .init(title: "比前一晚少睡 48分", detail: "离 8小时 的目标还差 36分。"))
+        XCTAssertEqual(HeroCopy.sleep(lastMin: 444, previousMin: 492, goalMin: 480, isChinese: true), .init(title: "比前一晚少睡48分", detail: "离8小时的目标还差36分。"))
         XCTAssertEqual(HeroCopy.sleep(lastMin: nil, previousMin: 400, goalMin: 480, isChinese: true).title, "昨晚没有睡眠数据")
         let w = HeroCopy.weight(last: 98, base: 103, days: 30, isChinese: true)
         XCTAssertEqual(w.title, "30 天轻了 5 kg")

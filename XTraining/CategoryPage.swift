@@ -192,8 +192,8 @@ enum HeroCopy {
         func t(_ m: Double) -> String { SleepTile.formatDuration(m * 60, isChinese: zh) }
         let gap = goalMin - last
         let detail = gap > 5
-            ? (zh ? "离 \(t(goalMin)) 的目标还差 \(t(gap))。" : "\(t(gap)) short of your \(t(goalMin)) goal.")
-            : (zh ? "睡够了 \(t(goalMin)) 的目标。" : "You hit your \(t(goalMin)) goal.")
+            ? (zh ? "离\(t(goalMin))的目标还差\(t(gap))。" : "\(t(gap)) short of your \(t(goalMin)) goal.")
+            : (zh ? "睡够了\(t(goalMin))的目标。" : "You hit your \(t(goalMin)) goal.")
         guard let prev = previousMin, prev > 0 else {
             return Line(title: gap > 5 ? (zh ? "昨晚睡得不够" : "Short on sleep") : (zh ? "昨晚睡够了" : "Slept enough"), detail: detail)
         }
@@ -202,9 +202,9 @@ enum HeroCopy {
         if abs(d) < 10 {
             title = zh ? "和前一晚差不多" : "About the same as the night before"
         } else if d > 0 {
-            title = zh ? "比前一晚多睡 \(t(d))" : "\(t(d)) more than the night before"
+            title = zh ? "比前一晚多睡\(t(d))" : "\(t(d)) more than the night before"
         } else {
-            title = zh ? "比前一晚少睡 \(t(-d))" : "\(t(-d)) less than the night before"
+            title = zh ? "比前一晚少睡\(t(-d))" : "\(t(-d)) less than the night before"
         }
         return Line(title: title, detail: detail)
     }

@@ -693,7 +693,7 @@ struct WaterQuickPickerSheet: View {
     @State private var base: Double? = nil
     @State private var adding = 0
 
-    static let height: CGFloat = 440
+    static let height: CGFloat = 410
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {

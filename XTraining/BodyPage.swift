@@ -46,7 +46,7 @@ struct BodyPage: View {
     @State private var dropID: UUID? = nil
 
     private var sleepMin: Double? {
-        if DemoMode.active { return 453 }
+        if DemoMode.active { return 444 }
         return health.lastNight.map { $0.asleep / 60 }.flatMap { $0 > 0 ? $0 : nil }
             ?? Readiness.manualSleep(manualSleepRaw, today: Day.today)
     }
@@ -227,7 +227,14 @@ struct BodyPage: View {
         .frame(height: 48)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
-        .background { Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .top) }
+        .background {
+            // 下沿化开，不留一条硬边
+            PageBackground(showGlow: false)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .padding(.bottom, -20)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bodyCompactBar")
     }
@@ -704,7 +711,9 @@ private struct BodyDietCard: View {
                     }
                 }
             }
-            .scrollClipDisabled()
+            // 滑动时一直画到卡片边上，但不画出卡片
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .padding(.horizontal, -16)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
