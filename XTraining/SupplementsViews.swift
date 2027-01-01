@@ -156,10 +156,6 @@ struct SupplementsCabinetView: View {
 
     private var active: [Supplement] { store.activeSupplements }
 
-    private var remainingTodayCount: Int {
-        active.filter { store.intakeStatus(for: $0.id, on: Day.today) == nil }.count
-    }
-
     private func recomputeRules() {
         let cur = active
         cachedConflicts = SupplementRules.shared.detectConflicts(in: cur)
@@ -176,6 +172,7 @@ struct SupplementsCabinetView: View {
                     if active.isEmpty {
                         emptyCard
                     } else {
+                        hero
                         slotSections
                         adherenceAndLowStockSection
                     }
@@ -200,7 +197,7 @@ struct SupplementsCabinetView: View {
             .padding(.bottom, 16)
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: dietSyncToast?.id)
-        .background(PageBackground())
+        .categoryPage(HomeChipColor.medication)
         .toolbar(.hidden, for: .navigationBar)
         .fullSwipeBack()
         .trackPerfPage("补剂柜")
@@ -371,20 +368,33 @@ struct SupplementsCabinetView: View {
     }
 
     private var headerTitle: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(
-                remainingTodayCount == 0
-                    ? (AppLang.isChinese ? "今天 · 已全部吃完" : String(localized: "Today · All taken"))
-                    : (AppLang.isChinese ? "今天 · 还差 \(remainingTodayCount) 种" : "Today · \(remainingTodayCount) left")
-            )
-            .font(.system(size: 13))
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Today")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
             Text(AppLang.isChinese ? "补剂柜" : String(localized: "Supplements"))
                 .font(.system(size: 34, weight: .bold))
                 .foregroundStyle(.primary)
         }
+    }
+
+    /// 顶上的大圆环：几样就几段，吃一样亮一段
+    private var hero: some View {
+        let taken = active.filter { store.intakeStatus(for: $0.id, on: Day.today) == .taken }.count
+        let left = Supplement.Slot.allCases.flatMap { slot in
+            active.filter { $0.slot == slot && store.intakeStatus(for: $0.id, on: Day.today) == nil }
+                .map { (slot: slot.shortTitle, name: $0.name) }
+        }
+        let line = HeroCopy.supplements(taken: taken, total: active.count, left: left)
+        return VStack(spacing: 18) {
+            HeroSegmentRing(done: taken, total: active.count, tint: HomeChipColor.medication) {
+                HeroNumber(value: "\(taken)", total: "\(active.count)", caption: AppLang.isChinese ? "今天" : "Today")
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+            HeroText(title: line.title, detail: line.detail)
+        }
+        .animation(Motion.reduce ? nil : .snappy, value: taken)
     }
 
     private var emptyCard: some View {
@@ -458,8 +468,8 @@ struct SupplementsCabinetView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text(slot.title)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(HomeChipColor.medication)
                             Spacer()
                             Text(store.supplementReminders.timeLabel(for: slot))
                                 .font(.system(size: 13))
@@ -488,7 +498,7 @@ struct SupplementsCabinetView: View {
                                     } label: {
                                         Text(AppLang.isChinese ? "一键改时段" : String(localized: "Move"))
                                             .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(Theme.accent)
+                                            .foregroundStyle(HomeChipColor.medication)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -600,18 +610,18 @@ struct SupplementsCabinetView: View {
             } label: {
                 ZStack {
                     Circle()
-                        .fill(status == .taken ? Theme.accent : Color.clear)
+                        .fill(status == .taken ? HomeChipColor.medication : Color.clear)
                         .frame(width: 28, height: 28)
                         .overlay(
                             Circle().strokeBorder(
-                                status == .taken ? Theme.accent : Color.primary.opacity(0.22),
+                                status == .taken ? HomeChipColor.medication : Color.primary.opacity(0.22),
                                 lineWidth: 1.5
                             )
                         )
                     if status == .taken {
                         Image(systemName: "checkmark")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : .white)
+                            .foregroundStyle(HomeChipColor.ink)
                     } else if status == .skipped {
                         Image(systemName: "minus")
                             .font(.system(size: 12, weight: .semibold))
@@ -698,7 +708,7 @@ struct SupplementsCabinetView: View {
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.primary.opacity(0.10))
                             Capsule()
-                                .fill(Theme.accent)
+                                .fill(HomeChipColor.medication)
                                 .frame(width: max(8, geo.size.width * rate))
                         }
                     }
@@ -738,7 +748,7 @@ struct SupplementsCabinetView: View {
                                     } label: {
                                         Text(AppLang.isChinese ? "提醒我买" : String(localized: "Remind Me"))
                                             .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(Theme.accent)
+                                            .foregroundStyle(HomeChipColor.medication)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -810,7 +820,7 @@ struct SupplementsCabinetView: View {
             } label: {
                 Text(AppLang.isChinese ? "撤销" : "Undo")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(HomeChipColor.medication)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 6)
             }
@@ -1052,7 +1062,7 @@ struct SupplementScanResultView: View {
                             } label: {
                                 Text(AppLang.isChinese ? "+ 添加成分" : "+ Add Nutrient")
                                     .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(Theme.accent)
+                                    .foregroundStyle(HomeChipColor.medication)
                             }
                             .buttonStyle(.plain)
                         }
@@ -1141,7 +1151,7 @@ struct SupplementScanResultView: View {
                                             .foregroundStyle(.secondary)
                                     }
                                 }
-                                .tint(Theme.accent)
+                                .tint(HomeChipColor.medication)
 
                                 if logToDiet {
                                     GlassDivider()
@@ -1269,7 +1279,7 @@ struct SupplementDoseView: View {
                             dismiss()
                         }
                         Spacer()
-                        GlassCapsuleButton(String(localized: "Done"), tint: Theme.accent, weight: .semibold) {
+                        GlassCapsuleButton(String(localized: "Done"), tint: HomeChipColor.medication, weight: .semibold) {
                             draft.remaining = Int(remainingText.trimmingCharacters(in: .whitespaces))
                             onSave(draft)
                             dismiss()
@@ -1399,13 +1409,13 @@ struct SupplementDoseView: View {
                 .foregroundStyle(
                     !enabled
                         ? Color.secondary.opacity(0.5)
-                        : (selected ? (Skin.current == .x ? Color(.systemBackground) : .white) : .primary)
+                        : (selected ? HomeChipColor.ink : .primary)
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
                 .background {
                     if selected {
-                        Capsule().fill(Theme.accent)
+                        Capsule().fill(HomeChipColor.medication)
                     }
                 }
         }
@@ -1445,7 +1455,7 @@ struct SupplementDoseView: View {
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(Color.primary.opacity(0.10))
                                     Capsule()
-                                        .fill(item.isOverLimit ? Color(.systemRed) : Theme.accent)
+                                        .fill(item.isOverLimit ? Color(.systemRed) : HomeChipColor.medication)
                                         .frame(width: min(geo.size.width, max(8, geo.size.width * min(item.ratio, 1.0))))
                                 }
                             }
@@ -1483,11 +1493,11 @@ struct SupplementDoseView: View {
                                 .font(.system(size: 13, weight: on ? .semibold : .medium))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
-                                .foregroundStyle(on ? (Skin.current == .x ? Color(.systemBackground) : .white) : .primary)
+                                .foregroundStyle(on ? HomeChipColor.ink : .primary)
                                 .frame(maxWidth: .infinity, minHeight: 38)
                                 .background(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(on ? Theme.accent : Color.primary.opacity(0.06))
+                                        .fill(on ? HomeChipColor.medication : Color.primary.opacity(0.06))
                                 )
                         }
                         .buttonStyle(.plain)
@@ -1606,7 +1616,7 @@ struct SupplementReminderSettingsView: View {
                         SupplementNotifier.rescheduleAll(store: store)
                         dismiss()
                     }
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(HomeChipColor.medication)
                 }
             }
         }

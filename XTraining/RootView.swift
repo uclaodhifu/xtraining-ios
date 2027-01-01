@@ -44,7 +44,7 @@ struct RootView: View {
         switch screen {
         case "races": return FeatureFlags.racesTab ? Tag.races : Tag.home
         case "progress", "me-calendar": return Tag.progress
-        case "body", "body-band", "diet-flow", "home-scroll", "home-chips", "home-datawall-color", "home-sleep-steps", "sleep-steps-flow", "home-habits", "home-pr3-habits":
+        case "body", "body-band", "body-weight", "body-water", "body-edit", "body-scroll", "diet-flow", "home-scroll", "home-chips", "home-datawall-color", "home-sleep-steps", "sleep-steps-flow", "home-habits", "home-pr3-habits":
             return Tag.body
         case "exlib", "exlib-detail", "exlib-new", "exlib-own", "exlib-mine", "exlib-replace": return Tag.library
         default: return Tag.home

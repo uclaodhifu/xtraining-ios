@@ -102,7 +102,7 @@ struct HealthLabRootView: View {
                 emptyState
             }
         }
-        .background(PageBackground())
+        .categoryPage(HomeChipColor.lab)
         .toolbar(.hidden, for: .navigationBar)
         .fullSwipeBack(enabled: tab == 0)
         .trackPerfPage("体检解读")
@@ -291,13 +291,13 @@ struct HealthLabRootView: View {
                 } label: {
                     Text(title)
                         .font(.system(size: 15, weight: active ? .semibold : .medium))
-                        .foregroundStyle(active ? (Skin.current == .x ? Color(.systemBackground) : .white) : .secondary)
+                        .foregroundStyle(active ? HomeChipColor.ink : .secondary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
                         .background {
                             if active {
                                 Capsule()
-                                    .fill(Theme.accent)
+                                    .fill(HomeChipColor.lab)
                                     .matchedGeometryEffect(id: "healthTabSeg", in: segNS)
                             }
                         }
@@ -435,44 +435,23 @@ struct HealthOverviewTab: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // 1. 总览环 + 一句总结 + 身体系统小格
-                GlassCard(cornerRadius: 28, padding: 18) {
+                // 1. 大圆环 + 一句结论，下面是各个身体系统
+                HeroRing(progress: progress, tint: HomeChipColor.lab) {
+                    HeroNumber(value: "\(normal)", total: "\(report.items.count)", caption: AppLang.isChinese ? "项正常" : "normal")
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                .padding(.top, 8)
+
+                HeroText(
+                    title: report.abnormalItems.isEmpty
+                        ? (AppLang.isChinese ? "整体状态良好" : "Looking Good")
+                        : (AppLang.isChinese ? "\(report.abnormalItems.count) 项要留意" : "\(report.abnormalItems.count) to watch"),
+                    detail: HealthTrainingAdvisor.oneLineSummary(for: report)
+                )
+
+                GlassCard(cornerRadius: 28, padding: 16) {
                     VStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: 18) {
-                            ZStack {
-                                Circle()
-                                    .stroke(Color.primary.opacity(0.10), lineWidth: 9)
-                                Circle()
-                                    .trim(from: 0, to: progress)
-                                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                                    .rotationEffect(.degrees(-90))
-                                VStack(spacing: 1) {
-                                    Text(verbatim: "\(normal)/\(report.items.count)")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .monospacedDigit()
-                                    Text(AppLang.isChinese ? "正常" : "Normal")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(width: 84, height: 84)
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(
-                                    report.abnormalItems.isEmpty
-                                        ? (AppLang.isChinese ? "整体状态良好" : "Looking Good")
-                                        : (AppLang.isChinese ? "需要关注 \(report.abnormalItems.count) 项" : "\(report.abnormalItems.count) Markers Need Attention")
-                                )
-                                .font(.system(size: 20, weight: .bold))
-                                Text(HealthTrainingAdvisor.oneLineSummary(for: report))
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-
-                        GlassDivider()
-
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                             ForEach(sixSystems) { sys in
                                 let sysItems = report.items.filter { $0.system == sys }
@@ -816,9 +795,9 @@ struct HealthIndicatorsTab: View {
                             ForEach(Array(pts.enumerated()), id: \.offset) { idx, p in
                                 LineMark(x: .value("i", idx), y: .value("v", p.val))
                                     .interpolationMethod(.catmullRom)
-                                    .foregroundStyle(item.status == .normal ? Color.secondary : Theme.accent)
+                                    .foregroundStyle(item.status == .normal ? Color.secondary : HomeChipColor.activity)
                                 PointMark(x: .value("i", idx), y: .value("v", p.val))
-                                    .foregroundStyle(item.status == .normal ? Color.secondary : Theme.accent)
+                                    .foregroundStyle(item.status == .normal ? Color.secondary : HomeChipColor.activity)
                                     .symbolSize(22)
                             }
                         }
@@ -903,7 +882,7 @@ struct HealthRecheckTab: View {
                                             .font(.system(size: 17, weight: .semibold))
                                         Text(it.priorityTitle)
                                             .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(it.priority == "mandatory" ? Theme.accent : .secondary)
+                                            .foregroundStyle(it.priority == "mandatory" ? HomeChipColor.activity : .secondary)
                                         Spacer()
                                         Text(it.recheckDate)
                                             .font(.system(size: 13))
@@ -924,7 +903,7 @@ struct HealthRecheckTab: View {
                                     } label: {
                                         Label(AppLang.isChinese ? "加到日历" : String(localized: "Add to Calendar"), systemImage: "calendar.badge.plus")
                                             .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(Theme.accent)
+                                            .foregroundStyle(HomeChipColor.lab)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -1000,7 +979,7 @@ struct LabVerificationSheet: View {
                         Spacer()
                         GlassCapsuleButton(
                             AppLang.isChinese ? "确认分析" : String(localized: "Analyze"),
-                            tint: Theme.accent,
+                            tint: HomeChipColor.lab,
                             weight: .semibold
                         ) {
                             commitReport()
@@ -1069,7 +1048,7 @@ struct LabVerificationSheet: View {
                         } label: {
                             Text(AppLang.isChinese ? "+ 添加项目" : "+ Add Item")
                                 .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(HomeChipColor.lab)
                         }
                     }
 
@@ -1204,7 +1183,7 @@ struct LabReportListSheet: View {
                                     if selectedId == r.id || (selectedId == nil && idx == 0) {
                                         Image(systemName: "checkmark")
                                             .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(Theme.accent)
+                                            .foregroundStyle(HomeChipColor.lab)
                                     }
                                 }
                             }
@@ -1218,7 +1197,7 @@ struct LabReportListSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.foregroundStyle(Theme.accent)
+                    Button("Done") { dismiss() }.foregroundStyle(HomeChipColor.lab)
                 }
             }
         }
@@ -1310,7 +1289,7 @@ struct PreCheckupView: View {
                                                 Spacer(minLength: 6)
                                                 Text(t.priorityTitle)
                                                     .font(.system(size: 12, weight: .semibold))
-                                                    .foregroundStyle(t.priority == "mandatory" ? Theme.accent : .secondary)
+                                                    .foregroundStyle(t.priority == "mandatory" ? HomeChipColor.activity : .secondary)
                                             }
                                             Text((t.fasting ? (AppLang.isChinese ? "需空腹 · " : "Fasting · ") : (AppLang.isChinese ? "无需空腹 · " : "Non-fasting · ")) + t.why)
                                                 .font(.system(size: 13))
@@ -1338,7 +1317,7 @@ struct PreCheckupView: View {
                                             Text(p.stopDateText)
                                                 .font(.system(size: 13, weight: .semibold))
                                                 .monospacedDigit()
-                                                .foregroundStyle(Theme.accent)
+                                                .foregroundStyle(HomeChipColor.lab)
                                         }
                                         Text(p.detail)
                                             .font(.system(size: 13))
@@ -1409,7 +1388,7 @@ struct PhenoAgeView: View {
                             ) {
                                 Image(systemName: "square.and.arrow.up")
                                     .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
+                                    .foregroundStyle(HomeChipColor.lab)
                                     .frame(width: 40, height: 40)
                                     .glassSurface(in: Circle(), interactive: true)
                             }
@@ -1500,11 +1479,11 @@ struct PhenoAgeView: View {
                                 HStack {
                                     Text(AppLang.isChinese ? "公式和论文：Levine et al., Aging (2018)" : "Formula & Paper: Levine et al., Aging (2018)")
                                         .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(Theme.accent)
+                                        .foregroundStyle(HomeChipColor.lab)
                                     Spacer()
                                     Image(systemName: "arrow.up.right")
                                         .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Theme.accent)
+                                        .foregroundStyle(HomeChipColor.lab)
                                 }
                             }
                         }
@@ -1579,7 +1558,7 @@ struct ImprovementPlanView: View {
                         GlassCapsuleButton(String(localized: "Close"), tint: .primary, weight: .medium) { dismiss() }
                         Spacer()
                         if store.improvementPlan == nil {
-                            GlassCapsuleButton(AppLang.isChinese ? "启动计划" : "Start Plan", tint: Theme.accent, weight: .semibold) {
+                            GlassCapsuleButton(AppLang.isChinese ? "启动计划" : "Start Plan", tint: HomeChipColor.lab, weight: .semibold) {
                                 store.startImprovementPlan(plan)
                                 Haptic.success()
                             }
@@ -1610,7 +1589,7 @@ struct ImprovementPlanView: View {
                             GeometryReader { geo in
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(Color.primary.opacity(0.10))
-                                    Capsule().fill(Theme.accent).frame(width: max(10, geo.size.width * max(0.06, progress)))
+                                    Capsule().fill(HomeChipColor.lab).frame(width: max(10, geo.size.width * max(0.06, progress)))
                                 }
                             }
                             .frame(height: 8)
@@ -1619,7 +1598,7 @@ struct ImprovementPlanView: View {
                                 ForEach(0..<8, id: \.self) { w in
                                     let done = w <= elapsedDays / 7
                                     Circle()
-                                        .fill(done ? Theme.accent : Color.primary.opacity(0.12))
+                                        .fill(done ? HomeChipColor.lab : Color.primary.opacity(0.12))
                                         .frame(width: 10, height: 10)
                                 }
                                 Spacer()
@@ -1679,15 +1658,15 @@ struct ImprovementPlanView: View {
                                         } label: {
                                             ZStack {
                                                 Circle()
-                                                    .fill(checked ? Theme.accent : Color.clear)
+                                                    .fill(checked ? HomeChipColor.lab : Color.clear)
                                                     .frame(width: 28, height: 28)
                                                     .overlay(
-                                                        Circle().strokeBorder(checked ? Theme.accent : Color.primary.opacity(0.22), lineWidth: 1.5)
+                                                        Circle().strokeBorder(checked ? HomeChipColor.lab : Color.primary.opacity(0.22), lineWidth: 1.5)
                                                     )
                                                 if checked {
                                                     Image(systemName: "checkmark")
                                                         .font(.system(size: 13, weight: .bold))
-                                                        .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : .white)
+                                                        .foregroundStyle(HomeChipColor.ink)
                                                 }
                                             }
                                         }
@@ -1790,7 +1769,7 @@ struct ScreeningCalendarView: View {
                                         } label: {
                                             Label(AppLang.isChinese ? "加到日历" : String(localized: "Add to Calendar"), systemImage: "calendar.badge.plus")
                                                 .font(.system(size: 13, weight: .semibold))
-                                                .foregroundStyle(Theme.accent)
+                                                .foregroundStyle(HomeChipColor.lab)
                                         }
                                         .buttonStyle(.plain)
                                     }

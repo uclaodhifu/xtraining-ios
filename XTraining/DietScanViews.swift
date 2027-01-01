@@ -85,7 +85,7 @@ struct DietScanResultSheet: View {
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(HomeChipColor.nutrition)
                             Text(AppLang.isChinese ? "数字可能读错，请核对" : "Numbers may be misread — please verify")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.primary)
@@ -95,7 +95,7 @@ struct DietScanResultSheet: View {
                         .padding(.vertical, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Theme.accent.opacity(0.10))
+                                .fill(HomeChipColor.nutrition.opacity(0.10))
                         )
                     }
 
@@ -248,7 +248,7 @@ struct DietScanResultSheet: View {
                                 .frame(height: 52)
                                 .background(
                                     RoundedRectangle(cornerRadius: 26, style: .continuous)
-                                        .fill(Theme.accent)
+                                        .fill(HomeChipColor.nutrition)
                                 )
                                 .contentShape(Capsule())
                         }
@@ -298,12 +298,12 @@ struct DietScanResultSheet: View {
                             Haptic.tap()
                             onRetake()
                         }
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(HomeChipColor.nutrition)
                     } else {
                         Button(AppLang.isChinese ? "关闭" : "Close") {
                             dismiss()
                         }
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(HomeChipColor.nutrition)
                     }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -312,7 +312,7 @@ struct DietScanResultSheet: View {
                         commitFocusedEdit()
                     }
                     .fontWeight(.semibold)
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(HomeChipColor.nutrition)
                 }
             }
             .onChange(of: focused) { _, newVal in
@@ -407,7 +407,7 @@ struct DietScanResultSheet: View {
                         height: max(18, box.height * h)
                     )
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Theme.accent, lineWidth: 2)
+                        .stroke(HomeChipColor.nutrition, lineWidth: 2)
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
                 }
@@ -454,7 +454,7 @@ struct DietScanResultSheet: View {
                     if isEd {
                         Image(systemName: "pencil")
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(HomeChipColor.nutrition)
                     }
                 }
             }
@@ -495,7 +495,7 @@ struct DietScanResultSheet: View {
                     .font(.system(size: 16, weight: .medium))
                     .monospacedDigit()
                     .multilineTextAlignment(.trailing)
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(HomeChipColor.nutrition)
                     .frame(width: 110)
                     .focused($focused, equals: field)
                     .onAppear { focused = field }
@@ -505,11 +505,11 @@ struct DietScanResultSheet: View {
                     Text(valueText)
                         .font(.system(size: 16, weight: isEd ? .semibold : .regular))
                         .monospacedDigit()
-                        .foregroundStyle(isEd ? Theme.accent : .primary)
+                        .foregroundStyle(isEd ? HomeChipColor.nutrition : .primary)
                     if isEd {
                         Image(systemName: "pencil")
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(HomeChipColor.nutrition)
                     }
                 }
             }

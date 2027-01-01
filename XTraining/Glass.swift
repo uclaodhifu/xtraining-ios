@@ -267,8 +267,11 @@ struct AccentCapsuleButton: View {
     var systemImage: String? = nil
     var height: CGFloat = 56
     let action: () -> Void
+    /// 身体页的二级页面里跟着那一类的颜色走
+    @Environment(\.categoryTint) private var categoryTint
 
     var body: some View {
+        let tint = categoryTint ?? Theme.accent
         Button(action: action) {
             HStack(spacing: 8) {
                 if let systemImage {
@@ -278,12 +281,12 @@ struct AccentCapsuleButton: View {
                 Text(title)
                     .font(.system(size: 17, weight: .semibold))
             }
-            .foregroundStyle(Skin.current == .x ? Color(.systemBackground) : .white)
+            .foregroundStyle(categoryTint != nil ? HomeChipColor.ink : (Skin.current == .x ? Color(.systemBackground) : .white))
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .background {
                 Capsule()
-                    .fill(Theme.accent)
+                    .fill(tint)
                     .overlay(
                         Capsule().strokeBorder(
                             LinearGradient(
@@ -294,7 +297,7 @@ struct AccentCapsuleButton: View {
                             lineWidth: 1
                         )
                     )
-                    .shadow(color: Theme.accent.opacity(0.28), radius: 14, y: 6)
+                    .shadow(color: tint.opacity(0.28), radius: 14, y: 6)
             }
             .contentShape(Capsule())
         }

@@ -527,7 +527,7 @@ struct HabitTrackerSection: View {
                     }
                 }
             )
-            .presentationDetents([.height(340)])
+            .presentationDetents([.height(WaterQuickPickerSheet.height)])
         }
         .alert(AppLang.isChinese ? "自定义喝水量" : "Custom Water", isPresented: $showCustomWaterAlert) {
             TextField(AppLang.isChinese ? "输入毫升数（如 350）" : "Milliliters (e.g. 350)", text: $customWaterText)
@@ -688,82 +688,138 @@ struct WaterQuickPickerSheet: View {
     let lastML: Int
     let onPick: (Int) -> Void
     let onCustom: () -> Void
+    @ObservedObject private var habits = HabitStore.shared
+    /// 打开时喝了多少；关掉弹窗那一下外面已经记进去了，不能再加一遍
+    @State private var base: Double? = nil
+    @State private var adding = 0
+
+    static let height: CGFloat = 410
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                GlassCard(cornerRadius: 24, padding: 6) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(WaterPreset.defaults.enumerated()), id: \.element.id) { idx, preset in
-                            if idx > 0 { GlassDivider(inset: 52) }
-                            Button {
-                                onPick(preset.ml)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: preset.symbol)
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(HabitKind.water.accentColor)
-                                        .frame(width: 34, height: 34)
-                                        .background(Circle().fill(HabitKind.water.accentColor.opacity(0.14)))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(preset.title)
-                                            .font(.system(size: 16, weight: .bold))
-                                            .foregroundStyle(.primary)
-                                        Text(preset.subtitle)
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if preset.ml == lastML {
-                                        Text(AppLang.isChinese ? "上次" : "Last")
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(HabitKind.water.accentColor)
-                                    }
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        GlassDivider(inset: 52)
-
-                        Button {
-                            onCustom()
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "pencil")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(HabitKind.water.accentColor)
-                                    .frame(width: 34, height: 34)
-                                    .background(Circle().fill(HabitKind.water.accentColor.opacity(0.14)))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(AppLang.isChinese ? "自定义" : "Custom")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(.primary)
-                                    Text(AppLang.isChinese ? "输入毫升数" : "Enter milliliters")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+        let zh = AppLang.isChinese
+        let goal = HabitStore.waterGoalML
+        let ml = (base ?? habits.todayWaterML()) + Double(adding)
+        let left = Int((goal - ml).rounded())
+        VStack(spacing: 20) {
+            HStack(spacing: 24) {
+                WaterDropGauge(level: ml / goal)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: zh ? "喝水" : "Water")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HomeChipColor.water)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verbatim: Health.formatIntWithCommas(Int(ml.rounded())))
+                            .font(.system(size: 46, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text(verbatim: "/ \(Int(goal)) ml")
+                            .font(.system(size: 16))
+                            .foregroundStyle(.secondary)
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    Text(verbatim: left > 0
+                        ? (zh ? "还差 \(Int((Double(left) / 250).rounded(.up))) 杯" : "\(Int((Double(left) / 250).rounded(.up))) cups to go")
+                        : (zh ? "今天喝够了" : "Goal met"))
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
                 Spacer(minLength: 0)
             }
-            .background(PageBackground(showGlow: false))
-            .navigationTitle(AppLang.isChinese ? "记录喝水" : "Log Water")
-            .navigationBarTitleDisplayMode(.inline)
+            .padding(.horizontal, 8)
+
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(WaterPreset.defaults) { p in
+                    option(p.title, p.ml == lastML ? (zh ? "\(p.subtitle)，上次选的" : "\(p.subtitle), last used") : p.subtitle, symbol: "plus") { pick(p.ml) }
+                }
+                option(zh ? "自定义" : "Custom", zh ? "输入毫升数" : "Enter milliliters", symbol: "pencil", action: onCustom)
+            }
         }
-        .toggleStyle(GreenSwitch())
+        .padding(.horizontal, 16)
+        .padding(.top, 32)
+        .frame(maxWidth: 720, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity)
+        .background(PageBackground(showGlow: false))
+        .onAppear { base = habits.todayWaterML() }
+        .presentationDragIndicator(.visible)
+    }
+
+    /// 先看到水位涨上去，再关掉弹窗记下来
+    private func pick(_ ml: Int) {
+        guard adding == 0 else { return }
+        guard !Motion.reduce, !DemoMode.active else {
+            onPick(ml)
+            return
+        }
+        Haptic.tap()
+        withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { adding = ml }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { onPick(ml) }
+    }
+
+    private func option(_ title: String, _ note: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: title).font(.system(size: 20, weight: .bold)).foregroundStyle(Color.primary)
+                    Text(verbatim: note).font(.system(size: 13)).foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                Spacer(minLength: 4)
+                WaterOptionBadge(symbol: symbol)
+            }
+            .padding(16)
+            .frame(height: 92)
+            .solidCardSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+    }
+}
+
+private struct WaterOptionBadge: View {
+    @Environment(\.colorScheme) private var scheme
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(HomeChipColor.water)
+            .frame(width: 36, height: 36)
+            .background(Circle().fill(HomeChipColor.water.opacity(scheme == .dark ? 0.22 : 0.14)))
+    }
+}
+
+/// 水滴形的水位
+private struct WaterDropGauge: View {
+    @Environment(\.colorScheme) private var scheme
+    let level: Double
+
+    var body: some View {
+        let v = min(1, max(0, level))
+        WaterDropShape()
+            .fill(HomeChipColor.water.opacity(scheme == .dark ? 0.24 : 0.17))
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(HomeChipColor.water).frame(height: 126 * v)
+            }
+            .clipShape(WaterDropShape())
+            .frame(width: 104, height: 126)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct WaterDropShape: Shape {
+    func path(in r: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + r.width * x, y: r.minY + r.height * y) }
+        var d = Path()
+        d.move(to: p(0.5, 0))
+        d.addCurve(to: p(0.97, 0.65), control1: p(0.72, 0.24), control2: p(0.97, 0.44))
+        d.addCurve(to: p(0.5, 1), control1: p(0.97, 0.85), control2: p(0.76, 1))
+        d.addCurve(to: p(0.03, 0.65), control1: p(0.24, 1), control2: p(0.03, 0.85))
+        d.addCurve(to: p(0.5, 0), control1: p(0.03, 0.44), control2: p(0.28, 0.24))
+        d.closeSubpath()
+        return d
     }
 }
 

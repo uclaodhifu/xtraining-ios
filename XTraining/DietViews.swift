@@ -423,6 +423,8 @@ struct DietView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .background(DietAmbientBackground())
+        .tint(HomeChipColor.nutrition)
+        .environment(\.categoryTint, HomeChipColor.nutrition)
         .toolbar(.hidden, for: .navigationBar)
         .fullSwipeBack(enabled: tab == 0)
         .modifier(DietFlowSheetsModifier(flow: flow, onSwitchTab: { next in
@@ -544,7 +546,7 @@ struct DietView: View {
             }
 
             if tab == 1 {
-                GlassCircleButton(systemName: "plus", size: 44, iconSize: 16, tint: Theme.accent) {
+                GlassCircleButton(systemName: "plus", size: 44, iconSize: 16, tint: HomeChipColor.nutrition) {
                     Haptic.tap()
                     flow.showManualFoodSheet = true
                 }

@@ -160,7 +160,7 @@ struct DietGoalView: View {
 
             GlassCapsuleButton(
                 AppLang.isChinese ? "完成" : "Done",
-                tint: Theme.accent,
+                tint: HomeChipColor.nutrition,
                 weight: .semibold,
                 height: 40,
                 horizontalPadding: 18
@@ -216,7 +216,7 @@ struct DietGoalView: View {
                     }
                 ))
                 .labelsHidden()
-                .tint(Theme.accent)
+                .tint(HomeChipColor.nutrition)
                 .accessibilityIdentifier("dietGoalSplitToggle")
             }
         }
@@ -267,7 +267,7 @@ struct DietGoalView: View {
                             .overlay {
                                 if item.isToday {
                                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .strokeBorder(Theme.accent, lineWidth: 2)
+                                        .strokeBorder(HomeChipColor.nutrition, lineWidth: 2)
                                 }
                             }
                             .frame(maxWidth: .infinity)
@@ -527,7 +527,7 @@ private struct DietGoalValueEditorSheet: View {
                     } label: {
                         Text(AppLang.isChinese ? "恢复自动（按体重 × 1.6）" : "Reset to Auto (weight × 1.6)")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(HomeChipColor.nutrition)
                     }
                     .buttonStyle(.plain)
                 } else if case .carbFat = mode {
@@ -539,7 +539,7 @@ private struct DietGoalValueEditorSheet: View {
                     } label: {
                         Text(AppLang.isChinese ? "全部恢复自动（脂肪 25%，其余给碳水）" : "Reset Both to Auto")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(HomeChipColor.nutrition)
                     }
                     .buttonStyle(.plain)
                 }

@@ -320,7 +320,7 @@ struct DietFoodPicker: View {
                         Task { await foodDB.refreshIfNeeded(force: true) }
                     }
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(HomeChipColor.nutrition)
                     .frame(minWidth: 44, minHeight: 44)
                 } else {
                     ProgressView()
@@ -599,7 +599,7 @@ struct DietFoodPicker: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.name)
                                     .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(item.edited.contains("name") ? Theme.accent : .primary)
+                                    .foregroundStyle(item.edited.contains("name") ? HomeChipColor.nutrition : .primary)
                                     .lineLimit(1)
                                 Text(pendingSubtitle(item))
                                     .font(.system(size: 13))
@@ -611,7 +611,7 @@ struct DietFoodPicker: View {
                             Text("\(Int(item.displayRefKcal.rounded()))")
                                 .font(.system(size: 17, weight: .semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(item.edited.contains("kcal") ? Theme.accent : .primary)
+                                .foregroundStyle(item.edited.contains("kcal") ? HomeChipColor.nutrition : .primary)
                         }
                         .padding(.vertical, 1)
                         .contentShape(Rectangle())
@@ -839,7 +839,7 @@ struct DietStepperPill: View {
         .frame(height: 44)
         .background {
             Capsule()
-                .fill(amount == nil ? DietPalette.chipFill(scheme) : Theme.accent.opacity(0.12))
+                .fill(amount == nil ? DietPalette.chipFill(scheme) : HomeChipColor.nutrition.opacity(0.12))
                 .frame(height: 36)
         }
     }
@@ -848,7 +848,7 @@ struct DietStepperPill: View {
         Button { onStep(up) } label: {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(HomeChipColor.nutrition)
                 .frame(width: 36, height: 44)
                 .contentShape(Rectangle())
         }
@@ -901,7 +901,7 @@ struct DietFoodTile: View, Equatable {
         .padding(.top, 10)
         .padding(.bottom, 4)
         .dietCardSurface(cornerRadius: 20, shadowEnabled: false)
-        .overlay(shape.strokeBorder(amount == nil ? Color.clear : Theme.accent, lineWidth: 2))
+        .overlay(shape.strokeBorder(amount == nil ? Color.clear : HomeChipColor.nutrition, lineWidth: 2))
     }
 }
 

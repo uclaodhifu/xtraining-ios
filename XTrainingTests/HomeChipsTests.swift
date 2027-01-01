@@ -29,12 +29,15 @@ final class HomeChipsTests: XCTestCase {
 
     func testAppleHealthCategoryColors() {
         let cases: [(Color, String, String)] = [
-            (HomeChipColor.body, "#AF52DE", "#BF5AF2"),
-            (HomeChipColor.activity, "#FF9500", "#FF9F0A"),
+            (HomeChipColor.body, "#C030D8", "#DD5CF0"),
+            (HomeChipColor.activity, "#FF5B24", "#FF7A45"),
             (HomeChipColor.record, "#FF2D55", "#FF375F"),
-            (HomeChipColor.medication, "#007AFF", "#0A84FF"),
-            (HomeChipColor.nutrition, "#34C759", "#30D158"),
-            (HomeChipColor.sleep, "#30B0C7", "#40C8E0"),
+            (HomeChipColor.medication, "#0A84FF", "#3D9BFF"),
+            (HomeChipColor.nutrition, "#58B023", "#8BDC45"),
+            (HomeChipColor.sleep, "#6155F5", "#8B82FF"),
+            (HomeChipColor.status, "#2F8FFB", "#4EA1FF"),
+            (HomeChipColor.water, "#06AEDB", "#3CD0F5"),
+            (HomeChipColor.lab, "#00B5A2", "#2BD9C5"),
             (HomeChipColor.surface, "#F2F2F7", "#2C2C2E"),
         ]
         for (c, light, dark) in cases {

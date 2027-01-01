@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-// MARK: - 首页「睡眠」小卡（读 Apple 健康，只有大数字+单位带颜色，近 7 晚小柱子）
+// MARK: - 「睡眠」小卡（读 Apple 健康，近 7 晚小柱子）
 struct SleepTile: View {
     @ObservedObject private var health = Health.shared
 
@@ -12,6 +12,8 @@ struct SleepTile: View {
 
     static func formatDuration(_ seconds: TimeInterval, isChinese: Bool = AppLang.isChinese) -> String {
         let (h, m) = durationParts(seconds)
+        // 不到一小时就不写「0小时」
+        if h == 0, m > 0 { return isChinese ? "\(m)分" : "\(m)m" }
         if isChinese {
             return m == 0 ? "\(h)小时" : "\(h)小时\(m)分"
         }
@@ -139,7 +141,7 @@ struct SleepDetailView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
-        .background(PageBackground())
+        .categoryPage(HomeChipColor.sleep)
         .navigationTitle(String(localized: "Sleep"))
         .navigationBarTitleDisplayMode(.large)
         .fullSwipeBack(enabled: rangeTab == 0)
@@ -167,48 +169,21 @@ struct SleepDetailView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // 顶部平均时长 + 柱状图（固定高度占位，数据回来不跳动）
+                sleepHero(nights)
+
+                // 柱状图（固定高度占位，数据回来不跳动）
                 GlassCard(cornerRadius: 28, padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(AppLang.isChinese ? (is30d ? "近 30 晚平均" : "近 7 晚平均") : (is30d ? "30-Night Avg" : "7-Night Avg"))
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                            if !isLoaded {
-                                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                    Text("7")
-                                        .font(.system(size: 34, weight: .bold))
-                                    Text(AppLang.isChinese ? "小时" : "h")
-                                        .font(.system(size: 17, weight: .bold))
-                                    Text("20")
-                                        .font(.system(size: 34, weight: .bold))
-                                    Text(AppLang.isChinese ? "分" : "m")
-                                        .font(.system(size: 17, weight: .bold))
-                                }
-                                .foregroundStyle(.tertiary)
-                                .redacted(reason: .placeholder)
-                            } else if avgSec > 0 {
-                                let (h, m) = SleepTile.durationParts(avgSec)
-                                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                    Text("\(h)")
-                                        .font(.system(size: 34, weight: .bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(HomeChipColor.sleep)
-                                    Text(AppLang.isChinese ? "小时" : "h")
-                                        .font(.system(size: 17, weight: .bold))
-                                        .foregroundStyle(HomeChipColor.sleep)
-                                    Text("\(m)")
-                                        .font(.system(size: 34, weight: .bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(HomeChipColor.sleep)
-                                    Text(AppLang.isChinese ? "分" : "m")
-                                        .font(.system(size: 17, weight: .bold))
-                                        .foregroundStyle(HomeChipColor.sleep)
-                                }
-                            } else {
-                                Text("—")
-                                    .font(.system(size: 34, weight: .bold))
-                                    .foregroundStyle(.tertiary)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(AppLang.isChinese ? (is30d ? "近 30 晚" : "近 7 晚") : (is30d ? "Last 30 Nights" : "Last 7 Nights"))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(HomeChipColor.sleep)
+                            Spacer()
+                            if avgSec > 0 {
+                                Text(verbatim: (AppLang.isChinese ? "平均 " : "Avg ") + SleepTile.formatDuration(avgSec))
+                                    .font(.system(size: 13))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
                             }
                         }
 
@@ -324,7 +299,7 @@ struct SleepDetailView: View {
                                             let wakeStr = Health.formatMinutesOfDay(Health.minutesOfDay(from: e))
                                             HStack(spacing: 4) {
                                                 Text(bedStr)
-                                                    .foregroundStyle(late ? Theme.accent : .secondary)
+                                                    .foregroundStyle(late ? Color(.systemRed) : .secondary)
                                                     .fontWeight(late ? .semibold : .regular)
                                                 Text("– \(wakeStr)")
                                                     .foregroundStyle(.secondary)
@@ -347,6 +322,32 @@ struct SleepDetailView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 32)
         }
+    }
+
+    /// 昨晚睡了多久 + 一句结论
+    private func sleepHero(_ nights: [SleepNight]) -> some View {
+        let last = health.lastNight.map { $0.asleep / 60 }.flatMap { $0 > 0 ? $0 : nil }
+        let previous = nights.dropLast().last.map { $0.asleep / 60 }.flatMap { $0 > 0 ? $0 : nil }
+        let line = HeroCopy.sleep(lastMin: last, previousMin: previous, goalMin: Double(health.sleepGoalMin))
+        return VStack(alignment: .leading, spacing: 8) {
+            if let last {
+                let (h, m) = SleepTile.durationParts(last * 60)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(verbatim: "\(h)").font(.system(size: 64, weight: .bold, design: .rounded))
+                    Text(verbatim: AppLang.isChinese ? "小时" : "h").font(.system(size: 20, weight: .semibold)).padding(.trailing, 4)
+                    Text(verbatim: "\(m)").font(.system(size: 64, weight: .bold, design: .rounded))
+                    Text(verbatim: AppLang.isChinese ? "分" : "m").font(.system(size: 20, weight: .semibold))
+                }
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(HomeChipColor.sleep)
+                .padding(.horizontal, 8)
+                .accessibilityElement(children: .combine)
+            }
+            HeroText(title: line.title, detail: line.detail)
+        }
+        .padding(.top, 8)
     }
 
     private var sleepGoalCard: some View {
@@ -453,7 +454,7 @@ struct StepsDetailView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
-        .background(PageBackground())
+        .categoryPage(HomeChipColor.activity)
         .navigationTitle(String(localized: "Steps"))
         .navigationBarTitleDisplayMode(.large)
         .fullSwipeBack(enabled: rangeTab == 0)
@@ -487,30 +488,37 @@ struct StepsDetailView: View {
 
     private func stepsPage(rows: [(String, Double)], is30d: Bool, isActive: Bool) -> some View {
         let todayVal = health.todaySteps ?? rows.last?.1 ?? 0
-        let pct = Health.stepPercent(steps: todayVal, goal: health.stepGoal)
         let goalDouble = Double(health.stepGoal)
+        let line = HeroCopy.steps(today: todayVal, goal: health.stepGoal)
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                HeroRing(progress: todayVal / max(1, goalDouble), tint: HomeChipColor.activity) {
+                    HeroNumber(
+                        value: Health.formatIntWithCommas(Int(todayVal.rounded())),
+                        caption: AppLang.isChinese ? "/ \(Health.formatIntWithCommas(health.stepGoal)) 步" : "/ \(Health.formatIntWithCommas(health.stepGoal)) steps"
+                    )
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 8)
+                .accessibilityElement(children: .combine)
+
+                HeroText(title: line.title, detail: line.detail)
+
                 GlassCard(cornerRadius: 28, padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(AppLang.isChinese ? "今天步数" : "Today's Steps")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text(Health.formatIntWithCommas(Int(todayVal.rounded())))
-                                    .font(.system(size: 34, weight: .bold))
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(AppLang.isChinese ? (is30d ? "近 30 天" : "近 7 天") : (is30d ? "Last 30 Days" : "Last 7 Days"))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(HomeChipColor.activity)
+                            Spacer()
+                            if loaded, !rows.isEmpty {
+                                let hits = rows.filter { $0.1 >= goalDouble }.count
+                                Text(verbatim: AppLang.isChinese ? "\(hits) 天达标" : "\(hits) on goal")
+                                    .font(.system(size: 13))
                                     .monospacedDigit()
-                                    .foregroundStyle(TileColor.steps)
-                                Text(AppLang.isChinese ? "步" : "steps")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundStyle(TileColor.steps)
+                                    .foregroundStyle(.secondary)
                             }
-                            Text(AppLang.isChinese ? "目标 \(Health.formatStepGoal(health.stepGoal)) · 已走 \(pct)%" : "Goal \(Health.formatStepGoal(health.stepGoal, isChinese: false)) · \(pct)%")
-                                .font(.system(size: 13))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
                         }
 
                         if !loaded || !isActive {
@@ -531,7 +539,7 @@ struct StepsDetailView: View {
                                         y: .value("Steps", r.1),
                                         width: .ratio(is30d ? 0.62 : 0.48)
                                     )
-                                    .foregroundStyle(hit ? TileColor.steps : TileColor.steps.opacity(0.40))
+                                    .foregroundStyle(hit ? HomeChipColor.activity : HomeChipColor.activity.opacity(0.40))
                                     .cornerRadius(4)
                                 }
                                 RuleMark(y: .value("Goal", goalDouble))
@@ -587,7 +595,7 @@ struct StepsDetailView: View {
                                     Text(Health.formatIntWithCommas(health.stepGoal))
                                         .font(.system(size: 24, weight: .semibold))
                                         .monospacedDigit()
-                                        .foregroundStyle(TileColor.steps)
+                                        .foregroundStyle(HomeChipColor.activity)
                                     Text(AppLang.isChinese ? "步" : "steps")
                                         .font(.system(size: 14, weight: .medium))
                                         .foregroundStyle(.secondary)
@@ -643,7 +651,7 @@ struct StepsDetailView: View {
                                     Text("\(Health.formatIntWithCommas(Int(r.1.rounded())))" + (AppLang.isChinese ? " 步" : ""))
                                         .font(.system(size: 16, weight: .semibold))
                                         .monospacedDigit()
-                                        .foregroundStyle(hit ? TileColor.steps : .primary)
+                                        .foregroundStyle(hit ? HomeChipColor.activity : .primary)
                                 }
                             }
                         }

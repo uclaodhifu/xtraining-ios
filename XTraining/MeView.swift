@@ -189,7 +189,7 @@ struct MeView: View {
                     colorGroup
                     unitGroup
                     MeGroup {
-                        MeButton(AppLang.isChinese ? "训练页和身体页显示什么" : "Customize Train & Body", "square.grid.2x2") { showLayoutEditor = true }
+                        MeButton(AppLang.isChinese ? "训练页显示什么" : "Customize Train", "square.grid.2x2") { showLayoutEditor = true }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("homeEditLayoutButton")
                         if store.avatar != nil {

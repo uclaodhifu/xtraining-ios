@@ -74,6 +74,8 @@ struct PrimaryPillLabel: View {
 struct PageHeader: View {
     let kicker: String
     let title: String
+    /// 有值时右上角换成「完成」（身体页排列卡片时）
+    var onDone: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
@@ -86,9 +88,33 @@ struct PageHeader: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer()
-            AvatarButton()
+            if let onDone {
+                DonePill(action: onDone).transition(.scale(scale: 0.7).combined(with: .opacity))
+            } else {
+                AvatarButton()
+            }
         }
         .padding(.top, 8)
+    }
+}
+
+/// 右上角的「完成」
+struct DonePill: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(verbatim: AppLang.isChinese ? "完成" : "Done")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .solidCardSurface(in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .accessibilityIdentifier("bodyEditDone")
     }
 }
 

@@ -201,6 +201,8 @@ struct HomeTodoCard: View {
     let onOpenDiet: () -> Void
     let onScrollToHabits: () -> Void
     let onShowUndo: (UndoItem, Bool) -> Void
+    /// 长按「+ 一杯」选容量时告诉外面一声，免得同时触发整张卡的长按
+    var onWaterHold: () -> Void = {}
 
     @State private var completingIDs: Set<String> = []
     @State private var showWaterPicker = false
@@ -307,7 +309,7 @@ struct HomeTodoCard: View {
                     }
                 }
             )
-            .presentationDetents([.height(340)])
+            .presentationDetents([.height(WaterQuickPickerSheet.height)])
         }
         .alert(isZh ? "自定义喝水量" : "Custom Water", isPresented: $showCustomWaterAlert) {
             TextField(isZh ? "输入毫升数（如 350）" : "Milliliters (e.g. 350)", text: $customWaterText)
@@ -323,8 +325,8 @@ struct HomeTodoCard: View {
 
     private func iconAndTint(for kind: HomeTodoItem.Kind) -> (String, Color) {
         switch kind {
-        case .water: return ("drop.fill", HabitKind.water.accentColor)
-        case .protein: return ("bolt.heart.fill", HomeChipColor.nutrition)
+        case .water: return ("drop.fill", HomeChipColor.water)
+        case .protein: return ("bolt.heart.fill", HomeChipColor.protein)
         case .supplement: return ("pills.fill", HomeChipColor.medication)
         case .steps: return ("figure.walk", HomeChipColor.activity)
         }
@@ -359,19 +361,21 @@ struct HomeTodoCard: View {
 
             switch item.kind {
             case .water:
-                grayCapsuleButton(title: String(localized: "+1 Cup")) {
+                capsuleButton(title: String(localized: "+1 Cup"), tint: HomeChipColor.water) {
                     logWaterWithUndo(ml: 250)
                 }
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: 0.4).onEnded { _ in
                         Haptic.tap(.medium)
+                        onWaterHold()
                         showWaterPicker = true
                     }
                 )
+                .anchorPreference(key: WaterDropKey.self, value: .center) { [.from: $0] }
                 .accessibilityIdentifier("homeTodoWaterButton")
 
             case .protein:
-                grayCapsuleButton(title: String(localized: "Log Meal")) {
+                capsuleButton(title: String(localized: "Log Meal"), tint: HomeChipColor.nutrition) {
                     Haptic.tap()
                     onOpenDiet()
                 }
@@ -409,14 +413,9 @@ struct HomeTodoCard: View {
         .opacity(isCompleting ? 0.65 : 1)
     }
 
-    private func grayCapsuleButton(title: String, action: @escaping () -> Void) -> some View {
+    private func capsuleButton(title: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.primary)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 34)
-                .background(Capsule().fill(HomeChipColor.surface))
+            TintPillLabel(title: title, tint: tint, height: 34, fontSize: 14)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
